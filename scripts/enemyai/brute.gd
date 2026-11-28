@@ -2,8 +2,8 @@ extends Enemy
 ## Brute: a slow, tough chaser, drawn as a mossy stone golem (dark-outlined
 ## so it stands out on the grass) stomping through its walk (brute-1a..f):
 ## each foot lifts in turn while the body leans onto the other leg, and it
-## sinks a pixel as each foot lands, arms swinging. Act-themed art (ActTheme:
-## Braid act 2's hermit crab...) is one still image. The collision rectangle
+## sinks a pixel as each foot lands, arms swinging. Act-themed art (ActTheme)
+## is a still image or frames (Braid act 2's hermit crab steps its legs). The collision rectangle
 ## is resized to the art either way, and the art faces right: it's mirrored
 ## to face left.
 
@@ -18,19 +18,25 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadow/enemies/brute-1e.png"),
 	preload("res://assets/meadow/enemies/brute-1f.png"),
 ]
-## Seconds per walk frame (one stride is 6 frames: slow and heavy).
+## Seconds per walk frame (one stride is 6 frames: slow and heavy), and per
+## frame of act-themed art.
 const FRAME_TIME := 0.16
+const THEMED_FRAME_TIME := 0.15
 
 var _frames: Array = []
 var _walk := 0.0
+var _frame_time := FRAME_TIME
 
 
 func _ready() -> void:
-	var look := ActTheme.enemy_look("brute")
-	_frames = [look] if look else FRAMES
+	_frames = ActTheme.enemy_frames("brute")
+	if _frames.is_empty():
+		_frames = FRAMES
+	else:
+		_frame_time = THEMED_FRAME_TIME
 	ActTheme.apply_look(self, _frames[0])
 	super()
-	_walk = randf() * FRAME_TIME * _frames.size()
+	_walk = randf() * _frame_time * _frames.size()
 
 
 ## Elites tint the sprite (there's no ColorRect for the base class to recolour).
@@ -47,7 +53,7 @@ func _process(delta: float) -> void:
 	if sprite == null:
 		return
 	_walk += delta
-	sprite.texture = ActTheme.frame_at(_frames, _walk, FRAME_TIME)
+	sprite.texture = ActTheme.frame_at(_frames, _walk, _frame_time)
 	# Mirrored while heading left.
 	var facing := facing_x()
 	if facing != 0.0:

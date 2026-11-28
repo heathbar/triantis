@@ -45,6 +45,11 @@ const CLOUD_BURST := 0.15
 const CLOUD_FADE := 0.6
 const WARNING_COLOR := Color(1.0, 0.4, 0.1, 0.5)
 const FUSE_TINT := Color(1.0, 0.25, 0.2)
+## Themes whose bomber rocks gently from side to side (Braid act 2's sea mine,
+## bobbing in the water): how far either way (radians) and seconds per sway.
+const ROCK_THEMES: Array[String] = ["ocean"]
+const ROCK_ANGLE := 0.2
+const ROCK_PERIOD := 2.4
 
 @export var blast_radius := 60.0
 ## Half hearts the blast costs a player caught in it.
@@ -59,11 +64,16 @@ var _sprite: Sprite2D
 var _sprite_scale := Vector2.ONE
 ## Drawn with act-themed art (Braid act 2: a sea mine), not the default.
 var _themed := false
+## Rocks from side to side (ROCK_THEMES), and where it is in its sway.
+var _rocks := false
+var _rock := 0.0
 
 
 func _ready() -> void:
 	var look := ActTheme.enemy_look("bomber")
 	_themed = look != null
+	_rocks = ActTheme.current in ROCK_THEMES
+	_rock = randf() * ROCK_PERIOD  # Out of step with the others.
 	ActTheme.apply_look(self, look if look else LOOK)
 	super()
 	_sprite = get_node_or_null("Sprite2D") as Sprite2D
@@ -175,7 +185,10 @@ func _process(delta: float) -> void:
 		_fuse = maxf(_fuse - delta, 0.0)
 	if _sprite == null:
 		return
-	# (Round, so it never turns.)
+	# (Round, so it never turns; some rock, see ROCK_THEMES.)
+	if _rocks:
+		_rock += delta
+		_sprite.rotation = sin(_rock / ROCK_PERIOD * TAU) * ROCK_ANGLE
 	var tint := elite_color if is_elite else Color.WHITE
 	if _fuse < 0.0:
 		_sprite.self_modulate = tint

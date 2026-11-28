@@ -10,7 +10,9 @@ extends Enemy
 ## winds up, galloping through its charge frames (charger-charge-1a..d) with
 ## a puff of dust (charger-dust-1) kicked up behind as it goes. It never
 ## turns, just faces left or right (its aim, from winding up until it
-## recovers). Act-themed art is one still image. In Braid act 2 it's a swordfish
+## recovers). Act-themed art is a still image or frames (ActTheme), looped
+## faster while it winds up and charges. In Braid act 2 it's a swordfish
+## flicking its tail
 ## (ActTheme): lying flat, facing the way it walks, and pointing its sword
 ## along its aim while it charges. Act-themed art taller than it is wide
 ## (Braid act 4's rocket) stands upright and tips over along its aim while it
@@ -63,6 +65,10 @@ const DUST := preload("res://assets/meadow/enemies/charger-dust-1.png")
 const WALK_FRAME_TIME := 0.15
 const CHARGE_FRAME_TIME := 0.06
 const DUST_TIME := 0.45
+## Seconds per frame of act-themed frames: walking, winding up, charging.
+const THEMED_FRAME_TIME := 0.15
+const THEMED_WINDUP_FRAME_TIME := 0.08
+const THEMED_CHARGE_FRAME_TIME := 0.05
 
 ## Pixels per second while charging (scaled with the wave's speed).
 @export var charge_speed := 300.0
@@ -79,8 +85,11 @@ var _sprite_color := Color.WHITE
 ## Its art is wider than tall (act 2's swordfish): it faces right and lies
 ## flat, rather than standing upright like the rocket.
 var _lies_flat := false
-## Drawn with the default (meadow) ram's frames, not a still themed image.
+## Drawn with the default (meadow) ram's frames, not themed art.
 var _animated := false
+## Act-themed art's frames (one for a still image), and where it is in them.
+var _themed_frames: Array = []
+var _themed_t := 0.0
 ## Seconds into the current walk / charge animation.
 var _anim := 0.0
 ## The phase _process last drew (kicks up dust as a charge starts, mirrors too).
@@ -88,11 +97,13 @@ var _drawn_phase: int = Phase.CHASE
 
 
 func _ready() -> void:
-	var look := ActTheme.enemy_look("charger")
-	_animated = look == null
-	ActTheme.apply_look(self, look if look else WALK_FRAMES[0])
-	if look:
+	_themed_frames = ActTheme.enemy_frames("charger")
+	_animated = _themed_frames.is_empty()
+	var look: Texture2D = WALK_FRAMES[0] if _animated else _themed_frames[0]
+	ActTheme.apply_look(self, look)
+	if not _animated:
 		_lies_flat = look.get_width() > look.get_height()
+	_themed_t = randf() * THEMED_FRAME_TIME * _themed_frames.size()
 	super()
 	_sprite = get_node_or_null("Sprite2D") as Sprite2D
 	_shape = get_node_or_null("CollisionShape2D") as CollisionShape2D
@@ -193,6 +204,14 @@ func _process(delta: float) -> void:
 	if _animated:
 		_animate(delta)
 		return
+	if _themed_frames.size() > 1:
+		_themed_t += delta
+		var frame_time := THEMED_FRAME_TIME
+		if _phase == Phase.WINDUP:
+			frame_time = THEMED_WINDUP_FRAME_TIME
+		elif _phase == Phase.CHARGE:
+			frame_time = THEMED_CHARGE_FRAME_TIME
+		_sprite.texture = ActTheme.frame_at(_themed_frames, _themed_t, frame_time)
 	# The top of the image points along the charge; upright otherwise.
 	var turn := 0.0
 	var turn_speed := UPRIGHT_SPEED

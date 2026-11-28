@@ -38,10 +38,13 @@ extends RefCounted
 ## Theme name per act (0-based); "" = default art.
 const ACT_THEMES: Array[String] = ["", "ocean", "junkyard", "robot"]
 
-## Enemy looks per theme: kind -> the textures one is picked from at random
-## (each one still image). Kinds missing here keep their default (meadow)
-## art, which each enemy script preloads itself, animation frames and all
-## (the sprayer outside junkyard and robot, for one).
+## Enemy looks per theme: kind -> the looks one is picked from at random.
+## A look is one still Texture2D, or an Array of them: animation frames,
+## looped in order (repeat a frame to hold it or to swing back through it).
+## Only grunt, runner, brute and charger play frames (enemy_frames); other
+## kinds use a look's first frame. Kinds missing here keep their default (meadow) art,
+## which each enemy script preloads itself, animation frames and all (the
+## sprayer outside junkyard and robot, for one).
 const ENEMY_LOOKS := {
 	"junkyard": {
 		"grunt": [
@@ -64,16 +67,52 @@ const ENEMY_LOOKS := {
 	},
 	"ocean": {
 		"grunt": [
-			preload("res://assets/ocean/enemies/grunt-1.png"),
-			preload("res://assets/ocean/enemies/grunt-2.png"),
+			# The clownfish flicks its tail up and down.
+			[
+				preload("res://assets/ocean/enemies/grunt-1a.png"),
+				preload("res://assets/ocean/enemies/grunt-1b.png"),
+				preload("res://assets/ocean/enemies/grunt-1a.png"),
+				preload("res://assets/ocean/enemies/grunt-1c.png"),
+			],
+			# The green tang too.
+			[
+				preload("res://assets/ocean/enemies/grunt-2a.png"),
+				preload("res://assets/ocean/enemies/grunt-2b.png"),
+				preload("res://assets/ocean/enemies/grunt-2a.png"),
+				preload("res://assets/ocean/enemies/grunt-2c.png"),
+			],
 		],
-		"runner": [preload("res://assets/ocean/enemies/runner-1.png")],
+		"runner": [
+			# The tuna too.
+			[
+				preload("res://assets/ocean/enemies/runner-1a.png"),
+				preload("res://assets/ocean/enemies/runner-1b.png"),
+				preload("res://assets/ocean/enemies/runner-1a.png"),
+				preload("res://assets/ocean/enemies/runner-1c.png"),
+			],
+		],
 		"swarmling": [
 			preload("res://assets/ocean/enemies/swarmling-1.png"),
 			preload("res://assets/ocean/enemies/swarmling-2.png"),
 		],
-		"brute": [preload("res://assets/ocean/enemies/brute-1.png")],
-		"charger": [preload("res://assets/ocean/enemies/charger-1.png")],
+		"brute": [
+			# The hermit crab steps its legs in two alternating pairs.
+			[
+				preload("res://assets/ocean/enemies/brute-1a.png"),
+				preload("res://assets/ocean/enemies/brute-1b.png"),
+				preload("res://assets/ocean/enemies/brute-1c.png"),
+				preload("res://assets/ocean/enemies/brute-1d.png"),
+			],
+		],
+		"charger": [
+			# The swordfish flicks its tail (faster winding up and charging).
+			[
+				preload("res://assets/ocean/enemies/charger-1a.png"),
+				preload("res://assets/ocean/enemies/charger-1b.png"),
+				preload("res://assets/ocean/enemies/charger-1a.png"),
+				preload("res://assets/ocean/enemies/charger-1c.png"),
+			],
+		],
 		"bomber": [preload("res://assets/ocean/enemies/bomber-1.png")],
 		"splitter": [preload("res://assets/ocean/enemies/splitter-1.png")],
 		"shooter": [preload("res://assets/ocean/enemies/shooter-1.png")],
@@ -153,10 +192,21 @@ static func enemy_looks(kind: String) -> Array:
 	return ENEMY_LOOKS.get(current, {}).get(kind, [])
 
 
-## A random current-theme look for `kind`, or null for its default art.
+## A random current-theme look for `kind` (an animated look's first frame),
+## or null for its default art.
 static func enemy_look(kind: String) -> Texture2D:
+	var frames := enemy_frames(kind)
+	return frames[0] if not frames.is_empty() else null
+
+
+## A random current-theme look for `kind` as its animation frames (one for a
+## still image), or [] for its default art.
+static func enemy_frames(kind: String) -> Array:
 	var looks := enemy_looks(kind)
-	return looks.pick_random() if not looks.is_empty() else null
+	if looks.is_empty():
+		return []
+	var look: Variant = looks.pick_random()
+	return look if look is Array else [look]
 
 
 ## The current theme's environment texture for `role` (e.g. "block"),

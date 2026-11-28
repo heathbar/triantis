@@ -1,8 +1,9 @@
 extends Enemy
 ## Grunt: a plain chaser, drawn as a meadow beetle scuttling through its walk
-## frames (grunt-1a..f). Act-themed art (ActTheme) is one still image picked
-## at random. The collision rectangle is resized to the art's opaque pixels,
-## and the Sprite2D is uncentered with a whole-pixel offset that centres those
+## frames (grunt-1a..f). Act-themed art (ActTheme) is a look picked at
+## random: a still image, or frames (Braid act 2's clownfish flicks its
+## tail). The collision rectangle is resized to the art's opaque pixels, and
+## the Sprite2D is uncentered with a whole-pixel offset that centres those
 ## pixels on the grunt, so odd sizes don't land on half pixels.
 
 const ActTheme := preload("res://scripts/act_theme.gd")
@@ -19,24 +20,30 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadow/enemies/grunt-1e.png"),
 	preload("res://assets/meadow/enemies/grunt-1f.png"),
 ]
-## Seconds per walk frame (a scurry: quick little steps).
+## Seconds per walk frame (a scurry: quick little steps), and per frame of
+## act-themed art.
 const FRAME_TIME := 0.07
+const THEMED_FRAME_TIME := 0.15
 
 var _sprite: Sprite2D
 var _frames: Array = []
 var _walk := 0.0
+var _frame_time := FRAME_TIME
 
 
 func _ready() -> void:
 	_sprite = get_node_or_null("Sprite2D") as Sprite2D
 	if _sprite:
 		# Act-themed art (Braid act 2: fish), else the beetle's walk.
-		var texture: Texture2D = ActTheme.enemy_look("grunt")
-		_frames = [texture] if texture else FRAMES
+		_frames = ActTheme.enemy_frames("grunt")
+		if _frames.is_empty():
+			_frames = FRAMES
+		else:
+			_frame_time = THEMED_FRAME_TIME
 		ActTheme.apply_look(self, _frames[0])
 	super()
 	# Out of step with the others.
-	_walk = randf() * FRAME_TIME * _frames.size()
+	_walk = randf() * _frame_time * _frames.size()
 
 
 ## Elites tint the sprite (there's no ColorRect for the base class to recolour).
@@ -52,7 +59,7 @@ func _process(delta: float) -> void:
 	if _sprite == null:
 		return
 	_walk += delta
-	_sprite.texture = ActTheme.frame_at(_frames, _walk, FRAME_TIME)
+	_sprite.texture = ActTheme.frame_at(_frames, _walk, _frame_time)
 	# The art faces right: mirror it while heading left. Face the way it's
 	# walking, not the way a hit knocked it (see facing_x).
 	var facing := facing_x()

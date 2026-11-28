@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8xdxsoh62033"
-path="res://.godot/imported/charger-1.png-921a7608b9b933fcde328fb82a73d13a.ctex"
+uid="uid://cua2ecktk2fnp"
+path="res://.godot/imported/brute-1c.png-fad1dec07fe5b23b8f5ec5c2997dbe3c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ocean/enemies/charger-1.png"
-dest_files=["res://.godot/imported/charger-1.png-921a7608b9b933fcde328fb82a73d13a.ctex"]
+source_file="res://assets/ocean/enemies/brute-1c.png"
+dest_files=["res://.godot/imported/brute-1c.png-fad1dec07fe5b23b8f5ec5c2997dbe3c.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8lpdr5lu8mw8"
-path="res://.godot/imported/grunt-1.png-59da8cd9c028fc4a1fd9e3632445f063.ctex"
+uid="uid://dursw3xfp06fr"
+path="res://.godot/imported/brute-1a.png-679d3f4a56d2c9e18a2a211bb32433a2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ocean/enemies/grunt-1.png"
-dest_files=["res://.godot/imported/grunt-1.png-59da8cd9c028fc4a1fd9e3632445f063.ctex"]
+source_file="res://assets/ocean/enemies/brute-1a.png"
+dest_files=["res://.godot/imported/brute-1a.png-679d3f4a56d2c9e18a2a211bb32433a2.ctex"]
 
 [params]
 

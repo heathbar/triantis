@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cohs6d0ct5wxc"
-path="res://.godot/imported/runner-1.png-5bc0a72f4146893eb4ebcdc393f69c09.ctex"
+uid="uid://th46lv0av6di"
+path="res://.godot/imported/grunt-1a.png-0a81c19bc24f0bc62c7d2cb887a20356.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ocean/enemies/runner-1.png"
-dest_files=["res://.godot/imported/runner-1.png-5bc0a72f4146893eb4ebcdc393f69c09.ctex"]
+source_file="res://assets/ocean/enemies/grunt-1a.png"
+dest_files=["res://.godot/imported/grunt-1a.png-0a81c19bc24f0bc62c7d2cb887a20356.ctex"]
 
 [params]
 
