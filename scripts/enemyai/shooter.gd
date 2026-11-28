@@ -11,8 +11,8 @@ extends Enemy
 ## Art (meadow, the default): a scarecrow standing in its thistles, swaying
 ## (shooter-1a..c), that hops along on its pole (shooter-walk-1) while it
 ## moves, and fires thistle darts (shooter-dart-1a/b, see enemy_bullet.gd).
-## Other themes: assets/<theme>/enemies/shooter-1.png (ActTheme.ENEMY_LOOKS
-## "shooter"), one still image, firing glowing balls. Art faces right and is
+## Other themes: their ActTheme.ENEMY_LOOKS "shooter" art (a still image or
+## frames), firing glowing balls. Art faces right and is
 ## mirrored to face its aim. The scene's ColorRect is only a fallback.
 
 const ActTheme := preload("res://scripts/act_theme.gd")
@@ -56,6 +56,8 @@ const STAND_FRAME_TIME := 0.3
 const HOP_HEIGHT := 2.0
 const HOP_RATE := 3.0
 const MOVING_SPEED := 4.0
+## Seconds per frame of act-themed frames.
+const THEMED_FRAME_TIME := 0.15
 
 ## Half hearts each bullet costs.
 @export var bullet_damage := 1
@@ -77,12 +79,15 @@ var _anim := 0.0
 ## Where its last frame left it (mirrors are moved for them: they can't
 ## trust velocity), to tell standing from moving.
 var _last_position := Vector2.ZERO
+## Act-themed art's frames (one for a still image).
+var _themed_frames: Array = []
 
 
 func _ready() -> void:
 	super()
-	var look := ActTheme.enemy_look("shooter")
-	_animated = look == null
+	_themed_frames = ActTheme.enemy_frames("shooter")
+	_animated = _themed_frames.is_empty()
+	var look: Texture2D = null if _animated else _themed_frames[0]
 	_sprite = Sprite2D.new()
 	_sprite.name = "Sprite2D"
 	add_child(_sprite)
@@ -197,6 +202,9 @@ func _process(delta: float) -> void:
 		_sprite.flip_h = _aim.x < 0.0
 	if _sprite and _animated:
 		_animate(delta)
+	elif _sprite and _themed_frames.size() > 1:
+		_anim += delta
+		_sprite.texture = ActTheme.frame_at(_themed_frames, _anim, THEMED_FRAME_TIME)
 
 
 ## The scarecrow: swaying in its thistles when it stands, hopping along on

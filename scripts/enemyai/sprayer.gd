@@ -33,17 +33,20 @@ const WALK_FRAMES: Array[Texture2D] = [
 ]
 const OPEN_LOOK := preload("res://assets/meadow/enemies/sprayer-open-1.png")
 const SHUT_LOOK := preload("res://assets/meadow/enemies/sprayer-shut-1.png")
-## Seconds per walk frame.
+## Seconds per walk frame, and per frame of act-themed frames.
 const WALK_FRAME_TIME := 0.25
+const THEMED_FRAME_TIME := 0.15
 ## Act-themed bodies (ActTheme), by theme: where the art sits ("offset"),
 ## where the stream comes out ("nozzle", facing right) and the collision
 ## rectangle ("body", centred on the enemy). The stream art stays the same.
 ## Robot (act 4, 40x55): the canister is x 2-23, y 8-54 of the art; the
 ## cannon's muzzle ends at x 40, rows 25-30.
-## Junkyard (act 3, 24x44): the extinguisher's cylinder and valve are
-## x 6-21, y 4-43; the nozzle points right, ending at x 23, rows 0-2.
+## Junkyard (act 3, 24x45: a pixel of room on top for its hop): the
+## extinguisher's cylinder and valve are x 6-21, y 5-44; the nozzle points
+## right, ending at x 23, rows 1-3.
+## Themed frames play while it walks; it holds the first one while spraying.
 const THEMED_LAYOUTS := {
-	"junkyard": {"offset": Vector2(-13.0, -24.0), "nozzle": Vector2(10.0, -23.0), "body": Vector2(16.0, 40.0)},
+	"junkyard": {"offset": Vector2(-13.0, -25.0), "nozzle": Vector2(10.0, -23.0), "body": Vector2(16.0, 40.0)},
 	"robot": {"offset": Vector2(-13.0, -31.0), "nozzle": Vector2(27.0, -3.0), "body": Vector2(22.0, 44.0)},
 }
 ## The stream art's row that lines up with the straw (middle of its root).
@@ -112,6 +115,8 @@ var _nozzle_at := NOZZLE
 ## Drawn as the frog (default art), not a still act-themed body.
 var _animated := true
 var _walk := 0.0
+## Act-themed body's frames (one for a still image).
+var _themed_frames: Array = []
 
 
 func _ready() -> void:
@@ -121,10 +126,12 @@ func _ready() -> void:
 	_spray = get_node_or_null("Visual/Spray") as Sprite2D
 	var sprite_offset := SPRITE_OFFSET
 	var body := BODY
-	var look := ActTheme.enemy_look("sprayer")
+	var frames := ActTheme.enemy_frames("sprayer")
 	var layout: Dictionary = THEMED_LAYOUTS.get(ActTheme.current, {})
-	if look and not layout.is_empty():
+	if not frames.is_empty() and not layout.is_empty():
 		_animated = false
+		_themed_frames = frames
+		var look: Texture2D = frames[0]
 		sprite_offset = layout["offset"]
 		_nozzle_at = layout["nozzle"]
 		body = layout["body"]
@@ -306,6 +313,12 @@ func _process(delta: float) -> void:
 			_sprite.texture = OPEN_LOOK
 		else:
 			_sprite.texture = ActTheme.frame_at(WALK_FRAMES, _walk, WALK_FRAME_TIME)
+	elif _sprite and _themed_frames.size() > 1:
+		# Walking frames; holds still (the first, which the layout matches)
+		# while it sprays.
+		_walk += delta
+		_sprite.texture = _themed_frames[0] if frame >= 0 \
+				else ActTheme.frame_at(_themed_frames, _walk, THEMED_FRAME_TIME)
 	if _spray == null:
 		return
 	_spray.visible = frame >= 0

@@ -12,19 +12,25 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadow/enemies/swarmling-1b.png"),
 	preload("res://assets/meadow/enemies/swarmling-1c.png"),
 ]
-## Seconds per frame.
+## Seconds per frame, and per frame of act-themed art.
 const FRAME_TIME := 0.06
+const THEMED_FRAME_TIME := 0.1
 
 var _walk := 0.0
 var _sprite: Sprite2D
-## Its frames: FRAMES, or one still act-themed image.
+## Its frames: FRAMES, or act-themed art's (ActTheme.enemy_frames).
 var _frames: Array = []
+var _frame_time := FRAME_TIME
 
 
 func _ready() -> void:
-	# Act-themed art (Braid act 2: one still shrimp, no walk frames), else the wasp.
-	var themed := ActTheme.enemy_look("swarmling")
-	_frames = [themed] if themed else FRAMES
+	# Act-themed art (Braid act 2: a still shrimp; junkyard rats scurry), else
+	# the wasp.
+	_frames = ActTheme.enemy_frames("swarmling")
+	if _frames.is_empty():
+		_frames = FRAMES
+	else:
+		_frame_time = THEMED_FRAME_TIME
 	_sprite = get_node_or_null("Sprite2D") as Sprite2D
 	if _sprite:
 		var texture: Texture2D = _frames[0]
@@ -41,7 +47,7 @@ func _ready() -> void:
 	super()
 	# Start each one at a random point in the cycle so a swarm doesn't step
 	# in lockstep.
-	_walk = randf() * FRAME_TIME * _frames.size()
+	_walk = randf() * _frame_time * _frames.size()
 
 
 ## Elites tint the sprite (there's no ColorRect for the base class to recolour).
@@ -62,4 +68,4 @@ func _process(delta: float) -> void:
 	if facing != 0.0:
 		_sprite.flip_h = facing < 0.0
 	_walk += delta
-	_sprite.texture = ActTheme.frame_at(_frames, _walk, FRAME_TIME)
+	_sprite.texture = ActTheme.frame_at(_frames, _walk, _frame_time)

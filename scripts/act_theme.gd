@@ -41,29 +41,112 @@ const ACT_THEMES: Array[String] = ["", "ocean", "junkyard", "robot"]
 ## Enemy looks per theme: kind -> the looks one is picked from at random.
 ## A look is one still Texture2D, or an Array of them: animation frames,
 ## looped in order (repeat a frame to hold it or to swing back through it).
-## Only grunt, runner, brute and charger play frames (enemy_frames); other
-## kinds use a look's first frame. Kinds missing here keep their default (meadow) art,
+## Every kind plays its frames (enemy_frames). Kinds missing here keep their default (meadow) art,
 ## which each enemy script preloads itself, animation frames and all (the
 ## sprayer outside junkyard and robot, for one).
 const ENEMY_LOOKS := {
 	"junkyard": {
 		"grunt": [
-			preload("res://assets/junkyard/enemies/grunt-1.png"),
-			preload("res://assets/junkyard/enemies/grunt-2.png"),
-			preload("res://assets/junkyard/enemies/grunt-3.png"),
+			# Cans step along; the oil drum waddles.
+			[
+				preload("res://assets/junkyard/enemies/grunt-1a.png"),
+				preload("res://assets/junkyard/enemies/grunt-1b.png"),
+				preload("res://assets/junkyard/enemies/grunt-1c.png"),
+				preload("res://assets/junkyard/enemies/grunt-1d.png"),
+			],
+			[
+				preload("res://assets/junkyard/enemies/grunt-2a.png"),
+				preload("res://assets/junkyard/enemies/grunt-2b.png"),
+				preload("res://assets/junkyard/enemies/grunt-2c.png"),
+				preload("res://assets/junkyard/enemies/grunt-2d.png"),
+			],
+			[
+				preload("res://assets/junkyard/enemies/grunt-3a.png"),
+				preload("res://assets/junkyard/enemies/grunt-3b.png"),
+				preload("res://assets/junkyard/enemies/grunt-3c.png"),
+				preload("res://assets/junkyard/enemies/grunt-3d.png"),
+			],
 		],
 		"swarmling": [
-			preload("res://assets/junkyard/enemies/swarmling-1.png"),
-			preload("res://assets/junkyard/enemies/swarmling-2.png"),
-			preload("res://assets/junkyard/enemies/swarmling-3.png"),
+			# Rats scurry, flicking their tails.
+			[
+				preload("res://assets/junkyard/enemies/swarmling-1a.png"),
+				preload("res://assets/junkyard/enemies/swarmling-1b.png"),
+				preload("res://assets/junkyard/enemies/swarmling-1c.png"),
+				preload("res://assets/junkyard/enemies/swarmling-1d.png"),
+			],
+			[
+				preload("res://assets/junkyard/enemies/swarmling-2a.png"),
+				preload("res://assets/junkyard/enemies/swarmling-2b.png"),
+				preload("res://assets/junkyard/enemies/swarmling-2c.png"),
+				preload("res://assets/junkyard/enemies/swarmling-2d.png"),
+			],
+			[
+				preload("res://assets/junkyard/enemies/swarmling-3a.png"),
+				preload("res://assets/junkyard/enemies/swarmling-3b.png"),
+				preload("res://assets/junkyard/enemies/swarmling-3c.png"),
+				preload("res://assets/junkyard/enemies/swarmling-3d.png"),
+			],
 		],
-		"runner": [preload("res://assets/junkyard/enemies/runner-1.png")],
-		"brute": [preload("res://assets/junkyard/enemies/brute-1.png")],
-		"charger": [preload("res://assets/junkyard/enemies/charger-1.png")],
-		"bomber": [preload("res://assets/junkyard/enemies/bomber-1.png")],
-		"splitter": [preload("res://assets/junkyard/enemies/splitter-1.png")],
-		"shooter": [preload("res://assets/junkyard/enemies/shooter-1.png")],
-		"sprayer": [preload("res://assets/junkyard/enemies/sprayer-1.png")],
+		"runner": [
+			[
+				preload("res://assets/junkyard/enemies/runner-1a.png"),
+				preload("res://assets/junkyard/enemies/runner-1b.png"),
+				preload("res://assets/junkyard/enemies/runner-1c.png"),
+				preload("res://assets/junkyard/enemies/runner-1d.png"),
+			],
+		],
+		"brute": [
+			[
+				preload("res://assets/junkyard/enemies/brute-1a.png"),
+				preload("res://assets/junkyard/enemies/brute-1b.png"),
+				preload("res://assets/junkyard/enemies/brute-1c.png"),
+				preload("res://assets/junkyard/enemies/brute-1d.png"),
+			],
+		],
+		"charger": [
+			# The fridge waddles.
+			[
+				preload("res://assets/junkyard/enemies/charger-1a.png"),
+				preload("res://assets/junkyard/enemies/charger-1b.png"),
+				preload("res://assets/junkyard/enemies/charger-1c.png"),
+				preload("res://assets/junkyard/enemies/charger-1d.png"),
+			],
+		],
+		"bomber": [
+			# The TV crackles with static.
+			[
+				preload("res://assets/junkyard/enemies/bomber-1a.png"),
+				preload("res://assets/junkyard/enemies/bomber-1b.png"),
+				preload("res://assets/junkyard/enemies/bomber-1c.png"),
+				preload("res://assets/junkyard/enemies/bomber-1d.png"),
+			],
+		],
+		"splitter": [
+			# The garbage truck rumbles.
+			[
+				preload("res://assets/junkyard/enemies/splitter-1a.png"),
+				preload("res://assets/junkyard/enemies/splitter-1b.png"),
+			],
+		],
+		"shooter": [
+			# The drill waddles.
+			[
+				preload("res://assets/junkyard/enemies/shooter-1a.png"),
+				preload("res://assets/junkyard/enemies/shooter-1b.png"),
+				preload("res://assets/junkyard/enemies/shooter-1c.png"),
+				preload("res://assets/junkyard/enemies/shooter-1d.png"),
+			],
+		],
+		"sprayer": [
+			# The extinguisher hops.
+			[
+				preload("res://assets/junkyard/enemies/sprayer-1a.png"),
+				preload("res://assets/junkyard/enemies/sprayer-1a.png"),
+				preload("res://assets/junkyard/enemies/sprayer-1b.png"),
+				preload("res://assets/junkyard/enemies/sprayer-1b.png"),
+			],
+		],
 	},
 	"ocean": {
 		"grunt": [
@@ -119,27 +202,120 @@ const ENEMY_LOOKS := {
 	},
 	"robot": {
 		"grunt": [
-			preload("res://assets/robot/enemies/grunt-1.png"),
-			preload("res://assets/robot/enemies/grunt-2.png"),
-			preload("res://assets/robot/enemies/grunt-3.png"),
+			# Walkers step; the tracked dome rumbles.
+			[
+				preload("res://assets/robot/enemies/grunt-1a.png"),
+				preload("res://assets/robot/enemies/grunt-1b.png"),
+				preload("res://assets/robot/enemies/grunt-1c.png"),
+				preload("res://assets/robot/enemies/grunt-1d.png"),
+			],
+			[
+				preload("res://assets/robot/enemies/grunt-2a.png"),
+				preload("res://assets/robot/enemies/grunt-2b.png"),
+			],
+			[
+				preload("res://assets/robot/enemies/grunt-3a.png"),
+				preload("res://assets/robot/enemies/grunt-3b.png"),
+				preload("res://assets/robot/enemies/grunt-3c.png"),
+				preload("res://assets/robot/enemies/grunt-3d.png"),
+			],
 		],
-		"runner": [preload("res://assets/robot/enemies/runner-1.png")],
+		"runner": [
+			# The drone hovers up and down.
+			[
+				preload("res://assets/robot/enemies/runner-1a.png"),
+				preload("res://assets/robot/enemies/runner-1a.png"),
+				preload("res://assets/robot/enemies/runner-1b.png"),
+				preload("res://assets/robot/enemies/runner-1b.png"),
+			],
+		],
 		"swarmling": [
-			preload("res://assets/robot/enemies/swarmling-1.png"),
-			preload("res://assets/robot/enemies/swarmling-2.png"),
-			preload("res://assets/robot/enemies/swarmling-3.png"),
+			[
+				preload("res://assets/robot/enemies/swarmling-1a.png"),
+				preload("res://assets/robot/enemies/swarmling-1b.png"),
+				preload("res://assets/robot/enemies/swarmling-1c.png"),
+				preload("res://assets/robot/enemies/swarmling-1d.png"),
+			],
+			[
+				preload("res://assets/robot/enemies/swarmling-2a.png"),
+				preload("res://assets/robot/enemies/swarmling-2b.png"),
+				preload("res://assets/robot/enemies/swarmling-2c.png"),
+				preload("res://assets/robot/enemies/swarmling-2d.png"),
+			],
+			[
+				preload("res://assets/robot/enemies/swarmling-3a.png"),
+				preload("res://assets/robot/enemies/swarmling-3b.png"),
+				preload("res://assets/robot/enemies/swarmling-3c.png"),
+				preload("res://assets/robot/enemies/swarmling-3d.png"),
+			],
 		],
-		"brute": [preload("res://assets/robot/enemies/brute-1.png")],
-		"charger": [preload("res://assets/robot/enemies/charger-1.png")],
+		"brute": [
+			[
+				preload("res://assets/robot/enemies/brute-1a.png"),
+				preload("res://assets/robot/enemies/brute-1b.png"),
+				preload("res://assets/robot/enemies/brute-1c.png"),
+				preload("res://assets/robot/enemies/brute-1d.png"),
+			],
+		],
+		"charger": [
+			# The rocket's exhaust flickers.
+			[
+				preload("res://assets/robot/enemies/charger-1a.png"),
+				preload("res://assets/robot/enemies/charger-1b.png"),
+				preload("res://assets/robot/enemies/charger-1c.png"),
+				preload("res://assets/robot/enemies/charger-1d.png"),
+			],
+		],
 		"bomber": [
-			preload("res://assets/robot/enemies/bomber-1.png"),
-			preload("res://assets/robot/enemies/bomber-2.png"),
-			preload("res://assets/robot/enemies/bomber-3.png"),
-			preload("res://assets/robot/enemies/bomber-4.png"),
+			[
+				preload("res://assets/robot/enemies/bomber-1a.png"),
+				preload("res://assets/robot/enemies/bomber-1b.png"),
+				preload("res://assets/robot/enemies/bomber-1c.png"),
+				preload("res://assets/robot/enemies/bomber-1d.png"),
+			],
+			[
+				preload("res://assets/robot/enemies/bomber-2a.png"),
+				preload("res://assets/robot/enemies/bomber-2b.png"),
+				preload("res://assets/robot/enemies/bomber-2c.png"),
+				preload("res://assets/robot/enemies/bomber-2d.png"),
+			],
+			[
+				preload("res://assets/robot/enemies/bomber-3a.png"),
+				preload("res://assets/robot/enemies/bomber-3b.png"),
+				preload("res://assets/robot/enemies/bomber-3c.png"),
+				preload("res://assets/robot/enemies/bomber-3d.png"),
+			],
+			[
+				preload("res://assets/robot/enemies/bomber-4a.png"),
+				preload("res://assets/robot/enemies/bomber-4b.png"),
+				preload("res://assets/robot/enemies/bomber-4c.png"),
+				preload("res://assets/robot/enemies/bomber-4d.png"),
+			],
 		],
-		"splitter": [preload("res://assets/robot/enemies/splitter-1.png")],
-		"shooter": [preload("res://assets/robot/enemies/shooter-1.png")],
-		"sprayer": [preload("res://assets/robot/enemies/sprayer-1.png")],
+		"splitter": [
+			[
+				preload("res://assets/robot/enemies/splitter-1a.png"),
+				preload("res://assets/robot/enemies/splitter-1b.png"),
+				preload("res://assets/robot/enemies/splitter-1c.png"),
+				preload("res://assets/robot/enemies/splitter-1d.png"),
+			],
+		],
+		"shooter": [
+			[
+				preload("res://assets/robot/enemies/shooter-1a.png"),
+				preload("res://assets/robot/enemies/shooter-1b.png"),
+				preload("res://assets/robot/enemies/shooter-1c.png"),
+				preload("res://assets/robot/enemies/shooter-1d.png"),
+			],
+		],
+		"sprayer": [
+			[
+				preload("res://assets/robot/enemies/sprayer-1a.png"),
+				preload("res://assets/robot/enemies/sprayer-1b.png"),
+				preload("res://assets/robot/enemies/sprayer-1c.png"),
+				preload("res://assets/robot/enemies/sprayer-1d.png"),
+			],
+		],
 	},
 }
 

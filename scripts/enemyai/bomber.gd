@@ -43,6 +43,8 @@ const CLOUD_FRAMES: Array[Texture2D] = [
 ## The spore cloud: seconds on its first frame, then fading out on its second.
 const CLOUD_BURST := 0.15
 const CLOUD_FADE := 0.6
+## Seconds per frame of act-themed frames (the junkyard TV's static...).
+const THEMED_FRAME_TIME := 0.12
 const WARNING_COLOR := Color(1.0, 0.4, 0.1, 0.5)
 const FUSE_TINT := Color(1.0, 0.25, 0.2)
 ## Themes whose bomber rocks gently from side to side (Braid act 2's sea mine,
@@ -64,14 +66,19 @@ var _sprite: Sprite2D
 var _sprite_scale := Vector2.ONE
 ## Drawn with act-themed art (Braid act 2: a sea mine), not the default.
 var _themed := false
+## Act-themed art's frames (one for a still image), and where it is in them.
+var _themed_frames: Array = []
+var _themed_t := 0.0
 ## Rocks from side to side (ROCK_THEMES), and where it is in its sway.
 var _rocks := false
 var _rock := 0.0
 
 
 func _ready() -> void:
-	var look := ActTheme.enemy_look("bomber")
-	_themed = look != null
+	_themed_frames = ActTheme.enemy_frames("bomber")
+	_themed = not _themed_frames.is_empty()
+	var look: Texture2D = _themed_frames[0] if _themed else null
+	_themed_t = randf() * THEMED_FRAME_TIME * _themed_frames.size()
 	_rocks = ActTheme.current in ROCK_THEMES
 	_rock = randf() * ROCK_PERIOD  # Out of step with the others.
 	ActTheme.apply_look(self, look if look else LOOK)
@@ -185,6 +192,9 @@ func _process(delta: float) -> void:
 		_fuse = maxf(_fuse - delta, 0.0)
 	if _sprite == null:
 		return
+	if _themed_frames.size() > 1:
+		_themed_t += delta
+		_sprite.texture = ActTheme.frame_at(_themed_frames, _themed_t, THEMED_FRAME_TIME)
 	# (Round, so it never turns; some rock, see ROCK_THEMES.)
 	if _rocks:
 		_rock += delta
