@@ -34,7 +34,7 @@ const BOSSES := {
 	"lighthouse": {"id": "lighthouse", "name": "The Lighthouse",
 		"epithet": "It never looks away first", "color": Color(1.0, 0.82, 0.3),
 		"script": "res://scripts/bosses/lighthouse.gd",
-		"summary": "Its back is the weak spot. It turns on whoever hurts it most."},
+		"summary": "Its front can't be hurt. Get behind it while the light is on."},
 	"fruit_bowl": {"id": "fruit_bowl", "name": "The Fruit Bowl",
 		"epithet": "Part of a balanced diet", "color": Color(0.36, 0.52, 0.95),
 		"script": "res://scripts/bosses/fruit_bowl.gd",

@@ -68,24 +68,14 @@ const ENEMY_LOOKS := {
 			],
 		],
 		"swarmling": [
-			# Rats scurry, flicking their tails.
 			[
 				preload("res://assets/junkyard/enemies/swarmling-1a.png"),
-				preload("res://assets/junkyard/enemies/swarmling-1b.png"),
-				preload("res://assets/junkyard/enemies/swarmling-1c.png"),
-				preload("res://assets/junkyard/enemies/swarmling-1d.png"),
 			],
 			[
 				preload("res://assets/junkyard/enemies/swarmling-2a.png"),
-				preload("res://assets/junkyard/enemies/swarmling-2b.png"),
-				preload("res://assets/junkyard/enemies/swarmling-2c.png"),
-				preload("res://assets/junkyard/enemies/swarmling-2d.png"),
 			],
 			[
 				preload("res://assets/junkyard/enemies/swarmling-3a.png"),
-				preload("res://assets/junkyard/enemies/swarmling-3b.png"),
-				preload("res://assets/junkyard/enemies/swarmling-3c.png"),
-				preload("res://assets/junkyard/enemies/swarmling-3d.png"),
 			],
 		],
 		"runner": [
@@ -272,24 +262,6 @@ const ENEMY_LOOKS := {
 				preload("res://assets/robot/enemies/bomber-1b.png"),
 				preload("res://assets/robot/enemies/bomber-1c.png"),
 				preload("res://assets/robot/enemies/bomber-1d.png"),
-			],
-			[
-				preload("res://assets/robot/enemies/bomber-2a.png"),
-				preload("res://assets/robot/enemies/bomber-2b.png"),
-				preload("res://assets/robot/enemies/bomber-2c.png"),
-				preload("res://assets/robot/enemies/bomber-2d.png"),
-			],
-			[
-				preload("res://assets/robot/enemies/bomber-3a.png"),
-				preload("res://assets/robot/enemies/bomber-3b.png"),
-				preload("res://assets/robot/enemies/bomber-3c.png"),
-				preload("res://assets/robot/enemies/bomber-3d.png"),
-			],
-			[
-				preload("res://assets/robot/enemies/bomber-4a.png"),
-				preload("res://assets/robot/enemies/bomber-4b.png"),
-				preload("res://assets/robot/enemies/bomber-4c.png"),
-				preload("res://assets/robot/enemies/bomber-4d.png"),
 			],
 		],
 		"splitter": [

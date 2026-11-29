@@ -1,0 +1,148 @@
+extends "res://tests/test_case.gd"
+## The Lighthouse's shield and turning (scripts/bosses/lighthouse.gd).
+
+const Lighthouse := preload("res://scripts/bosses/lighthouse.gd")
+const BossBody := preload("res://scripts/bosses/boss_body.gd")
+const Fence := preload("res://scripts/bosses/lighthouse_fence.gd")
+
+
+## A Lighthouse at the origin facing right (+x), not in a game.
+func _tower() -> Node:
+	var lh: Node = Lighthouse.new()
+	lh.body = BossBody.new()
+	lh.body.boss = lh
+	lh.angle = 0.0
+	lh.goal = 0.0
+	return lh
+
+
+func _free(lh: Node) -> void:
+	lh.body.free()
+	lh.free()
+
+
+func test_whole_front_half_is_shielded() -> void:
+	var lh := _tower()
+	for deg in [0.0, 45.0, -80.0, 89.0, -89.0]:
+		check_eq(lh.side_multiplier(Vector2.from_angle(deg_to_rad(deg)) * 100.0), 0.0,
+			"%d deg off its facing does nothing" % deg)
+	check_eq(lh.side_multiplier(Vector2.from_angle(deg_to_rad(100.0)) * 100.0), 1.0, "side strip: normal")
+	check_eq(lh.side_multiplier(Vector2(-100, 0)), Lighthouse.WEAK_MULT, "straight behind: weak spot")
+	_free(lh)
+
+
+func test_blocked_hit_does_nothing() -> void:
+	var lh := _tower()
+	lh.body.flash = BossBody.HIT_FLASH
+	lh.on_body_hit(lh.body, 50, null, Vector2(60, 5), false)
+	check_eq(lh.body.flash, 0.0, "no hit flash")
+	check(lh._pending.is_empty(), "no damage queued")
+	check(lh._pending_threat.is_empty(), "no threat")
+	check_eq(lh._sparks.size(), 1, "a spark where it hit")
+	_free(lh)
+
+
+func test_turns_slower_lit_than_dark() -> void:
+	check(Lighthouse.LIT_TURN < 1.0, "lit: slower than base")
+	check(Lighthouse.DARK_TURN > 2.0, "dark: much faster")
+	var lh := _tower()
+	lh.elapsed = Lighthouse.FIRST_CYCLE + 0.1
+	check(lh.is_lit(), "warning line counts as lit")
+	lh.elapsed = Lighthouse.FIRST_CYCLE + Lighthouse.CHARGE + 0.1
+	check(lh.is_lit(), "beam counts as lit")
+	lh.elapsed = Lighthouse.FIRST_CYCLE + Lighthouse.CHARGE + Lighthouse.FIRE + 0.1
+	check(not lh.is_lit(), "off after the beam")
+	_free(lh)
+
+
+func test_lamp_breaks_loose_at_half_health() -> void:
+	var lh := _tower()
+	lh.max_hp = 1000
+	lh.hp = 1000
+	lh.elapsed = 30.0
+	lh.angle = 1.0
+	lh.apply_damage(0, 499, 0)
+	check(lh.stage_two_at < 0.0, "above half: still stage one")
+	lh.apply_damage(0, 1, 0)
+	check_eq(lh.stage_two_at, 30.0, "half health: the lamp breaks")
+	check_eq(lh.beam_angle, 1.0, "the loose beam starts where it faced")
+	check(lh.is_breaking() and not lh.is_firing(), "reeling: no beam")
+	check_eq(lh.side_multiplier(Vector2.from_angle(1.0) * 100.0), 0.0, "shield still up")
+	check_eq(lh.hit_multiplier(lh.body, Vector2.from_angle(1.0) * 100.0), Lighthouse.VENT_MULT,
+		"while reeling the front can be hit")
+	# Past the break (and clear of any vent).
+	lh.elapsed = 30.0 + Lighthouse.BREAK_TIME + 0.5
+	if lh.is_venting():
+		lh.elapsed += Lighthouse.VENT_LENGTH
+	check(lh.in_stage_two() and lh.is_firing() and lh.is_lit(), "the beam stays on")
+	check(not lh.is_charging(), "no warning line in stage two")
+	_free(lh)
+
+
+func test_loose_beam_sweeps_then_reverses() -> void:
+	var lh := _tower()
+	lh.stage_two_at = 10.0
+	lh.beam_angle = 2.0
+	lh.elapsed = 10.0 + Lighthouse.BREAK_TIME + 1.0
+	check_eq(lh.sweep_direction(), 1.0, "starts clockwise")
+	check(not lh.is_reversing_soon(), "no flicker early on")
+	check_near(lh.beam_dir().angle(), 2.0, "beam follows the lamp, not the facing")
+	lh.elapsed = 10.0 + Lighthouse.BREAK_TIME + Lighthouse.REVERSE_EVERY - 0.2
+	check(lh.is_reversing_soon(), "flickers before reversing")
+	lh.elapsed += 0.4
+	check_eq(lh.sweep_direction(), -1.0, "then sweeps back")
+	check(Lighthouse.ENRAGED_SWEEP > Lighthouse.SWEEP_SPEED, "faster enraged")
+	_free(lh)
+
+
+func test_stage_two_reaches_other_squads() -> void:
+	var host := _tower()
+	host.max_hp = 100
+	host.hp = 40
+	host.stage_two_at = 12.0
+	host.beam_angle = -0.5
+	var joiner := _tower()
+	joiner.apply_boss_state(host.boss_state())
+	check_eq(joiner.stage_two_at, 12.0, "stage two start shared")
+	check_eq(joiner.beam_angle, -0.5, "beam angle shared")
+	_free(host)
+	_free(joiner)
+
+
+func test_logs_rise_in_front_and_sink_behind() -> void:
+	var f := Fence.new()
+	f.tick(1.0, 0.0, Lighthouse.FRONT_ARC, true)
+	check(f.shields(0.0), "logs up straight ahead")
+	check(f.shields(deg_to_rad(85.0)) and f.shields(deg_to_rad(-85.0)), "logs up to either side")
+	check(not f.shields(deg_to_rad(110.0)) and not f.shields(PI), "logs down behind")
+	# It turns a little: a log rises at one end as one sinks at the other.
+	var front := Fence.nearest(deg_to_rad(90.0))
+	var back := Fence.nearest(deg_to_rad(-90.0))
+	f.tick(Fence.RISE_TIME * 0.5, deg_to_rad(15.0), Lighthouse.FRONT_ARC, true)
+	check(f.heights[Fence.nearest(deg_to_rad(105.0))] > 0.0, "the next log starts rising")
+	check(f.heights[back] < 1.0, "the far end's log starts sinking")
+	check_eq(f.heights[front], 1.0, "the rest stay up")
+	f.tick(1.0, 0.0, Lighthouse.FRONT_ARC, false)
+	check(not f.shields(0.0), "all down while venting")
+
+
+func test_rising_logs_push_players_out() -> void:
+	var f := Fence.new()
+	var inside_front := Node2D.new()
+	var inside_back := Node2D.new()
+	var against := Node2D.new()
+	for n in [inside_front, inside_back, against]:
+		add_child(n)
+	inside_front.position = Vector2(60, 0)
+	inside_back.position = Vector2(-60, 0)
+	against.position = Vector2(Fence.RADIUS + Fence.REACH, 0)
+	f.tick(1.0, 0.0, Lighthouse.FRONT_ARC, true)
+	var clear := Fence.RADIUS + Fence.REACH + Fence.PLAYER_REACH
+	f.push([inside_front, inside_back, against], Vector2.ZERO, 1.0 / 60.0)
+	check(inside_front.position.x > 60.0 and inside_front.position.x < clear, "shoved, not teleported")
+	for i in 30:
+		f.push([inside_front, inside_back, against], Vector2.ZERO, 1.0 / 60.0)
+	check_near(inside_front.position.x, clear, "pushed out past the logs")
+	check_near(inside_front.position.y, 0.0, "straight out")
+	check_near(against.position.x, clear, "can't lean into a log from outside")
+	check_eq(inside_back.position, Vector2(-60, 0), "nothing behind it moves")
