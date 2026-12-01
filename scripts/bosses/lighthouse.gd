@@ -59,7 +59,7 @@ extends Boss
 
 ## The building and the near rocks (players are kept out of this).
 const RADIUS := 36.0
-const DEFAULT_HEALTH := 6000
+const DEFAULT_HEALTH := 7200
 const ENRAGE_AT := 80.0
 
 const FRONT_ARC := deg_to_rad(90.0)

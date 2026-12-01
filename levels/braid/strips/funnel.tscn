@@ -80,6 +80,15 @@ collision_mask = 0
 script = ExtResource("2_block")
 size = Vector2(24, 48)
 
+[node name="Block11" type="StaticBody2D" parent="." unique_id=1273665652]
+texture_repeat = 2
+position = Vector2(1128, 296)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(48, 48)
+variant = 3
+
 [node name="Block6" type="StaticBody2D" parent="." unique_id=531239559]
 texture_repeat = 2
 position = Vector2(700, 230)

@@ -49,5 +49,5 @@ enemy_health_multiplier = 4.0
 enemy_speed_multiplier = 1.45
 base_elite_chance = 0.16
 boss_id = "crusher"
-boss_health = 5600
+boss_health = 6720
 completion_bonus = 35

@@ -15,6 +15,9 @@ extends CanvasLayer
 ##
 ## Mouse: click the prompt to continue (only the prompt, so a held fire button
 ## can't skip the screen); click the < / > arrows to flip end-of-run pages.
+##
+## End of the run with `high_scores` given: continuing opens the high score
+## screen (high_score_screen.gd) first, and `continued` waits for that.
 
 signal continued
 
@@ -22,6 +25,7 @@ const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const CharacterClasses := preload("res://scripts/character_classes.gd")
+const HighScoreScreen := preload("res://scripts/ui/high_score_screen.gd")
 
 ## Seconds before input is accepted.
 const INPUT_DELAY := 1.0
@@ -73,6 +77,11 @@ var _menu := MenuInput.new()
 ## False for the first INPUT_DELAY of the end-of-run screen: movement still
 ## held from the game (stick, D-pad, keys) mustn't flip it off page 1.
 var _can_flip := false
+## End of the run: the high score screen to show on continuing, as
+## {"subtitle", "table", "new_ids"} (see HighScoreScreen.show_table), and
+## the prompt it shows (the one the run passed in). Empty: none.
+var _high_scores := {}
+var _high_score_prompt := ""
 
 
 func _init() -> void:
@@ -134,8 +143,15 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 ## player's unspent resources count down to 0 while their score counts up by
 ## `points_per_resource` each. Other squads' results can arrive later
 ## (add_results); their pages say they're waiting until then.
+## `high_scores` (optional, see _high_scores): continuing shows that table
+## next, with `prompt`; this screen's prompt then just leads to it.
 func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
-		prompt: String, points_per_resource: float, squads: Array[Dictionary]) -> void:
+		prompt: String, points_per_resource: float, squads: Array[Dictionary],
+		high_scores := {}) -> void:
+	_high_scores = high_scores
+	if not _high_scores.is_empty():
+		_high_score_prompt = prompt
+		prompt = "Press %s for high scores" % ("{B}" if back_only else "{A}")
 	_points_per_resource = points_per_resource
 	_squads = squads
 	for squad in _squads:
@@ -211,8 +227,24 @@ func _continue() -> void:
 	if not _accepting:
 		return
 	_accepting = false
+	if not _high_scores.is_empty():
+		await _show_high_scores()
 	continued.emit()
 	queue_free()
+
+
+## Swaps this screen for the high score table until that's dismissed.
+func _show_high_scores() -> void:
+	visible = false
+	set_process_input(false)
+	if _tween:
+		_tween.kill()
+	var screen := HighScoreScreen.new()
+	screen.back_only = back_only
+	add_sibling(screen)
+	screen.show_table(_high_scores["subtitle"], _high_scores["table"],
+		_high_scores["new_ids"], _high_score_prompt)
+	await screen.continued
 
 
 func _allow_flip() -> void:

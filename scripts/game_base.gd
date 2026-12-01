@@ -18,6 +18,7 @@ const PLAYER_SCENE := preload("res://scenenodethings/player.tscn")
 const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
+const HighScores := preload("res://scripts/high_scores.gd")
 const CampfireWait := preload("res://scripts/ui/campfire_wait.gd")
 const ResourcePickup := preload("res://scripts/resource_pickup.gd")
 ## The difficulty curve both modes share (sets each wave's enemy health).
@@ -165,6 +166,12 @@ func _prepare_enemy(_enemy: Enemy) -> void:
 ## POINTS_PER_LEFTOVER_RESOURCE times it.
 func score_multiplier() -> float:
 	return 1.0
+
+
+## Whether this run's scores go in the local high score tables
+## (scripts/high_scores.gd). Test runs (Boss Test, strip tests) say no.
+func _records_high_scores() -> bool:
+	return not Global.dummy_squad
 
 
 ## One of our players killed one of our enemies at `at` (after the points and
@@ -456,8 +463,38 @@ func _show_final_summary(title: String, title_color: Color, subtitle: String,
 	add_child(summary)
 	_final_summary = summary
 	summary.show_final(title, title_color, subtitle, bonus, prompt,
-		POINTS_PER_LEFTOVER_RESOURCE * score_multiplier(), pages)
+		POINTS_PER_LEFTOVER_RESOURCE * score_multiplier(), pages, _record_high_scores())
 	return summary
+
+
+## Saves each of our players' final score (after the cash-in) to this mode's
+## local high score table. Returns what the high score screen needs (see
+## WaveSummary._high_scores), or {} if this run doesn't count. The sandbox
+## character's hand-set kit never counts.
+func _record_high_scores() -> Dictionary:
+	if not _records_high_scores():
+		return {}
+	var entries := []
+	for player in all_players:
+		if player.class_id == "custom":
+			continue
+		entries.append({
+			"name": player.display_name(),
+			"points": player.points,
+			"class": player.class_id,
+			"skin": player.skin,
+			"color": player.color,
+		})
+	if entries.is_empty():
+		return {}
+	var mode := Global.current_mode()
+	var new_ids := HighScores.record(mode, entries)
+	var mode_name := Global.mode_name(mode)
+	return {
+		"subtitle": mode_name if mode == Global.MODE_BRAID else "Arena: %s" % mode_name,
+		"table": HighScores.load_table(mode),
+		"new_ids": new_ids,
+	}
 
 
 func _on_squad_final_results(squad: int, results: Dictionary) -> void:

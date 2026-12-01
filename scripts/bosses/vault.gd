@@ -91,7 +91,7 @@ const FENCE_BUZZER := preload("res://assets/robot/boss/fence_buzzer.ogg")
 const PICK_CLICK := preload("res://assets/robot/boss/pick_click.ogg")
 
 const RADIUS := 30.0
-const DEFAULT_HEALTH := 20000
+const DEFAULT_HEALTH := 24000
 const ENRAGE_AT := 240.0
 
 ## Seconds the wall stays down, and the most of its full health a window can

@@ -23,6 +23,6 @@ opening_spawn = 2
 enemy_health_multiplier = 1.5
 enemy_speed_multiplier = 1.16
 boss_id = "fruit_bowl"
-boss_health = 2890
+boss_health = 3468
 completion_bonus = 15
 bonus_hearts = 1

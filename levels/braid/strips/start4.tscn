@@ -1,0 +1,59 @@
+[gd_scene format=3 uid="uid://cc345wwfkwp0a"]
+
+[ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_ki1t8"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_pusxy"]
+
+[node name="Start" type="Node2D" unique_id=1065170871]
+script = ExtResource("1_ki1t8")
+length = 640.0
+zone = "start"
+
+[node name="Block1" type="StaticBody2D" parent="." unique_id=2064395811]
+texture_repeat = 2
+position = Vector2(256, 73)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_pusxy")
+size = Vector2(48, 24)
+
+[node name="Block2" type="StaticBody2D" parent="." unique_id=1142461748]
+texture_repeat = 2
+position = Vector2(280, 97)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_pusxy")
+size = Vector2(48, 24)
+
+[node name="Block4" type="StaticBody2D" parent="." unique_id=1938415603]
+texture_repeat = 2
+position = Vector2(304, 121)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_pusxy")
+size = Vector2(48, 24)
+
+[node name="Block5" type="StaticBody2D" parent="." unique_id=1335448949]
+texture_repeat = 2
+position = Vector2(328, 145)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_pusxy")
+size = Vector2(48, 24)
+
+[node name="Block3" type="StaticBody2D" parent="." unique_id=1626885469]
+texture_repeat = 2
+position = Vector2(102, 296)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_pusxy")
+size = Vector2(48, 48)
+variant = 3
+
+[node name="Block6" type="StaticBody2D" parent="." unique_id=412213232]
+texture_repeat = 2
+position = Vector2(494, 74)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_pusxy")
+size = Vector2(48, 48)
+variant = 3

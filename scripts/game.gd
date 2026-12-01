@@ -640,6 +640,11 @@ func squad_failed_objective(reason: String) -> void:
 			player.take_hit(player.health, player.global_position)
 
 
+## Boss Tests are practice: no high scores.
+func _records_high_scores() -> bool:
+	return super() and not boss_test
+
+
 ## The run is lost: the same score summary as a victory (unspent resources
 ## cashed in), minus the wave bonus.
 func _game_over(subtitle: String, prompt: String = "Press {B} to return to menu") -> void:

@@ -44,11 +44,11 @@ const GLASS_SHINE := Color(0.85, 0.95, 1.0, 0.6)
 ## Which of the act's block textures a wall uses: 1 = block-1.png,
 ## 2 = block-2.png, 3 = block-3.png (assets/<theme>/environment; if lettered
 ## ones like block-1a.png .. block-1d.png exist, a random mix of those: one
-## per 24px cell for variants 1 and 3, one per picture for variant 2). Only the
-## look changes; a missing file falls back to the meadow's, then block-1.
-## Variants 1 and 3 tile on the world grid (bricks line up across blocks);
-## variant 2 starts at the block's own top-left corner (a picture, tiling
-## right and down if the block is bigger than it). Only variant 1 gets the
+## per 24px cell for variant 1, one per picture for variants 2 and 3). Only
+## the look changes; a missing file falls back to the meadow's, then block-1.
+## Variant 1 tiles on the world grid (bricks line up across blocks);
+## variants 2 and 3 start at the block's own top-left corner (a picture,
+## tiling right and down if the block is bigger than it). Only variant 1 gets the
 ## outline (dark; light grey in the robot act).
 ## A `lane_wall` uses the act's wall art instead (wall-1.png, or lettered
 ## wall-1a.png ..., 64x16) when it has some: see _draw_wall_tiles.
@@ -135,9 +135,9 @@ func _draw() -> void:
 	var options := ActTheme.environment_options("block", TEXTURE, variant)
 	if not walls.is_empty():
 		_draw_wall_tiles(walls)
-	elif variant == 2 and options.size() > 1:
+	elif variant != 1 and options.size() > 1:
 		_draw_pictures(options)
-	elif variant == 2:
+	elif variant != 1:
 		draw_texture_rect_region(options[0], Rect2(Vector2.ZERO, size), Rect2(Vector2.ZERO, size))
 	elif options.size() == 1:
 		draw_texture_rect_region(options[0], Rect2(Vector2.ZERO, size), Rect2(global_position, size))
@@ -203,7 +203,7 @@ func _draw_wall_tiles(options: Array) -> void:
 					Rect2(from - start, row * art.y, to - from, thick), src)
 
 
-## Lettered pictures (block-2a.png, ...): laid out from the block's top-left
+## Lettered pictures (block-2a.png, block-3a.png, ...): laid out from the block's top-left
 ## in cells as big as the largest of them, each cell its own pick (from the
 ## block's position and the cell's, so stable and the same for every player).
 ## A picture smaller than the cell sits centred in it; the block's edges

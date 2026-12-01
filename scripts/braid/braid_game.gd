@@ -1079,6 +1079,11 @@ func _game_over(subtitle: String) -> void:
 	_leave()
 
 
+## Strip / act tests (the editor's debug file) don't go in the high scores.
+func _records_high_scores() -> bool:
+	return super() and _debug.is_empty()
+
+
 func _end_prompt(button: String) -> String:
 	if not squads_game:
 		return "Press %s to return to menu" % button
