@@ -1398,11 +1398,15 @@ func _calm_piece(enemy: Enemy) -> void:
 			away = away.orthogonal() if level.grid.is_free_at(e.global_position + away.orthogonal() * BraidTuning.FLOW_CELL * 2.0) \
 				else -away.orthogonal()
 		return away
+	# A weak reference: a lambda holding a piece killed during the grace
+	# logs "Lambda capture ... was freed" when the timer fires.
+	var piece: WeakRef = weakref(enemy)
 	get_tree().create_timer(BraidTuning.SPLIT_GRACE, false).timeout.connect(func() -> void:
-		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
-			enemy.contact_damage = damage
-			enemy.modulate.a = 1.0
-			enemy.steering = _steer)
+		var alive: Enemy = piece.get_ref()
+		if alive != null and not alive.is_queued_for_deletion():
+			alive.contact_damage = damage
+			alive.modulate.a = 1.0
+			alive.steering = _steer)
 
 
 ## Braid's own player scaling table (player_scaling), not the wave set's.

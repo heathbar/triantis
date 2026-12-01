@@ -90,6 +90,37 @@ func test_corridor_runs_out_from_the_wall() -> void:
 			check(map.grow(0.01).has_point(end), "kept on the map")
 
 
+func test_corridor_always_leaves_a_way_in() -> void:
+	var lasers := VaultLasers.new(null)
+	# A two-lane Campaign room (688 tall, a 240 tall wall): 224 px from the
+	# wall to the edge, less than the longest corridor.
+	var map := Rect2(0, 0, 1728, 688)
+	var half_body := 13.0
+	for out: Vector2 in [Vector2.UP, Vector2.DOWN]:
+		var wall_y := 224.0 if out == Vector2.UP else 464.0
+		var keypad := Vector2(864, wall_y) + out * Vault.STATION_OUT
+		for n in 20:
+			lasers.build(keypad, out, map, Vault.STATION_OUT)
+			for beam: Array in lasers.beams:
+				check(VaultLasers.room_out(beam[1], out, map) >= VaultLasers.ENTRY_GAP - 0.01,
+					"its far end stops short of the edge")
+			# Walk in: along the edge (as close as a player gets), then
+			# straight down the corridor's middle to the keypad.
+			var edge_y := half_body if out == Vector2.UP else map.end.y - half_body
+			var path := []
+			for i in 41:
+				path.append(Vector2(lerpf(700.0, 864.0, i / 40.0), edge_y))
+			for i in 41:
+				path.append(Vector2(864.0, lerpf(edge_y, keypad.y, i / 40.0)))
+			var hurt := false
+			for p: Vector2 in path:
+				for beam: Array in lasers.beams:
+					hurt = hurt or VaultLasers.touches(beam[0], beam[1], p)
+			check(not hurt, "a player can reach the keypad without touching a beam")
+	lasers.build(Vector2(864, 30), Vector2.UP, map, Vault.STATION_OUT)
+	check(lasers.beams.is_empty(), "no room at all: no corridor")
+
+
 func test_wall_is_sized_to_the_map_in_whole_cells() -> void:
 	check_eq(Vault.wall_cells_for(Rect2(0, 0, 988, 912)), Vector2i(8, 7), "the arena: 384 x 336")
 	check_eq(Vault.wall_cells_for(Rect2(0, 0, 200, 200)), Vector2i(5, 5), "never under 5 cells")

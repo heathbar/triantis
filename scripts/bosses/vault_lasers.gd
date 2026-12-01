@@ -23,6 +23,12 @@ extends RefCounted
 ## range out from the wall (px).
 const CORRIDOR_WIDTH := 64.0
 const CORRIDOR_REACH := Vector2(160.0, 256.0)
+## The corridor always stops at least this far short of the map edge, so
+## there's room to walk round its far end and in (a player's centre gets 13
+## px from the edge, has to stay TOUCH clear of the beam's end, and this
+## leaves a player's width spare). Where the wall's that close to the edge,
+## the corridor's shorter than CORRIDOR_REACH.
+const ENTRY_GAP := 48.0
 ## Half hearts a live beam takes, and how close (player's centre to the beam)
 ## counts as touching.
 const DAMAGE := 1
@@ -56,12 +62,27 @@ func _init(owner_vault: Node2D) -> void:
 func build(keypad: Vector2, out: Vector2, map: Rect2, back := 0.0) -> void:
 	var side := out.orthogonal()
 	var wall := keypad - out * back
-	var reach := randf_range(CORRIDOR_REACH.x, CORRIDOR_REACH.y)
+	var room := room_out(wall, out, map)
+	var reach := minf(randf_range(CORRIDOR_REACH.x, CORRIDOR_REACH.y), room - ENTRY_GAP)
 	beams.clear()
+	if reach <= 0.0:
+		return  # No room for a corridor at all.
 	for s in [-1.0, 1.0]:
 		var start: Vector2 = wall + side * s * CORRIDOR_WIDTH / 2.0
 		beams.append([start.clamp(map.position, map.end),
 			(start + out * reach).clamp(map.position, map.end)])
+
+
+## How far it is from `from` to the edge of `map` going along `out` (one
+## of the four straight directions).
+static func room_out(from: Vector2, out: Vector2, map: Rect2) -> float:
+	if out.x > 0.5:
+		return map.end.x - from.x
+	if out.x < -0.5:
+		return from.x - map.position.x
+	if out.y > 0.5:
+		return map.end.y - from.y
+	return from.y - map.position.y
 
 
 func clear() -> void:
