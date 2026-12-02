@@ -303,6 +303,13 @@ func set_wave_label(text: String) -> void:
 	_wave_label.text = text
 
 
+## Hides the wave line and the timer for good (Campaign: the act and chapter
+## show in its start banner and the pause menu instead).
+func hide_wave_clock() -> void:
+	_wave_label.hide()
+	_timer_label.hide()
+
+
 ## `can_warn`: false for a clock counting up, which never turns the warning colour.
 func set_wave_time(seconds_left: float, can_warn := true) -> void:
 	var secs := ceili(seconds_left) if can_warn else floori(seconds_left)

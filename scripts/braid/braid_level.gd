@@ -416,8 +416,10 @@ func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[flo
 			var vent := lo + band - wall - ARM_VENT_INSET if side else lo + wall + ARM_VENT_INSET
 			var h := ARM_PILLAR / 2.0
 			# The arm in (a across, b along), then the one out (a along, b across).
-			_block_at(_ab_rect(p, pillar, pillar + ARM_PILLAR, along - h, along + h), "ArmPillar")
-			_block_at(_ab_rect(p, along - h, along + h, pillar, pillar + ARM_PILLAR), "ArmPillar")
+			# Pillars stand in the lane, so they're drawn as blocks, not wall.
+			for r in [_ab_rect(p, pillar, pillar + ARM_PILLAR, along - h, along + h),
+					_ab_rect(p, along - h, along + h, pillar, pillar + ARM_PILLAR)]:
+				_block_at(r, "ArmPillar").lane_wall = false
 			for pos in [_ab(p, vent, along), _ab(p, along, vent)]:
 				vents.append({"pos": pos, "lanes": [k], "s": progress(pos)})
 	return center + d_out * half - _normal(d_out) * half

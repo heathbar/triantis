@@ -6,11 +6,14 @@ extends Node2D
 ##
 ## Seen from above: a building (its roof, roof-1.png) with a SHOP sign, a front
 ## door on the left with a welcome mat (store-mat-1.png, the checkpoint plate)
-## in front of it, and a back door on the right that squads leave by after the shop. Under the sign is
-## one indicator light per squad in the game (ringed in its colour): red while
-## none of that squad is on its plate, green once one of them is, grey if the
-## squad is down (it doesn't hold anyone up). It says LOCKED until every light
-## is lit, then OPEN. braid_game.gd decides the lights (the host does, in a
+## in front of it, and a back door on the right that squads leave by after the
+## shop. Both signs are the store-sign tile (assets/misc/store-sign.png, 24x24)
+## tiled 4 wide: the SHOP sign 2 high with white letters; under it a neon OPEN
+## sign, 2 high with one squad, 3 high with 2+ squads, when it also has an LED
+## per squad under the word (ringed in the squad's colour): red while none of
+## that squad is on its plate, green once one of them is, grey if the squad is
+## down (it doesn't hold anyone up). Once squads have been through and left
+## by the back door (open()), it's a red neon CLOSED sign, 2 high, no LEDs. braid_game.gd decides the lights (the host does, in a
 ## squads game, so every lane shows the same) and sets them with set_lights.
 ##
 ## The node's position is the building's top-left corner; it is `size` big.
@@ -19,6 +22,9 @@ extends Node2D
 ## The building's roof and the door mat, tiled.
 const ROOF := preload("res://assets/meadow/environment/roof-1.png")
 const MAT := preload("res://assets/meadow/environment/store-mat-1.png")
+## Both signs' background, tiled SIGN_TILES wide.
+const SIGN := preload("res://assets/misc/store-sign.png")
+const SIGN_TILES := 4
 ## Act-themed replacements for ROOF and MAT, when the act has them.
 const ActTheme := preload("res://scripts/act_theme.gd")
 
@@ -33,9 +39,12 @@ const EAVE := Color(0.22, 0.12, 0.1)
 const SHADOW := Color(0, 0, 0, 0.3)
 ## Darkens the building's bottom half (the old roof's slopes were 0.62 / 0.48 red).
 const HALF_SHADE := Color(0, 0, 0, 0.5)
-const BOARD := Color(0.42, 0.29, 0.17)
 const BOARD_EDGE := Color(0.24, 0.15, 0.08)
-const LETTERS := Color(1.0, 0.85, 0.35)
+const LETTERS := Color.WHITE
+## The OPEN sign's neon tube (its hot centre is this, lightened).
+const NEON := Color(1.0, 0.22, 0.45)
+## The CLOSED sign's neon.
+const NEON_CLOSED := Color(1.0, 0.22, 0.12)
 const DOOR := Color(0.36, 0.24, 0.14)
 const DOOR_OPEN := Color(0.08, 0.06, 0.05)
 const RED := Color(0.95, 0.2, 0.15)
@@ -124,36 +133,43 @@ func _draw() -> void:
 		draw_rect(r, DOOR_OPEN if opened else DOOR)
 		draw_rect(r, BOARD_EDGE, false, 1.0)
 
-	# The sign.
-	var board := Rect2(Vector2((size.x - 96.0) / 2.0, mid - 64.0), Vector2(96, 36))
-	draw_rect(board, BOARD)
-	draw_rect(board, BOARD_EDGE, false, 2.0)
+	# The SHOP sign.
+	var tile := SIGN.get_size()
+	var left := (size.x - tile.x * SIGN_TILES) / 2.0
+	var board := _draw_sign(Vector2(left, mid - 64.0), 2)
 	_draw_text("SHOP", board.get_center(), 4, LETTERS)
 
-	# The status plaque: a light per squad and LOCKED / OPEN.
-	var lights := squads.size()
-	var plaque := Rect2(Vector2((size.x - 96.0) / 2.0, mid + 14.0), Vector2(96, 54))
-	draw_rect(plaque, Color(0.12, 0.12, 0.14))
-	draw_rect(plaque, BOARD_EDGE, false, 2.0)
+	# Squads have left: CLOSED (smaller, to fit its six letters).
+	if opened:
+		var closed := _draw_sign(Vector2(left, mid + 14.0), 2)
+		_draw_text("CLOSED", closed.get_center(), 3, NEON_CLOSED, true)
+		return
+	# The OPEN sign: a neon word, and an LED per squad under it when there's
+	# more than one squad.
+	var lights := squads.size() if squads.size() > 1 else 0
+	var plaque := _draw_sign(Vector2(left, mid + 14.0), 3 if lights > 0 else 2)
+	var word_y := plaque.position.y + 22.0 if lights > 0 else plaque.get_center().y
+	_draw_text("OPEN", Vector2(plaque.get_center().x, word_y), 4, NEON, true)
 	var spacing := 20.0
 	var lx := plaque.get_center().x - spacing * (lights - 1) / 2.0
 	for k in lights:
-		var at := Vector2(lx + k * spacing, plaque.position.y + 16.0)
+		var at := Vector2(lx + k * spacing, plaque.end.y - 20.0)
 		var state: int = states.get(squads[k], Light.WAITING)
-		var lit: Color = GREY if opened or state == Light.OUT else (GREEN if state == Light.ON_PLATE else RED)
-		if not opened and state != Light.OUT:
-			draw_circle(at, 9.0, Color(lit, 0.25))
-		draw_circle(at, 7.0, colors[k] if k < colors.size() else Color.WHITE)
+		var lit: Color = GREY if state == Light.OUT else (GREEN if state == Light.ON_PLATE else RED)
+		if state != Light.OUT:
+			draw_circle(at, 8.0, Color(lit, 0.3))
+		draw_circle(at, 6.0, colors[k] if k < colors.size() else Color.WHITE)
 		draw_circle(at, 4.0, lit)
 		draw_rect(Rect2(at + Vector2(-2, -3), Vector2(2, 2)), Color(1, 1, 1, 0.6))
-	var text_at := Vector2(plaque.get_center().x, plaque.position.y + 40.0)
-	if opened:
-		return
-	if unlocked():
-		_draw_text("OPEN", text_at, 2, GREEN)
-	else:
-		_draw_padlock(text_at + Vector2(-34, 0))
-		_draw_text("LOCKED", text_at + Vector2(6, 0), 2, RED)
+
+
+## A sign: the store-sign tile, SIGN_TILES wide and `rows` high, top-left at
+## `at`, on a drop shadow. Returns its rectangle.
+func _draw_sign(at: Vector2, rows: int) -> Rect2:
+	var r := Rect2(at, SIGN.get_size() * Vector2(SIGN_TILES, rows))
+	draw_rect(Rect2(r.position + Vector2(2, 3), r.size), SHADOW)
+	draw_texture_rect(SIGN, r, true)
+	return r
 
 
 ## The welcome mat: the act's store-mat texture tiled (top-left at `at`).
@@ -164,21 +180,36 @@ func _draw_plate(at: Vector2) -> void:
 	draw_rect(r, BOARD_EDGE, false, 1.0)
 
 
-func _draw_padlock(center: Vector2) -> void:
-	draw_arc(center + Vector2(0, -3), 3.0, PI, TAU, 8, RED, 1.5)
-	draw_rect(Rect2(center + Vector2(-4, -2), Vector2(8, 7)), RED)
-
-
-## `text` in GLYPHS letters `scale` px per dot, centred on `center`.
-func _draw_text(text: String, center: Vector2, scale: int, color: Color) -> void:
+## `text` in GLYPHS letters `scale` px per dot, centred on `center`. `neon`
+## draws it as a lit tube: a glow round each dot and a hot centre.
+func _draw_text(text: String, center: Vector2, scale: int, color: Color, neon := false) -> void:
 	var advance := 4 * scale
 	var width := text.length() * advance - scale
 	var origin := (center - Vector2(width, 5 * scale) / 2.0).round()
+	var dots: Array[Rect2] = []
 	for i in text.length():
 		var glyph: Array = GLYPHS.get(text[i], [])
 		for gy in glyph.size():
 			var line: String = glyph[gy]
 			for gx in line.length():
 				if line[gx] == "1":
-					draw_rect(Rect2(origin + Vector2(i * advance + gx * scale, gy * scale),
-						Vector2(scale, scale)), color)
+					dots.append(Rect2(origin + Vector2(i * advance + gx * scale, gy * scale),
+						Vector2(scale, scale)))
+	if neon:  # The glow first, so it never covers a neighbouring dot.
+		for dot in dots:
+			draw_rect(dot.grow(2.0), Color(color, 0.12))
+	for dot in dots:
+		draw_rect(dot, color)
+	if neon and scale > 2:
+		var hot := color.lerp(Color.WHITE, 0.65)
+		# The tube's hot centre runs on through to the next dot right and down.
+		var taken := {}
+		for dot in dots:
+			taken[dot.position] = true
+		for dot in dots:
+			var core := dot.grow(-1.0)
+			if taken.has(dot.position + Vector2(scale, 0)):
+				core.size.x += scale
+			draw_rect(core, hot)
+			if taken.has(dot.position + Vector2(0, scale)):
+				draw_rect(Rect2(core.position, Vector2(scale - 2.0, scale * 2.0 - 2.0)), hot)

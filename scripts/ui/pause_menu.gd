@@ -1,9 +1,12 @@
 extends CanvasLayer
 ## Pause menu for the game scene, in two pages:
-##   MENU  - Resume, Music / Effects volume (saved like the title screen's
-##           settings), the title screen's Controls diagram
+##   MENU  - where the game is (`location`, e.g. the act and chapter),
+##           Resume, Master / Music / Effects volume (saved like the title
+##           screen's settings), the title screen's Controls diagram
 ##           (scripts/ui/controls_menu.gd) and the way out.
 ##   STATS - every local player's stats (scripts/ui/player_stats.gd).
+## Both pages are padded to the same height and the tabs to the same width,
+## so the tabs stay put when the page changes.
 ## Start (any controller) / Escape / P opens it on MENU; Select (two squares) /
 ## Tab opens it on STATS. Pressing the button for the page that's showing
 ## closes it; the other one switches page. LB / RB, the D-pad's left / right
@@ -41,6 +44,9 @@ var squads_game := false
 var boss_test := false
 ## This game's players, for the stats cards. Set before adding to the tree.
 var players: Array[Node] = []
+## A line under the menu's title saying where the game is ("Act 2 - Chapter
+## 3 / 5"); none when empty. Can change any time (shown on open).
+var location := ""
 
 var _root: Control
 var _page := Page.MENU
@@ -49,6 +55,9 @@ var _menu_page: Control
 var _stats_page: Control
 var _resume_button: Button
 var _quit_button: Button
+var _location_label: Label
+var _tabs: Array[Control] = []
+var _master_slider: HSlider
 var _music_slider: HSlider
 var _sfx_slider: HSlider
 var _controls_button: Button
@@ -89,12 +98,36 @@ func open(page := Page.MENU) -> void:
 		get_tree().paused = true
 		Global.set_music_paused(true)
 	_refresh_stats()
+	_master_slider.set_value_no_signal(Global.master_volume * 100.0)
 	_music_slider.set_value_no_signal(Global.music_volume * 100.0)
 	_sfx_slider.set_value_no_signal(Global.sfx_volume * 100.0)
+	_location_label.text = location
+	_location_label.visible = location != ""
 	_hide_controls()
 	_confirm.hide()
 	_root.show()
+	_match_sizes()
 	_show_page(page)
+
+
+## Pads both pages to the taller one's height and both tabs to the wider
+## one's width: the column stays the same height (so CenterContainer keeps
+## the tabs in place) and the tabs don't change size when switching.
+func _match_sizes() -> void:
+	var pages: Array[Control] = [_menu_page, _stats_page]
+	for group: Array[Control] in [pages, _tabs]:
+		for c in group:
+			c.custom_minimum_size = Vector2.ZERO
+	var tallest := 0.0
+	for c in pages:
+		tallest = maxf(tallest, c.get_combined_minimum_size().y)
+	for c in pages:
+		c.custom_minimum_size.y = tallest
+	var widest := 0.0
+	for c in _tabs:
+		widest = maxf(widest, c.get_combined_minimum_size().x)
+	for c in _tabs:
+		c.custom_minimum_size.x = widest
 
 
 func close() -> void:
@@ -282,8 +315,10 @@ func _build_tabs() -> Control:
 		label.add_theme_font_size_override("font_size", 72)
 		label.add_theme_color_override("font_outline_color", Color.BLACK)
 		label.add_theme_constant_override("outline_size", 12)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tab.add_child(label)
 		bar.add_child(tab)
+		_tabs.append(tab)
 	bar.add_child(ButtonPrompts.label("{RB}", MUTED, 64))
 	return bar
 
@@ -304,6 +339,12 @@ func _build_menu_page() -> Control:
 	title.add_theme_color_override("font_color", ACCENT)
 	vbox.add_child(title)
 
+	_location_label = Label.new()
+	_location_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_location_label.add_theme_font_size_override("font_size", 64)
+	_location_label.hide()
+	vbox.add_child(_location_label)
+
 	_resume_button = _button("Resume")
 	_resume_button.pressed.connect(close)
 	vbox.add_child(_resume_button)
@@ -316,6 +357,7 @@ func _build_menu_page() -> Control:
 		note.modulate = Color(1, 1, 1, 0.7)
 		vbox.add_child(note)
 
+	_master_slider = _volume_row(vbox, "Master", func(v: float) -> void: Global.master_volume = v)
 	_music_slider = _volume_row(vbox, "Music", func(v: float) -> void: Global.music_volume = v)
 	_sfx_slider = _volume_row(vbox, "Effects", func(v: float) -> void: Global.sfx_volume = v)
 
@@ -345,6 +387,8 @@ func _build_menu_page() -> Control:
 func _build_stats_page() -> Control:
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 32)
+	# Centred in the height it's padded to (_match_sizes).
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)

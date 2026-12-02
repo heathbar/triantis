@@ -868,6 +868,7 @@ func _try_melee() -> void:
 	swing.inner = player_half
 	swing.arc = melee_arc
 	swing.interval = melee_interval
+	swing.speed = float(melee["interval"]) / maxf(melee_interval, 0.001)
 	swing.weapon_type = melee.get("type", "")
 	swing.clockwise = _swing_clockwise
 	_swing_clockwise = not _swing_clockwise

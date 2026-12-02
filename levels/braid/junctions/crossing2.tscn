@@ -72,6 +72,15 @@ collision_mask = 0
 script = ExtResource("2_block")
 size = Vector2(48, 128)
 
+[node name="Block10" type="StaticBody2D" parent="." unique_id=1667400998]
+texture_repeat = 2
+position = Vector2(743, 77)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(48, 48)
+variant = 3
+
 [node name="Block8" type="StaticBody2D" parent="." unique_id=1151253585]
 texture_repeat = 2
 position = Vector2(936, 412)
@@ -97,7 +106,7 @@ script = ExtResource("3_spawn")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=569913389]
 z_index = -10
-position = Vector2(798, 109)
+position = Vector2(835, 64)
 script = ExtResource("3_spawn")
 
 [node name="Vent5" type="Node2D" parent="." unique_id=1771268289]

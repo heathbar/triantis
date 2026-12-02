@@ -185,6 +185,15 @@ collision_mask = 0
 script = ExtResource("2_3habv")
 size = Vector2(24, 24)
 
+[node name="Block25" type="StaticBody2D" parent="." unique_id=262237123]
+texture_repeat = 2
+position = Vector2(987, 574)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_3habv")
+size = Vector2(48, 48)
+variant = 3
+
 [node name="Block22" type="StaticBody2D" parent="." unique_id=414595462]
 texture_repeat = 2
 position = Vector2(728, 511)

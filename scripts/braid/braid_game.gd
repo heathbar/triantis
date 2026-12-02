@@ -232,6 +232,9 @@ func _ready() -> void:
 	add_child(BraidShotWalls.new())
 	braid_hud = BraidHud.new()
 	add_child(braid_hud)
+	# No wave line or clock up top: the act and chapter show in each
+	# chapter's banner and the pause menu.
+	hud.hide_wave_clock()
 	# A seed test can start at a later act (the Braid dock's "Act"), to look
 	# at that act's art; a strip test (one act) only takes on its art.
 	# Its difficulty is still act 1's (see _difficulty_act).
@@ -422,8 +425,8 @@ func _start_segment(i: int) -> void:
 	get_tree().paused = false
 	pause_menu.enabled = true
 	var n := level.segment_count()
-	hud.set_wave_label(("ACT %d   CHAPTER %d / %d" % [act + 1, i + 1, n]) if acts > 1
-		else "CHAPTER %d / %d" % [i + 1, n])
+	var chapter := "CHAPTER %d / %d" % [i + 1, n]
+	pause_menu.location = ("ACT %d   %s" % [act + 1, chapter]) if acts > 1 else chapter
 	braid_hud.set_bar_visible(true)
 	var subtitle := segment_wave.display_name
 	if i == 0:
@@ -432,10 +435,11 @@ func _start_segment(i: int) -> void:
 			subtitle = "Lane %d of %d. Reach the checkpoint before the tide" % [act_lane() + 1, lane_order.size()]
 		if act == 0 and not mods.is_empty():
 			subtitle += "\nModifiers: %s" % BraidModifiers.names(mods)
-	var title := "CHAPTER %d" % (i + 1)
-	if i == 0 and acts > 1:
-		title = "ACT %d" % (act + 1)
-	braid_hud.show_banner(title, subtitle)
+	# ACT n big, the chapter under it, then the level's line.
+	if acts > 1:
+		braid_hud.show_banner("ACT %d" % (act + 1), subtitle, Color(1, 0.85, 0.3), chapter)
+	else:
+		braid_hud.show_banner(chapter, subtitle)
 	_update_hud()
 
 
@@ -463,7 +467,7 @@ func _start_boss() -> void:
 	boss.setup(self, round_index(), segment_wave)
 	add_child(boss)
 	hud.show_boss(boss)
-	hud.set_wave_label("ACT %d   BOSS" % (act + 1))
+	pause_menu.location = "ACT %d   BOSS" % (act + 1)
 	braid_hud.set_bar_visible(false)
 	braid_hud.show_banner(boss.info["name"].to_upper(), boss.info["summary"], boss.info["color"])
 	_update_flow()

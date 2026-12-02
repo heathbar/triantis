@@ -137,8 +137,9 @@ func update_bar(tide_x: float, players: Array[Node], squads: Array, progress := 
 	_bar.queue_redraw()
 
 
-## A big title (and a line under it) mid-screen that fades after a moment.
-func show_banner(title: String, subtitle: String, color := Color(1, 0.85, 0.3)) -> void:
+## A big title (then a second heading, if any, and a line under it)
+## mid-screen that fades after a moment.
+func show_banner(title: String, subtitle: String, color := Color(1, 0.85, 0.3), heading := "") -> void:
 	hide_banner()
 	_banner = VBoxContainer.new()
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -146,6 +147,8 @@ func show_banner(title: String, subtitle: String, color := Color(1, 0.85, 0.3)) 
 	add_child(_banner)
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_banner.add_child(_label(title, color, 180, 28))
+	if heading != "":
+		_banner.add_child(_label(heading, color, 100, 20))
 	if subtitle != "":
 		_banner.add_child(_label(subtitle, Color.WHITE, 72, 14))
 	_banner_tween = create_tween()

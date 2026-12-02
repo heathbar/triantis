@@ -16,8 +16,9 @@ signal hit_enemy(enemy: Node)
 
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
 
-## Longest a swing is shown, in seconds. Faster weapons swing faster, so the
-## image never outlasts the weapon's interval.
+## Longest a swing takes at normal speed, in seconds (divided by `speed`, so
+## fire rate speeds it up). Faster weapons swing faster, so the image never
+## outlasts the weapon's interval.
 const MAX_DURATION := 0.2
 ## Share of the weapon's interval the swing may take, at most.
 const INTERVAL_SHARE := 0.4
@@ -35,6 +36,9 @@ var inner := 0.0
 var arc := PI / 2.0
 ## Seconds between the weapon's swings (caps how long this one lasts).
 var interval := 0.5
+## How much faster than the weapon's own interval the swinger swings (fire
+## rate, tune-ups and class perks): the swing's motion is this much quicker.
+var speed := 1.0
 ## The weapon's type id (scripts/melee.gd), picks the image.
 var weapon_type := ""
 ## Sweeps clockwise (on screen) when true, counter-clockwise when false.
@@ -73,7 +77,7 @@ static func texture_for(type_id: String) -> Texture2D:
 
 func _ready() -> void:
 	z_index = 5
-	_duration = minf(MAX_DURATION, interval * INTERVAL_SHARE)
+	_duration = minf(MAX_DURATION / maxf(speed, 0.01), interval * INTERVAL_SHARE)
 	var texture := texture_for(weapon_type)
 	_sprite = Sprite2D.new()
 	_sprite.texture = texture

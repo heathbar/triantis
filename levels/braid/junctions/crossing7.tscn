@@ -1,0 +1,108 @@
+[gd_scene format=3 uid="uid://uecga57n6ooo"]
+
+[ext_resource type="Script" uid="uid://dpwgdn1kr3u22" path="res://scripts/braid/braid_junction.gd" id="1_tuu6o"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_5mejx"]
+[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_avakg"]
+
+[node name="Crossing" type="Node2D" unique_id=1944192971]
+script = ExtResource("1_tuu6o")
+difficulty = 3
+
+[node name="Block1" type="StaticBody2D" parent="." unique_id=724239315]
+texture_repeat = 2
+position = Vector2(0, 344)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(192, 32)
+
+[node name="Block2" type="StaticBody2D" parent="." unique_id=1278132381]
+texture_repeat = 2
+position = Vector2(560, 344)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(720, 32)
+
+[node name="Block4" type="StaticBody2D" parent="." unique_id=934899282]
+texture_repeat = 2
+position = Vector2(512, 201)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(48, 320)
+
+[node name="Block5" type="StaticBody2D" parent="." unique_id=99717221]
+texture_repeat = 2
+position = Vector2(416, 521)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(360, 40)
+
+[node name="Block6" type="StaticBody2D" parent="." unique_id=87958415]
+texture_repeat = 2
+position = Vector2(416, 161)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(360, 40)
+
+[node name="Block9" type="StaticBody2D" parent="." unique_id=1871655223]
+texture_repeat = 2
+position = Vector2(464, 201)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(48, 48)
+
+[node name="Block10" type="StaticBody2D" parent="." unique_id=805456250]
+texture_repeat = 2
+position = Vector2(560, 376)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(48, 48)
+
+[node name="Block7" type="StaticBody2D" parent="." unique_id=870610016]
+texture_repeat = 2
+position = Vector2(461, 470)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(48, 48)
+variant = 3
+
+[node name="Block8" type="StaticBody2D" parent="." unique_id=1978355778]
+texture_repeat = 2
+position = Vector2(563, 293)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_5mejx")
+size = Vector2(48, 48)
+variant = 3
+
+[node name="Vent1" type="Node2D" parent="." unique_id=329035879]
+z_index = -10
+position = Vector2(200, 60)
+script = ExtResource("3_avakg")
+
+[node name="Vent2" type="Node2D" parent="." unique_id=1112866934]
+z_index = -10
+position = Vector2(200, 660)
+script = ExtResource("3_avakg")
+
+[node name="Vent3" type="Node2D" parent="." unique_id=1674509772]
+z_index = -10
+position = Vector2(713, 270)
+script = ExtResource("3_avakg")
+
+[node name="Vent4" type="Node2D" parent="." unique_id=723029609]
+z_index = -10
+position = Vector2(722, 458)
+script = ExtResource("3_avakg")
+
+[node name="Vent5" type="Node2D" parent="." unique_id=1260635230]
+z_index = -10
+position = Vector2(873, 359)
+script = ExtResource("3_avakg")
