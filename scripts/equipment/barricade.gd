@@ -8,6 +8,10 @@ extends Deployable
 ## tougher (scripts/equipment.gd).
 ##
 ## Enemies already inside when it goes up stay inside with the player.
+##
+## Squads game: it also goes up in every other squad's game, as a `ghost`
+## (scripts/net/barricade_share.gd), so their enemies can't walk through it
+## either.
 
 ## Physics layer 3: enemies collide with it (chasesplayer.gd adds it to their
 ## mask); players don't. The ring is SEGMENTS straight pieces this thick.
@@ -22,6 +26,11 @@ const HIT_FLASH := Color(1.6, 1.6, 1.6)
 const WEAR_TICK := 0.5
 
 var health := 1
+## Squads game: another squad's Barricade, copied into our game so our
+## enemies are stopped by it too. Just the wall: it's never worn down here
+## (our enemies pushing on it are mirrored in its owner's game, where they
+## wear the real one down), and it goes when the real one does.
+var ghost := false
 var _wear_timer := WEAR_TICK
 var _touch: Area2D
 var _hit_flash := 0.0
@@ -31,7 +40,7 @@ func _ready() -> void:
 	super()
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	health = int(stats.get("health", 40))
-	var radius := _radius()
+	var radius := ring_radius()
 	# Each piece a little longer than its share of the ring, so they meet.
 	var piece := TAU * radius / SEGMENTS + THICKNESS
 
@@ -40,18 +49,20 @@ func _ready() -> void:
 	wall.collision_mask = 0
 	add_child(wall)
 	# Notices enemies pressed up against it.
-	_touch = Area2D.new()
-	_touch.collision_layer = 0
-	_touch.collision_mask = PhysicsLayers.ENEMIES
-	_touch.monitorable = false
-	add_child(_touch)
+	if not ghost:
+		_touch = Area2D.new()
+		_touch.collision_layer = 0
+		_touch.collision_mask = PhysicsLayers.ENEMIES
+		_touch.monitorable = false
+		add_child(_touch)
 	for i in SEGMENTS:
 		var angle := TAU * i / SEGMENTS
 		wall.add_child(_piece(Vector2(THICKNESS, piece), angle, radius))
-		_touch.add_child(_piece(Vector2(THICKNESS + 6.0, piece), angle, radius))
+		if _touch:
+			_touch.add_child(_piece(Vector2(THICKNESS + 6.0, piece), angle, radius))
 
 
-func _radius() -> float:
+func ring_radius() -> float:
 	return float(stats.get("radius", 120.0))
 
 
@@ -67,6 +78,8 @@ func _piece(size: Vector2, angle: float, radius: float) -> CollisionShape2D:
 
 
 func _tick(delta: float) -> void:
+	if ghost:
+		return
 	_hit_flash = maxf(_hit_flash - delta, 0.0)
 	_wear_timer -= delta
 	if _wear_timer <= 0.0:
@@ -86,7 +99,7 @@ func _tick(delta: float) -> void:
 
 
 func _draw() -> void:
-	var radius := _radius()
+	var radius := ring_radius()
 	var piece := TAU * radius / SEGMENTS
 	var tint := HIT_FLASH if _hit_flash > 0.0 else Color.WHITE
 	var art_w := TEXTURE.get_size().x
@@ -99,6 +112,8 @@ func _draw() -> void:
 			Rect2(-piece / 2.0 - 0.5, -ART_THICKNESS / 2.0, piece + 1.0, ART_THICKNESS),
 			Rect2(fmod(i * piece, art_w), 0.0, piece + 1.0, TEXTURE.get_size().y), tint)
 	draw_set_transform(Vector2.ZERO, 0.0)
+	if ghost:
+		return  # (Its health and time are in its owner's game.)
 	# Health just inside the ring, time left just outside, both counting
 	# down clockwise from the top.
 	var side := ART_THICKNESS / 2.0

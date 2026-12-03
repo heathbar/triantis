@@ -200,12 +200,17 @@ func _draw() -> void:
 
 
 ## Lane `k` of straight piece `p`, `d` of it covered: up to a rolling front.
+## Covered right through, it's filled to the piece's end, not to the front:
+## in a vertical slice each lane has its own progress, so one lane can be
+## far past this piece while another isn't (and point_in carries on straight
+## past the end, so the fill would run on through the corner after it).
 func _draw_straight(p: Dictionary, k: int, d: float) -> void:
 	var band := BraidTuning.BAND_HEIGHT
 	var s0: float = p["s0"][k]
-	if d >= p["len"][k]:
+	var length: float = p["len"][k]
+	if d >= length:
 		draw_colored_polygon(PackedVector2Array([level.point_in(p, k, s0, 0.0),
-			level.point_in(p, k, s0 + d, 0.0), level.point_in(p, k, s0 + d, band),
+			level.point_in(p, k, s0 + length, 0.0), level.point_in(p, k, s0 + length, band),
 			level.point_in(p, k, s0, band)]), BODY)
 		return
 	var edge := PackedVector2Array()

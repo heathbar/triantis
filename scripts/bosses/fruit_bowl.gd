@@ -32,7 +32,7 @@ extends Boss
 ## the fruit's flight play out from split_at, so every copy sees the same.
 
 const DEFAULT_HEALTH := 12000
-const ENRAGE_AT := 120.0
+const ENRAGE_AT := 240.0
 const BOWL_SHARE := 0.5
 ## The bowl's body: an oval (half width and height) round the bowl and the
 ## fruit in it, and its rough size for anything that only knows circles.

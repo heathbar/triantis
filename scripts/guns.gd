@@ -66,7 +66,7 @@ const TYPES := [
 		"damage": 22, "interval": 1.0, "range": 300, "knockback": 32, "speed": 360, "size": Vector2(7, 4)},
 	{"id": "assault_rifle", "name": "Assault Rifle", "cost": 16,
 		"damage": 9, "interval": 0.3, "range": 480, "knockback": 6, "spread": 3},
-	{"id": "sniper_rifle", "name": "Sniper Rifle", "cost": 18,
+	{"id": "sniper_rifle", "name": "Sniper Rifle", "cost": 13,
 		"damage": 45, "interval": 1.2, "range": 800, "knockback": 28, "speed": 1120, "size": Vector2(14, 1),
 		"overkill": true},
 	{"id": "minigun", "name": "Minigun", "cost": 22,

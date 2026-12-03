@@ -380,12 +380,15 @@ func play_theme_music(theme: String, boss := false) -> void:
 
 ## Plays `stream` once on the Effects bus at `volume` (0-1, linear), from a
 ## player that frees itself when done, so the sound outlives whatever made
-## it (a bomber that's just blown up).
-func play_sfx(stream: AudioStream, volume := 1.0) -> void:
+## it (a bomber that's just blown up). It pauses with the game unless
+## `while_paused` (a countdown over the paused world).
+func play_sfx(stream: AudioStream, volume := 1.0, while_paused := false) -> void:
 	var sfx := AudioStreamPlayer.new()
 	sfx.stream = stream
 	sfx.bus = SFX_BUS
 	sfx.volume_linear = volume
+	if while_paused:
+		sfx.process_mode = Node.PROCESS_MODE_ALWAYS
 	sfx.finished.connect(sfx.queue_free)
 	add_child(sfx)
 	sfx.play()

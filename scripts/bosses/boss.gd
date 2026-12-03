@@ -71,7 +71,7 @@ const PLAYER_HALF := 12.0
 const POSITION_STALE := 1.0
 
 ## Seconds into the wave when it enrages (subclasses set it in boss_begin).
-var enrage_at := 120.0
+var enrage_at := 240.0
 ## When it was killed (wave seconds), or -1 while it's alive.
 var defeated_at := -1.0
 ## Its bodies (scripts/bosses/boss_body.gd).

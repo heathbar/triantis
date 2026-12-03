@@ -21,10 +21,14 @@ extends Node2D
 ## to the owner. Whoever lands the final blow gets the kill and the resource
 ## drops; nobody else does.
 ##
+## Barricades: our players' go up in the other squads' games too, so their
+## enemies can't walk through them (scripts/net/barricade_share.gd).
+##
 ## Everything here is drawn as a child of this node, which sits at the world
 ## origin like the game scene's root.
 
 const RemotePlayer := preload("res://scripts/net/remote_player.gd")
+const BarricadeShare := preload("res://scripts/net/barricade_share.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 const Guns := preload("res://scripts/guns.gd")
 
@@ -79,6 +83,7 @@ var _pending_shots := []
 var _send_timer := 0.0
 ## Seconds of play since the game started (stops while the game is paused).
 var _clock := 0.0
+var _barricades: BarricadeShare
 
 
 ## Call before adding to the tree.
@@ -113,6 +118,17 @@ func _ready() -> void:
 	Squads.enemy_hit.connect(_on_enemy_hit)
 	Squads.enemy_died.connect(_on_enemy_died)
 	Squads.roster_changed.connect(_forget_departed_squads)
+	_barricades = BarricadeShare.new()
+	_barricades.game = game
+	_barricades.to_shared = _to_shared
+	_barricades.to_local = _to_local
+	add_child(_barricades)
+
+
+## One of our players put up a Barricade (game_base.gd): it goes up in the
+## other squads' games too.
+func share_barricade(barricade: Node2D) -> void:
+	_barricades.share(barricade)
 
 
 func _physics_process(delta: float) -> void:

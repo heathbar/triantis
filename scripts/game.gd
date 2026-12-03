@@ -462,9 +462,12 @@ func _on_host_wave_ended(index: int, failed: bool) -> void:
 		_on_wave_finished(index, failed)
 
 
+## Every squad is ready: a 3-second countdown, then the wave starts.
 func _on_squads_wave_begin(index: int) -> void:
+	if state != State.WAITING or _counting_down:
+		return
+	await _squads_countdown()
 	if state == State.WAITING:
-		hide_waiting_campfire()
 		_start_wave(index)
 
 
@@ -623,6 +626,7 @@ func _on_player_died(_hit_position: Vector2) -> void:
 			hud.show_notice("Squad down! Waiting for the wave to end...")
 		else:
 			hud.show_notice("Objective failed: %s. Waiting for the wave to end..." % _squad_fail_reason)
+		_tell_squad_out()
 		Squads.report_squad_down(director.index)
 		return
 	_game_over("Fell on wave %d of %d" % [director.index + 1, wave_set.wave_count()])

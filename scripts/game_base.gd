@@ -20,6 +20,8 @@ const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
 const HighScores := preload("res://scripts/high_scores.gd")
 const CampfireWait := preload("res://scripts/ui/campfire_wait.gd")
+const SquadsCountdown := preload("res://scripts/ui/squads_countdown.gd")
+const DeathTicker := preload("res://scripts/ui/death_ticker.gd")
 const ResourcePickup := preload("res://scripts/resource_pickup.gd")
 ## The difficulty curve both modes share (sets each wave's enemy health).
 const DifficultyCurve := preload("res://scripts/waves/difficulty_curve.gd")
@@ -86,6 +88,11 @@ var _final_summary: WaveSummary
 ## Squads game: the campfire scene while we wait for the other squads (else
 ## null).
 var _campfire: CampfireWait
+## Squads game: who went down and which squads are out, in the lower left
+## (scripts/ui/death_ticker.gd; else null).
+var death_ticker: DeathTicker
+## Squads game: true while _squads_countdown counts down.
+var _counting_down := false
 
 
 func _exit_tree() -> void:
@@ -109,6 +116,26 @@ func hide_waiting_campfire() -> void:
 	if _campfire:
 		_campfire.close()
 		_campfire = null
+
+
+## Squads game: every squad is ready. Takes the campfire down and counts
+## 3, 2, 1 over the (still paused) world (scripts/ui/squads_countdown.gd);
+## returns when it's done. Callers ignore another start while
+## _counting_down.
+func _squads_countdown() -> void:
+	hide_waiting_campfire()
+	_counting_down = true
+	var countdown := SquadsCountdown.new()
+	add_child(countdown)
+	await countdown.finished
+	_counting_down = false
+
+
+## Squads game: our whole squad is down. The death ticker says so, here and
+## in the other squads' games.
+func _tell_squad_out() -> void:
+	if death_ticker:
+		death_ticker.squad_out()
 
 
 ## True while a round is being fought (not between rounds or after the end).
@@ -217,8 +244,11 @@ func _remote_drop_point(at: Vector2) -> Vector2:
 ## Spawns the players picked on character select (Global.players) under
 ## $Players, kept inside `bounds`, in formation around the origin. Each gets
 ## its character's colour, class and starting kit (or the sandbox
-## character's hand-set kit).
+## character's hand-set kit). In a squads game, also the death ticker.
 func _spawn_players(bounds: Rect2) -> void:
+	if squads_game:
+		death_ticker = DeathTicker.new()
+		add_child(death_ticker)
 	for p in Global.players:
 		var player: Player = PLAYER_SCENE.instantiate()
 		player.game = self
@@ -245,12 +275,25 @@ func _spawn_players(bounds: Rect2) -> void:
 		hud.add_player(player)
 		if loadout["resources"] > 0:
 			player.add_resources(loadout["resources"])
+		# (The ticker first, so a squad's last player is listed before the
+		# squad is out.)
+		if death_ticker:
+			player.died.connect(func(_at: Vector2) -> void: death_ticker.player_down(player))
 		player.died.connect(_on_player_died)
+		player.equipment_used.connect(_on_equipment_used)
 	class_mod_fx = ClassModFx.new()
 	class_mod_fx.setup(self)
 	add_child(class_mod_fx)
 	for player in all_players:
 		class_mod_fx.watch(player)
+
+
+## One of our players used their equipment. Squads game: a Barricade goes
+## up in the other squads' games too (the link: scripts/net/
+## barricade_share.gd), or their enemies would walk through it.
+func _on_equipment_used(deployed: Node) -> void:
+	if link and deployed.get("kind") == "barricade" and link.has_method("share_barricade"):
+		link.share_barricade(deployed)
 
 
 ## Adds the pause menu, with every player's stats card. Call once the players

@@ -722,9 +722,15 @@ func _on_host_segment_ended(index: int, _failed: bool) -> void:
 		_reach_checkpoint()
 
 
+## Every squad is ready: our squad goes through to the next round's start,
+## a 3-second countdown over the frozen world, then it starts.
 func _on_squads_segment_begin(index: int) -> void:
-	if state == State.WAITING and index == round_index() + 1:
-		_open_and_start()
+	if state != State.WAITING or index != round_index() + 1 or _counting_down:
+		return
+	var next := _open_next_round()
+	await _squads_countdown()
+	if state == State.WAITING:
+		_start_segment(next)
 
 
 func _on_all_squads_down(index: int) -> void:
@@ -968,17 +974,26 @@ func _last_segment_of_act() -> int:
 ## squad just past them in whichever lane it's in by then), the boss fight
 ## (the same, into the room), or the next act's first segment (a new level).
 func _open_and_start() -> void:
+	_start_segment(_open_next_round())
+
+
+## Gets the next round ready (_open_and_start) without starting it: opens the
+## gates (or builds the next act) and puts our squad at its start. Returns
+## the segment to start.
+func _open_next_round() -> int:
 	hide_waiting_campfire()
 	hud.hide_notice()
 	if segment == _last_segment_of_act():
 		_build_act(act + 1)
+		# Its progress is the old level's (a squads game's countdown shows the
+		# new level first): _start_segment puts it back at the start.
+		tide.visible = false
 		_place_players(START_X)
-		_start_segment(0)
-		return
+		return 0
 	level.open_gate(segment)
 	var x := level.gate_x(segment) + BraidLevel.GATE_WIDTH + AFTER_GATE
 	_place_players(x)
-	_start_segment(segment + 1)
+	return segment + 1
 
 
 ## "chapter 2 of act 3" (or "the act 3 boss fight").
@@ -1047,6 +1062,7 @@ func _on_player_died(_hit_position: Vector2) -> void:
 	squad_out = true
 	hud.show_notice("Squad down! Back %s.  Left / Right: watch another squad" % [
 		"after the boss" if is_boss_round() else "at the next checkpoint"])
+	_tell_squad_out()
 	Squads.report_squad_down(round_index())
 
 

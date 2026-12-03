@@ -2,15 +2,15 @@ extends Boss
 ## The Vault (boss of wave 20, Campaign act 4): a strongbox in the middle
 ## of the map with a mortar on its roof, fought in three stages:
 ##
-## 1. The lock (100% -> 75%). A big wall of blocks stands round it, well out
+## 1. The lock (100% -> 65%). A big wall of blocks stands round it, well out
 ##    from it (shots and equipment can't get through), and players start
 ##    outside. The lock is a gate in the wall: picking it drops the wall for a
 ##    burn window.
-## 2. The keypad (75% -> 50%). The same, but the gate is a keypad, and the
+## 2. The keypad (65% -> 30%). The same, but the gate is a keypad, and the
 ##    wall drops when someone enters its code. A laser corridor
 ##    (scripts/bosses/vault_lasers.gd) runs straight out from the keypad, so
 ##    players can only reach it from the corridor's far end.
-## 3. It gets up (50% -> 0%). The door blows off, it grows legs and walks
+## 3. It gets up (30% -> 0%). The door blows off, it grows legs and walks
 ##    after the nearest player. No wall any more: it fights back with a gun
 ##    turret, a stomp for anyone too close, shield drones that make it shrug
 ##    off most damage while they fly, and sweep lasers right across the map.
@@ -18,8 +18,9 @@ extends Boss
 ## Burn windows: the wall stays down for BURN_TIME seconds or until it has
 ## taken WINDOW_CUT of its full health, whichever comes first. Then it's back
 ## up with a fresh station; once it's at or below the stage's STAGE_MARKS
-## mark, on to the next stage (so a window that runs to its full cut always
-## ends the stage, one that runs out of time may not).
+## mark, on to the next stage. A stage takes more than one window's cut, so
+## it always takes two windows or more, and the last can carry it a little
+## past its mark.
 ##
 ## The wall: a ring of WALL_CELL-wide blocks round a box WALL_FRACTION of the
 ## map's width and height. Before it stands up (at the start of the fight and
@@ -91,16 +92,16 @@ const FENCE_BUZZER := preload("res://assets/robot/boss/fence_buzzer.ogg")
 const PICK_CLICK := preload("res://assets/robot/boss/pick_click.ogg")
 
 const RADIUS := 30.0
-const DEFAULT_HEALTH := 24000
-const ENRAGE_AT := 240.0
+const DEFAULT_HEALTH := 48000
+const ENRAGE_AT := 360.0
 
 ## Seconds the wall stays down, and the most of its full health a window can
 ## take off.
-const BURN_TIME := 15.0
+const BURN_TIME := 10.0
 const WINDOW_CUT := 0.25
 ## Each stage ends once it's at or below its mark (fractions of full health):
 ## the lock's, then the keypad's; then it walks.
-const STAGE_MARKS := [0.75, 0.5]
+const STAGE_MARKS := [0.65, 0.3]
 ## The phase (stages passed) at which it gets up and walks.
 const WALK_PHASE := 2
 ## Squads game: squads that must do their lock or keypad to open a window.

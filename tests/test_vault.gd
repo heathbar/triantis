@@ -26,10 +26,11 @@ func test_codes_never_repeat_a_button_three_times() -> void:
 	check(pairs > 0, "pairs are still allowed")
 
 
-func test_stages_end_at_75_and_50() -> void:
+func test_stages_end_at_65_and_30() -> void:
 	check_eq(Vault.STAGE_MARKS.size(), Vault.WALK_PHASE, "it walks after the last mark")
-	check_near(Vault.STAGE_MARKS[0], 0.75, "the lock ends at 75%")
-	check_near(Vault.STAGE_MARKS[1], 0.5, "the keypad ends at 50%")
+	check_near(Vault.STAGE_MARKS[0], 0.65, "the lock ends at 65%")
+	check_near(Vault.STAGE_MARKS[1], 0.3, "the keypad ends at 30%")
+	check_near(Vault.BURN_TIME, 10.0, "the wall stays down 10 s")
 	check_near(Vault.WINDOW_CUT, 0.25, "a window takes at most a quarter")
 
 

@@ -62,7 +62,7 @@ extends Boss
 const CrusherFire := preload("res://scripts/bosses/crusher_fire.gd")
 
 const DEFAULT_HEALTH := 3600
-const ENRAGE_AT := 90.0
+const ENRAGE_AT := 240.0
 
 ## The truck, tyres included: its length (along its facing) and width (the
 ## art, assets/junkyard/boss/crusher.png, is drawn facing up: 52 wide, 72 long).
