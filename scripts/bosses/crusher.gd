@@ -19,7 +19,8 @@ extends Boss
 ##
 ## Donuts: every DONUT_EVERY-th move it spins on the spot instead, hurting
 ## anyone close (DONUT_RADIUS) and flinging ROCKS rocks that land on marked
-## spots around it (some aimed at nearby players).
+## spots around it (some aimed at nearby players). They come down as
+## fireballs (mortar_shell.gd), like every boss's shells.
 ##
 ## Fire (scripts/bosses/crusher_fire.gd): once it's down to 75% health, a
 ## strip of fire down the middle of every charge, and a ring of it round where
@@ -147,8 +148,11 @@ const ROCK_MAX := 150.0
 const ROCK_FLIGHT := 1.2
 const ROCK_RADIUS := 16.0
 const TargetMarker := preload("res://scripts/target_marker.gd")
+const MortarShell := preload("res://scripts/mortar_shell.gd")
+const ExplosionArt := preload("res://scripts/explosion_art.gd")
 const ROCK_DAMAGE := 2
-const ROCK_LINGER := 0.35
+## How long a landed rock's blast stays drawn.
+const ROCK_LINGER := ExplosionArt.DURATION
 
 ## Tyre tracks: a mark every TRACK_STEP pixels driven, fading over TRACK_FADE.
 const TRACK_STEP := 5.0
@@ -703,6 +707,7 @@ func hazard_tick(h: Dictionary, _delta: float) -> void:
 	if h["kind"] == "rock" and not h.get("landed", false) and elapsed >= float(h["land"]):
 		h["landed"] = true
 		var at: Vector2 = h["pos"]
+		ExplosionArt.play_small_sound()
 		hurt_players(func(p: Vector2) -> bool:
 			return p.distance_to(at) <= ROCK_RADIUS + PLAYER_HALF * 0.5, ROCK_DAMAGE)
 
@@ -737,15 +742,9 @@ func draw_hazard(h: Dictionary) -> void:
 		draw_circle(at, ROCK_RADIUS, Color(0.55, 0.4, 0.25, 0.15))
 		draw_circle(at, ROCK_RADIUS * k, Color(0.6, 0.42, 0.25, 0.3))
 		TargetMarker.draw(self, at, ROCK_RADIUS)
-		var height := sin(k * PI) * 60.0 + (1.0 - k) * 20.0
-		draw_rect(Rect2(at + Vector2(-2, -2 - height), Vector2(5, 4)), Color(0.4, 0.33, 0.27))
+		MortarShell.draw(self, at, land - elapsed, land - float(h["born"]))
 	else:
-		var t := clampf((elapsed - land) / ROCK_LINGER, 0.0, 1.0)
-		for i in 5:
-			var a := i * TAU / 5.0 + float(h["id"])
-			var p := at + Vector2.from_angle(a) * ROCK_RADIUS * (0.4 + 0.8 * t)
-			draw_rect(Rect2(p.round() - Vector2.ONE, Vector2(3, 3)),
-				Color(0.5, 0.4, 0.3, 1.0 - t))
+		ExplosionArt.draw(self, at, elapsed - land, ROCK_RADIUS)
 
 
 ## The slam's ring filling in, then a dust ring bursting out.

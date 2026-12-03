@@ -264,6 +264,8 @@ func _setup_controller_ui_input() -> void:
 	_ensure_joy_button("menu_next_tab", JOY_BUTTON_RIGHT_SHOULDER)
 	# The HUD's debug readout (scripts/ui/health_hud.gd).
 	_ensure_key("debug_menu", KEY_QUOTELEFT)
+	# With the debug readout open: how enemies crowd (Enemy.crowding).
+	_ensure_key("debug_crowding", KEY_F3)
 	_ensure_joy_button("ui_up", JOY_BUTTON_DPAD_UP)
 	_ensure_joy_button("ui_down", JOY_BUTTON_DPAD_DOWN)
 	_ensure_joy_button("ui_left", JOY_BUTTON_DPAD_LEFT)

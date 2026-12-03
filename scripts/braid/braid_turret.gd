@@ -22,7 +22,7 @@ const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 const BraidPrompt := preload("res://scripts/braid/braid_prompt.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 
-const SHOT_SOUND := preload("res://assets/weapons/guns/minigun.ogg")
+const SHOT_SOUND := preload("res://assets/weapons/guns/gunshot.wav")
 const SOUND_VOLUME := 0.2
 const SOUND_POLYPHONY := 4
 ## The gunner stands this far out from the wall's face.

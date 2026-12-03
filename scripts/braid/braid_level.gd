@@ -81,6 +81,19 @@ const VOID_COLOR := Color(0.06, 0.05, 0.07)
 ## then anywhere (a door there is left out instead).
 const TURRET_SPOTS: Array[float] = [0.58, 0.33, 0.83, 0.1]
 const TURRET_FALLBACK_SPOTS: Array[float] = [0.5, 0.65, 0.4, 0.75, 0.25, 0.9, 0.15, 0.05, 0.95]
+## Room kept clear of the strips' blocks round cross-lane equipment, so
+## players can get to it: in front of a turret's port on both sides of the
+## wall (pixels out from the wall, and either side of the port), and round a
+## favour plate (either side of it, and from the wall to past it).
+const TURRET_CLEAR_DEPTH := 48.0
+const TURRET_CLEAR_SIDE := 24.0
+const FAVOUR_CLEAR := 24.0
+## Where along a window favour plates may go (share of its length), in order
+## of preference: the lane-0-side plate's; the other side's are 1 - these.
+const FAVOUR_SPOTS: Array[float] = [0.33, 0.25, 0.42, 0.17, 0.5, 0.1, 0.58]
+## Past the listed spots, turrets and favour plates try every this many
+## pixels along for a clear one.
+const SCAN_STEP := 16.0
 
 ## How many lanes.
 var lanes := 1
@@ -232,7 +245,8 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 					problems.append("A window in a vertical slice (left solid).")
 					seam = "solid"
 				if seam == "window":
-					_add_window(origin, s0[0], length, k)
+					for problem in _add_window(origin, s0[0], length, k, placed):
+						problems.append(problem)
 					continue
 				seams[k] = "solid"
 				var ports := []
@@ -602,8 +616,11 @@ func _add_room(origin: Vector2, room_lanes: int) -> void:
 
 ## A window in the wall between lanes `pair` and `pair` + 1 over the slot
 ## from `origin` (running right; progress `s`, `length` long): glass panes
-## between pillars, and a favour plate on each side.
-func _add_window(origin: Vector2, s: float, length: float, pair: int) -> void:
+## between pillars, and a favour plate on each side, where the strips in
+## `placed` (lane -> strip) leave it room (FAVOUR_SPOTS). Returns problems
+## (a side with no room gets no plate).
+func _add_window(origin: Vector2, s: float, length: float, pair: int, placed: Dictionary) -> PackedStringArray:
+	var problems := PackedStringArray()
 	var y := origin.y + (pair + 1) * BraidTuning.BAND_HEIGHT - BraidTuning.OUTER_WALL
 	var h := BraidTuning.SEPARATOR
 	var x := origin.x
@@ -619,41 +636,77 @@ func _add_window(origin: Vector2, s: float, length: float, pair: int) -> void:
 	if end - at > 0.0:
 		_block(Vector2(at, y), Vector2(end - at, h), "WindowPillar")
 	windows.append({"x0": s, "x1": s + length, "pair": pair})
-	# A favour plate on each side, a third of the way along.
+	# A favour plate on each side (about a third of the way along from its
+	# own end), clear of the strips' blocks from the wall to past the plate.
 	for side in 2:
+		var fy := y - 28.0 if side == 0 else y + h + 28.0
+		var f := -1.0
+		var spots: Array[float] = []
+		spots.append_array(FAVOUR_SPOTS)
+		var step := SCAN_STEP
+		while step < length * 0.9:
+			spots.append(step / length)
+			step += SCAN_STEP
+		for spot in spots:
+			var try := spot if side == 0 else 1.0 - spot
+			var px := x + length * try
+			var reach := 28.0 + BraidFavour.RADIUS + FAVOUR_CLEAR
+			var room := Rect2(px - BraidFavour.RADIUS - FAVOUR_CLEAR, y - reach, 2.0 * (BraidFavour.RADIUS + FAVOUR_CLEAR), reach) \
+				if side == 0 else Rect2(px - BraidFavour.RADIUS - FAVOUR_CLEAR, y + h, 2.0 * (BraidFavour.RADIUS + FAVOUR_CLEAR), reach)
+			if not _blocked(room, placed):
+				f = try
+				break
+		if f < 0.0:
+			problems.append("No clear spot for a favour plate (lane %d)." % (pair + side + 1))
+			continue
 		var plate := BraidFavour.new()
 		plate.name = "Favour"
 		plate.lane = pair + side
 		plate.target_lane = pair + 1 - side
-		var f := (1.0 if side == 0 else 2.0) / 3.0
-		var fy := y - 28.0 if side == 0 else y + h + 28.0
 		plate.position = Vector2(x + length * f, fy)
 		plate.s = s + length * f
 		plate.crush_y = origin.y + (plate.target_lane + 0.5) * BraidTuning.BAND_HEIGHT
 		add_child(plate)
 		favours.append(plate)
+	return problems
+
+
+## Whether any block of the strips in `placed` (lane -> strip) overlaps `r`.
+func _blocked(r: Rect2, placed: Dictionary) -> bool:
+	for strip: Node2D in placed.values():
+		for child in strip.get_children():
+			if child.get_script() == BraidBlock \
+					and Rect2(strip.position + child.position, child.size).intersects(r):
+				return true
+	return false
 
 
 ## Where along straight piece `p` (one slot, `length` long) the wall between
 ## lanes `pair` and `pair` + 1 can take a gun port whose turret sits in lane
-## `lane`: clear of the strips' blocks on both sides (room for the gunner on
-## the seat side), of the door spots and of the other `ports` ([along, ...])
-## on that wall. Distance along the piece, or -1 if nowhere.
-func _turret_spot(p: Dictionary, length: float, pair: int, lane: int, placed: Dictionary,
+## `lane`: clear of the strips' blocks on both sides (TURRET_CLEAR_DEPTH out
+## from the wall and TURRET_CLEAR_SIDE either side of the port, so the
+## gunner can get to the seat and its shots get out), of the door spots and
+## of the other `ports` ([along, ...]) on that wall. Distance along the
+## piece, or -1 if nowhere.
+func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: Dictionary,
 		ports: Array) -> float:
 	var band := BraidTuning.BAND_HEIGHT
 	# Across the piece (lane 0's edge = 0): the wall's two faces.
 	var top := (pair + 1) * band - BraidTuning.OUTER_WALL
 	var bottom := top + BraidTuning.SEPARATOR
 	var port := BraidTuning.TURRET_PORT
-	var seat_depth := BraidTurret.SEAT_DEPTH + 24.0
-	var seat_width := port + 20.0
+	var seat_width := port + 2.0 * TURRET_CLEAR_SIDE
 	var door_fs: Array[float] = []
 	door_fs.append_array(BraidTuning.DOOR_SPOTS_TOP)
 	door_fs.append_array(BraidTuning.DOOR_SPOTS_BOTTOM)
 	var tries: Array[float] = []
 	tries.append_array(TURRET_SPOTS)
 	tries.append_array(TURRET_FALLBACK_SPOTS)
+	# Then every SCAN_STEP pixels along, for a gap the listed spots miss.
+	var step := SCAN_STEP
+	while step < length:
+		tries.append(step / length)
+		step += SCAN_STEP
 	for n in tries.size():
 		var x := length * tries[n]
 		var crowded := x < seat_width / 2.0 or x > length - seat_width / 2.0
@@ -666,22 +719,11 @@ func _turret_spot(p: Dictionary, length: float, pair: int, lane: int, placed: Di
 				crowded = true
 		if crowded:
 			continue
-		var seat_first := lane == pair  # the seat on the lane-0 side of the wall
-		var seat_local := Rect2(x - seat_width / 2.0, top - seat_depth, seat_width, seat_depth) if seat_first \
-			else Rect2(x - seat_width / 2.0, bottom, seat_width, seat_depth)
-		var fire_local := Rect2(x - port / 2.0, bottom, port, 24.0) if seat_first \
-			else Rect2(x - port / 2.0, top - 24.0, port, 24.0)
-		var seat_rect := _frame_rect(p["origin"], p["dir"], seat_local)
-		var fire_rect := _frame_rect(p["origin"], p["dir"], fire_local)
-		var clear := true
-		for strip: Node2D in placed.values():
-			for child in strip.get_children():
-				if child.get_script() != BraidBlock:
-					continue
-				var r := Rect2(strip.position + child.position, child.size)
-				if r.intersects(seat_rect) or r.intersects(fire_rect):
-					clear = false
-		if clear:
+		# Both sides of the wall: the seat's lane and the lane it fires into.
+		var depth := TURRET_CLEAR_DEPTH
+		var above := _frame_rect(p["origin"], p["dir"], Rect2(x - seat_width / 2.0, top - depth, seat_width, depth))
+		var below := _frame_rect(p["origin"], p["dir"], Rect2(x - seat_width / 2.0, bottom, seat_width, depth))
+		if not _blocked(above, placed) and not _blocked(below, placed):
 			return x
 	return -1.0
 

@@ -10,11 +10,17 @@ extends Node2D
 ##
 ## Weapon images are drawn pointing up-right: handle in the bottom-left
 ## corner, business end in the top-right (see assets/weapons/).
+##
+## A bayonet (fix_to_gun, the Sniper's Bayonet Class Mod) fixes the weapon
+## under the barrel of the swinger's gun: the gun swings with it (their own
+## held gun is hidden meanwhile) and the weapon starts at the muzzle, so it
+## reaches as much further as the gun is long.
 
 ## Each enemy this swing hits, right after the hit (it may have died).
 signal hit_enemy(enemy: Node)
 
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
+const PlayerGun := preload("res://scripts/player/player_gun.gd")
 
 ## Longest a swing takes at normal speed, in seconds (divided by `speed`, so
 ## fire rate speeds it up). Faster weapons swing faster, so the image never
@@ -26,6 +32,11 @@ const INTERVAL_SHARE := 0.4
 ## knife.png). Types without one yet use this.
 const DEFAULT_TEXTURE := preload("res://assets/weapons/melee/sledgehammer.png")
 const TEXTURE_PATH := "res://assets/weapons/melee/%s.png"
+## Bayonet: the share of the weapon's length that sits back along the barrel
+## from the muzzle (the handle), and how many pixels under the barrel's
+## centre line it's fixed.
+const BAYONET_OVERLAP := 0.4
+const BAYONET_DROP := 2.0
 
 ## Pixels from the player's centre, and the arc's width in radians. Set
 ## (with rotation, the direction faced) before adding it as a child.
@@ -51,6 +62,9 @@ var knockback := 0.0
 ## Optional: func(enemy, damage) -> int, the damage a hit on that enemy does
 ## instead (Braid Class Mods). Unset: `damage`.
 var damage_for := Callable()
+## Bayonet: the gun image (player_gun.gd) the weapon is fixed under; set by
+## fix_to_gun.
+var gun: Texture2D
 
 var _age := 0.0
 var _duration := MAX_DURATION
@@ -61,6 +75,10 @@ var _base := 0.0
 var _last_angle := 0.0
 ## Instance ids of enemies this swing has already hit.
 var _hit := {}
+## Bayonet: the gun and weapon together, turned to where they point.
+var _rig: Node2D
+## Bayonet: the swinger's own gun sprite, hidden while this swings.
+var _held: CanvasItem
 
 ## Texture -> Vector2(handle start, tip): how far the nearest and furthest
 ## opaque pixels lie along the up-right diagonal from the bottom-left corner,
@@ -73,6 +91,19 @@ static func texture_for(type_id: String) -> Texture2D:
 	if not type_id.is_empty() and ResourceLoader.exists(path):
 		return load(path)
 	return DEFAULT_TEXTURE
+
+
+## Fixes the weapon under the barrel of gun image `texture` (call before
+## adding the swing): the weapon's handle starts BAYONET_OVERLAP of its
+## length back from the muzzle, and its reach grows to match.
+func fix_to_gun(texture: Texture2D) -> void:
+	if texture == null:
+		return
+	var length := reach - inner
+	gun = texture
+	# Never closer in than without the gun (a short gun).
+	inner = maxf(inner, PlayerGun.BACK + texture.get_width() - length * BAYONET_OVERLAP)
+	reach = inner + length
 
 
 func _ready() -> void:
@@ -91,10 +122,47 @@ func _ready() -> void:
 	var extent := _extent(texture)
 	_base = extent.x
 	_sprite.scale = Vector2.ONE * (maxf(reach - inner, 1.0) / maxf(extent.y - extent.x, 1.0))
-	add_child(_sprite)
+	if gun:
+		_build_rig()
+	else:
+		add_child(_sprite)
 	_last_angle = _angle_at(0.0)
 	_place(0.0)
 	_hit_between(_last_angle, _last_angle)
+
+
+## Bayonet: the gun (at the shoulder, as the held one is drawn) with the
+## weapon under its barrel, behind it, mirrored like the held gun when
+## facing left so the weapon stays underneath.
+func _build_rig() -> void:
+	_rig = Node2D.new()
+	_rig.position = PlayerGun.SHOULDER.rotated(-rotation)
+	if cos(rotation) < -0.01:
+		_rig.scale.y = -1.0
+	add_child(_rig)
+	_sprite.rotation = PI / 4.0
+	_sprite.position = Vector2(inner - _base * _sprite.scale.x, BAYONET_DROP)
+	_rig.add_child(_sprite)
+	var rifle := Sprite2D.new()
+	rifle.texture = gun
+	rifle.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rifle.centered = false
+	rifle.offset = Vector2(PlayerGun.BACK, -floorf(gun.get_height() / 2.0))
+	var held: Variant = attacker.get("gun_sprite") if is_instance_valid(attacker) else null
+	if held is CanvasItem:
+		rifle.modulate = held.modulate
+		rifle.self_modulate = held.self_modulate
+		if held.visible:
+			held.visible = false
+			_held = held
+	_rig.add_child(rifle)
+
+
+func _exit_tree() -> void:
+	# Hand the held gun back (unless they've since manned a fixed gun, which
+	# hides it too).
+	if is_instance_valid(_held) and attacker.get("mount") == null:
+		_held.visible = true
 
 
 func _process(delta: float) -> void:
@@ -182,6 +250,9 @@ static func _extent(texture: Texture2D) -> Vector2:
 ## Points the image `t` (0..1) of the way across the arc.
 func _place(t: float) -> void:
 	var angle := _angle_at(t)
+	if _rig:  # The gun and weapon turn together and never fade.
+		_rig.rotation = angle
+		return
 	# The image points up-right (-45 degrees); turn it to point along `angle`.
 	_sprite.rotation = angle + PI / 4.0
 	# Slide the pivot out so the handle's end sits at the edge of the body.

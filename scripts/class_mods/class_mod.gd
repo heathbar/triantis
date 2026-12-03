@@ -69,11 +69,16 @@ const TREES := {
 					"rate": 0.25, "speed": 0.25, "armor": 50}]},
 		],
 		"melee": [
-			{"id": "lunge", "name": "Lunge", "mechanic": "lunge", "stages": [
-				{"text": "Each swing carries you 40 px forward, through enemies.", "dist": 40.0, "guard": 0.0},
-				{"text": "Each swing carries you 64 px forward, through enemies, and you can't be hurt during it.", "dist": 64.0, "guard": 0.35},
-				{"text": "Each swing carries you 64 px forward and you can't be hurt during it. Your next shot after it does +50% damage.",
-					"dist": 64.0, "guard": 0.35, "next_shot": 1.5}]},
+			# The knife goes under the rifle's barrel and the whole rifle
+			# swings: the knife reaches as much further as the rifle is long
+			# (MeleeSwing.fix_to_gun).
+			{"id": "sniper_bayonet", "name": "Bayonet", "mechanic": "bayonet", "stages": [
+				{"text": "Your knife fixes under your rifle's barrel: you swing the rifle, and the knife reaches much further.",
+					"push": 1.0},
+				{"text": "Your knife fixes under your rifle's barrel and reaches much further. Its hits knock enemies back 3x as far.",
+					"push": 3.0},
+				{"text": "Your bayonet reaches much further and knocks enemies back 3x as far. A bayonet hit makes your next shot do +50% damage.",
+					"push": 3.0, "next_shot": 1.5}]},
 		],
 	},
 	"soldier": {
@@ -191,11 +196,13 @@ const TREES := {
 					"boost": 0.3, "secs": 3.0, "revive_hits": 6}]},
 		],
 		"melee": [
-			{"id": "sidestep", "name": "Side Step", "mechanic": "lunge", "stages": [
-				{"text": "Each swing carries you 36 px forward, through enemies.", "dist": 36.0, "guard": 0.0},
-				{"text": "Each swing carries you 56 px forward, through enemies, and you can't be hurt during it.", "dist": 56.0, "guard": 0.35},
-				{"text": "Each swing carries you 56 px forward and you can't be hurt during it. Stepping through a squadmate heals them half a heart (once every 2 s each).",
-					"dist": 56.0, "guard": 0.35, "heal_pass": 2.0}]},
+			# Like the Freeze Ray's freeze, but shown with a moon over the
+			# head instead of a blue tint (ChasesPlayer.apply_sleep).
+			{"id": "anesthesia", "name": "Anesthesia", "mechanic": "sleep", "stages": [
+				{"text": "Melee hits put enemies to sleep for 1 s: they can't move or attack.", "secs": 1.0},
+				{"text": "Melee hits put enemies to sleep for 2 s: they can't move or attack.", "secs": 2.0},
+				{"text": "Melee hits put enemies to sleep for 2 s, and every enemy within 40 px of them too.",
+					"secs": 2.0, "spread": 40.0}]},
 		],
 	},
 	"gunner": {

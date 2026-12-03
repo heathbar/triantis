@@ -1,10 +1,11 @@
 extends RefCounted
 ## The Tyrants modifier's extra boss mechanic (scripts/braid/braid_modifiers.gd):
-## every INTERVAL seconds (ENRAGED_INTERVAL once the boss enrages) mortar
-## shells rain on the convergence room. Each marks its spot for WARNING
-## seconds (a target ring filling in), then bursts, hurting our players
-## within RADIUS. Some shells are aimed at players (where the boss last saw
-## them, off by up to AIM_SPREAD), the rest land at random in the room.
+## a salvo of mortar shells rains on the convergence room every INTERVAL
+## seconds (ENRAGED_INTERVAL once the boss enrages). Each marks its spot for
+## WARNING seconds plus up to STAGGER more (so a salvo lands in a ripple,
+## not all at once), then bursts, hurting our players within RADIUS. A few
+## are aimed at players (where the boss last saw them, off by up to
+## AIM_SPREAD), the rest land at random in the room.
 ##
 ## The same for every Braid boss: each one's Braid version (braid_crusher.gd
 ## and the rest) owns one of these while the modifier is on and passes its
@@ -13,23 +14,28 @@ extends RefCounted
 ## squad's copy plays them out on its own players.
 
 const KIND := "mortar"
-## Seconds into the fight of the first volley, and between volleys.
-const FIRST_AT := 5.0
-const INTERVAL := 7.0
-const ENRAGED_INTERVAL := 4.5
-## Shells a volley: BASE_COUNT + one per player in the game, up to MAX_COUNT.
+## Seconds into the fight of the first salvo, and between salvos. (It was
+## one salvo every 7 s; about 3.5x the shells now, and spread out.)
+const FIRST_AT := 4.0
+const INTERVAL := 2.0
+const ENRAGED_INTERVAL := 1.3
+## Shells a salvo: BASE_COUNT + one per player in the game, up to MAX_COUNT.
 const BASE_COUNT := 2
 const MAX_COUNT := 10
-## Of those, up to this many are aimed at players.
-const MAX_AIMED := 4
+## Of those, up to this many are aimed at players (different ones each
+## salvo, so everyone gets one every few salvos).
+const MAX_AIMED := 2
 const AIM_SPREAD := 16.0
-## Seconds a shell's ring shows before it bursts, and the burst's flash.
-const WARNING := 1.4
+## Seconds a shell's ring shows before it bursts (plus up to STAGGER more,
+## at random), and the burst's flash.
+const WARNING := 1.2
+const STAGGER := 0.9
 const BLAST := ExplosionArt.DURATION
 ## Burst radius (world px) and damage (half hearts).
 const RADIUS := 22.0
 const TargetMarker := preload("res://scripts/target_marker.gd")
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
+const MortarShell := preload("res://scripts/mortar_shell.gd")
 const DAMAGE := 2
 const COLOR := Color(1.0, 0.45, 0.2)
 
@@ -53,7 +59,8 @@ func tick(boss: Boss) -> void:
 		else:
 			at = Vector2(randf_range(area.position.x, area.end.x), randf_range(area.position.y, area.end.y))
 		at = at.clamp(area.position, area.end)
-		boss.emit_hazard(KIND, at, boss.elapsed + WARNING + BLAST, {"boom": boss.elapsed + WARNING})
+		var boom := boss.elapsed + WARNING + randf() * STAGGER
+		boss.emit_hazard(KIND, at, boom + BLAST, {"boom": boom})
 
 
 ## Where players are, as far as the boss knows: every squad's (the bosses
@@ -95,6 +102,7 @@ static func draw(boss: Boss, h: Dictionary) -> bool:
 		var k := clampf((boss.elapsed - float(h["born"])) / maxf(boom - float(h["born"]), 0.01), 0.0, 1.0)
 		boss.draw_circle(at, RADIUS * k, Color(COLOR, 0.3))
 		TargetMarker.draw(boss, at, RADIUS)
+		MortarShell.draw(boss, at, boom - boss.elapsed, boom - float(h["born"]))
 	else:
 		ExplosionArt.draw(boss, at, boss.elapsed - boom, RADIUS)
 	return true

@@ -19,10 +19,11 @@ const ELITE_COLOR := Color(0.55, 0.0, 0.2)
 ## contact_damage here, and its subclass's bullets, spray or blast.
 const ELITE_DAMAGE := 2
 const EliteCrown := preload("res://scripts/enemyai/elite_crown.gd")
-## Tint while slowed (see apply_slow), and while frozen solid (slowed to 0,
-## the Freeze Ray): light blue, over 1 so it lightens dark sprites too.
+const SleepMoon := preload("res://scripts/enemyai/sleep_moon.gd")
+const IceBlock := preload("res://scripts/enemyai/ice_block.gd")
+## Tint while slowed (see apply_slow). Frozen solid (slowed to 0, the Freeze
+## Ray) it isn't tinted: it sits in an ice cube (ice_block.gd) instead.
 const SLOW_TINT := Color(0.55, 0.8, 1.0)
-const FROZEN_TINT := Color(0.8, 1.3, 1.9)
 ## Stuck checks (Braid, see _track_stuck): every STUCK_SAMPLE seconds, it's
 ## stuck if it moved less than STUCK_PROGRESS of the way it meant to walk; it
 ## then steers carefully for UNSTICK_TIME seconds. Not when it's within
@@ -45,6 +46,27 @@ const HIT_FLASH_COLOR := Color(1, 0, 0)
 const HIT_FLASH_HOLD := 0.1
 const HIT_FLASH_FADE := 0.2
 const HIT_FLASH_STRENGTH := 0.8
+
+## How enemies keep out of each other's way (see `crowding`).
+## SOFT (the game's): the physics lets them through each other, and instead
+## every pair that overlaps is eased apart once a physics frame
+## (_ease_crowd_apart). In a big wave that costs far less than SOLID, where
+## they bump into each other in the physics, and crowds flow through doors
+## instead of jamming. OFF: they pass through each other and pile up.
+## Players, walls, glass, barricades, boss bodies and nests stop them
+## whichever it is.
+enum Crowding { SOLID, SOFT, OFF }
+## SOFT: the pull (pixels per second) easing two enemies apart when they're
+## right on top of each other, falling to 0 as they come apart. Pressing
+## crowds settle about a tenth overlapped; stronger squeezes them less.
+const CROWD_PUSH := 240.0
+## SOFT: neighbours are found on a grid of cells this size: at least the
+## widest two enemies' half sizes added together (brutes are 39 x 35).
+const CROWD_CELL := 40.0
+## Grid keys are cell x * CROWD_KEY_X + cell y. Each cell is checked against
+## itself and the four cells after it, so each pair of cells comes up once.
+const CROWD_KEY_X := 65536
+const CROWD_NEIGHBOURS := [0, CROWD_KEY_X, 1 - CROWD_KEY_X, 1, CROWD_KEY_X + 1]
 
 ## Per-type stats. A new enemy type can be a scene that overrides these.
 @export var max_health := 10
@@ -99,10 +121,18 @@ var _mirror_hold := 0.0
 var _follow: NetFollow
 ## Velocity from being shoved by hits; decays each physics frame.
 var _knockback_velocity := Vector2.ZERO
-## Freeze Ray (scripts/equipment/freeze_ray.gd): x speed while slowed, and
-## seconds the slow has left.
+## x speed now (0 while frozen or asleep): subclasses scale their own
+## movement and attack timers by it. Set by _refresh_slow.
 var _slow_mult := 1.0
+## Freeze Ray (scripts/equipment/freeze_ray.gd) and other slows: x speed
+## while slowed, and seconds the slow has left.
+var _chill_mult := 1.0
 var _slow_left := 0.0
+## Anesthesia (apply_sleep): seconds it stays asleep, and the moon over it.
+var _sleep_left := 0.0
+var _moon: Node2D
+## The ice cube it sits in while frozen (ice_block.gd), else null.
+var _ice: Node2D
 ## Gravity Well (scripts/equipment/gravity_well.gd): velocity it adds this
 ## physics frame (see apply_pull).
 var _pull := Vector2.ZERO
@@ -150,6 +180,16 @@ var _shape_looked_up := false
 ## are fetched once per physics frame for all of them (see _group).
 static var _group_frame := -1
 static var _group_cache := {}
+## Our players and other squads' players on our map ("players", then
+## "remote_players"), as one list per physics frame (see _chase_targets).
+static var _chase_frame := -1
+static var _chase_list: Array = []
+## Every enemy's crowding (set it with set_crowding). SOFT unless changed
+## for testing with F3 while the HUD's debug menu is open
+## (scripts/ui/health_hud.gd); back to SOFT when the game restarts.
+static var crowding := Crowding.SOFT
+## The physics frame the crowd was last eased apart (see _ease_crowd_apart).
+static var _crowd_frame := -1
 
 
 func _ready() -> void:
@@ -164,9 +204,28 @@ func _ready() -> void:
 	if is_mirror:
 		collision_mask = 0  # Moved by its owner's updates, never by physics.
 	else:
-		collision_mask |= PhysicsLayers.BARRICADES
+		collision_mask |= PhysicsLayers.BARRICADES | PhysicsLayers.ENEMY_SOLIDS
+		apply_crowding()
 		if randf() >= drop_chance:
 			resource_drops = 0
+
+
+## Sets `crowding` for every enemy, including those already out.
+static func set_crowding(mode: Crowding, tree: SceneTree) -> void:
+	crowding = mode
+	for enemy in tree.get_nodes_in_group(&"enemies"):
+		if enemy is Enemy:
+			enemy.apply_crowding()
+
+
+## Bumps into other enemies in the physics only while crowding is SOLID.
+func apply_crowding() -> void:
+	if is_mirror:
+		return
+	if crowding == Crowding.SOLID:
+		collision_mask |= PhysicsLayers.ENEMIES
+	else:
+		collision_mask &= ~PhysicsLayers.ENEMIES
 
 
 ## Called by game.gd before the enemy enters the tree, to scale it for the
@@ -355,9 +414,49 @@ func apply_knockback(knockback: Vector2) -> void:
 func apply_slow(mult: float, seconds: float) -> void:
 	if is_mirror or is_dead():
 		return
-	_slow_mult = mult if _slow_left <= 0.0 else minf(_slow_mult, mult)
+	_chill_mult = mult if _slow_left <= 0.0 else minf(_chill_mult, mult)
 	_slow_left = maxf(_slow_left, seconds)
-	_set_tint(FROZEN_TINT if _slow_mult <= 0.0 else SLOW_TINT)
+	_refresh_slow()
+
+
+## Puts the enemy to sleep for `seconds` (Anesthesia, the Medic's melee Class
+## Mod): like being frozen, it can't move or attack, but it keeps its colour
+## and a moon (sleep_moon.gd) floats over its head instead. Hits don't wake
+## it. Mirrors ignore it, as they do slows.
+func apply_sleep(seconds: float) -> void:
+	if is_mirror or is_dead():
+		return
+	_sleep_left = maxf(_sleep_left, seconds)
+	if _moon == null:
+		_moon = SleepMoon.new()
+		add_child(_moon)
+	_refresh_slow()
+
+
+## True while it's frozen solid (slowed to 0: the Freeze Ray). Frozen, it
+## doesn't hurt players who touch it (character_body.gd _touching_enemy).
+func is_frozen() -> bool:
+	return _slow_left > 0.0 and _chill_mult <= 0.0
+
+
+## True while Anesthesia has it asleep.
+func is_asleep() -> bool:
+	return _sleep_left > 0.0
+
+
+## Works out _slow_mult and the look from the slow and the sleep: asleep
+## stops it whatever the slow; slowed it's tinted blue, frozen it's in ice.
+func _refresh_slow() -> void:
+	var chilled := _slow_left > 0.0
+	var frozen := is_frozen()
+	_slow_mult = 0.0 if _sleep_left > 0.0 else (_chill_mult if chilled else 1.0)
+	_set_tint(SLOW_TINT if chilled and not frozen else Color.WHITE)
+	if frozen and _ice == null:
+		_ice = IceBlock.new()
+		add_child(_ice)
+	elif not frozen and _ice != null:
+		_ice.queue_free()
+		_ice = null
 
 
 ## Sets the slow/freeze tint, keeping the current alpha (Braid fades enemies).
@@ -374,12 +473,26 @@ func apply_pull(pull: Vector2) -> void:
 
 
 func _update_slow(delta: float) -> void:
-	if _slow_left <= 0.0:
+	if _slow_left <= 0.0 and _sleep_left <= 0.0:
 		return
-	_slow_left -= delta
-	if _slow_left <= 0.0:
-		_slow_mult = 1.0
-		_set_tint(Color.WHITE)
+	var changed := false
+	if _slow_left > 0.0:
+		_slow_left -= delta
+		changed = _slow_left <= 0.0
+	if _sleep_left > 0.0:
+		_sleep_left -= delta
+		if _sleep_left <= 0.0:
+			changed = true
+			_wake()
+	if changed:
+		_refresh_slow()
+
+
+func _wake() -> void:
+	_sleep_left = 0.0
+	if is_instance_valid(_moon):
+		_moon.queue_free()
+	_moon = null
 
 
 ## Mirror: its owner says it's now at `pos` (in our coordinates).
@@ -397,6 +510,8 @@ func _physics_process(delta: float) -> void:
 			global_position = _follow.step(global_position, delta)
 		return
 
+	if crowding == Crowding.SOFT:
+		_ease_crowd_apart()
 	_update_slow(delta)
 	var target := _pick_target()
 	walk_velocity = _desired_velocity(target, delta)
@@ -416,6 +531,69 @@ func _physics_process(delta: float) -> void:
 	if steering.is_valid():
 		_track_stuck(target, delta)
 	_after_move(delta)
+
+
+## SOFT crowding: the first enemy to move each physics frame (before any has
+## moved) pulls every overlapping pair of enemies apart with apply_pull, so
+## walls and the like still stop them. The pull grows with the overlap and
+## the lighter of the two gets more of it. Other squads' enemies on our map
+## (mirrors) push ours aside but aren't moved.
+func _ease_crowd_apart() -> void:
+	var frame := Engine.get_physics_frames()
+	if frame == _crowd_frame:
+		return
+	_crowd_frame = frame
+	var crowd: Array[Enemy] = []
+	var pos := PackedVector2Array()
+	var size := PackedFloat32Array()
+	var give := PackedFloat32Array()  # 1 / mass, 0 for a mirror
+	var grid := {}
+	for node in _group(&"enemies"):
+		if not is_instance_valid(node) or not node is Enemy:
+			continue  # (bosses and nests: the physics keeps enemies out of them)
+		var enemy: Enemy = node
+		var i := crowd.size()
+		crowd.append(enemy)
+		var at := enemy.global_position
+		pos.append(at)
+		size.append(enemy.half_extent())
+		give.append(0.0 if enemy.is_mirror else 1.0 / maxf(enemy.mass, 0.01))
+		var key := floori(at.x / CROWD_CELL) * CROWD_KEY_X + floori(at.y / CROWD_CELL)
+		var cell: Variant = grid.get(key)
+		if cell == null:
+			grid[key] = [i]
+		else:
+			cell.append(i)
+	var push := PackedVector2Array()
+	push.resize(crowd.size())
+	for key: int in grid:
+		var cell: Array = grid[key]
+		for side in CROWD_NEIGHBOURS.size():
+			var others: Variant = cell if side == 0 else grid.get(key + CROWD_NEIGHBOURS[side])
+			if others == null:
+				continue
+			for a in cell.size():
+				var i: int = cell[a]
+				var at := pos[i]
+				# (Within its own cell, only the ones after it: each pair once.)
+				for b in range(a + 1 if side == 0 else 0, others.size()):
+					var j: int = others[b]
+					var apart := pos[j] - at
+					var touch := size[i] + size[j]
+					var d2 := apart.length_squared()
+					var share := give[i] + give[j]
+					if d2 >= touch * touch or share == 0.0:
+						continue
+					var dist := sqrt(d2)
+					# Right on top of each other: any way apart will do, as long
+					# as it isn't the same way for every pair.
+					var away := apart / dist if dist > 0.01 else Vector2.from_angle(i * 2.39996)
+					var amount := (touch - dist) / touch * 2.0 / share
+					push[i] -= away * (amount * give[i])
+					push[j] += away * (amount * give[j])
+	for i in crowd.size():
+		if push[i] != Vector2.ZERO:
+			crowd[i].apply_pull(push[i] * CROWD_PUSH)
 
 
 ## See unstick_left.
@@ -542,15 +720,25 @@ func nearest_player_distance() -> float:
 func _nearest_player() -> Node2D:
 	var nearest: Node2D = null
 	var nearest_dist := INF
-	for group: StringName in [&"players", &"remote_players"]:
-		for player in _group(group):
-			if not is_instance_valid(player):
-				continue
-			var d := global_position.distance_squared_to(player.global_position)
-			if d < nearest_dist:
-				nearest_dist = d
-				nearest = player
+	var here := global_position
+	for player in _chase_targets():
+		if not is_instance_valid(player):
+			continue
+		var d := here.distance_squared_to(player.global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = player
 	return nearest
+
+
+## "players" then "remote_players" (_group's), joined once per physics frame
+## for every enemy.
+func _chase_targets() -> Array:
+	var frame := Engine.get_physics_frames()
+	if frame != _chase_frame:
+		_chase_frame = frame
+		_chase_list = _group(&"players") + _group(&"remote_players")
+	return _chase_list
 
 
 ## The nodes in `group` as of the start of this physics frame (shared by every
@@ -563,6 +751,8 @@ func _group(group: StringName) -> Array:
 	if frame != _group_frame:
 		_group_frame = frame
 		_group_cache.clear()
-	if not _group_cache.has(group):
-		_group_cache[group] = Array(get_tree().get_nodes_in_group(group))
-	return _group_cache[group]
+	var nodes: Variant = _group_cache.get(group)
+	if nodes == null:
+		nodes = Array(get_tree().get_nodes_in_group(group))
+		_group_cache[group] = nodes
+	return nodes

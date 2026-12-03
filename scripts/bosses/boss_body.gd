@@ -91,7 +91,7 @@ func _apply_state() -> void:
 		collision_layer = 0
 		remove_from_group("enemies")
 	else:
-		collision_layer = PhysicsLayers.ENEMIES
+		collision_layer = PhysicsLayers.ENEMIES | PhysicsLayers.ENEMY_SOLIDS
 		add_to_group("enemies")
 
 

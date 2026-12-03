@@ -85,7 +85,8 @@ func _apply_collision() -> void:
 		return  # Wrecked: set_hp took it off every layer and group.
 	collision_layer = 0
 	if solid:
-		collision_layer = PhysicsLayers.ENEMIES if shootable else PhysicsLayers.BARRICADES
+		collision_layer = (PhysicsLayers.ENEMIES | PhysicsLayers.ENEMY_SOLIDS) if shootable \
+				else PhysicsLayers.BARRICADES
 	if shootable:
 		add_to_group("enemies")
 	elif is_in_group("enemies"):

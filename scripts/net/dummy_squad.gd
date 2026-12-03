@@ -102,6 +102,12 @@ func _process(delta: float) -> void:
 			push_error("Dummy squad: couldn't join (%s)" % error_string(err))
 			get_tree().quit(1)
 		return
+	# Out of the session without session_ended (which quits us)? Nothing's
+	# left for a dummy to do, and one left playing on its own keeps a CPU
+	# core busy (one ran on for over an hour after its game, 2026-12-02).
+	if not Squads.is_active():
+		get_tree().quit()
+		return
 	if scene.scene_file_path != Global.CHARACTER_SELECT_SCENE:
 		return
 	_press_timer -= delta

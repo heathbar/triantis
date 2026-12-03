@@ -1216,6 +1216,15 @@ func hurt_by(amount: int, hit_position: Vector2 = global_position) -> void:
 		take_hit(amount, hit_position)
 
 
+## Like hurt_by, but armor and shields (hit_filter) can't stop it: a fully
+## built boss rampage (scripts/bosses/boss_rampage.gd). The hit cooldown
+## still applies.
+func hurt_unblockable(amount: int, hit_position: Vector2 = global_position) -> void:
+	if is_dead() or dummy or _hit_cooldown > 0.0:
+		return
+	take_hit(amount, hit_position)
+
+
 ## Half hearts a touching enemy takes per hit (its contact_damage).
 static func _contact_damage(enemy: Node) -> int:
 	var amount: Variant = enemy.get("contact_damage")
@@ -1238,6 +1247,9 @@ func _touching_enemy() -> Node2D:
 		# pieces), or held off by a Riot Shield (which bosses ignore).
 		var amount: Variant = other.get("contact_damage")
 		if amount != null and int(amount) <= 0:
+			continue
+		# Frozen solid in its ice cube (the Freeze Ray): harmless to touch.
+		if other.has_method("is_frozen") and other.is_frozen():
 			continue
 		if not _contact_shields.is_empty() and other is CharacterBody2D:
 			continue

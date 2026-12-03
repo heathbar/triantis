@@ -36,6 +36,15 @@ const NEAR_MAP_MARGIN := 60.0
 ## Drop other squads' players and enemies we stop hearing about for this long
 ## (seconds of play; time spent paused between waves doesn't count).
 const STALE_TIME := 0.5
+## Enemies per message (18 bytes each, plus about 60 for the message), so
+## each fits in one network packet (ENet's 1392 bytes): one sent in pieces
+## is lost whole if any piece is. An update with more takes several messages.
+const ENEMIES_PER_MESSAGE := 64
+## A mirror whose enemy hasn't been in an update for this long (seconds of
+## play) is dropped: it's moved away from our map (dead ones go at once, by
+## enemy_died). Several updates long, so a lost packet or a slow frame on its
+## owner's side doesn't make it blink out and back in.
+const MIRROR_LINGER := 0.4
 
 ## The game scene (scripts/game.gd).
 var game: Node2D
@@ -54,13 +63,16 @@ var _next_enemy_id := 1
 var _owned := {}
 ## Vector2i(owner squad, id) -> mirror of another squad's enemy.
 var _mirrors := {}
+## Same keys -> _clock when an update last listed it (see MIRROR_LINGER).
+var _mirror_seen := {}
+## Keys of enemies whose death we've heard of -> _clock then. An update sent
+## just before the death can arrive after it (the death comes reliably, the
+## updates don't): it mustn't bring the enemy back for MIRROR_LINGER.
+var _mirror_dead := {}
 ## Owner squad -> when its last enemy update arrived.
 var _mirrors_heard := {}
 ## (squad << 4) | slot -> RemotePlayer.
 var _remote_players := {}
-## Squad -> whether the last enemy update we sent them listed any enemies.
-## (Once there's nothing to send, one empty update clears their mirrors.)
-var _sent_enemies_to := {}
 ## Shots our players fired since the last update:
 ## [origin, direction, lifetime, gun id].
 var _pending_shots := []
@@ -240,36 +252,41 @@ func _send_enemies() -> void:
 		if squad == my_squad:
 			continue
 		var near := _map_rect(squad).grow(NEAR_MAP_MARGIN)
-		var ids := PackedInt32Array()
-		var positions := PackedVector2Array()
-		var kinds := PackedByteArray()
-		var states := PackedByteArray()
-		var healths := PackedInt32Array()
+		var picked := []
 		for id in _owned:
-			var enemy: Variant = _owned[id]
-			if near.has_point(enemy.global_position):
+			if near.has_point(_owned[id].global_position):
+				picked.append(id)
+		# (Nothing near: nothing to send. Their mirrors of ours time out.)
+		for first in range(0, picked.size(), ENEMIES_PER_MESSAGE):
+			var ids := PackedInt32Array()
+			var positions := PackedVector2Array()
+			var kinds := PackedByteArray()
+			var states := PackedByteArray()
+			var healths := PackedInt32Array()
+			for k in range(first, mini(first + ENEMIES_PER_MESSAGE, picked.size())):
+				var id: int = picked[k]
+				var enemy: Variant = _owned[id]
 				ids.append(id)
 				positions.append(_to_shared(enemy.global_position))
 				kinds.append(enemy.net_kind)
 				states.append(enemy.net_state())
 				healths.append(enemy.damage_to_kill())
-		if ids.is_empty() and not _sent_enemies_to.get(squad, false):
-			continue
-		_sent_enemies_to[squad] = not ids.is_empty()
-		Squads.send_enemies(squad, game.director.index, ids, positions, kinds, states, healths)
+			Squads.send_enemies(squad, game.director.index, ids, positions, kinds, states, healths)
 
 
-## The full list of `owner_squad`'s enemies near our map.
+## `owner_squad`'s enemies near our map: one message of an update (a big
+## one takes several), so what isn't in it may be in the next. Mirrors left
+## out of updates (moved away from our map) time out: MIRROR_LINGER.
 func _on_remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 		positions: PackedVector2Array, kinds: PackedByteArray, states: PackedByteArray,
 		healths: PackedInt32Array) -> void:
 	if owner_squad == my_squad or not game.is_wave_running() or wave != game.director.index:
 		return
 	_mirrors_heard[owner_squad] = _clock
-	var listed := {}
 	for i in mini(ids.size(), mini(positions.size(), kinds.size())):
 		var key := Vector2i(owner_squad, ids[i])
-		listed[key] = true
+		if _mirror_dead.has(key):
+			continue
 		var at := _to_local(positions[i])
 		var mirror: Variant = _mirrors.get(key)
 		if mirror != null and is_instance_valid(mirror):
@@ -278,14 +295,12 @@ func _on_remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 			mirror = _make_mirror(owner_squad, ids[i], kinds[i], at)
 			if mirror:
 				_mirrors[key] = mirror
+		if mirror:
+			_mirror_seen[key] = _clock
 		if mirror and i < states.size():
 			mirror.mirror_state(states[i])
 		if mirror and i < healths.size():
 			mirror.mirror_health(healths[i])
-	# Anything not listed has moved away from our map (or died).
-	for key in _mirrors.keys():
-		if key.x == owner_squad and not listed.has(key):
-			_remove_mirror(key)
 
 
 func _make_mirror(owner_squad: int, id: int, kind: int, at: Vector2) -> Node:
@@ -319,6 +334,7 @@ func _make_mirror(owner_squad: int, id: int, kind: int, at: Vector2) -> Node:
 func _remove_mirror(key: Vector2i) -> void:
 	var mirror: Variant = _mirrors.get(key)
 	_mirrors.erase(key)
+	_mirror_seen.erase(key)
 	if mirror != null and is_instance_valid(mirror):
 		mirror.remove_from_group("enemies")
 		mirror.queue_free()
@@ -361,6 +377,7 @@ func _on_enemy_died(owner_squad: int, id: int, killer_squad: int, killer_slot: i
 	if mirror != null and is_instance_valid(mirror) and game.is_wave_running():
 		mirror.mirror_died(_to_local(at))
 	_remove_mirror(Vector2i(owner_squad, id))
+	_mirror_dead[Vector2i(owner_squad, id)] = _clock
 	if killer_squad == my_squad:
 		game.credit_remote_kill(killer_slot, points, drops, _to_local(at))
 
@@ -369,9 +386,10 @@ func _on_enemy_died(owner_squad: int, id: int, killer_squad: int, killer_slot: i
 func clear_wave() -> void:
 	for key in _mirrors.keys():
 		_remove_mirror(key)
+	_mirror_seen.clear()
+	_mirror_dead.clear()
 	_mirrors_heard.clear()
 	_owned.clear()
-	_sent_enemies_to.clear()
 
 
 # --- Housekeeping ---------------------------------------------------------------
@@ -388,6 +406,18 @@ func _forget_stale() -> void:
 			for key in _mirrors.keys():
 				if key.x == owner_squad:
 					_remove_mirror(key)
+	var gone := []
+	for key in _mirror_seen:
+		if _clock - _mirror_seen[key] > MIRROR_LINGER:
+			gone.append(key)
+	for key in gone:
+		_remove_mirror(key)
+	gone.clear()
+	for key in _mirror_dead:
+		if _clock - _mirror_dead[key] > STALE_TIME:
+			gone.append(key)
+	for key in gone:
+		_mirror_dead.erase(key)
 
 
 func _forget_departed_squads() -> void:

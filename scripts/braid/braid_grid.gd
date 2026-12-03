@@ -48,6 +48,10 @@ const _WAY_OUT := 2  # along _way, out of a wall's padding
 
 const _NEIGHBOURS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const _DIAGONALS := [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+## Both, neighbours first, as one constant (`_NEIGHBOURS + _DIAGONALS` builds
+## a new array every time it's written).
+const _AROUND := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 
 ## Sets up a grid covering `area` with every cell overlapping `walls`
@@ -138,14 +142,18 @@ func is_outside_at(world: Vector2) -> bool:
 ## 0 for a wall, 1 next to one, up to CLEAR_MAX for open floor. Worked out
 ## once per cell and cached.
 func clearance(c: Vector2i) -> int:
-	if not is_free(c):
+	# (is_free inlined: this runs hundreds of thousands of times a second.)
+	if c.x < 0 or c.y < 0 or c.x >= cols or c.y >= rows:
+		return 0
+	var i := c.y * cols + c.x
+	if blocked[i] != 0:
 		return 0
 	if _clear_dirty:
 		_clear.fill(255)
 		_clear_dirty = false
-	var i := c.y * cols + c.x
-	if _clear[i] != 255:
-		return _clear[i]
+	var known := _clear[i]
+	if known != 255:
+		return known
 	var r := 1
 	while r < CLEAR_MAX and not _ring_blocked(c, r):
 		r += 1
@@ -249,7 +257,7 @@ func _work_out_way(i: int, c: Vector2i) -> void:
 		# head for the best cell next to us, if there is one.
 		var best := -1
 		var best_o := Vector2i.ZERO
-		for o: Vector2i in _NEIGHBOURS + _DIAGONALS:
+		for o: Vector2i in _AROUND:
 			var d := _dist(c + o)
 			if d >= 0 and (best < 0 or d < best):
 				best = d
@@ -287,36 +295,51 @@ func _lean(c: Vector2i) -> float:
 ## unstick_left): follows the flow field up to LOOKAHEAD cells ahead and
 ## returns the farthest point on it that a body `radius` px across can walk
 ## to in a straight line without touching a wall (else the next cell on it;
-## Vector2.INF off the field). A few hundred cell checks (~0.2 ms), so only
-## stuck enemies use it, and not every frame.
+## Vector2.INF off the field). A few hundred cell checks, so only stuck
+## enemies use it, and not every frame. In a crowd that's most of them,
+## so the cell lookups below are written out in place rather than calling
+## _dist / clearance / cell_of (GDScript calls cost more than the lookups).
 func waypoint_ahead(from: Vector2, target: Vector2, radius: float) -> Vector2:
 	var c := cell_of(from)
 	if _dist(c) < 0:
-		# In a wall's padding (or off the field): start from the best cell next to us.
+		# In a wall's padding (or off the field): start from the best cell
+		# next to us.
+		var start := c
 		var best := -1
-		for o: Vector2i in _NEIGHBOURS + _DIAGONALS:
-			var d := _dist(c + o)
+		for o: Vector2i in _AROUND:
+			var d := _dist(start + o)
 			if d >= 0 and (best < 0 or d < best):
 				best = d
-				c = cell_of(from) + o
+				c = start + o
 		if best < 0:
 			return Vector2.INF
 	# Down the field, steepest first (ties: away from walls).
 	var path: Array[Vector2] = [cell_center(c)]
 	var here := _dist(c)
+	var lo := _win_lo
+	var hi := _win_hi
 	while path.size() <= LOOKAHEAD and here > 0:
 		var next := c
 		var next_d := here
 		var next_clear := -1
-		for o: Vector2i in _NEIGHBOURS + _DIAGONALS:
-			if o.x != 0 and o.y != 0 and (_dist(Vector2i(c.x + o.x, c.y)) < 0 or _dist(Vector2i(c.x, c.y + o.y)) < 0):
+		for o: Vector2i in _AROUND:
+			var nx := c.x + o.x
+			var ny := c.y + o.y
+			if nx < lo or nx >= hi or ny < 0 or ny >= rows:
 				continue
-			var d := _dist(c + o)
+			var ni := ny * cols + nx
+			var d := dist[ni]
 			if d < 0 or d > next_d:
 				continue
-			var cl := clearance(c + o)
+			# No cutting a wall's corner (c and both cells beside the
+			# diagonal are on the field: c is, and nx / ny were checked).
+			if o.x != 0 and o.y != 0 and (dist[c.y * cols + nx] < 0 or dist[ny * cols + c.x] < 0):
+				continue
+			var cl := _clear[ni]
+			if cl == 255 or _clear_dirty or blocked[ni] != 0:
+				cl = clearance(Vector2i(nx, ny))
 			if d < next_d or cl > next_clear:
-				next = c + o
+				next = Vector2i(nx, ny)
 				next_d = d
 				next_clear = cl
 		if next == c or next_d == here:
@@ -342,12 +365,22 @@ func _walkable(a: Vector2, b: Vector2, radius: float, need: int) -> bool:
 	var steps := maxi(ceili(length / (cell * 0.5)), 1)
 	for i in range(1, steps + 1):
 		var t := float(i) / steps
-		var c := cell_of(a.lerp(b, t))
+		# (cell_of, is_free and clearance's cached case, written out.)
+		var p := a.lerp(b, t)
+		var cx := floori((p.x - origin.x) / cell)
+		var cy := floori((p.y - origin.y) / cell)
+		if cx < 0 or cy < 0 or cx >= cols or cy >= rows:
+			return false  # off the grid: not free, and no clearance
+		var ci := cy * cols + cx
 		if t * length < radius:
-			if not is_free(c):
+			if blocked[ci] != 0:
 				return false
-		elif clearance(c) < need:
-			return false
+		else:
+			var cl := _clear[ci]
+			if cl == 255 or _clear_dirty or blocked[ci] != 0:
+				cl = clearance(Vector2i(cx, cy))
+			if cl < need:
+				return false
 	return true
 
 

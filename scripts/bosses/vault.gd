@@ -232,6 +232,7 @@ const VOLLEY_EVERY := 3.2
 const ENRAGED_VOLLEY := 2.0
 const SHELL_RADIUS := 24.0
 const TargetMarker := preload("res://scripts/target_marker.gd")
+const MortarShell := preload("res://scripts/mortar_shell.gd")
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
 const SHELL_FLIGHT := 1.6
 const ENRAGED_SHELL_FLIGHT := 1.2
@@ -1338,8 +1339,7 @@ func _draw_shell(h: Dictionary) -> void:
 		draw_circle(at, SHELL_RADIUS, Color(1.0, 0.3, 0.15, 0.12))
 		draw_circle(at, SHELL_RADIUS * k, Color(1.0, 0.35, 0.15, 0.3))
 		TargetMarker.draw(self, at, SHELL_RADIUS)
-		var height := (1.0 - k) * 120.0
-		draw_circle(at + Vector2(0, -height), 3.0, Color(0.15, 0.12, 0.1))
+		MortarShell.draw(self, at, land - elapsed, land - float(h["born"]))
 	else:
 		ExplosionArt.draw(self, at, elapsed - land, SHELL_RADIUS)
 

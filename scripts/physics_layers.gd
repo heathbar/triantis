@@ -15,6 +15,10 @@ const ENEMIES := 1 << 1
 ## structures that can't be shot (scripts/objectives/structure.gd): enemies
 ## can't walk through them.
 const BARRICADES := 1 << 2
+## Layer 4: boss bodies and objective structures that can be shot. They're on
+## the enemy layer too, but enemies can never walk through them, while
+## enemies only bump into each other if Enemy.crowding is SOLID.
+const ENEMY_SOLIDS := 1 << 3
 ## Layer 5: Braid walls: nothing passes them, shots included.
 const WALLS := 1 << 4
 ## Layer 6: Braid window glass: blocks players and enemies, but not shots.

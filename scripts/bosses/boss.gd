@@ -19,8 +19,10 @@ extends Objective
 ##
 ## Health: the wave's boss_health, plus HEALTH_PER_EXTRA_PLAYER of it for
 ## every player beyond the first, counting every squad's players. A boss
-## enrages after enrage_at seconds: its attacks get faster and harder, so a
-## fight can't drag on forever.
+## enrages after enrage_at seconds: its attacks get faster and harder, and
+## every boss also starts the rampage (scripts/bosses/boss_rampage.gd), a
+## barrage that builds until it wipes the team, so a fight can't be dragged
+## out to farm the enemy trickle.
 ##
 ## Subclasses override boss_begin, boss_tick, hit_multiplier, apply_damage,
 ## boss_report, boss_receive, boss_state, apply_boss_state, hazard_tick,
@@ -28,6 +30,7 @@ extends Objective
 ## for the intro (scripts/bosses/boss_intro.gd).
 
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
+const BossRampage := preload("res://scripts/bosses/boss_rampage.gd")
 
 ## Every boss. "epithet" is the line under its name in the intro.
 const BOSSES := {
@@ -75,6 +78,8 @@ var defeated_at := -1.0
 var bodies: Array = []
 ## Hazards in play: id -> {"id", "kind", "pos" (ours), "born", "end", ...}.
 var hazards := {}
+## The barrage it fires once enraged.
+var rampage := BossRampage.new()
 
 ## Damage our players have done to each body (by part) since the last report.
 var _pending := {}
@@ -135,6 +140,7 @@ func tick(delta: float) -> void:
 		for body in bodies:
 			body.dormant = true
 	boss_tick(delta)
+	rampage.tick(self)
 	_tick_hazards(delta)
 	_keep_players_out()
 
@@ -197,6 +203,8 @@ func periodic_report() -> Dictionary:
 	if not dmg.is_empty():
 		data["dmg"] = dmg
 	data["up"] = not living_players().is_empty()
+	if is_enraged():
+		data["rage"] = BossRampage.report(self)
 	return data
 
 
@@ -207,6 +215,8 @@ func host_receive(squad: int, data: Dictionary) -> void:
 		var dmg: Dictionary = data["dmg"]
 		for part in dmg:
 			apply_damage(int(part), int(dmg[part]), squad)
+	if data.get("rage") is Dictionary:
+		rampage.receive(self, squad, data["rage"])
 	boss_receive(squad, data)
 
 
@@ -446,12 +456,14 @@ func _tick_hazards(delta: float) -> void:
 		if elapsed >= float(h["end"]):
 			hazards.erase(id)
 			continue
-		hazard_tick(h, delta)
+		if not BossRampage.hazard_tick(self, h):
+			hazard_tick(h, delta)
 
 
 func _draw() -> void:
 	for id in hazards:
-		draw_hazard(hazards[id])
+		if not BossRampage.draw(self, hazards[id]):
+			draw_hazard(hazards[id])
 
 
 # --- Drawing helpers --------------------------------------------------------------

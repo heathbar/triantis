@@ -112,6 +112,9 @@ var _done := false
 var _waves_done := 1
 ## The same for the last shop of the game, the priciest.
 var _last_waves_done := 1
+## Item details heights _tallest_description has measured, kept from shop to
+## shop: Vector2(width, font size) -> {text: height}.
+static var _measured_heights := {}
 
 
 func _init() -> void:
@@ -848,22 +851,35 @@ func _refresh_seat(seat: Dictionary) -> void:
 func _tallest_description(seat: Dictionary, width: float) -> float:
 	var player: Node = seat["player"]
 	var description: RichTextLabel = seat["description"]
-	var measure: RichTextLabel = description.duplicate()
-	measure.visible = false
-	measure.fit_content = false
-	measure.size_flags_vertical = Control.SIZE_FILL
-	add_child(measure)
-	measure.size = Vector2(width, 10.0)
 	var texts: PackedStringArray = [_tune_description(player), _melee_tune_description(player),
 		"Waiting for others..."]
 	for item in Items.all():
 		texts.append(_describe_item(player, item, false))
 		texts.append(_describe_item(player, item, true))
+	# Laying out over a hundred texts per player is what made opening the
+	# shop hitch (~50 ms on a fast PC), and most read the same as last
+	# shop's: only new ones are measured.
+	var key := Vector2(width, description.get_theme_font_size(&"normal_font_size"))
+	var known: Dictionary = _measured_heights.get(key, {})
+	_measured_heights[key] = known
+	var measure: RichTextLabel = null
 	var tallest := 0.0
 	for text in texts:
-		measure.text = text
-		tallest = maxf(tallest, measure.get_content_height())
-	measure.queue_free()
+		var height: Variant = known.get(text)
+		if height == null:
+			if measure == null:
+				measure = description.duplicate()
+				measure.visible = false
+				measure.fit_content = false
+				measure.size_flags_vertical = Control.SIZE_FILL
+				add_child(measure)
+				measure.size = Vector2(width, 10.0)
+			measure.text = text
+			height = measure.get_content_height()
+			known[text] = height
+		tallest = maxf(tallest, height)
+	if measure:
+		measure.queue_free()
 	return ceilf(tallest)
 
 

@@ -25,7 +25,7 @@ const TEXTURES := {
 }
 const DEFAULT_TYPE := "pistol"
 ## The sound every gun makes when fired.
-const SHOT_SOUND := preload("res://assets/weapons/guns/minigun.ogg")
+const SHOT_SOUND := preload("res://assets/weapons/guns/gunshot.wav")
 ## Overlapping shot sounds allowed at once (fast guns cut off the oldest).
 const SOUND_POLYPHONY := 4
 ## Gun shots play at this fraction of the Effects volume (0.2 = a fifth as

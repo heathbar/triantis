@@ -15,8 +15,10 @@ extends Node2D
 ##     they have, plus a burst after it for Fan / Spray,
 ##   - a Laser Sight beam along each aiming player's line of fire,
 ##   - each melee swing (a MeleeSwing child added to the player) is widened
-##     (spin), carries the player forward (lunge), throws shots (wave), sends
-##     a ring (ring) or shoves (shove), and its hits feed Combo / Bulwark,
+##     (spin), carries the player forward (lunge), fixes it to the gun
+##     (bayonet), throws shots (wave), sends
+##     a ring (ring) or shoves (shove), and its hits feed Combo / Bulwark
+##     and put enemies to sleep (Anesthesia),
 ##   - attribute boosts (Player.add_boost) for the timed and conditional
 ##     ones: Drum Mag, Emplacement, Run & Gun, Hit & Run, Stim Darts...,
 ##   - Player.hit_filter for Riposte blocks and Triage shields.
@@ -43,7 +45,7 @@ const TINTS := {
 	"overclock": Color(0.5, 0.9, 1.0), "stim": Color(1.0, 0.5, 0.9), "burn": Color(1.0, 0.45, 0.15),
 	"push": Color(0.9, 0.8, 0.6), "brace": Color(0.9, 0.9, 0.7), "tracer": Color(1.0, 0.35, 0.3),
 	"moving": Color(0.5, 1.0, 1.0), "hitrun": Color(0.7, 1.0, 0.6), "concussion": Color(0.8, 0.65, 1.0),
-	"ring": Color(0.9, 0.8, 0.6),
+	"ring": Color(0.9, 0.8, 0.6), "sleep": Color(1.0, 0.93, 0.55),
 }
 ## Fan bursts: seconds between the shots.
 const FAN_GAP := 0.06
@@ -83,8 +85,6 @@ var _shoved: Array[Dictionary] = []
 var _thrown: Array[Dictionary] = []
 ## Heal cooldowns: our player -> time, or "squad:slot" -> time.
 var _healed := {}
-## Side Step III cooldowns: player -> time.
-var _stepped := {}
 ## Triage III: players with a shield (player -> true).
 var _shields := {}
 ## Stim Darts III: knocked-out player -> shots that passed them.
@@ -117,7 +117,7 @@ func _new_state(player: Node) -> Dictionary:
 	return {
 		"shots": 0, "volley": -1, "drum": 0.0, "still": 0.0, "kills": 0,
 		"laser": [], "laser_on": -INF,
-		"lunge_bonus": false, "swing_at": -INF, "next_double": false, "swings": 0,
+		"shot_bonus": 1.0, "swing_at": -INF, "next_double": false, "swings": 0,
 		"combo": 0, "combo_at": -INF, "bulwark": 0, "bulwark_at": -INF, "thorn": 0.0,
 		"hitrun": 0, "timed": {},
 	}
@@ -314,8 +314,8 @@ func _on_shot(shot: Node, player: Node) -> void:
 
 
 ## Puts every gun Class Mod `player` has (`ev`) on shot `s`. `first` is the
-## first shot of a volley (per-volley things: every-Nth shots, the lunge
-## bonus).
+## first shot of a volley (per-volley things: every-Nth shots, the
+## Bayonet bonus).
 func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 	var state: Dictionary = _st[player]
 	var st: Dictionary
@@ -399,9 +399,9 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.size = Vector2(5, 5)
 	if not first:
 		return
-	if state["lunge_bonus"] and ev.has("lunge") and ev["lunge"].has("next_shot"):
-		state["lunge_bonus"] = false
-		s.damage = roundi(s.damage * ev["lunge"]["next_shot"])
+	if state["shot_bonus"] > 1.0:
+		s.damage = roundi(s.damage * state["shot_bonus"])
+		state["shot_bonus"] = 1.0
 		s.size = Vector2(s.size.x, s.size.y + 1.0)
 
 
@@ -562,6 +562,9 @@ func _on_child(node: Node, player: Node) -> void:
 			timer.timeout.connect(_second_spin.bind(player, node.reach))
 	if ev.has("lunge"):
 		_lunge(player, ev["lunge"], facing)
+	if ev.has("bayonet"):
+		node.fix_to_gun(player.gun_sprite.texture)
+		node.knockback *= ev["bayonet"]["push"]
 	if ev.has("shove"):
 		node.knockback = maxf(node.knockback, ev["shove"]["push"])
 	if ev.has("wave"):
@@ -610,6 +613,8 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 		s["bulwark"] = mini(s["bulwark"] + int(st["per"]), int(st["max"]))
 		s["bulwark_at"] = _time
 		_set_boost(player, "bulwark", {"armor": s["bulwark"]})
+	if swing != null and ev.has("bayonet") and ev["bayonet"].has("next_shot"):
+		_st[player]["shot_bonus"] = ev["bayonet"]["next_shot"]
 	if not is_instance_valid(enemy) or enemy is BossBody:
 		return
 	if enemy.is_dead():
@@ -617,6 +622,8 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 		return
 	if swing == null:
 		return
+	if ev.has("sleep"):
+		_anesthesia(enemy, ev["sleep"])
 	if ev.has("spin") and ev["spin"].has("pull"):
 		var toward: Vector2 = enemy.global_position.direction_to(player.global_position)
 		enemy.apply_knockback(toward * (ev["spin"]["pull"] + swing.knockback))
@@ -662,16 +669,6 @@ func _lunge(player: Node, st: Dictionary, facing: Vector2) -> void:
 	var to: Vector2 = player.global_position
 	if st["guard"] > 0.0:
 		player.extend_invulnerability(st["guard"])
-	if st.has("next_shot"):
-		_st[player]["lunge_bonus"] = true
-	if st.has("heal_pass"):
-		for p: Node2D in game.all_players:
-			if p == player or p.is_dead() or not _near_segment(p.global_position, from, to, PATH_REACH + 6.0):
-				continue
-			if _time >= _stepped.get(p, -INF):
-				_stepped[p] = _time + st["heal_pass"]
-				p.heal(HEAL_AMOUNT)
-				Visuals.ring(game, p.global_position, 12.0, TINTS["heal"])
 	if st.has("stun") or st.has("mark"):
 		for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 			if e is BossBody or not e.has_method("take_damage"):
@@ -683,6 +680,23 @@ func _lunge(player: Node, st: Dictionary, facing: Vector2) -> void:
 				e.apply_slow(0.02, st["stun"])
 			if st.has("mark"):
 				mark(e, st["mark"], st["mark_secs"])
+
+
+## Anesthesia: puts `enemy` to sleep (and, at stage III, every enemy within
+## `spread` of it). Bosses never sleep.
+func _anesthesia(enemy: Node, st: Dictionary) -> void:
+	if enemy.has_method("apply_sleep"):
+		enemy.apply_sleep(st["secs"])
+	if not st.has("spread"):
+		return
+	var at: Vector2 = enemy.global_position
+	Visuals.ring(game, at, st["spread"], TINTS["sleep"])
+	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if e == enemy or e is BossBody or not e.has_method("apply_sleep"):
+			continue
+		var reach: float = st["spread"] + (e.half_extent() if e.has_method("half_extent") else 8.0)
+		if e.global_position.distance_to(at) <= reach:
+			e.apply_sleep(st["secs"])
 
 
 ## Dead-Eye III: a melee hit on a marked enemy does double and uses the mark up.

@@ -28,6 +28,9 @@ const FOAM := Color(0.85, 0.6, 1.0, 0.9)
 const PLAYER_HALF_WIDTH := 13.0
 ## A touch shorter than this does no damage.
 const FIRST_TOUCH_GRACE := 0.5
+## Slack (pixels) round the pieces the tide has reached, where _swallow still
+## checks things properly (see _reached_zone).
+const ZONE_MARGIN := 32.0
 
 ## Progress of the front (along every lane).
 var front := 0.0
@@ -104,14 +107,18 @@ func _hurt(player: Node, amount: int) -> void:
 
 func _swallow() -> void:
 	var line := front - BraidTuning.TIDE_SWALLOW_DEPTH
+	var zone := _reached_zone(line)
+	if not zone.has_area():
+		return  # The line hasn't reached any piece yet.
 	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
-		if _progress(enemy.global_position) < line and not enemy.is_queued_for_deletion() \
+		if zone.has_point(enemy.global_position) and _progress(enemy.global_position) < line \
+				and not enemy.is_queued_for_deletion() \
 				and not enemy.get("is_mirror") and not enemy is BossBody:
 			enemy.remove_from_group("enemies")
 			enemy.queue_free()
 	var swallowed := 0
 	for pickup: Node2D in get_tree().get_nodes_in_group("pickups"):
-		if _progress(pickup.global_position) < line:
+		if zone.has_point(pickup.global_position) and _progress(pickup.global_position) < line:
 			pickup.remove_from_group("pickups")
 			pickup.queue_free()
 			swallowed += 1
@@ -121,6 +128,51 @@ func _swallow() -> void:
 
 func _progress(at: Vector2) -> float:
 	return level.progress(at) if level else at.x
+
+
+## Only things in a level piece that progress `line` has reached (in any
+## lane) can be behind it: progress along a piece never drops below where it
+## starts. The box round those pieces (and ZONE_MARGIN), so _swallow can
+## skip everything outside it without working out its progress, the costly
+## part for every enemy every frame. Empty if the line hasn't reached any
+## piece; everywhere without a level (progress is just x).
+func _reached_zone(line: float) -> Rect2:
+	if level == null:
+		return Rect2(-1e9, -1e9, 2e9, 2e9)
+	var zone := Rect2()
+	var any := false
+	for p: Dictionary in level.pieces:
+		var reached := false
+		for k in level.lanes:
+			if p["s0"][k] < line + ZONE_MARGIN:
+				reached = true
+				break
+		if not reached:
+			continue
+		var r: Rect2 = p["rect"]
+		if p["kind"] == "straight":
+			# Progress along it is s0 + how far along `dir` from `origin`:
+			# only the part short of the line in some lane can be behind it.
+			var reach := -INF
+			for k in level.lanes:
+				reach = maxf(reach, line - p["s0"][k])
+			r = _short_of(r, p["origin"], p["dir"], reach + ZONE_MARGIN)
+		zone = zone.merge(r) if any else r
+		any = true
+	return zone.grow(ZONE_MARGIN) if any else Rect2()
+
+
+## The part of `r` less than `reach` along `dir` (an axis) from `origin`.
+static func _short_of(r: Rect2, origin: Vector2, dir: Vector2, reach: float) -> Rect2:
+	if dir.x > 0.5:
+		return Rect2(r.position, Vector2(clampf(origin.x + reach - r.position.x, 0.0, r.size.x), r.size.y))
+	if dir.x < -0.5:
+		var left := clampf(origin.x - reach, r.position.x, r.end.x)
+		return Rect2(left, r.position.y, r.end.x - left, r.size.y)
+	if dir.y > 0.5:
+		return Rect2(r.position, Vector2(r.size.x, clampf(origin.y + reach - r.position.y, 0.0, r.size.y)))
+	var top := clampf(origin.y - reach, r.position.y, r.end.y)
+	return Rect2(r.position.x, top, r.size.x, r.end.y - top)
 
 
 func _draw() -> void:

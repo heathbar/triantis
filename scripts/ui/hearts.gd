@@ -40,13 +40,25 @@ var healing := false:
 		queue_redraw()
 
 var _flash_time := 0.0
+## A heart's polygons at (0, 0), whole and left half, for size _shapes_size
+## (see _shapes_for). Worked out once per size: while healing, the row is
+## redrawn every frame, and clipping the halves is costly.
+var _shapes_size := -1.0
+var _whole_shapes: Array[PackedVector2Array] = []
+var _left_shapes: Array[PackedVector2Array] = []
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_update_size()
-	set_process(false)
+
+
+func _ready() -> void:
+	# Only while healing (the flash). Not in _init: a node with _process is
+	# switched to processing when it's ready, so every row used to redraw
+	# every frame.
+	set_process(healing)
 
 
 func _process(delta: float) -> void:
@@ -99,25 +111,39 @@ func _half_color(half: int) -> Color:
 ## Two circles for the lobes plus a triangle for the point. With `left_only`,
 ## just the part left of the middle.
 func _draw_heart(origin: Vector2, s: float, color: Color, left_only := false) -> void:
+	_shapes_for(s)
+	draw_set_transform(origin)
+	for piece in (_left_shapes if left_only else _whole_shapes):
+		draw_colored_polygon(piece, color)
+	draw_set_transform(Vector2.ZERO)
+
+
+## Works out the heart's polygons at size `s` (unless they're already that
+## size): _whole_shapes, and _left_shapes clipped to the left half.
+func _shapes_for(s: float) -> void:
+	if s == _shapes_size:
+		return
+	_shapes_size = s
 	var r := s * 0.27
 	var shapes: Array[PackedVector2Array] = [
-		_circle(origin + Vector2(s * 0.29, s * 0.32), r),
-		_circle(origin + Vector2(s * 0.71, s * 0.32), r),
+		_circle(Vector2(s * 0.29, s * 0.32), r),
+		_circle(Vector2(s * 0.71, s * 0.32), r),
 		PackedVector2Array([
-			origin + Vector2(s * 0.04, s * 0.42),
-			origin + Vector2(s * 0.96, s * 0.42),
-			origin + Vector2(s * 0.5, s * 0.95),
+			Vector2(s * 0.04, s * 0.42),
+			Vector2(s * 0.96, s * 0.42),
+			Vector2(s * 0.5, s * 0.95),
 		]),
 	]
-	var clip := PackedVector2Array([origin, origin + Vector2(s * 0.5, 0),
-			origin + Vector2(s * 0.5, s), origin + Vector2(0, s)])
+	var clip := PackedVector2Array([Vector2.ZERO, Vector2(s * 0.5, 0),
+			Vector2(s * 0.5, s), Vector2(0, s)])
+	_whole_shapes.clear()
+	_left_shapes.clear()
 	for shape in shapes:
-		var pieces: Array[PackedVector2Array] = [shape]
-		if left_only:
-			pieces = Geometry2D.intersect_polygons(shape, clip)
-		for piece in pieces:
+		if shape.size() >= 3:
+			_whole_shapes.append(shape)
+		for piece in Geometry2D.intersect_polygons(shape, clip):
 			if piece.size() >= 3:
-				draw_colored_polygon(piece, color)
+				_left_shapes.append(piece)
 
 
 static func _circle(center: Vector2, radius: float) -> PackedVector2Array:

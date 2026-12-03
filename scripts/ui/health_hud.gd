@@ -24,6 +24,8 @@ const BossBar := preload("res://scripts/ui/boss_bar.gd")
 # Debug Menu
 var debug_menu: PanelContainer
 var fps_label: Label
+## Enemy.crowding, and the key (F3, "debug_crowding") that switches it.
+var crowding_label: Label
 var debug_visible := false
 var player_speed_labels: Dictionary = {}
 ## Player -> its DPS line (Player.dps(): damage over the last DPS_WINDOW s).
@@ -67,6 +69,12 @@ func _build_debug_menu() -> void:
 	fps_label.add_theme_color_override("font_color", Color.WHITE)
 	container.add_child(fps_label)
 
+	crowding_label = Label.new()
+	crowding_label.add_theme_font_size_override("font_size", 20)
+	crowding_label.add_theme_color_override("font_color", Color.WHITE)
+	container.add_child(crowding_label)
+	_show_crowding()
+
 	debug_menu.hide()
 
 
@@ -74,6 +82,19 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("debug_menu"):
 		debug_visible = not debug_visible
 		debug_menu.visible = debug_visible
+	elif debug_visible and event.is_action_pressed("debug_crowding"):
+		var next := (Enemy.crowding + 1) % Enemy.Crowding.size() as Enemy.Crowding
+		Enemy.set_crowding(next, get_tree())
+		_show_crowding()
+
+
+func _show_crowding() -> void:
+	var names := {
+		Enemy.Crowding.SOLID: "solid",
+		Enemy.Crowding.SOFT: "soft (eased apart)",
+		Enemy.Crowding.OFF: "off (pile up)",
+	}
+	crowding_label.text = "Enemy crowding: %s  [F3]" % names[Enemy.crowding]
 
 
 func _process(_delta: float) -> void:
