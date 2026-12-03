@@ -2,8 +2,10 @@ extends CanvasLayer
 ## The boss's entrance, played before a boss wave starts (game.gd waits for
 ## `finished`): the world freezes, the camera swings over to where the boss
 ## will stand, a slash of its colour cuts across the screen and its name
-## slams down with its epithet underneath. Then the camera hands back to the
-## players. Any confirm press skips the rest once it's had a moment.
+## slams down with its epithet underneath. Then the camera swings back to
+## where it was and hands back to the players. Any confirm press skips the
+## rest once it's had a moment (unless `skippable` is off: a squads game,
+## where every squad watches it together just before the countdown).
 ##
 ## The game is paused throughout: this, its preview of the boss and the
 ## camera keep running anyway (PROCESS_MODE_ALWAYS).
@@ -31,8 +33,14 @@ const BAND_CRAWL := 45.0
 ## Where the creep starts, back along the band from where it's centred.
 const BAND_CRAWL_FROM := 70.0
 
+## False: it can't be skipped.
+var skippable := true
+
 var _camera: Camera2D
 var _camera_mode := Node.PROCESS_MODE_INHERIT
+## Where the camera was before it swung over to the boss.
+var _camera_from := Vector2.ZERO
+var _zoom_from := Vector2.ONE
 var _preview: Node2D
 var _root: Control
 var _band: Control
@@ -59,6 +67,8 @@ func play(world: Node2D, camera: Camera2D, boss_id: String, at: Vector2, subtitl
 
 	_camera = camera
 	_camera_mode = camera.process_mode
+	_camera_from = camera.global_position
+	_zoom_from = camera.zoom
 	camera.process_mode = Node.PROCESS_MODE_ALWAYS
 	var pan := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	pan.tween_property(camera, "global_position", at, PAN_TIME)
@@ -158,7 +168,7 @@ func _place_band() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _done or _age < SKIP_AFTER:
+	if _done or _age < SKIP_AFTER or not skippable:
 		return
 	if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") \
 			or (event is InputEventJoypadButton and event.pressed):
@@ -170,6 +180,9 @@ func _finish() -> void:
 	if _done:
 		return
 	_done = true
+	var back := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	back.tween_property(_camera, "global_position", _camera_from, OUT_TIME)
+	back.tween_property(_camera, "zoom", _zoom_from, OUT_TIME)
 	var out := create_tween()
 	out.tween_property(_root, "modulate:a", 0.0, OUT_TIME)
 	out.tween_callback(func() -> void:

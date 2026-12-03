@@ -37,6 +37,28 @@ func _ready() -> void:
 		_to = _to.clamp(bounds.position, bounds.end)
 
 
+## Ghosts (another squad's) fly the same way, and stop drawing once it's
+## landed: the blasts come from the real one (EquipmentShare).
+func ghost_setup() -> Dictionary:
+	return {"to": _to}
+
+
+func apply_ghost_setup(setup: Dictionary) -> void:
+	_from = global_position
+	if setup.get("to") is Vector2:
+		_to = setup["to"]
+
+
+func _ghost_tick(delta: float) -> void:
+	if _landed:
+		return
+	_flight += delta
+	var t := minf(_flight / FLIGHT_TIME, 1.0)
+	global_position = _from.lerp(_to, t)
+	_landed = t >= 1.0
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
 	if not _landed:
 		_flight += delta

@@ -17,6 +17,11 @@ const SPIN := -1.2
 var _anim := 0.0
 
 
+func _ghost_tick(delta: float) -> void:
+	_anim += delta
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
 	_anim += delta
 	var pull: float = stats["pull"]

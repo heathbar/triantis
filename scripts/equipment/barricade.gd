@@ -10,8 +10,10 @@ extends Deployable
 ## Enemies already inside when it goes up stay inside with the player.
 ##
 ## Squads game: it also goes up in every other squad's game, as a `ghost`
-## (scripts/net/barricade_share.gd), so their enemies can't walk through it
-## either.
+## (scripts/net/equipment_share.gd), so their enemies can't walk through it
+## either. A ghost is just the wall: it's never worn down there (their
+## enemies pushing on it are mirrored in its owner's game, where they wear
+## the real one down) and shows the real one's health.
 
 ## Physics layer 3: enemies collide with it (chasesplayer.gd adds it to their
 ## mask); players don't. The ring is SEGMENTS straight pieces this thick.
@@ -26,11 +28,6 @@ const HIT_FLASH := Color(1.6, 1.6, 1.6)
 const WEAR_TICK := 0.5
 
 var health := 1
-## Squads game: another squad's Barricade, copied into our game so our
-## enemies are stopped by it too. Just the wall: it's never worn down here
-## (our enemies pushing on it are mirrored in its owner's game, where they
-## wear the real one down), and it goes when the real one does.
-var ghost := false
 var _wear_timer := WEAR_TICK
 var _touch: Area2D
 var _hit_flash := 0.0
@@ -77,9 +74,16 @@ func _piece(size: Vector2, angle: float, radius: float) -> CollisionShape2D:
 	return shape
 
 
+func ghost_state() -> float:
+	return float(health)
+
+
+func _ghost_tick(_delta: float) -> void:
+	health = int(ghost_value)
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
-	if ghost:
-		return
 	_hit_flash = maxf(_hit_flash - delta, 0.0)
 	_wear_timer -= delta
 	if _wear_timer <= 0.0:
@@ -112,8 +116,6 @@ func _draw() -> void:
 			Rect2(-piece / 2.0 - 0.5, -ART_THICKNESS / 2.0, piece + 1.0, ART_THICKNESS),
 			Rect2(fmod(i * piece, art_w), 0.0, piece + 1.0, TEXTURE.get_size().y), tint)
 	draw_set_transform(Vector2.ZERO, 0.0)
-	if ghost:
-		return  # (Its health and time are in its owner's game.)
 	# Health just inside the ring, time left just outside, both counting
 	# down clockwise from the top.
 	var side := ART_THICKNESS / 2.0

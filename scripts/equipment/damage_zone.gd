@@ -28,6 +28,11 @@ func _ready() -> void:
 		_bubbles.append([Vector2.from_angle(randf() * TAU) * sqrt(randf()) * 0.8, randf() * TAU])
 
 
+func _ghost_tick(delta: float) -> void:
+	_anim += delta
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
 	_anim += delta
 	if stats.has("slow"):

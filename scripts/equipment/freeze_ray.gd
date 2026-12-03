@@ -12,7 +12,19 @@ var _anim := 0.0
 
 func _ready() -> void:
 	super()
+	if ghost:
+		rotation = ghost_value
 	_follow_owner()
+
+
+func ghost_state() -> float:
+	return rotation
+
+
+func _ghost_tick(delta: float) -> void:
+	_anim += delta
+	rotation = lerp_angle(rotation, ghost_value, 1.0 - exp(-20.0 * delta))
+	queue_redraw()
 
 
 func _tick(delta: float) -> void:

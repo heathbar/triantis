@@ -22,6 +22,7 @@ const HighScores := preload("res://scripts/high_scores.gd")
 const CampfireWait := preload("res://scripts/ui/campfire_wait.gd")
 const SquadsCountdown := preload("res://scripts/ui/squads_countdown.gd")
 const DeathTicker := preload("res://scripts/ui/death_ticker.gd")
+const Revives := preload("res://scripts/player/revives.gd")
 const ResourcePickup := preload("res://scripts/resource_pickup.gd")
 ## The difficulty curve both modes share (sets each wave's enemy health).
 const DifficultyCurve := preload("res://scripts/waves/difficulty_curve.gd")
@@ -129,6 +130,13 @@ func _squads_countdown() -> void:
 	add_child(countdown)
 	await countdown.finished
 	_counting_down = false
+
+
+## "+1340 points each": what every player gets for a boss kill worth
+## `points` (Boss.kill_points), after their score multiplier.
+func _boss_points_text(points: int) -> String:
+	var mult: float = all_players[0].score_multiplier if not all_players.is_empty() else 1.0
+	return "+%d points each" % roundi(points * mult)
 
 
 ## Squads game: our whole squad is down. The death ticker says so, here and
@@ -249,6 +257,7 @@ func _spawn_players(bounds: Rect2) -> void:
 	if squads_game:
 		death_ticker = DeathTicker.new()
 		add_child(death_ticker)
+		Squads.mode_message.connect(_on_squads_mode_message)
 	for p in Global.players:
 		var player: Player = PLAYER_SCENE.instantiate()
 		player.game = self
@@ -286,14 +295,53 @@ func _spawn_players(bounds: Rect2) -> void:
 	add_child(class_mod_fx)
 	for player in all_players:
 		class_mod_fx.watch(player)
+	# Holding X over a knocked-out player revives them (other squads' too).
+	var revives := Revives.new()
+	revives.game = self
+	add_child(revives)
 
 
-## One of our players used their equipment. Squads game: a Barricade goes
-## up in the other squads' games too (the link: scripts/net/
-## barricade_share.gd), or their enemies would walk through it.
+# --- Reviving -----------------------------------------------------------------------
+
+## Whether `player` (one of ours, knocked out) may be revived right now, by a
+## teammate or another squad's player (scripts/player/revives.gd).
+func can_revive(player: Node) -> bool:
+	return is_wave_running() and player.is_dead() and not player.dummy
+
+
+## `by` (a player's name, from our squad or another) revived our `player`:
+## back up with one full heart. If our whole squad was out, it's back in.
+func revive_player(player: Node, by: String) -> void:
+	if not can_revive(player):
+		return
+	player.revive()  # (one full heart)
+	if death_ticker:
+		death_ticker.player_up(player, by)
+	_squad_back_in()
+
+
+## A player of ours was revived: subclasses undo their squad being out (if it
+## was), and tell the host.
+func _squad_back_in() -> void:
+	pass
+
+
+## Squads game: another squad's player bought a Gift (Items.give_gift):
+## each of our players gets their share.
+func _on_squads_mode_message(squad: int, data: Array) -> void:
+	if squad == Squads.my_squad() or data.size() < 3 or str(data[0]) != "gift":
+		return
+	var amount := maxi(int(data[1]), 0)
+	for player in all_players:
+		player.receive_gift(amount, str(data[2]))
+
+
+## One of our players used their equipment. Squads game: what it put down
+## shows up in the other squads' games too (the link: scripts/net/
+## equipment_share.gd).
 func _on_equipment_used(deployed: Node) -> void:
-	if link and deployed.get("kind") == "barricade" and link.has_method("share_barricade"):
-		link.share_barricade(deployed)
+	if link and link.has_method("share_equipment"):
+		link.share_equipment(deployed)
 
 
 ## Adds the pause menu, with every player's stats card. Call once the players
@@ -427,7 +475,19 @@ func credit_remote_kill(slot: int, points: int, drops: int, at: Vector2) -> void
 	_drop_resources(_remote_drop_point(at), drops)
 
 
+## Boss fights have few adds, so everything dropped during one comes out
+## this many times over.
+const BOSS_DROP_MULT := 2
+
+
+## True while a boss fight is on (its drops are doubled: BOSS_DROP_MULT).
+func _boss_fight_running() -> bool:
+	return false
+
+
 func _drop_resources(at: Vector2, count: int) -> void:
+	if _boss_fight_running():
+		count *= BOSS_DROP_MULT
 	for i in count:
 		var offset := Vector2.ZERO if i == 0 else Vector2.RIGHT.rotated(randf() * TAU) * DROP_SCATTER
 		_spawn_resource.call_deferred(at + offset)
@@ -457,7 +517,7 @@ func _on_resource_collected() -> void:
 ## End of the run (won or lost): every player's unspent resources become
 ## points. Returns what the summary screen needs to animate it, as plain data
 ## so it can be sent to the other squads:
-## {"players": [{"label", "slot", "color", "kills", "resources" (cashed in),
+## {"players": [{"label", "slot", "color", "kills", "deaths", "resources" (cashed in),
 ##   "points_before"}, ...], "stats": [PlayerStats.snapshot(), ...]}.
 func _cash_in_resources() -> Dictionary:
 	var players := []
@@ -470,6 +530,7 @@ func _cash_in_resources() -> Dictionary:
 			"slot": player.player_index,
 			"color": player.color,
 			"kills": player.kills,
+			"deaths": player.deaths,
 			"resources": leftover,
 			"points_before": player.points,
 		})

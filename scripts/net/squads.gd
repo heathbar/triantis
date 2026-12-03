@@ -61,7 +61,7 @@ signal mode_message(from_squad: int, data: Array)
 const GAME_ID := "triantis-squads"
 ## Games only see and join hosts with the same version. Bump it whenever the
 ## messages change, or anything both sides must agree on (like MAP_OVERLAP).
-const PROTOCOL_VERSION := 16
+const PROTOCOL_VERSION := 18
 const DISCOVERY_PORT := 47800
 const GAME_PORT := 47801
 const CONNECT_FAILED := "Couldn't connect to that game."
@@ -603,6 +603,23 @@ func _squad_down_rpc(index: int) -> void:
 	if is_host():
 		_down[multiplayer.get_remote_sender_id()] = index
 		_check_all_down()
+
+
+## This squad was down during wave `index`, but another squad revived one
+## of its players: it's in again.
+func report_squad_up(index: int) -> void:
+	if is_host():
+		if _down.get(1, -1) == index:
+			_down.erase(1)
+	elif is_active():
+		_squad_up_rpc.rpc_id(1, index)
+
+
+@rpc("any_peer", "reliable")
+func _squad_up_rpc(index: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if is_host() and _down.get(id, -1) == index:
+		_down.erase(id)
 
 
 ## Host: every squad still here (us too) is down in the same wave.

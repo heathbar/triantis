@@ -3,11 +3,16 @@ extends Deployable
 ## - A knocked-out player inside it is revived with 1 heart (once per player
 ##   per bubble, and only while a teammate is still up: once the whole squad
 ##   is down the run, or the squad's wave, is already lost).
-## - A player who stays inside for `heal_time` seconds straight (1.2s) gets half
+## - A player who stays inside for `heal_time` seconds straight (1.1s) gets half
 ##   a heart back, again every `heal_time` while they stay and are missing
 ##   health. Their HUD flashes the half heart that's coming back
 ##   (Player.set_healing).
 ## Engineering makes it bigger and last longer (scripts/equipment.gd).
+## Its heal time shortens a little as the waves go on (Equipment
+## WAVE_SPEEDUP).
+##
+## Squads game: its ghost in another squad's game (Deployable) works there
+## as well, reviving and healing that squad's players.
 
 const COLOR := Color(0.35, 1.0, 0.55)
 ## The first-aid kit in the middle.
@@ -25,6 +30,10 @@ func _exit_tree() -> void:
 		if is_instance_valid(player):
 			player.set_healing(self, false)
 	_inside.clear()
+
+
+func _ghost_tick(delta: float) -> void:
+	_tick(delta)
 
 
 func _tick(delta: float) -> void:

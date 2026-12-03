@@ -58,6 +58,12 @@ const ENGINEERING_POWER_MAX := 2.0
 ## at wave 20, 5x enemy health, it does 4.2x), toughness with less, and the
 ## Gravity Well's pull roughly with enemy speed.
 const WAVE_SCALING := {"damage": 0.8, "ramp": 0.8, "health": 0.6, "lives": 0.4, "pull": 0.12}
+## Times that shorten with the wave, the same way: each is divided by 1 +
+## weight x (the enemy health multiplier - 1), but never below its floor
+## (seconds). The Healing Bubble heals faster as the run goes on: 1.1s at
+## first, ~0.83s at wave 10, ~0.65s at wave 15 and 0.5s at wave 20 (enemy
+## health x5.63 there), which is as fast as it gets.
+const WAVE_SPEEDUP := {"heal_time": {"weight": 0.26, "floor": 0.5}}
 
 ## A player's equipment_tuning retunes their equipment: {item id or "*":
 ## {"cooldown": multiplier, "duration": multiplier, "stats": {key: value}}}.
@@ -75,7 +81,7 @@ const LIST := [
 		"scales": ["range", "interval"]},
 	{"id": "healing_bubble", "name": "Healing Bubble", "cost": 40,
 		"blurb": "Revives fallen players inside it. Staying in it heals hearts",
-		"radius": 104.0, "heal_time": 1.2,
+		"radius": 140.0, "heal_time": 1.1,
 		"scales": ["radius"]},
 	{"id": "land_mine", "name": "Land Mine", "cost": 25, "duration": 0.0, "cooldown": 12.0,
 		"blurb": "Blows up when an enemy steps on it, hurting all enemies nearby",
@@ -184,7 +190,7 @@ const STAT_LABELS := [
 	["slow", "Enemy speed", "pct_speed"],
 	["freeze", "Freeze", "s1"],
 	["arc", "Width", "deg"],
-	["heal_time", "Heal every", "s"],
+	["heal_time", "Heal every", "s1"],
 	["speed", "Speed", "bonus"],
 	["fire_rate", "Fire rate", "bonus"],
 	["armor", "Armor", "bonus"],
@@ -253,6 +259,11 @@ static func stats(item: Dictionary, engineering: int, enemy_health := 1.0, tunin
 		if result.has(key):
 			var grown: float = result[key] * wave_mult(key, enemy_health)
 			result[key] = maxi(roundi(grown), 1) if result[key] is int else grown
+	for key in WAVE_SPEEDUP:
+		if result.has(key):
+			var rule: Dictionary = WAVE_SPEEDUP[key]
+			var sped: float = result[key] / (1.0 + rule["weight"] * maxf(enemy_health - 1.0, 0.0))
+			result[key] = maxf(sped, minf(rule["floor"], result[key]))
 	result["cooldown"] = cooldown(engineering, float(item.get("cooldown", COOLDOWN_DEFAULT)))
 	if item.get("instant", false):
 		result["duration"] = 0.0

@@ -39,12 +39,13 @@ const RESOURCE_COLOR := ResourceIcon.COLOR
 const POINTS_COLOR := Color(1, 0.85, 0.3)
 const HEADING_COLOR := Color(0.7, 0.7, 0.7)
 const TEXT_COLOR := Color(0.85, 0.85, 0.85)
-const COLUMNS := ["", "Kills", "Points", "Resources", "Hearts"]
-const FINAL_COLUMNS := ["Player", "Kills", "Resources", "Score"]
+const DEATHS_COLOR := Color(1.0, 0.55, 0.5)
+const COLUMNS := ["", "Kills", "Deaths", "Points", "Resources", "Hearts"]
+const FINAL_COLUMNS := ["Player", "Kills", "Deaths", "Resources", "Score"]
 ## Fixed column widths on the end-of-run table, so the numbers don't shift
 ## while they count and every squad's page lines up.
 ## The Player column fits a full-length name (Global.MAX_NAME_LENGTH).
-const FINAL_COLUMN_WIDTHS := [640, 220, 320, 320]
+const FINAL_COLUMN_WIDTHS := [640, 220, 220, 320, 320]
 ## End-of-run page area height (fits the stats cards), so flipping between
 ## pages never moves the title.
 const FINAL_PAGE_HEIGHT := 1000
@@ -90,8 +91,9 @@ func _init() -> void:
 
 
 ## Between waves. `rows`: one per player, {"player": Node, "kills": int,
-## "points": int, "resources": int, "health": int (half hearts)}. `bonus` resources were given
-## to everyone on top, and `bonus_hearts` extra max hearts.
+## "deaths": int (knock-outs this wave), "points": int, "resources": int,
+## "health": int (half hearts)}. `bonus` resources were given to everyone on
+## top, and `bonus_hearts` extra max hearts.
 func show_summary(title: String, title_color: Color, subtitle: String,
 		rows: Array[Dictionary], bonus: int, prompt: String, bonus_hearts := 0) -> void:
 	var vbox := _build_frame(title, title_color, subtitle, 40)
@@ -119,6 +121,7 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		grid.add_child(name_label)
 		grid.add_child(_label(str(row["kills"]), Color.WHITE, 88, 16))
+		grid.add_child(_label(str(row.get("deaths", 0)), DEATHS_COLOR, 88, 16))
 		grid.add_child(_label("+%d" % row["points"], Color.WHITE, 88, 16))
 		grid.add_child(_label("+%d" % row["resources"], RESOURCE_COLOR, 88, 16))
 		grid.add_child(_label("%s / %s" % [CharacterClasses.hearts_text(row["health"]),
@@ -363,8 +366,8 @@ func _build_stats_cards(results: Dictionary) -> void:
 
 
 ## The end-of-run table:
-##   Player   Kills   Resources   Score
-##   Heath    42      12          620
+##   Player   Kills   Deaths   Resources   Score
+##   Heath    42      3        12          620
 ## (rows sorted by final score, see _sort_results)
 ## Returns one view per player: {"row" (the results row), "resources", "score" (Labels)}.
 func _build_final_table(results: Dictionary) -> Array:
@@ -393,6 +396,7 @@ func _build_final_table(results: Dictionary) -> Array:
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		grid.add_child(name_label)
 		grid.add_child(_label(str(row["kills"]), Color.WHITE, 88, 16))
+		grid.add_child(_label(str(row.get("deaths", 0)), DEATHS_COLOR, 88, 16))
 		var resources := _label("", RESOURCE_COLOR, 88, 16)
 		grid.add_child(resources)
 		var score := _label("", POINTS_COLOR, 88, 16)

@@ -20,12 +20,13 @@ extends Node2D
 ## braid_favour.gd) bombs the squad across the window; we tell that squad's
 ## game, which hurts its enemies there as the bombs land.
 ##
-## Barricades: our players' go up in the other squads' games too, so their
-## enemies can't walk through them (scripts/net/barricade_share.gd).
+## Equipment: whatever our players' equipment puts down shows up in the
+## other squads' games too (scripts/net/equipment_share.gd): Barricades stop
+## their enemies and Healing Bubbles heal their players as well.
 ##
 ## Everything here is drawn as a child of this node, at the world origin.
 
-const BarricadeShare := preload("res://scripts/net/barricade_share.gd")
+const EquipmentShare := preload("res://scripts/net/equipment_share.gd")
 const BraidRemotePlayer := preload("res://scripts/braid/braid_remote_player.gd")
 const BraidFavour := preload("res://scripts/braid/braid_favour.gd")
 const Projectile := preload("res://scripts/projectile.gd")
@@ -80,7 +81,7 @@ var _views := {}
 var _pending_shots := []
 var _send_timer := 0.0
 var _clock := 0.0
-var _barricades: BarricadeShare
+var _equipment: EquipmentShare
 
 
 ## Call before adding to the tree.
@@ -112,22 +113,27 @@ func _ready() -> void:
 	Squads.enemy_died.connect(_on_enemy_died)
 	Squads.mode_message.connect(_on_mode_message)
 	Squads.roster_changed.connect(_forget_departed_squads)
-	_barricades = BarricadeShare.new()
-	_barricades.game = game
-	_barricades.to_shared = _same_place
-	_barricades.to_local = _same_place
-	add_child(_barricades)
+	_equipment = EquipmentShare.new()
+	_equipment.game = game
+	_equipment.to_shared = _same_place
+	_equipment.to_local = _same_place
+	_equipment.can_see = _in_view
+	add_child(_equipment)
 
 
-## One of our players put up a Barricade (game_base.gd): it goes up in the
-## other squads' games too.
-func share_barricade(barricade: Node2D) -> void:
-	_barricades.share(barricade)
+## One of our players used their equipment (game_base.gd): what it put down
+## shows up in the other squads' games too.
+func share_equipment(deployed: Node) -> void:
+	_equipment.share(deployed)
 
 
 ## Every game builds the same level: positions need no converting.
 func _same_place(at: Vector2) -> Vector2:
 	return at
+
+
+func _in_view(at: Vector2) -> bool:
+	return game.view_rect().grow(VIEW_MARGIN).has_point(at)
 
 
 func _physics_process(delta: float) -> void:

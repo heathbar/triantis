@@ -69,8 +69,9 @@ const FAVOUR_DAMAGE := 400
 ## plate before playtesting).
 const FAVOUR_RECHARGE := 12.0
 
-## Mounted turrets (scripts/braid/braid_turret.gd): each act, every lane gets
-## TURRET_PER_LANE_MIN to _MAX of them, each in a gun port (a slit of glass
+## Mounted turrets (scripts/braid/braid_turret.gd): each chapter (segment),
+## every lane gets TURRET_PER_LANE_MIN to _MAX of them (2026-12-03: was per
+## act, which left most chapters without one), each in a gun port (a slit of glass
 ## TURRET_PORT wide in the wall to a neighbouring lane) that fires into that
 ## lane. A player within TURRET_REACH of its seat presses X (E) to man it:
 ## they can't move, and the right stick (mouse) aims it across the 180

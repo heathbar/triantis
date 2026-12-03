@@ -32,6 +32,9 @@ signal equipment_changed(equipment: Dictionary)
 signal equipment_used(deployed: Node)
 ## Something (a Healing Bubble) started or stopped healing this player.
 signal healing_changed(healing: bool)
+## Another player bought a Gift (scripts/items.gd): `amount` resources from
+## `from` (their name), already added.
+signal gift_received(amount: int, from: String)
 
 const SPEED = 100
 const STICK_DEADZONE = 0.2
@@ -138,6 +141,8 @@ var health := MAX_HEALTH
 var points := 0
 ## Enemies this player has finished off.
 var kills := 0
+## Times this player has been knocked out (the scoreboards show it).
+var deaths := 0
 ## Kills towards the next Vampire Fangs heal (see record_kill).
 var _fang_kills := 0
 ## Resources this player holds. Every pickup gives each player their own copy.
@@ -1036,6 +1041,12 @@ func harvest(amount: int) -> void:
 		add_resources(whole)
 
 
+## Another player's Gift (scripts/items.gd): `amount` resources from `from`.
+func receive_gift(amount: int, from: String) -> void:
+	add_resources(amount)
+	gift_received.emit(amount, from)
+
+
 func spend_resources(amount: int) -> void:
 	resources = maxi(resources - amount, 0)
 	resources_changed.emit(resources)
@@ -1262,8 +1273,9 @@ func _flash(flash_color: Color = FLASH_COLOR) -> void:
 
 
 func _die(hit_position: Vector2) -> void:
-	# Out of health: the character is frozen in place for the rest of the game
+	# Out of health: the character is frozen in place until revived
 	# (_physics_process returns early once is_dead() is true).
+	deaths += 1
 	velocity = Vector2.ZERO
 	if is_tossed():
 		# Knocked out in the air: down where they are.

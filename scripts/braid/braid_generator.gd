@@ -17,11 +17,19 @@ extends RefCounted
 ##
 ## With 2+ lanes, each segment also gets the braid: one slot where pairs of
 ## neighbouring lanes share a junction (levels/braid/junctions/: the squads
-## swap lanes) and, if there's room, another where other pairs share a window.
-## Which pairs take turns (the doc's braid pattern):
-##   4 lanes: 1-2 and 3-4 junction, 2-3 window; next segment the other way.
-##   3 lanes: 1-2 junction, 2-3 window; next segment the other way.
-##   2 lanes: 1-2 junction, and a 1-2 window in another slot.
+## swap lanes), which pairs taking turns (the doc's braid pattern):
+##   4 lanes: 1-2 and 3-4 junction; next segment 2-3.
+##   3 lanes: 1-2 junction; next segment 2-3.
+##   2 lanes: 1-2 junction.
+## And windows all along it (2026-12-03: they used to be one slot a
+## segment, near its start): every slot outside vertical slices has a window
+## in every wall between lanes that isn't inside a junction (the junction
+## slot's other walls too, looking into the junction rooms). Any slot but
+## an opener gets it over one half (window_half), the halves alternating
+## from wall to wall and from slot to slot, so there's glass somewhere all
+## the way along and every wall keeps a plain half for gun ports and doors.
+## An opener (a screen long, too short for half a window) has a window its
+## whole length in every other wall, alternating, and plain wall in the rest.
 ## Vertical slices: twice an act, in two different segments (never the
 ## act's first), the lanes turn up through a corner, run up for
 ## SLICE_STRIPS_BY_LANES strips, and turn back to running right; once up,
@@ -30,12 +38,13 @@ extends RefCounted
 ## junctions and windows stay out of it (BraidLevel needs the lanes running
 ## right for those).
 ## Mounted turrets: with 2+ lanes, every lane gets TURRET_PER_LANE_MIN to
-## _MAX turrets an act (by the seed, from its own random sequence so the rest
-## of the layout doesn't change), each in a slot where the wall to a
-## neighbouring lane is plain (no window or junction), in different segments
-## where it can. Normal slots first; openers and vertical slices (segments
-## are short, so a 2-lane act may have no plain normal slot) when there's
-## nothing else. BraidLevel picks the spot along the slot.
+## _MAX turrets in every segment (by the seed, from its own random sequence
+## so the rest of the layout doesn't change), each in a slot where the wall
+## to a neighbouring lane has plain wall (all of it, or the half a window
+## leaves; the neighbour may be a junction room it fires into), in
+## different slots where it can (a chapter's vertical slice
+## counts as much as its normal slots, to spread them along it). BraidLevel
+## picks the spot along the plain part.
 ## BraidLevel.build then checks the result (doors, a way through, widths).
 ##
 ## Layout format (BraidLevel.build takes it):
@@ -43,9 +52,10 @@ extends RefCounted
 ##   slot: {"length": px, "strips": [name per lane, "" where a junction
 ##     covers it], "seams": [per pair of lanes k/k+1: "solid", "window" or
 ##     "junction"], "junctions": {pair k: junction scene name}}; a normal
-##     slot (the opener has "opener": true) may also have "turrets": [{"lane":
-##     the lane its seat is in, "target": the neighbouring lane it fires
-##     into}, ...]
+##     slot (the opener has "opener": true) may also have "window_half":
+##     {pair k: 0 or 1} (that wall's window covers only the slot's first or
+##     second half; plain wall the rest) and "turrets": [{"lane": the lane
+##     its seat is in, "target": the neighbouring lane it fires into}, ...]
 ##   A slice's slots also have "slice": true; its corners are
 ##     {"corner": "up" / "down" / "right" (the way out), "length": 0, ...}
 ##     (strips all "", seams all "solid").
@@ -193,57 +203,77 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 	return {"lanes": lanes, "segments": out_segments}
 
 
-## Gives every lane its turrets for the act (see above).
+## Gives every lane its turrets in every segment (see above).
 static func _add_turrets(rng: RandomNumberGenerator, segments: Array, lanes: int) -> void:
-	var order := range(lanes)
-	for k in order.size():
-		var swap := rng.randi_range(k, order.size() - 1)
-		var t: int = order[k]
-		order[k] = order[swap]
-		order[swap] = t
-	for lane: int in order:
-		var want := rng.randi_range(BraidTuning.TURRET_PER_LANE_MIN, BraidTuning.TURRET_PER_LANE_MAX)
-		# [segment, slot, target, normal slot] spots this lane could have one.
-		var spots := []
-		for i in segments.size():
-			var slots: Array = segments[i]["slots"]
-			for k in slots.size():
-				var slot: Dictionary = slots[k]
-				if slot.has("corner") or String(slot["strips"][lane]).is_empty():
-					continue
-				var normal: bool = not slot.get("opener", false) and not slot.get("slice", false)
-				for target in [lane - 1, lane + 1]:
-					if target < 0 or target >= lanes or String(slot["strips"][target]).is_empty():
-						continue
-					if slot["seams"][mini(lane, target)] != "solid":
-						continue
-					# At most TURRETS_PER_WALL on one wall in a slot.
-					var on_wall := 0
-					for t: Dictionary in slot.get("turrets", []):
-						if mini(t["lane"], t["target"]) == mini(lane, target):
-							on_wall += 1
-					if on_wall < TURRETS_PER_WALL:
-						spots.append([i, k, target, normal])
-		var used_segments := []
-		for n in want:
-			# Unused segments first, normal slots first.
-			var pool := []
-			for rule in [[true, true], [true, false], [false, true], [false, false]]:
-				pool = spots.filter(func(sp: Array) -> bool:
-					return (not rule[0] or sp[0] not in used_segments) and (not rule[1] or sp[3]))
-				if not pool.is_empty():
+	for segment: Dictionary in segments:
+		var slots: Array = segment["slots"]
+		var order := range(lanes)
+		for k in order.size():
+			var swap := rng.randi_range(k, order.size() - 1)
+			var t: int = order[k]
+			order[k] = order[swap]
+			order[swap] = t
+		for lane: int in order:
+			var want := rng.randi_range(BraidTuning.TURRET_PER_LANE_MIN, BraidTuning.TURRET_PER_LANE_MAX)
+			var used_slots := []
+			for n in want:
+				# [slot, target] spots this lane could have one; slots it
+				# hasn't one in yet first.
+				var spots := _turret_spots(slots, lane, lanes)
+				var pool := spots.filter(func(sp: Array) -> bool: return sp[0] not in used_slots)
+				if pool.is_empty():
+					pool = spots
+				if pool.is_empty():
 					break
-			if pool.is_empty():
-				break
-			var pick: Array = pool[rng.randi_range(0, pool.size() - 1)]
-			var slot: Dictionary = segments[pick[0]]["slots"][pick[1]]
-			if not slot.has("turrets"):
-				slot["turrets"] = []
-			slot["turrets"].append({"lane": lane, "target": pick[2]})
-			used_segments.append(pick[0])
-			# Not that slot again for this lane.
-			spots = spots.filter(func(sp: Array) -> bool:
-				return not (sp[0] == pick[0] and sp[1] == pick[1]))
+				var pick: Array = pool[rng.randi_range(0, pool.size() - 1)]
+				var slot: Dictionary = slots[pick[0]]
+				if not slot.has("turrets"):
+					slot["turrets"] = []
+				slot["turrets"].append({"lane": lane, "target": pick[1]})
+				used_slots.append(pick[0])
+
+
+## Where in `slots` lane `lane` could have another turret: [slot index,
+## target lane] for each wall to a neighbouring lane with plain wall in it
+## (all plain, or a half window) and room for another port
+## (TURRETS_PER_WALL a slot, one beside a half window).
+static func _turret_spots(slots: Array, lane: int, lanes: int) -> Array:
+	var spots := []
+	for k in slots.size():
+		var slot: Dictionary = slots[k]
+		if slot.has("corner") or String(slot["strips"][lane]).is_empty():
+			continue
+		for target in [lane - 1, lane + 1]:
+			if target < 0 or target >= lanes:
+				continue
+			# Into a strip, or into a junction room beside us.
+			if String(slot["strips"][target]).is_empty() and not _in_junction(slot, target):
+				continue
+			if not has_plain_wall(slot, mini(lane, target)):
+				continue
+			var on_wall := 0
+			for t: Dictionary in slot.get("turrets", []):
+				if mini(t["lane"], t["target"]) == mini(lane, target):
+					on_wall += 1
+			var room := 1 if slot["seams"][mini(lane, target)] == "window" else TURRETS_PER_WALL
+			if on_wall < room:
+				spots.append([k, target])
+	return spots
+
+
+## True if lane `lane` is inside one of `slot`'s junctions.
+static func _in_junction(slot: Dictionary, lane: int) -> bool:
+	for pair in slot["junctions"]:
+		if lane == int(pair) or lane == int(pair) + 1:
+			return true
+	return false
+
+
+## True if the wall between lanes `pair` and `pair` + 1 in `slot` has plain
+## wall (for a gun port): it's all plain, or its window covers one half.
+static func has_plain_wall(slot: Dictionary, pair: int) -> bool:
+	var seam: String = slot["seams"][pair]
+	return seam == "solid" or (seam == "window" and slot.get("window_half", {}).has(pair))
 
 
 ## Appends a vertical slice (up or down) to `slots`: a corner, the vertical
@@ -327,44 +357,50 @@ static func _slot(length: float, strips: Array, lanes: int) -> Dictionary:
 	return {"length": length, "strips": strips.duplicate(), "seams": seams, "junctions": {}}
 
 
-## The segment's junction and window (see the pattern above). `turn` counts
-## segments through the run, to alternate the pairs.
+## The segment's junction and windows (see the pattern above). `turn`
+## counts segments through the run, to alternate the pairs and halves.
 static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: int,
 		lanes: int, turn: int, junctions: Array[Dictionary]) -> void:
 	var normal_slots := range(first_normal, slots.size()).filter(func(k: int) -> bool:
 		return not slots[k].get("slice", false))
-	if normal_slots.is_empty() or junctions.is_empty():
-		return
-	var even := turn % 2 == 0
-	var junction_pairs: Array = []
-	var window_pairs: Array = []
-	match lanes:
-		2:
-			junction_pairs = [0]
-			window_pairs = [0]
-		3:
-			junction_pairs = [0] if even else [1]
-			window_pairs = [1] if even else [0]
-		_:
-			junction_pairs = [0, 2] if even else [1]
-			window_pairs = [1] if even else [0, 2]
-	# The junction goes after the first normal slot when there's room, so the
-	# squads have a stretch to themselves first.
-	var choices: Array = normal_slots.slice(1) if normal_slots.size() > 1 else normal_slots
-	var j_index: int = choices[rng.randi_range(0, choices.size() - 1)]
-	var piece: Dictionary = junctions[rng.randi_range(0, junctions.size() - 1)]
-	var slot: Dictionary = slots[j_index]
-	for pair in junction_pairs:
-		slot["seams"][pair] = "junction"
-		slot["junctions"][pair] = piece["name"]
-		slot["strips"][pair] = ""
-		slot["strips"][pair + 1] = ""
-	var others := normal_slots.filter(func(k: int) -> bool: return k != j_index)
-	if others.is_empty():
-		return
-	var w_slot: Dictionary = slots[others[rng.randi_range(0, others.size() - 1)]]
-	for pair in window_pairs:
-		w_slot["seams"][pair] = "window"
+	var j_index := -1
+	if not normal_slots.is_empty() and not junctions.is_empty():
+		var even := turn % 2 == 0
+		var junction_pairs: Array = []
+		match lanes:
+			2:
+				junction_pairs = [0]
+			3:
+				junction_pairs = [0] if even else [1]
+			_:
+				junction_pairs = [0, 2] if even else [1]
+		# The junction goes after the first normal slot when there's room, so
+		# the squads have a stretch to themselves first.
+		var choices: Array = normal_slots.slice(1) if normal_slots.size() > 1 else normal_slots
+		j_index = choices[rng.randi_range(0, choices.size() - 1)]
+		var piece: Dictionary = junctions[rng.randi_range(0, junctions.size() - 1)]
+		var slot: Dictionary = slots[j_index]
+		for pair in junction_pairs:
+			slot["seams"][pair] = "junction"
+			slot["junctions"][pair] = piece["name"]
+			slot["strips"][pair] = ""
+			slot["strips"][pair + 1] = ""
+	# Windows in every straight slot, outside the junctions.
+	var n := turn
+	for k in slots.size():
+		var slot: Dictionary = slots[k]
+		if slot.has("corner") or slot.get("slice", false):
+			continue
+		var opener: bool = slot.get("opener", false)
+		for pair in lanes - 1:
+			if slot["seams"][pair] == "junction" or (opener and (n + pair) % 2 == 1):
+				continue
+			slot["seams"][pair] = "window"
+			if not opener:
+				if not slot.has("window_half"):
+					slot["window_half"] = {}
+				slot["window_half"][pair] = (n + pair) % 2
+		n += 1
 
 
 static func _of(strips: Array[Dictionary], theme: String, zone: String) -> Array[Dictionary]:

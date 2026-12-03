@@ -236,7 +236,17 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 					placed[lane] = strip
 					slowest = minf(slowest, _speed(strip))
 					_add_vents(strip, [lane])
+			# What a window's pads and a gun port's seat must keep clear of:
+			# the strips, and any junction piece (lane -> piece).
+			var blockers := placed.duplicate()
+			for j in junctions:
+				if j["x0"] == s0[0] and is_instance_valid(j["node"]):
+					blockers[int(j["pair"])] = j["node"]
+					blockers[int(j["pair"]) + 1] = j["node"]
 			var seams: Array = slot["seams"].duplicate()
+			var halves: Dictionary = slot.get("window_half", {})
+			# Wall k -> [from, to] along the slot of a half window in it.
+			var glass := {}
 			for k in lanes - 1:
 				var seam: String = seams[k]
 				if seam == "junction" and (k in junction_lanes):
@@ -244,23 +254,35 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 				if seam == "window" and (in_slice or dir != Vector2.RIGHT):
 					problems.append("A window in a vertical slice (left solid).")
 					seam = "solid"
+				# The plain part of the wall (gun ports go in it).
+				var plain_from := 0.0
+				var plain_to := length
 				if seam == "window":
-					for problem in _add_window(origin, s0[0], length, k, placed):
+					if not halves.has(k):
+						for problem in _add_window(origin, s0[0], length, k, blockers):
+							problems.append(problem)
+						continue
+					# A window over one half; plain wall over the other.
+					var w0 := 0.0 if int(halves[k]) == 0 else length / 2.0
+					for problem in _add_window(origin + dir * w0, s0[0] + w0, length / 2.0, k, blockers):
 						problems.append(problem)
-					continue
+					glass[k] = [w0, w0 + length / 2.0]
+					plain_from = length / 2.0 - w0
+					plain_to = plain_from + length / 2.0
 				seams[k] = "solid"
 				var ports := []
 				for t: Dictionary in slot.get("turrets", []):
 					if mini(int(t["lane"]), int(t["target"])) != k:
 						continue
-					var at := _turret_spot(p, length, k, int(t["lane"]), placed, ports)
+					var at := _turret_spot(p, length, k, int(t["lane"]), blockers, ports,
+						plain_from, plain_to)
 					if at < 0.0:
 						problems.append("No clear spot for a turret (lane %d, segment %d)." % [
 							int(t["lane"]) + 1, segments.size() + 1])
 						continue
 					ports.append([at, int(t["lane"]), int(t["target"])])
 				ports.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-				var from := 0.0
+				var from := plain_from
 				for port in ports:
 					var x0: float = port[0] - BraidTuning.TURRET_PORT / 2.0
 					_wall_run("Separator%d" % (k + 1), _frame_rect(origin, dir,
@@ -268,11 +290,11 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 					_add_turret(p, k, port[0], port[1], port[2])
 					from = x0 + BraidTuning.TURRET_PORT
 				_wall_run("Separator%d" % (k + 1), _frame_rect(origin, dir,
-					Rect2(from, (k + 1) * band - wall, length - from, BraidTuning.SEPARATOR)))
+					Rect2(from, (k + 1) * band - wall, plain_to - from, BraidTuning.SEPARATOR)))
 			if seg_index == 0 and slot.get("opener", false):
 				start_end = s0[0] + length  # The start strip: no doors in it.
 			else:
-				door_spots.append_array(_door_spots(p, slot["strips"], seams, junction_lanes))
+				door_spots.append_array(_door_spots(p, slot["strips"], seams, junction_lanes, glass))
 			var speed := slowest if slowest < INF else BraidTuning.TIDE_SPEED
 			if in_slice:
 				slice["speed"] = minf(slice["speed"], speed)
@@ -544,9 +566,11 @@ func _block(at: Vector2, size: Vector2, block_name: String, style := "wall") -> 
 
 
 ## Door spots along straight piece `p` (one slot, `strips` per lane): in each
-## lane's walls where they're plain wall (not a window, not in a junction).
-## [pos, inward, lane, s].
-func _door_spots(p: Dictionary, strips: Array, seams: Array, junction_lanes: Array) -> Array:
+## lane's walls where they're plain wall (not a window, not in a junction;
+## `glass`: wall k -> [from, to] of a half window in it, keeping DOOR_WIDTH
+## clear of it). [pos, inward, lane, s].
+func _door_spots(p: Dictionary, strips: Array, seams: Array, junction_lanes: Array,
+		glass := {}) -> Array:
 	var out := []
 	var origin: Vector2 = p["origin"]
 	var dir: Vector2 = p["dir"]
@@ -560,12 +584,23 @@ func _door_spots(p: Dictionary, strips: Array, seams: Array, junction_lanes: Arr
 		var s0: float = p["s0"][lane]
 		if lane == 0 or seams[lane - 1] == "solid":
 			for f in BraidTuning.DOOR_SPOTS_TOP:
-				out.append([origin + dir * length * f + n * (lane * band + wall), n, lane, s0 + length * f])
+				if lane == 0 or not _in_glass(glass, lane - 1, length * f):
+					out.append([origin + dir * length * f + n * (lane * band + wall), n, lane, s0 + length * f])
 		if lane == lanes - 1 or seams[lane] == "solid":
 			for f in BraidTuning.DOOR_SPOTS_BOTTOM:
-				out.append([origin + dir * length * f + n * ((lane + 1) * band - wall), -n, lane,
-					s0 + length * f])
+				if lane == lanes - 1 or not _in_glass(glass, lane, length * f):
+					out.append([origin + dir * length * f + n * ((lane + 1) * band - wall), -n, lane,
+						s0 + length * f])
 	return out
+
+
+## Whether `x` along a slot is at (or within DOOR_WIDTH of) wall k's half
+## window (`glass`, see _door_spots).
+static func _in_glass(glass: Dictionary, k: int, x: float) -> bool:
+	if not glass.has(k):
+		return false
+	var span: Array = glass[k]
+	return x > float(span[0]) - BraidTuning.DOOR_WIDTH and x < float(span[1]) + BraidTuning.DOOR_WIDTH
 
 
 ## Puts a door at each spot whose way into the lane is open floor, turned to
@@ -686,10 +721,13 @@ func _blocked(r: Rect2, placed: Dictionary) -> bool:
 ## `lane`: clear of the strips' blocks on both sides (TURRET_CLEAR_DEPTH out
 ## from the wall and TURRET_CLEAR_SIDE either side of the port, so the
 ## gunner can get to the seat and its shots get out), of the door spots and
-## of the other `ports` ([along, ...]) on that wall. Distance along the
-## piece, or -1 if nowhere.
+## of the other `ports` ([along, ...]) on that wall, and between `from` and
+## `to` along it (the plain part, beside a half window; `to` < 0: the whole
+## slot). Distance along the piece, or -1 if nowhere.
 func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: Dictionary,
-		ports: Array) -> float:
+		ports: Array, from := 0.0, to := -1.0) -> float:
+	if to < 0.0:
+		to = length
 	var band := BraidTuning.BAND_HEIGHT
 	# Across the piece (lane 0's edge = 0): the wall's two faces.
 	var top := (pair + 1) * band - BraidTuning.OUTER_WALL
@@ -709,7 +747,7 @@ func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: D
 		step += SCAN_STEP
 	for n in tries.size():
 		var x := length * tries[n]
-		var crowded := x < seat_width / 2.0 or x > length - seat_width / 2.0
+		var crowded := x < from + seat_width / 2.0 or x > to - seat_width / 2.0
 		if n < TURRET_SPOTS.size():
 			for df in door_fs:
 				if absf(length * df - x) < port / 2.0 + BraidTuning.DOOR_WIDTH:

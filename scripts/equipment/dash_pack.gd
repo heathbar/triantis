@@ -24,12 +24,17 @@ func _ready() -> void:
 	super()
 	z_index = 5
 	_start = global_position
-	if not is_instance_valid(owner_player):
-		return
+	if ghost or not is_instance_valid(owner_player):
+		return  # (A ghost, another squad's, follows the real one's reports.)
 	var moving: Vector2 = owner_player.velocity
 	_direction = moving.normalized() if moving.length() > 10.0 \
 		else Vector2.from_angle(owner_player.body.rotation)
 	owner_player.start_dash(_direction * stats.get("distance", 110.0) / DASH_TIME, DASH_TIME)
+
+
+func _ghost_tick(delta: float) -> void:
+	_clock += delta
+	queue_redraw()
 
 
 func _tick(delta: float) -> void:

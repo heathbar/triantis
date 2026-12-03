@@ -38,6 +38,24 @@ func _ready() -> void:
 		_targets.append(p)
 
 
+## Ghosts (another squad's) show the same targets going off one by one; the
+## blasts come from the real one (EquipmentShare).
+func ghost_setup() -> Dictionary:
+	return {"targets": PackedVector2Array(_targets)}
+
+
+func apply_ghost_setup(setup: Dictionary) -> void:
+	if setup.get("targets") is PackedVector2Array:
+		_targets.assign(Array(setup["targets"]))
+
+
+func _ghost_tick(delta: float) -> void:
+	_clock += delta
+	while _dropped < _targets.size() and _clock >= WARNING + _dropped * BOMB_GAP:
+		_dropped += 1
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
 	_clock += delta
 	while _dropped < _targets.size() and _clock >= WARNING + _dropped * BOMB_GAP:

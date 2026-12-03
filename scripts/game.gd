@@ -225,21 +225,20 @@ func objective_type(index: int) -> Dictionary:
 	return Objective.type_for_wave(Global.run_seed, index, Global.allowed_objectives())
 
 
-## Gets wave `index` going: in objective mode the how-to comes first, and in
-## a squads game every squad has to be ready (after the shop, or the how-to)
-## before it starts for everyone at once (_on_squads_wave_begin).
+## Gets wave `index` going: a boss's entrance or (in objective mode) the
+## how-to comes first, and in a squads game every squad has to be ready
+## (after the shop, or the how-to) before it starts for everyone at once
+## (_on_squads_wave_begin). A squads game's boss entrance comes after that,
+## just before the countdown.
 func _prepare_wave(index: int) -> void:
 	_apply_theme(index)
 	var wave := wave_set.waves[index]
-	if wave.is_boss_wave() and Boss.exists(wave.boss_id):
-		state = State.BRIEFING
-		pause_menu.enabled = false
-		get_tree().paused = true
-		var intro := BossIntro.new()
-		add_child(intro)
-		intro.play(self, camera, wave.boss_id, Boss.boss_centre(self),
-			"Boss Test" if boss_test else "Wave %d" % (index + 1))
-		await intro.finished
+	if _is_boss(index):
+		if not squads_game:
+			state = State.BRIEFING
+			pause_menu.enabled = false
+			get_tree().paused = true
+			await _boss_intro(index)
 	elif has_objective(index) and Global.show_objective_tutorials:
 		state = State.BRIEFING
 		pause_menu.enabled = false
@@ -257,6 +256,27 @@ func _prepare_wave(index: int) -> void:
 	_start_wave(index)
 
 
+func _boss_fight_running() -> bool:
+	return state == State.WAVE and objective is Boss
+
+
+func _is_boss(index: int) -> bool:
+	var wave := wave_set.waves[index]
+	return wave.is_boss_wave() and Boss.exists(wave.boss_id)
+
+
+## Wave `index`'s boss makes its entrance (the game is paused). Skippable,
+## except in a squads game, where every squad watches it together before
+## the countdown.
+func _boss_intro(index: int) -> void:
+	var intro := BossIntro.new()
+	intro.skippable = not squads_game
+	add_child(intro)
+	intro.play(self, camera, wave_set.waves[index].boss_id, Boss.boss_centre(self),
+		"Boss Test" if boss_test else "Wave %d" % (index + 1))
+	await intro.finished
+
+
 func _start_wave(index: int) -> void:
 	state = State.WAVE
 	_squad_fail_reason = ""
@@ -265,7 +285,8 @@ func _start_wave(index: int) -> void:
 	_wave_start_stats.clear()
 	for player in all_players:
 		_wave_start_stats[player] = {
-			"kills": player.kills, "points": player.points, "resources": player.resources,
+			"kills": player.kills, "deaths": player.deaths, "points": player.points,
+			"resources": player.resources,
 		}
 		player.recharge_equipment()  # Every wave starts with equipment ready.
 	var wave := wave_set.waves[index]
@@ -311,7 +332,8 @@ func _on_wave_finished(index: int, failed := false) -> void:
 	var boss_note := ""
 	if objective and wave.is_boss_wave() and objective.is_defeated():
 		boss_points = objective.kill_points()
-		boss_note = "%s defeated in %s" % [objective.info["name"], _clock_text(objective.clear_time())]
+		boss_note = "%s defeated in %s     %s" % [objective.info["name"],
+			_clock_text(objective.clear_time()), _boss_points_text(boss_points)]
 		_boss_time += objective.clear_time()
 	_clear_field()
 	hud.hide_boss()
@@ -466,6 +488,14 @@ func _on_host_wave_ended(index: int, failed: bool) -> void:
 func _on_squads_wave_begin(index: int) -> void:
 	if state != State.WAITING or _counting_down:
 		return
+	# Before a boss: its entrance first (shop, campfire, entrance, countdown).
+	if _is_boss(index):
+		_counting_down = true
+		hide_waiting_campfire()
+		await _boss_intro(index)
+		if state != State.WAITING:
+			_counting_down = false
+			return
 	await _squads_countdown()
 	if state == State.WAITING:
 		_start_wave(index)
@@ -492,10 +522,11 @@ func _game_over_prompt() -> String:
 func _wave_summary_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for player in all_players:
-		var start: Dictionary = _wave_start_stats.get(player, {"kills": 0, "points": 0, "resources": 0})
+		var start: Dictionary = _wave_start_stats.get(player, {"kills": 0, "deaths": 0, "points": 0, "resources": 0})
 		rows.append({
 			"player": player,
 			"kills": player.kills - start["kills"],
+			"deaths": player.deaths - int(start.get("deaths", 0)),
 			"points": player.points - start["points"],
 			"resources": player.resources - start["resources"],
 			"health": player.health,  # half hearts as the wave ended, before refill
@@ -630,6 +661,20 @@ func _on_player_died(_hit_position: Vector2) -> void:
 		Squads.report_squad_down(director.index)
 		return
 	_game_over("Fell on wave %d of %d" % [director.index + 1, wave_set.wave_count()])
+
+
+## A squad that failed its objective stays out for the wave: no reviving.
+func can_revive(player: Node) -> bool:
+	return super(player) and _squad_fail_reason.is_empty()
+
+
+## Another squad revived one of ours after we were all down (the one just
+## revived is the only one up): back in the wave.
+func _squad_back_in() -> void:
+	if squads_game and state == State.WAVE \
+			and get_tree().get_nodes_in_group("players").size() == 1:
+		hud.hide_notice()
+		Squads.report_squad_up(director.index)
 
 
 ## Squads game: our squad failed the objective (the host says so), so it's

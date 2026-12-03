@@ -37,18 +37,48 @@ func test_every_lane_gets_turrets() -> void:
 		for seed in 6:
 			for act in 4:
 				var layout := BraidGenerator.act_layout(seed * 4243 + 11, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
-				var per_lane := {}
+				var seg_index := 0
 				for seg: Dictionary in layout["segments"]:
+					var per_lane := {}
 					for slot: Dictionary in seg["slots"]:
 						for t: Dictionary in slot.get("turrets", []):
 							per_lane[t["lane"]] = per_lane.get(t["lane"], 0) + 1
 							check(absi(int(t["lane"]) - int(t["target"])) == 1,
 								"a turret fires into a neighbouring lane")
-							check(slot["seams"][mini(t["lane"], t["target"])] == "solid",
-								"a turret's wall is plain wall")
-				for lane in lanes:
-					var n: int = per_lane.get(lane, 0)
-					var want_min := BraidTuning.TURRET_PER_LANE_MIN if lanes > 1 else 0
-					var want_max := BraidTuning.TURRET_PER_LANE_MAX if lanes > 1 else 0
-					check(n >= want_min and n <= want_max, "%d lanes, seed %d, act %d, lane %d: %d turrets"
-						% [lanes, seed, act + 1, lane + 1, n])
+							check(BraidGenerator.has_plain_wall(slot, mini(t["lane"], t["target"])),
+								"a turret's wall has plain wall")
+					# Every chapter: at least one turret each lane (unless the
+					# chapter has no plain wall for it), never more than the most.
+					for lane in lanes:
+						var n: int = per_lane.get(lane, 0)
+						var want_min := BraidTuning.TURRET_PER_LANE_MIN if lanes > 1 else 0
+						var want_max := BraidTuning.TURRET_PER_LANE_MAX if lanes > 1 else 0
+						var room := not BraidGenerator._turret_spots(seg["slots"], lane, lanes).is_empty() \
+							or n > 0
+						check(n <= want_max and (n >= want_min or not room),
+							"%d lanes, seed %d, act %d, chapter %d, lane %d: %d turrets"
+							% [lanes, seed, act + 1, seg_index + 1, lane + 1, n])
+					seg_index += 1
+
+
+func test_windows_all_along() -> void:
+	const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
+	for lanes in [2, 3, 4]:
+		for seed in 6:
+			for act in 4:
+				var layout := BraidGenerator.act_layout(seed * 977 + 5, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
+				for seg: Dictionary in layout["segments"]:
+					for slot: Dictionary in seg["slots"]:
+						# (Openers alternate whole windows and plain wall.)
+						if slot.has("corner") or slot.get("slice", false) or slot.get("opener", false):
+							continue
+						# Every other straight slot: glass over half of every wall
+						# that isn't inside a junction.
+						for pair in lanes - 1:
+							var seam: String = slot["seams"][pair]
+							if seam == "junction":
+								continue
+							check(seam == "window", "%d lanes, seed %d: a window in every wall"
+								% [lanes, seed])
+							check(slot.get("window_half", {}).has(pair),
+								"%d lanes, seed %d: a window over half the slot" % [lanes, seed])

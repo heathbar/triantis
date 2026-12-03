@@ -16,6 +16,8 @@ var _pulse := 0.0
 
 func _ready() -> void:
 	super()
+	if ghost:
+		return  # Another squad's: just the look.
 	# The group also holds things that aren't Deployables (blasts, spike traps).
 	for other in get_tree().get_nodes_in_group("deployables"):
 		if other != self and other is Deployable and other.kind == kind \
@@ -32,6 +34,11 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(owner_player):
 		owner_player.remove_boost(self)
+
+
+func _ghost_tick(delta: float) -> void:
+	_pulse += delta
+	queue_redraw()
 
 
 func _tick(delta: float) -> void:

@@ -61,3 +61,19 @@ func test_weapons_are_never_sold() -> void:
 	for item: Dictionary in Items.all():
 		check(not item.has("gun") and not item.has("melee"),
 			"%s: every class keeps its starting weapons" % item.get("id", "?"))
+
+
+func test_healing_bubble_speeds_up_to_half_a_second() -> void:
+	const Equipment := preload("res://scripts/equipment.gd")
+	var bubble := Equipment.find("healing_bubble")
+	var base: float = bubble["heal_time"]
+	check_near(Equipment.stats(bubble, 0, 1.0)["heal_time"], base, "wave 1 heals at its base rate")
+	var w10: float = Equipment.stats(bubble, 0, 2.23)["heal_time"]
+	check(w10 < base and w10 > 0.5, "wave 10 is faster, not yet the fastest: %.2f" % w10)
+	check_near(Equipment.stats(bubble, 0, 5.63)["heal_time"], 0.5, "wave 20 heals every 0.5s", 0.01)
+	check_near(Equipment.stats(bubble, 0, 12.0)["heal_time"], 0.5, "and never faster")
+
+
+func test_gift_share() -> void:
+	check_eq(Items.gift_share(20), 16, "a Gift that cost 20 gives 16 each")
+	check_eq(Items.gift_share(55), 44, "80% of whatever it cost")

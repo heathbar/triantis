@@ -3,8 +3,7 @@ extends CanvasLayer
 ## ready, so nobody's caught out when the wave (or Campaign chapter) starts
 ## for everyone at once (GameBase._squads_countdown). It runs while the game
 ## is paused, over the frozen world, and frees itself after `finished`.
-## A drum fill (DRUM_FILL) plays over the end of it, started its own length
-## before the end so it finishes just as the round starts.
+## A tone (TONE) sounds as each number comes up.
 
 signal finished
 
@@ -20,12 +19,13 @@ const TITLE_OUTLINE := 14
 const POP_SCALE := 1.6
 const POP := 0.25
 const FADE := 0.25
-const DRUM_FILL := preload("res://assets/misc/drum-fill.ogg")
-const DRUM_VOLUME := 1.0
+const TONE := preload("res://assets/misc/tone.ogg")
+const TONE_VOLUME := 1.0
 
 var _number: Label
 var _left := float(SECONDS)
-var _drummed := false
+## The number on screen (a tone sounds each time it changes).
+var _shown := 0
 
 
 func _init() -> void:
@@ -58,9 +58,6 @@ func _label(text: String, color: Color, size: int, outline: int) -> Label:
 
 func _process(delta: float) -> void:
 	_left -= delta
-	if not _drummed and _left <= DRUM_FILL.get_length():
-		_drummed = true
-		Global.play_sfx(DRUM_FILL, DRUM_VOLUME, true)
 	if _left <= 0.0:
 		finished.emit()
 		queue_free()
@@ -70,6 +67,9 @@ func _process(delta: float) -> void:
 
 func _show() -> void:
 	var n := ceili(_left)
+	if n != _shown:
+		_shown = n
+		Global.play_sfx(TONE, TONE_VOLUME, true)
 	_number.text = str(n)
 	var into := float(n) - _left  # 0 -> 1 through this number's second
 	var pop := clampf(into / POP, 0.0, 1.0)

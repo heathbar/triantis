@@ -22,6 +22,12 @@ func _ready() -> void:
 	super()
 
 
+func _ghost_tick(delta: float) -> void:
+	_blink += delta
+	_armed_in = maxf(_armed_in - delta, 0.0)
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
 	_blink += delta
 	_armed_in = maxf(_armed_in - delta, 0.0)

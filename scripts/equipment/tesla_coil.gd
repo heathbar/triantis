@@ -22,6 +22,12 @@ var _bolt_age := 0.0
 var _anim := 0.0
 
 
+## A ghost (another squad's) spins, but its bolts aren't shown.
+func _ghost_tick(delta: float) -> void:
+	_anim += delta
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
 	_anim += delta
 	_bolt_age += delta

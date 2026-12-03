@@ -18,8 +18,10 @@ var _flash := 0.0
 
 func _ready() -> void:
 	super()
-	add_to_group("decoys")
 	lives = int(stats.get("lives", lives))
+	if ghost:
+		return  # Another squad's: it doesn't draw our enemies, or get hit by them.
+	add_to_group("decoys")
 	# Like the player's hurtbox: notices enemy bodies touching it.
 	_hurtbox = Area2D.new()
 	_hurtbox.collision_layer = 0
@@ -36,6 +38,15 @@ func _ready() -> void:
 ## True if an enemy at `pos` should come for this decoy instead of a player.
 func lures(pos: Vector2) -> bool:
 	return lives > 0 and global_position.distance_to(pos) <= stats.get("lure", 0.0)
+
+
+func ghost_state() -> float:
+	return float(lives)
+
+
+func _ghost_tick(_delta: float) -> void:
+	lives = int(ghost_value)
+	queue_redraw()
 
 
 func _tick(delta: float) -> void:

@@ -30,6 +30,11 @@ func _tick(delta: float) -> void:
 	super(delta)
 
 
+func _ghost_tick(delta: float) -> void:
+	_spin += delta * 30.0
+	super(delta)
+
+
 func _draw() -> void:
 	var color := owner_color()
 	var range_color := color

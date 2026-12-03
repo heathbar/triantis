@@ -61,6 +61,10 @@ const ROW_FONT_SIZE := 44
 const ROW_OUTLINE := 6
 const TOO_EXPENSIVE := Color(1.0, 0.4, 0.4)
 const BANK_COLOR := Color(1.0, 0.8, 0.25)
+## A Gift from another player shows in the column's header this long
+## (seconds), then fades over GIFT_FADE.
+const GIFT_SHOW := 4.0
+const GIFT_FADE := 0.6
 const TUNE_COLOR := Color(0.55, 0.85, 1.0)
 ## Guns.LEVEL_BONUSES stat ids as shown in the Upgrade Kit description.
 const UPGRADE_STAT_NAMES := {"fire_rate": "fire rate", "damage": "damage", "range": "range"}
@@ -209,6 +213,7 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		player.gun_changed.connect(_on_player_changed.unbind(1))
 		player.melee_changed.connect(_on_player_changed.unbind(1))
 		player.equipment_changed.connect(_on_player_changed.unbind(1))
+		player.gift_received.connect(_show_gift.bind(seat))
 
 	_hint = ButtonPrompts.label(HINT, Color(0.75, 0.75, 0.75), 44, 8)
 	vbox.add_child(_hint)
@@ -459,6 +464,24 @@ func _on_player_changed() -> void:
 		_refresh()
 
 
+## Another player bought a Gift: "+16 from Sam" in this player's header for
+## a moment (the resources are already theirs).
+func _show_gift(amount: int, from: String, seat: Dictionary) -> void:
+	if _done:
+		return
+	var label: Label = seat["gift"]
+	label.text = "+%d from %s" % [amount, from]
+	label.modulate.a = 1.0
+	var old: Variant = seat.get("gift_tween")
+	if old is Tween and old.is_valid():
+		old.kill()
+	var fade := label.create_tween()
+	fade.tween_interval(GIFT_SHOW)
+	fade.tween_property(label, "modulate:a", 0.0, GIFT_FADE)
+	seat["gift_tween"] = fade
+	_flash(seat["resources"], Color(0.6, 1.0, 0.6))
+
+
 # --- Mouse (keyboard player's column only) ----------------------------------
 
 func _on_row_mouse(event: InputEvent, seat: Dictionary, slot: int) -> void:
@@ -538,9 +561,14 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	var header := HBoxContainer.new()
 	vbox.add_child(header)
 	var tag := _label("P%d" % (player.player_index + 1), player.color, 80, 12)
-	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	header.add_child(tag)
+	# A Gift from another player, for a moment (_show_gift).
+	var gift := _label("", RESOURCE_COLOR, 40, 8)
+	gift.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gift.clip_text = true
+	gift.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	header.add_child(gift)
 	var resource_box := HBoxContainer.new()
 	resource_box.add_theme_constant_override("separation", 12)
 	header.add_child(resource_box)
@@ -644,7 +672,7 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 		reroll.gui_input.connect(_on_reroll_mouse.bind(seat))
 
 	seat.merge({
-		"style": style, "resources": resources, "tab_labels": tab_labels,
+		"style": style, "resources": resources, "gift": gift, "tab_labels": tab_labels,
 		"shop_page": shop_page, "stats_page": stats_page, "mods_page": mods_page,
 		"rows": rows, "names": names, "tags": tags, "costs": costs, "description": description,
 		"reroll": reroll, "reroll_cost": reroll_cost,
@@ -1092,10 +1120,14 @@ func _melee_tune_description(player: Node) -> String:
 
 ## The item's effects, one per line: buffs in green, then debuffs in red.
 func _item_description(seat: Dictionary, slot: int) -> String:
-	return _describe_item(seat["player"], Items.find(seat["offer"][slot]), seat["sold"][slot])
+	var item := Items.find(seat["offer"][slot])
+	return _describe_item(seat["player"], item, seat["sold"][slot],
+		Items.price(item, seat["price_waves"][slot], seat["player"]))
 
 
-func _describe_item(player: Node, item: Dictionary, sold: bool) -> String:
+## `paid`: what it costs in this slot (a Gift says what everyone gets); -1
+## for the priciest it can be (when measuring).
+func _describe_item(player: Node, item: Dictionary, sold: bool, paid := -1) -> String:
 	var buff := BUFF_COLOR.to_html(false)
 	var lines: PackedStringArray = []
 	if sold:
@@ -1104,6 +1136,10 @@ func _describe_item(player: Node, item: Dictionary, sold: bool) -> String:
 		lines.append_array(_equipment_description(player, item, sold))
 	if item.get("id", "") == "vampire_fangs":
 		lines.append("[color=#%s]%s[/color]" % [buff, Items.fang_blurb(player, sold)])
+	elif item.get("id", "") == "gift":
+		if paid < 0:
+			paid = Items.price(item, _last_waves_done, player)
+		lines.append("[color=#%s]%s[/color]" % [buff, Items.gift_blurb(player, paid)])
 	elif item.has("blurb"):
 		lines.append("[color=#%s]%s[/color]" % [buff, item["blurb"]])
 	for effect in Items.effects_in_order(item):

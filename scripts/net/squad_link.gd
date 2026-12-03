@@ -21,14 +21,15 @@ extends Node2D
 ## to the owner. Whoever lands the final blow gets the kill and the resource
 ## drops; nobody else does.
 ##
-## Barricades: our players' go up in the other squads' games too, so their
-## enemies can't walk through them (scripts/net/barricade_share.gd).
+## Equipment: whatever our players' equipment puts down shows up in the
+## other squads' games too (scripts/net/equipment_share.gd): Barricades stop
+## their enemies and Healing Bubbles heal their players as well.
 ##
 ## Everything here is drawn as a child of this node, which sits at the world
 ## origin like the game scene's root.
 
 const RemotePlayer := preload("res://scripts/net/remote_player.gd")
-const BarricadeShare := preload("res://scripts/net/barricade_share.gd")
+const EquipmentShare := preload("res://scripts/net/equipment_share.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 const Guns := preload("res://scripts/guns.gd")
 
@@ -83,7 +84,7 @@ var _pending_shots := []
 var _send_timer := 0.0
 ## Seconds of play since the game started (stops while the game is paused).
 var _clock := 0.0
-var _barricades: BarricadeShare
+var _equipment: EquipmentShare
 
 
 ## Call before adding to the tree.
@@ -118,17 +119,22 @@ func _ready() -> void:
 	Squads.enemy_hit.connect(_on_enemy_hit)
 	Squads.enemy_died.connect(_on_enemy_died)
 	Squads.roster_changed.connect(_forget_departed_squads)
-	_barricades = BarricadeShare.new()
-	_barricades.game = game
-	_barricades.to_shared = _to_shared
-	_barricades.to_local = _to_local
-	add_child(_barricades)
+	_equipment = EquipmentShare.new()
+	_equipment.game = game
+	_equipment.to_shared = _to_shared
+	_equipment.to_local = _to_local
+	_equipment.can_see = _near_our_map
+	add_child(_equipment)
 
 
-## One of our players put up a Barricade (game_base.gd): it goes up in the
-## other squads' games too.
-func share_barricade(barricade: Node2D) -> void:
-	_barricades.share(barricade)
+## One of our players used their equipment (game_base.gd): what it put down
+## shows up in the other squads' games too.
+func share_equipment(deployed: Node) -> void:
+	_equipment.share(deployed)
+
+
+func _near_our_map(local_pos: Vector2) -> bool:
+	return game.grass_bounds.grow(NEAR_MAP_MARGIN).has_point(local_pos)
 
 
 func _physics_process(delta: float) -> void:
@@ -444,6 +450,16 @@ func _forget_departed_squads() -> void:
 	for key in _mirrors.keys():
 		if key.x not in present:
 			_remove_mirror(key)
+
+
+## Other squads' players, by (squad << 4) | slot (scripts/player/revives.gd).
+func remote_player_keys() -> Array:
+	return _remote_players.keys()
+
+
+func remote_player(key: int) -> Node2D:
+	var proxy: Variant = _remote_players.get(key)
+	return proxy if proxy != null and is_instance_valid(proxy) else null
 
 
 func _remove_remote_player(key: int) -> void:

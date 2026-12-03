@@ -2,13 +2,14 @@ extends CanvasLayer
 ## Squads game: a short log in the lower left of the screen, above the
 ## bottom-left player panel (scripts/ui/health_hud.gd), saying who just went
 ## down in any squad ("BRAVO  Sam died") and when a whole squad is out
-## ("BRAVO  squad is out!"). Each line stays up for LIFETIME seconds, then
-## fades out; nothing stays on screen. Every player going down plays
-## ALERT_PATH (if the file is there).
+## ("BRAVO  squad is out!"), and who got someone back on their feet
+## ("BRAVO  Sam  revived by Hosty", scripts/player/revives.gd). Each line
+## stays up for LIFETIME seconds, then fades out; nothing stays on screen.
+## Every player going down plays ALERT_PATH (if the file is there).
 ##
 ## GameBase adds it in a squads game and tells it about our own players
-## (player_down, squad_out); it tells the other squads' games, and hears
-## about theirs, through Squads mode messages ("ko", "out").
+## (player_down, squad_out, player_up); it tells the other squads' games, and
+## hears about theirs, through Squads mode messages ("ko", "out", "up").
 
 const LIFETIME := 6.0
 const FADE := 0.6
@@ -21,6 +22,7 @@ const MARGIN := 40.0
 const BOTTOM := 170.0
 const TEXT_COLOR := Color(1, 1, 1)
 const OUT_COLOR := Color(1.0, 0.55, 0.45)
+const UP_COLOR := Color(0.55, 1.0, 0.6)
 const ALERT_PATH := "res://assets/misc/alert.ogg"
 const ALERT_VOLUME := 0.7
 
@@ -62,6 +64,14 @@ func player_down(player: Node) -> void:
 	Squads.send_mode_message(-1, ["ko", who, player.color])
 
 
+## One of our players was revived by `by` (a name, maybe another squad's
+## player): shown here and in every other squad's game.
+func player_up(player: Node, by: String) -> void:
+	var who := Global.player_label(player.player_index, player.player_name)
+	_add_up(Squads.my_squad(), who, player.color, by)
+	Squads.send_mode_message(-1, ["up", who, player.color, by])
+
+
 ## Our whole squad is down: shown here and in every other squad's game.
 func squad_out() -> void:
 	_add_out(Squads.my_squad())
@@ -77,12 +87,20 @@ func _on_mode_message(squad: int, data: Array) -> void:
 				_add_death(squad, str(data[1]), data[2])
 		"out":
 			_add_out(squad)
+		"up":
+			if data.size() >= 4 and data[2] is Color:
+				_add_up(squad, str(data[1]), data[2], str(data[3]))
 
 
 func _add_death(squad: int, who: String, color: Color) -> void:
 	_add_line([[_squad_tag(squad), _squad_color(squad)], [who, color], ["died", TEXT_COLOR]])
 	if _alert:
 		Global.play_sfx(_alert, ALERT_VOLUME, true)
+
+
+func _add_up(squad: int, who: String, color: Color, by: String) -> void:
+	_add_line([[_squad_tag(squad), _squad_color(squad)], [who, color],
+		["revived by %s" % by, UP_COLOR]])
 
 
 func _add_out(squad: int) -> void:

@@ -26,8 +26,33 @@ func _ready() -> void:
 	global_position = Vector2.ZERO
 
 
+## Its ghosts (another squad's) are told where its owner is while it's
+## dropping, and drop their own patches behind that.
+func ghost_position() -> Vector2:
+	if _dropping():
+		return owner_player.global_position
+	return _last_drop if _last_drop != Vector2.INF else global_position
+
+
+func _dropping() -> bool:
+	return _age < _drop_time and is_instance_valid(owner_player) and not owner_player.is_dead()
+
+
+func _ghost_moved(at: Vector2) -> void:
+	if _last_drop == Vector2.INF or at.distance_to(_last_drop) >= stats.get("spacing", 14.0):
+		_last_drop = at
+		_patches.append([at, float(stats.get("linger", 6.0))])
+
+
+func _ghost_tick(delta: float) -> void:
+	for patch in _patches:
+		patch[1] -= delta
+	_patches = _patches.filter(func(p: Array) -> bool: return p[1] > 0.0)
+	queue_redraw()
+
+
 func _tick(delta: float) -> void:
-	if _age < _drop_time and is_instance_valid(owner_player) and not owner_player.is_dead():
+	if _dropping():
 		var at: Vector2 = owner_player.global_position
 		if _last_drop == Vector2.INF or at.distance_to(_last_drop) >= stats.get("spacing", 14.0):
 			_last_drop = at

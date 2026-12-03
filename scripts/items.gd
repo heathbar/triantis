@@ -79,7 +79,7 @@ const LIST := [
 	{"id": "glass_cannon", "name": "Glass Cannon", "cost": 14,
 		"effects": {"ranged_damage": 50, "lives": -1}},
 	{"id": "sawed_off", "name": "Sawed-Off Barrel", "cost": 10,
-		"effects": {"ranged_damage": 40, "range": -30}},
+		"effects": {"ranged_damage": 15, "range": -10}},
 	{"id": "heavy_armor", "name": "Heavy Armor", "cost": 12,
 		"effects": {"armor": 20, "speed": -10}},
 	{"id": "tower_shield", "name": "Tower Shield", "cost": 12,
@@ -113,13 +113,47 @@ const LIST := [
 	{"id": "duct_tape", "name": "Duct Tape", "cost": 6,
 		"effects": {"engineering": 15, "armor": -10}},
 	{"id": "ear_plugs", "name": "Ear Plugs", "cost": 8,
-		"effects": {"fire_rate": 15, "range": -15}},
+		"effects": {"fire_rate": 10, "range": -10}},
 	{"id": "ankle_weights", "name": "Ankle Weights", "cost": 7,
-		"effects": {"melee_damage": 20, "speed": -10}},
+		"effects": {"melee_damage": 10, "speed": -5}},
 	{"id": "pawn_ticket", "name": "Pawn Ticket", "cost": 10,
 		"effects": {"harvesting": 30, "lives": -1}},
 	{"id": "sandbags", "name": "Sandbags", "cost": 8,
-		"effects": {"armor": 25, "speed": -20, "fire_rate": -10}},
+		"effects": {"armor": 20, "speed": -10, "fire_rate": -5}},
+	{"id": "triple_espresso", "name": "Triple Espresso", "cost": 6,
+		"effects": {"fire_rate": 10, "harvesting": -5}},
+	{"id": "opera_glasses", "name": "Opera Glasses", "cost": 8,
+		"effects": {"range": 10, "harvesting": 5, "speed": -10}},
+	{"id": "aerodynamic_pebbles", "name": "Aerodynamic Pebbles", "cost": 8,
+		"effects": {"range": 15, "knockback": -10}},
+	{"id": "bowling_balls", "name": "Bowling Balls", "cost": 8,
+		"effects": {"ranged_damage": 15, "fire_rate": -10}},
+	{"id": "sugar_cookie", "name": "Sugar Cookie", "cost": 8,
+		"effects": {"ranged_damage": 10, "speed": 5, "armor": -10}},
+	{"id": "roller_skates", "name": "Roller Skates", "cost": 6,
+		"effects": {"speed": 10, "melee_damage": -5}},
+	{"id": "greased_pants", "name": "Greased Pants", "cost": 6,
+		"effects": {"speed": 10, "harvesting": -5}},
+	{"id": "brass_knuckles", "name": "Brass Knuckles", "cost": 6,
+		"effects": {"melee_damage": 10, "fire_rate": -5}},
+	{"id": "cactus_mittens", "name": "Cactus Mittens", "cost": 8,
+		"effects": {"melee_damage": 15, "engineering": -10}},
+	{"id": "leaf_blower", "name": "Leaf Blower", "cost": 6,
+		"effects": {"knockback": 10, "range": -5}},
+	{"id": "sumo_suit", "name": "Sumo Suit", "cost": 8,
+		"effects": {"knockback": 15, "ranged_damage": -10}},
+	{"id": "soldering_iron", "name": "Soldering Iron", "cost": 6,
+		"effects": {"engineering": 10, "melee_damage": -5}},
+	{"id": "ikea_furniture", "name": "Ikea Furniture", "cost": 6,
+		"effects": {"engineering": 10, "speed": -5}},
+	{"id": "bubble_wrap_onesie", "name": "Bubble Wrap Onesie", "cost": 8,
+		"effects": {"armor": 10, "knockback": 5, "engineering": -10}},
+	{"id": "medieval_helmet", "name": "Medieval Helmet", "cost": 8,
+		"effects": {"armor": 15, "range": -10}},
+	{"id": "metal_detector", "name": "Metal Detector", "cost": 8,
+		"effects": {"harvesting": 10, "engineering": 5, "knockback": -10}},
+	{"id": "fanny_pack", "name": "Fanny Pack", "cost": 6,
+		"effects": {"harvesting": 10, "armor": -5}},
 
 	# --- Specials: effects that aren't attributes (see "blurb") --------------
 	# Vampire Fangs: Player.record_kill. Each copy shortens the wait between
@@ -130,6 +164,11 @@ const LIST := [
 	# Coupon: discount(). Copies stack (0.9 x 0.9 = 19% off for two).
 	{"id": "coupon", "name": "Coupon", "cost": 30, "effects": {},
 		"blurb": "10% off everything in the shop from now on"},
+	# Gift: buy() hands every other player in the game, other squads' too,
+	# GIFT_SHARE of what it cost (give_gift). Only offered when there's
+	# someone to give to (can_offer). The shop shows gift_blurb().
+	{"id": "gift", "name": "Gift", "cost": 20, "effects": {},
+		"blurb": "Every other player in the game gets 80% of what this costs"},
 ]
 
 ## Vampire Fangs: half a heart every FANG_KILLS[n - 1] kills with n owned. The
@@ -137,6 +176,8 @@ const LIST := [
 const FANG_KILLS: Array[int] = [50, 40, 30]
 ## Each Coupon takes this share off every later shop price.
 const COUPON_DISCOUNT := 0.1
+## Each other player gets this share of what a Gift cost its buyer.
+const GIFT_SHARE := 0.8
 
 
 ## Shop ids of equipment are the equipment id with this in front.
@@ -178,6 +219,8 @@ static func can_offer(player: Node, item: Dictionary) -> bool:
 	if item.is_empty():
 		return false
 	if item["id"] == "vampire_fangs" and owned(player, "vampire_fangs") >= FANG_KILLS.size():
+		return false
+	if item["id"] == "gift" and gift_recipients(player) == 0:
 		return false
 	var lives_delta := int(item["effects"].get("lives", 0))
 	if lives_delta < 0 and player.get_attribute("lives") + lives_delta < CharacterClasses.LIVES_MIN:
@@ -279,6 +322,42 @@ static func fang_blurb(player: Node, sold: bool) -> String:
 	return "Every %d kills heals half a heart" % fang_kills(count)
 
 
+## What each other player gets from a Gift that cost `paid`.
+static func gift_share(paid: int) -> int:
+	return roundi(paid * GIFT_SHARE)
+
+
+## How many players a Gift from `player` goes to: everyone else in their
+## game, and in a Squads game every other squad's players too.
+static func gift_recipients(player: Node) -> int:
+	var others := 0
+	if player != null and player.is_inside_tree():
+		others = player.get_tree().get_nodes_in_group("all_players").size() - 1
+	if Squads.in_game():
+		var mine := Squads.my_squad()
+		for id in Squads.roster:
+			if Squads.roster[id]["squad"] != mine:
+				others += int(Squads.roster[id].get("joined", 0))
+	return maxi(others, 0)
+
+
+## The Gift line in `player`'s shop for one that costs `paid`.
+static func gift_blurb(player: Node, paid: int) -> String:
+	var count := gift_recipients(player)
+	return "Gives %d to every other player in the game (%d player%s)" % [
+		gift_share(paid), count, "" if count == 1 else "s"]
+
+
+## Hands `amount` to every player but `giver`: ours here, the other squads'
+## through Squads (GameBase gives it to theirs).
+static func give_gift(giver: Node, amount: int) -> void:
+	var from: String = giver.display_name()
+	for other in giver.get_tree().get_nodes_in_group("all_players"):
+		if other != giver:
+			other.receive_gift(amount, from)
+	Squads.send_mode_message(-1, ["gift", amount, from])
+
+
 ## How many of item `id` `player` has bought.
 static func owned(player: Node, id: String) -> int:
 	return player.items.count(id) if player else 0
@@ -307,12 +386,15 @@ static func can_buy(player: Node, item: Dictionary, waves_done: int) -> bool:
 static func buy(player: Node, item: Dictionary, waves_done: int) -> bool:
 	if not can_buy(player, item, waves_done):
 		return false
-	player.spend_resources(price(item, waves_done, player))
+	var paid := price(item, waves_done, player)
+	player.spend_resources(paid)
 	player.items.append(item["id"])
 	if is_equipment(item):
 		player.equip_equipment(item["equipment"])
 	for id in item["effects"]:
 		player.change_attribute(id, int(item["effects"][id]))
+	if item["id"] == "gift":
+		give_gift(player, gift_share(paid))
 	return true
 
 

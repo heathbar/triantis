@@ -37,6 +37,17 @@ func _tick(delta: float) -> void:
 	queue_redraw()
 
 
+## Ghosts (another squad's, in a Squads game) turn the way the real one
+## aims, and never fire.
+func ghost_state() -> float:
+	return _aim
+
+
+func _ghost_tick(_delta: float) -> void:
+	_aim = ghost_value
+	queue_redraw()
+
+
 func _nearest_target() -> Node2D:
 	var best: Node2D = null
 	var best_dist := INF

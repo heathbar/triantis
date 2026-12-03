@@ -416,7 +416,8 @@ func _start_segment(i: int) -> void:
 	_segment_start_stats.clear()
 	for player in all_players:
 		_segment_start_stats[player] = {
-			"kills": player.kills, "points": player.points, "resources": player.resources,
+			"kills": player.kills, "deaths": player.deaths, "points": player.points,
+			"resources": player.resources,
 		}
 		player.wave_enemy_health = segment_wave.enemy_health_multiplier
 		player.recharge_equipment()
@@ -457,7 +458,8 @@ func _start_boss() -> void:
 	_segment_start_stats.clear()
 	for player in all_players:
 		_segment_start_stats[player] = {
-			"kills": player.kills, "points": player.points, "resources": player.resources,
+			"kills": player.kills, "deaths": player.deaths, "points": player.points,
+			"resources": player.resources,
 		}
 		player.wave_enemy_health = segment_wave.enemy_health_multiplier
 		player.recharge_equipment()
@@ -723,14 +725,33 @@ func _on_host_segment_ended(index: int, _failed: bool) -> void:
 
 
 ## Every squad is ready: our squad goes through to the next round's start,
-## a 3-second countdown over the frozen world, then it starts.
+## the boss's entrance if it's a boss fight, a 3-second countdown over the
+## frozen world, then it starts.
 func _on_squads_segment_begin(index: int) -> void:
 	if state != State.WAITING or index != round_index() + 1 or _counting_down:
 		return
+	var to_boss := segment + 1 == BraidTuning.SEGMENTS_PER_ACT and segment != _last_segment_of_act()
+	_counting_down = true
 	var next := _open_next_round()
+	if to_boss:
+		await _boss_intro()
+		if state != State.WAITING:
+			_counting_down = false
+			return
 	await _squads_countdown()
 	if state == State.WAITING:
 		_start_segment(next)
+
+
+## This act's boss makes its entrance (the game is paused). Skippable,
+## except in a squads game, where every squad watches it together before
+## the countdown.
+func _boss_intro() -> void:
+	var intro := BossIntro.new()
+	intro.skippable = not squads_game
+	add_child(intro)
+	intro.play(self, camera, _boss_wave(act).boss_id, level.arena.get_center(), "Act %d" % (act + 1))
+	await intro.finished
 
 
 func _on_all_squads_down(index: int) -> void:
@@ -860,7 +881,8 @@ func _reach_checkpoint() -> void:
 	var boss_note := ""
 	if boss and boss.is_defeated():
 		boss_points = boss.kill_points()
-		boss_note = "%s defeated in %s" % [boss.info["name"], _clock_text(boss.clear_time())]
+		boss_note = "%s defeated in %s     %s" % [boss.info["name"],
+			_clock_text(boss.clear_time()), _boss_points_text(boss_points)]
 	_clear_field()
 	braid_hud.hide_banner()
 	braid_hud.set_bar_visible(false)
@@ -949,12 +971,10 @@ func _reach_checkpoint() -> void:
 	shop.open(all_players, next_seg, n, maxi(price_wave, 1), "", heading)
 	await shop.all_ready
 
-	# Before a boss: its entrance (everyone sees it before saying they're ready).
-	if next_seg == BraidTuning.SEGMENTS_PER_ACT:
-		var intro := BossIntro.new()
-		add_child(intro)
-		intro.play(self, camera, next_wave.boss_id, level.arena.get_center(), "Act %d" % (act + 1))
-		await intro.finished
+	# Before a boss: its entrance (a squads game's comes once every squad is
+	# ready, just before the countdown: _on_squads_segment_begin).
+	if next_seg == BraidTuning.SEGMENTS_PER_ACT and not squads_game:
+		await _boss_intro()
 
 	if squads_game:
 		state = State.WAITING
@@ -1009,10 +1029,11 @@ func _where() -> String:
 func _summary_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for player in all_players:
-		var start: Dictionary = _segment_start_stats.get(player, {"kills": 0, "points": 0, "resources": 0})
+		var start: Dictionary = _segment_start_stats.get(player, {"kills": 0, "deaths": 0, "points": 0, "resources": 0})
 		rows.append({
 			"player": player,
 			"kills": player.kills - start["kills"],
+			"deaths": player.deaths - int(start.get("deaths", 0)),
 			"points": player.points - start["points"],
 			"resources": player.resources - start["resources"],
 			"health": player.health,
@@ -1064,6 +1085,19 @@ func _on_player_died(_hit_position: Vector2) -> void:
 		"after the boss" if is_boss_round() else "at the next checkpoint"])
 	_tell_squad_out()
 	Squads.report_squad_down(round_index())
+
+
+## Another squad revived one of ours while we were out: back in. Spawns
+## pick up from now (the ones missed while out never come).
+func _squad_back_in() -> void:
+	if not squad_out or state != State.RUNNING:
+		return
+	squad_out = false
+	_watching = -1
+	hud.hide_notice()
+	while _next_spawn < _schedule.size() and _schedule[_next_spawn]["time"] <= _clock:
+		_next_spawn += 1
+	Squads.report_squad_up(round_index())
 
 
 ## Squads game, while out: Left / Right pick which squad to watch.
@@ -1525,6 +1559,10 @@ func _enemy_health_mult() -> float:
 func _on_tide_pickups(count: int) -> void:
 	if class_mod_fx:
 		class_mod_fx.on_tide_pickups(count)
+
+
+func _boss_fight_running() -> bool:
+	return state == State.RUNNING and boss != null
 
 
 ## Famine: each resource is only dropped with DROP_KEEP_CHANCE.

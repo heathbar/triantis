@@ -23,6 +23,9 @@ var _bashed := {}
 func _ready() -> void:
 	super()
 	z_index = 5
+	if ghost:
+		_facing = Vector2.from_angle(ghost_value)
+		return  # Another squad's: just the look.
 	for other in get_tree().get_nodes_in_group("deployables"):
 		if other != self and other.get("kind") == kind and other.get("owner_player") == owner_player:
 			other.expire()
@@ -33,6 +36,15 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(owner_player):
 		owner_player.set_contact_shield(self, false)
+
+
+func ghost_state() -> float:
+	return _facing.angle()
+
+
+func _ghost_tick(delta: float) -> void:
+	_facing = Vector2.from_angle(lerp_angle(_facing.angle(), ghost_value, 1.0 - exp(-20.0 * delta)))
+	queue_redraw()
 
 
 func _tick(delta: float) -> void:
