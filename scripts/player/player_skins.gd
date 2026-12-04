@@ -5,21 +5,36 @@ extends RefCounted
 ## same whichever is picked.
 ##
 ## To add one: drop a PNG in assets/player/ and add an entry below. The art
-## should face right and use the same armour greens as the others
-## (62, 154, 84) and (40, 123, 62); everything else keeps its own colours.
+## should face right and draw the armour with the 5-step key ramp of greens
+## (21,60,21) (36,105,36) (52,150,52) (68,195,68) (84,240,84), darkest to
+## lightest: (68,195,68) shows as exactly the class colour, the others as its
+## shadows / highlight (see armor_swap.gdshader). Everything else keeps its own
+## colours, but must not be strongly green (green > red and blue by 25+).
+## pixel-art/player-hicolor/build.py made the current art from the old
+## two-green versions.
 ## Centring comes from the picture's opaque area, so any canvas size works.
 ## The art is drawn at its own pixel size in game (1 texture pixel = 1 world
 ## pixel), so draw it at the size it should appear (~25px tall).
 ##
+## Optional "walk": a strip of WALK_FRAMES frames side by side, each the same
+## size as "texture" (player_sprite.gd plays it while the player moves).
+## Skins without one bounce instead. pixel-art/player-hicolor/walk.py makes
+## the strips (and pads the standing picture to match).
+##
 ## Picks are stored and sent over the network as indexes into SKINS, so add
 ## new ones at the end.
+
+## Frames in a skin's walk strip.
+const WALK_FRAMES := 4
 
 const SKINS := [
 	{"name": "Spartan", "texture": preload("res://assets/player/master_chief.png")},
 	{"name": "Princess", "texture": preload("res://assets/player/princess.png")},
-	{"name": "Chicken", "texture": preload("res://assets/player/chicken.png")},
+	{"name": "Chicken", "texture": preload("res://assets/player/chicken.png"),
+		"walk": preload("res://assets/player/chicken_walk.png")},
 	{"name": "Mario", "texture": preload("res://assets/player/mario.png")},
-	{"name": "Pickle", "texture": preload("res://assets/player/pickle.png")},
+	{"name": "Pickle", "texture": preload("res://assets/player/pickle.png"),
+		"walk": preload("res://assets/player/pickle_walk.png")},
 	{"name": "Minion", "texture": preload("res://assets/player/minion.png")},
 	{"name": "Darth Vader", "texture": preload("res://assets/player/darth_vader.png")},
 	{"name": "Harry Potter", "texture": preload("res://assets/player/harry_potter.png")},
@@ -27,6 +42,22 @@ const SKINS := [
 	{"name": "SpongeBob", "texture": preload("res://assets/player/spongebob.png")},
 	{"name": "Pac-Man", "texture": preload("res://assets/player/pacman.png")},
 	{"name": "Bluey", "texture": preload("res://assets/player/bluey.png")},
+	{"name": "Astronaut", "texture": preload("res://assets/player/astronaut.png"),
+		"walk": preload("res://assets/player/astronaut_walk.png")},
+	{"name": "Girl", "texture": preload("res://assets/player/girl.png"),
+		"walk": preload("res://assets/player/girl_walk.png")},
+	{"name": "Pirate", "texture": preload("res://assets/player/pirate.png"),
+		"walk": preload("res://assets/player/pirate_walk.png")},
+	{"name": "Bunny", "texture": preload("res://assets/player/bunny.png"),
+		"walk": preload("res://assets/player/bunny_walk.png")},
+	{"name": "Cat", "texture": preload("res://assets/player/cat.png"),
+		"walk": preload("res://assets/player/cat_walk.png")},
+	{"name": "Hedgehog", "texture": preload("res://assets/player/hedgehog.png"),
+		"walk": preload("res://assets/player/hedgehog_walk.png")},
+	{"name": "Schoolgirl", "texture": preload("res://assets/player/anime_girl.png"),
+		"walk": preload("res://assets/player/anime_girl_walk.png")},
+	{"name": "Raccoon", "texture": preload("res://assets/player/raccoon.png"),
+		"walk": preload("res://assets/player/raccoon_walk.png")},
 ]
 
 ## texture -> Rect2 of its opaque pixels (see art_rect()). 
@@ -47,6 +78,11 @@ static func get_skin(index: int) -> Dictionary:
 
 static func texture(index: int) -> Texture2D:
 	return get_skin(index)["texture"]
+
+
+## The walk strip for `index`, or null if it has none.
+static func walk_texture(index: int) -> Texture2D:
+	return get_skin(index).get("walk")
 
 
 ## The part of `index`'s picture the figure covers (the PNGs have empty

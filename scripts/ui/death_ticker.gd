@@ -100,7 +100,7 @@ func _add_death(squad: int, who: String, color: Color) -> void:
 
 func _add_up(squad: int, who: String, color: Color, by: String) -> void:
 	_add_line([[_squad_tag(squad), _squad_color(squad)], [who, color],
-		["revived by %s" % by, UP_COLOR]])
+		["revived by %s" % by if by != "" else "revived", UP_COLOR]])
 
 
 func _add_out(squad: int) -> void:

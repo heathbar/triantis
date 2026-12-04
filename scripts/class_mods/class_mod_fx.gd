@@ -201,7 +201,7 @@ func _tick_player(p: Node, delta: float) -> void:
 func _tick_laser(p: Node, s: Dictionary, st: Dictionary, aim: Vector2, alive: bool) -> void:
 	s["laser"] = []
 	if aim != Vector2.ZERO and not p.is_carrying() and not p.is_mounted():
-		var from: Vector2 = p.global_position + aim * Player.MUZZLE_DISTANCE
+		var from: Vector2 = p.muzzle_position(aim)
 		var to: Vector2 = from + aim * p.shot_speed * p.shot_lifetime
 		var space := get_world_2d().direct_space_state
 		var ray := PhysicsRayQueryParameters2D.create(from, to, PhysicsLayers.WALLS)
