@@ -160,6 +160,9 @@ const TRACK_FADE := 5.0
 const MAX_TRACKS := 400
 
 const TEXTURE := preload("res://assets/junkyard/boss/crusher.png")
+## Where its shadow falls, on screen (paint_truck turns it into the truck's frame).
+const SHADOW_OFFSET := Vector2(3, 4)
+const ActThemeArt := preload("res://scripts/act_theme.gd")
 const FLASH_TINT := Color(1.0, 0.55, 0.5)
 ## Where the exhausts are (behind the rear bumper, either side).
 const EXHAUST := Vector2(-37.0, 12.0)
@@ -823,8 +826,9 @@ func _paint(b: BossBody) -> void:
 		var lift := SLAM_LIFT * sin(minf(k * 1.15, 1.0) * PI * 0.5) if k < 0.92 else 0.0
 		shake += (Vector2.UP * lift).rotated(-b.rotation).round()
 		b.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (1.0 + 0.012 * lift))
+	# Its shadow falls down and right on screen whichever way it faces.
 	paint_truck(b, b.age, shake, b.flash > 0.0, is_stalled(), rev or is_driving() or mode == Mode.SLAM,
-		speed / TOP_SPEED)
+		speed / TOP_SPEED, SHADOW_OFFSET.rotated(-b.rotation))
 	b.draw_set_transform(Vector2.ZERO)
 
 
@@ -852,12 +856,15 @@ static func _turned_art() -> Texture2D:
 ## its shadow, exhaust puffs while it revs or drives, and steam and stars
 ## while it's stalled. `roll` is unused (the art has no moving treads).
 static func paint_truck(c: CanvasItem, age: float, shake: Vector2, flashing: bool, stalled: bool,
-		revving: bool, _roll: float) -> void:
+		revving: bool, _roll: float, shadow := SHADOW_OFFSET) -> void:
 	var o := shake
 	var art := _turned_art()
 	var corner := o - art.get_size() / 2.0
-	# Shadow: the truck's own outline, dark, a little down and right.
-	c.draw_texture(art, corner + Vector2(2, 4), Color(0, 0, 0, 0.3))
+	# Shadow: the truck's own outline, dark, down and right (`shadow`, in the
+	# truck's own frame), soft-edged: twice, the far one fainter.
+	var shade := ActThemeArt.grade(Color(0, 0, 0, 0.22))
+	c.draw_texture(art, corner + shadow * 0.6, shade)
+	c.draw_texture(art, corner + shadow * 1.2, Color(shade, shade.a * 0.6))
 	# Exhausts, puffing while it revs or drives (under the truck).
 	if revving:
 		for fy in [-1.0, 1.0]:

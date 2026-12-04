@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Junkyard 32
+Columns: 8
+#
+ 30  22  25	ink 1
+ 51  38  43	ink 2
+ 75  52  38	earth 1
+ 98  70  44	earth 2
+122  90  56	earth 3
+149 122  84	earth 4
+179 157 116	earth 5
+210 194 154	earth 6
+ 59  59  70	steel 1
+ 87  86  94	steel 2
+122 118 120	steel 3
+161 156 150	steel 4
+203 197 184	steel 5
+239 233 216	steel 6
+107  44  30	rust 1
+154  69  36	rust 2
+198 110  48	rust 3
+230 164  83	rust 4
+138  42  46	red 1
+187  68  56	red 2
+195 146  47	mustard 1
+232 198  94	mustard 2
+ 46  58  36	olive 1
+ 74  90  44	olive 2
+111 127  58	olive 3
+163 171  94	olive 4
+ 47  61  80	blue 1
+ 77 102 118	blue 2
+126 158 162	blue 3
+ 75  35  87	plum 1
+131  55 154	plum 2
+183  92 203	plum 3

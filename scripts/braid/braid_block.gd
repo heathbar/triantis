@@ -27,6 +27,13 @@ const ActTheme := preload("res://scripts/act_theme.gd")
 const OUTLINE := Color(0.14, 0.13, 0.16)
 ## Variant 1's outline in the robot act (#262854).
 const ROBOT_OUTLINE := Color8(0x26, 0x28, 0x54)
+## The floor shadow: the block's rectangle drawn at each offset (down and
+## right, away from the light at the top left) at that alpha, so it is
+## darkest by the wall and fades out. In the act's darkest colour.
+const FLOOR_SHADOW := [[Vector2(1, 1), 0.16], [Vector2(2, 3), 0.14], [Vector2(4, 5), 0.11], [Vector2(6, 8), 0.07]]
+const SHADOW_COLOR := Color8(0x1e, 0x16, 0x19)
+## Above the floor and its decals (-1111, -1110), under everything else.
+const SHADOW_Z := -1105
 const GLASS := Color(0.55, 0.8, 1.0, 0.28)
 const GLASS_SHINE := Color(0.85, 0.95, 1.0, 0.6)
 
@@ -35,6 +42,9 @@ const GLASS_SHINE := Color(0.85, 0.95, 1.0, 0.6)
 		size = value.max(Vector2(4, 4)).round()
 		_update_shape()
 		queue_redraw()
+		if _floor_shadow:
+			_floor_shadow.size = size
+			_floor_shadow.queue_redraw()
 
 @export_enum("wall", "glass", "window", "seal") var style: String = "wall":
 	set(value):
@@ -49,7 +59,8 @@ const GLASS_SHINE := Color(0.85, 0.95, 1.0, 0.6)
 ## Variant 1 tiles on the world grid (bricks line up across blocks);
 ## variants 2 and 3 start at the block's own top-left corner (a picture,
 ## tiling right and down if the block is bigger than it). Only variant 1 gets the
-## outline (dark; light grey in the robot act).
+## outline (dark; light grey in the robot act), and not in photo-real acts
+## (ActTheme.PHOTO_THEMES), where it casts a soft floor shadow instead.
 ## A `lane_wall` uses the act's wall art instead (wall-1.png, or lettered
 ## wall-1a.png ..., 64x16) when it has some: see _draw_wall_tiles.
 @export_range(1, 3) var variant := 1:
@@ -64,6 +75,18 @@ const GLASS_SHINE := Color(0.85, 0.95, 1.0, 0.6)
 var lane_wall := false
 
 var _shape: CollisionShape2D
+var _floor_shadow: FloorShadow
+
+
+## Draws a block's floor shadow (photo-real acts), under everything else.
+class FloorShadow extends Node2D:
+	var size := Vector2.ZERO
+	var steps: Array = []
+	var color := Color.BLACK
+
+	func _draw() -> void:
+		for step: Array in steps:
+			draw_rect(Rect2(step[0], size), Color(color, step[1]))
 
 
 func _ready() -> void:
@@ -73,6 +96,21 @@ func _ready() -> void:
 	set_notify_transform(true)
 	_update_layer()
 	_update_shape()
+	if _casts_floor_shadow():
+		_floor_shadow = FloorShadow.new()
+		_floor_shadow.size = size
+		_floor_shadow.steps = FLOOR_SHADOW
+		_floor_shadow.color = SHADOW_COLOR
+		_floor_shadow.z_as_relative = false
+		_floor_shadow.z_index = SHADOW_Z
+		# Built at run time, never saved into the scene.
+		add_child(_floor_shadow, false, Node.INTERNAL_MODE_FRONT)
+
+
+## Plain brick walls in a photo-real act (not glass, windows, seals or
+## pictures, which have their own look).
+func _casts_floor_shadow() -> bool:
+	return style == "wall" and variant == 1 and ActTheme.photo_real()
 
 
 func _notification(what: int) -> void:
@@ -143,7 +181,10 @@ func _draw() -> void:
 		draw_texture_rect_region(options[0], Rect2(Vector2.ZERO, size), Rect2(global_position, size))
 	else:
 		_draw_tiles(options)
-	if variant == 1:  # Variants 2 and 3 have no outline (their art may be see-through).
+	# Variants 2 and 3 have no outline (their art may be see-through), nor do
+	# walls in a photo-real act (ActTheme.PHOTO_THEMES: an outline looks
+	# pasted on; they cast a soft floor shadow instead).
+	if variant == 1 and not ActTheme.photo_real():
 		var outline := ROBOT_OUTLINE if ActTheme.current == "robot" else OUTLINE
 		draw_rect(Rect2(Vector2.ZERO, size), outline, false, 1.0)
 

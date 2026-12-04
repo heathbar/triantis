@@ -201,6 +201,10 @@ func _ready() -> void:
 	var rect := get_node_or_null("ColorRect") as ColorRect
 	if rect:
 		_base_color = rect.color  # (already the elite colour, for an elite)
+	# A soft shadow at its feet in a photo-real act (its art has none). Every
+	# enemy's _ready sets its look before calling this, so the shadow fits it.
+	# (Preloaded inline: the subclasses have their own ActTheme constant.)
+	preload("res://scripts/act_theme.gd").add_contact_shadow(self)
 	if is_mirror:
 		collision_mask = 0  # Moved by its owner's updates, never by physics.
 	else:

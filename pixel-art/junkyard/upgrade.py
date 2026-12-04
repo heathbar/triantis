@@ -1,0 +1,208 @@
+"""Photo-real pass for the junkyard's hand-made props (the user's art).
+
+Keeps every shape and colour of the original and adds what the photo-real
+ground has:
+  - soft edges: the dark outline ring becomes a darkened version of the
+    colour just inside it (so the prop sits in the scene, not on it)
+  - surface relief: the picture's own light and dark read as a height field
+    and lit from the top left, a subtle emboss that brings out texture
+  - grime: fine mottling, and dirt collecting toward the base
+  - a contact shadow on the ground to the bottom right, see-through
+The result then goes through the act's grade (harmonize.py does that).
+
+photo_upgrade(rgba uint8) -> rgba uint8 (ungraded)
+"""
+import math
+import numpy as np
+from scipy import ndimage
+
+from palette import RAMPS, INK, hex_rgb
+
+LIGHT = np.array([-0.55, -0.6, 0.58])
+LIGHT /= np.linalg.norm(LIGHT)
+E = RAMPS["earth"]
+
+
+def _luma(rgb):
+    return (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]) / 255.0
+
+
+def photo_upgrade(img, seed=0, relief=0.32, grime=0.05, base_dirt=0.16, shadow_alpha=0.45):
+    rng = np.random.default_rng(seed)
+    a = img[..., 3] >= 128
+    rgb = img[..., :3].astype(float)
+    h, w = a.shape
+    L = _luma(rgb)
+    # Soft edges: dark silhouette pixels take the colour just inside, darkened.
+    for _ in range(2):
+        pad = np.pad(a, 1)
+        edge = a & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+        dark_edge = edge & (L < 0.2)
+        if not dark_edge.any():
+            break
+        inner = a & ~dark_edge
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros((h, w))
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx == dy == 0:
+                    continue
+                src = np.roll(np.roll(inner, dy, 0), dx, 1)
+                col = np.roll(np.roll(rgb, dy, 0), dx, 1)
+                acc += col * src[..., None]
+                cnt += src
+        fill = dark_edge & (cnt > 0)
+        rgb[fill] = acc[fill] / cnt[fill][:, None] * 0.58
+        L = _luma(rgb)
+        if not (dark_edge & ~fill).any():
+            break
+    # Surface relief from the picture's own shading.
+    height = ndimage.gaussian_filter(L, 0.7) * 3.0
+    gx = np.gradient(height, axis=1)
+    gy = np.gradient(height, axis=0)
+    n = np.stack([-gx, -gy, np.ones_like(gx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    lambert = (n * LIGHT).sum(-1)
+    flat = LIGHT[2]
+    rgb *= (1 + relief * (lambert - flat))[..., None]
+    # Grime: fine mottling, and dirt toward the base of the prop.
+    mott = ndimage.gaussian_filter(rng.standard_normal((h, w)), 0.8)
+    mott /= mott.std() + 1e-9
+    rgb *= (1 + grime * mott)[..., None]
+    ys = np.nonzero(a.any(1))[0]
+    if len(ys):
+        top, bottom = ys.min(), ys.max()
+        t = np.clip((np.arange(h) - (bottom - (bottom - top) * 0.3)) / max((bottom - top) * 0.3, 1), 0, 1)
+        dirt = (t[:, None] * np.clip(0.6 + 0.5 * mott, 0, 1)) * base_dirt
+        rgb = rgb * (1 - dirt[..., None]) + np.array(hex_rgb(E[1]), float) * dirt[..., None]
+    out = np.zeros_like(img)
+    out[..., :3] = np.clip(np.round(rgb), 0, 255)
+    out[..., 3] = np.where(a, 255, 0)
+    # Contact shadow: the prop's lower part, shifted down-right and softened.
+    if len(ys):
+        low = a & (np.arange(h)[:, None] > top + (bottom - top) * 0.55)
+        sh = np.zeros((h, w))
+        sh[2:, 3:] = low[:-2, :-3]
+        sh = ndimage.gaussian_filter(sh.astype(float), 1.1) * 1.3
+        sh = np.clip(sh, 0, 1) * (~a)
+        put = sh > 0.05
+        out[put, :3] = hex_rgb(INK)
+        out[put, 3] = np.clip(sh[put] * shadow_alpha * 255, 0, 255).astype(np.uint8)
+    return out
+
+
+def _part_domes(orig, a):
+    """Each part (a connected run of similar colours: colours binned by
+    lightness and hue, so the same part gets the same bin in every frame)
+    as its own rounded bump."""
+    from grade import to_oklab
+    lab = to_oklab(orig.reshape(-1, 3).astype(float)).reshape(orig.shape)
+    hue = np.arctan2(lab[..., 2], lab[..., 1])
+    chroma = np.hypot(lab[..., 1], lab[..., 2])
+    lbin = np.clip((lab[..., 0] * 5).astype(int), 0, 4)
+    hbin = np.where(chroma < 0.03, 8, ((hue + np.pi) / (2 * np.pi) * 8).astype(int) % 8)
+    label = np.where(a, lbin * 9 + hbin, -1)
+    dome = np.zeros(a.shape)
+    for v in np.unique(label[a]):
+        comps, n = ndimage.label(label == v)
+        for k in range(1, n + 1):
+            part = comps == k
+            if part.sum() < 4:
+                continue
+            d = ndimage.distance_transform_edt(part)
+            dome = np.where(part, np.sqrt(d), dome)
+    return ndimage.gaussian_filter(dome, 0.5)
+
+
+def actor_upgrade(img, rim=0.42, volume=0.38, relief=0.5, grime=0.06, base_dirt=0.12, spec=0.7, rim_light=0.22,
+                  occlusion=0.3, texture=0.07, parts=0.3):
+    """Photo-real pass for animated characters (enemies, the boss).
+
+    Like photo_upgrade, but made to survive animation and stay readable:
+      - the dark outline becomes a dark rim (the inner colour x `rim`), not
+        removed, so the character still stands out from the busy ground
+      - volume: the silhouette read as a rounded body (its distance from the
+        edge as height), lit from the top left, so it looks solid
+      - relief from the art's own shading, glints on bare metal
+      - grime keyed to each pixel's original colour, not its position, so it
+        moves with the body from frame to frame instead of shimmering
+      - no baked shadow: enemies flip and their hitboxes come from their
+        opaque pixels, so their shadows are drawn in the game instead
+    """
+    a = img[..., 3] >= 128
+    rgb = img[..., :3].astype(float)
+    orig = img[..., :3].astype(np.int64)
+    h, w = a.shape
+    L = _luma(rgb)
+    # Dark rim instead of a black outline.
+    pad = np.pad(a, 1)
+    edge = a & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+    dark_edge = edge & (L < 0.2)
+    inner = a & ~dark_edge
+    acc = np.zeros_like(rgb)
+    cnt = np.zeros((h, w))
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx == dy == 0:
+                continue
+            src = np.roll(np.roll(inner, dy, 0), dx, 1)
+            acc += np.roll(np.roll(rgb, dy, 0), dx, 1) * src[..., None]
+            cnt += src
+    fill = dark_edge & (cnt > 0)
+    rgb[fill] = acc[fill] / cnt[fill][:, None] * rim
+    # Volume from the silhouette.
+    dist = ndimage.distance_transform_edt(a)
+    dome = ndimage.gaussian_filter(np.sqrt(dist) * 2.0, 1.0)
+    gx, gy = np.gradient(dome, axis=1), np.gradient(dome, axis=0)
+    nv = np.stack([-gx, -gy, np.ones_like(gx)], -1)
+    nv /= np.linalg.norm(nv, axis=-1, keepdims=True)
+    rgb *= (1 + volume * ((nv * LIGHT).sum(-1) - LIGHT[2]))[..., None]
+    # Each part rounded on its own (panels, bands, limbs).
+    if parts:
+        pd = _part_domes(orig, a) * 2.0
+        gx, gy = np.gradient(pd, axis=1), np.gradient(pd, axis=0)
+        np_ = np.stack([-gx, -gy, np.ones_like(gx)], -1)
+        np_ /= np.linalg.norm(np_, axis=-1, keepdims=True)
+        rgb *= (1 + parts * ((np_ * LIGHT).sum(-1) - LIGHT[2]))[..., None]
+    # Occlusion: the parts near the silhouette's lower and right edges, and
+    # the narrow bits (legs, gaps between arms and body), sit in shade.
+    near_edge = np.clip(1 - dist / 3.0, 0, 1)
+    lower = np.clip((np.arange(h)[:, None] - h * 0.5) / (h * 0.5), 0, 1)
+    rgb *= (1 - occlusion * near_edge * (0.4 + 0.6 * lower))[..., None]
+    # A thin light rim on the edges facing the sky and the light (top left).
+    facing = np.clip((nv[..., 0] * LIGHT[0] + nv[..., 1] * LIGHT[1]) / 0.8, 0, 1)
+    rim_px = a & ~fill & (dist <= 1.5) & (facing > 0.35)
+    rgb[rim_px] = rgb[rim_px] * (1 - rim_light) + np.array(hex_rgb(E[5]), float) * rim_light
+    # Relief and metal glints from the art's own shading.
+    height = ndimage.gaussian_filter(_luma(rgb), 0.6) * 3.0
+    gx, gy = np.gradient(height, axis=1), np.gradient(height, axis=0)
+    n = np.stack([-gx, -gy, np.ones_like(gx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    rgb *= (1 + relief * ((n * LIGHT).sum(-1) - LIGHT[2]))[..., None]
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / np.maximum(mx, 1)
+    metal = a & (sat < 0.22) & (mx > 110)
+    half = (LIGHT + np.array([0, 0, 1.0])) / np.linalg.norm(LIGHT + np.array([0, 0, 1.0]))
+    glint = np.clip((n * half).sum(-1), 0, 1) ** 18 * spec * 255 * metal
+    rgb += glint[..., None]
+    # Grime keyed to the original colour (stable across animation frames),
+    # and surface texture keyed to the colour and its neighbours' (so it
+    # follows the parts it belongs to as they move).
+    key = (orig[..., 0] * 73856093) ^ (orig[..., 1] * 19349663) ^ (orig[..., 2] * 83492791)
+    jitter = (np.mod(key, 1000) / 1000.0 - 0.5) * 2
+    rgb *= (1 + grime * jitter)[..., None]
+    up = np.roll(orig, 1, 0)
+    left = np.roll(orig, 1, 1)
+    key2 = key ^ (up[..., 0] * 2654435761 + up[..., 2] * 97) ^ (left[..., 1] * 40503)
+    tex = (np.mod(np.abs(key2), 997) / 997.0 - 0.5) * 2
+    rgb *= (1 + texture * tex)[..., None]
+    ys = np.nonzero(a.any(1))[0]
+    if len(ys):
+        top, bottom = ys.min(), ys.max()
+        t = np.clip((np.arange(h) - (bottom - (bottom - top) * 0.25)) / max((bottom - top) * 0.25, 1), 0, 1)
+        dirt = t[:, None] * base_dirt * np.ones((1, w))
+        rgb = rgb * (1 - dirt[..., None]) + np.array(hex_rgb(E[1]), float) * dirt[..., None]
+    out = np.zeros_like(img)
+    out[..., :3] = np.clip(np.round(rgb), 0, 255)
+    out[..., 3] = np.where(a, 255, 0)
+    return out

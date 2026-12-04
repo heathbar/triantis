@@ -7,7 +7,8 @@ extends Node2D
 ## Seen from above: a building (its roof, roof-1.png) with a SHOP sign, a front
 ## door on the left with a welcome mat (store-mat-1.png, the checkpoint plate)
 ## in front of it, and a back door on the right that squads leave by after the
-## shop. Both signs are the store-sign tile (assets/misc/store-sign.png, 24x24)
+## shop. Both signs are the store-sign tile (assets/misc/store-sign.png, 24x24,
+## or the act's own store-sign-1.png)
 ## tiled 4 wide: the SHOP sign 2 high with white letters; under it a neon OPEN
 ## sign, 2 high with one squad, 3 high with 2+ squads, when it also has an LED
 ## per squad under the word (ringed in the squad's colour): red while none of
@@ -16,13 +17,18 @@ extends Node2D
 ## by the back door (open()), it's a red neon CLOSED sign, 2 high, no LEDs. braid_game.gd decides the lights (the host does, in a
 ## squads game, so every lane shows the same) and sets them with set_lights.
 ##
+## In an act with a colour grade (ActTheme.GRADES) the colours drawn here go
+## through it, so the building matches the act's art; the neon and the LEDs
+## don't (they're lights, and the LEDs are signals).
+##
 ## The node's position is the building's top-left corner; it is `size` big.
 ## The plate is outside it, to its left (plate_rect).
 
 ## The building's roof and the door mat, tiled.
 const ROOF := preload("res://assets/meadow/environment/roof-1.png")
 const MAT := preload("res://assets/meadow/environment/store-mat-1.png")
-## Both signs' background, tiled SIGN_TILES wide.
+## Both signs' background, tiled SIGN_TILES wide (the act's store-sign-1.png
+## replaces it, when it has one).
 const SIGN := preload("res://assets/misc/store-sign.png")
 const SIGN_TILES := 4
 ## Act-themed replacements for ROOF and MAT, when the act has them.
@@ -118,11 +124,11 @@ func _draw() -> void:
 	_draw_plate(plate_rect().position - position)
 	var mid := size.y / 2.0
 	# Shadow, then the building's roof with a dark edge.
-	draw_rect(Rect2(Vector2(4, 6), size), SHADOW)
+	draw_rect(Rect2(Vector2(4, 6), size), ActTheme.grade(SHADOW))
 	draw_texture_rect_region(ActTheme.environment("roof", ROOF), Rect2(Vector2.ZERO, size), Rect2(Vector2.ZERO, size))
 	# The bottom half in shade (as the old roof's far slope was).
-	draw_rect(Rect2(Vector2(0, mid), Vector2(size.x, size.y - mid)), HALF_SHADE)
-	draw_rect(Rect2(Vector2.ZERO, size), EAVE, false, 2.0)
+	draw_rect(Rect2(Vector2(0, mid), Vector2(size.x, size.y - mid)), ActTheme.grade(HALF_SHADE))
+	draw_rect(Rect2(Vector2.ZERO, size), ActTheme.grade(EAVE), false, 2.0)
 
 	# Front door (left) and back door (right): squads go in the front and
 	# leave by the back.
@@ -130,14 +136,14 @@ func _draw() -> void:
 	var front := Rect2(Vector2(-2, mid - door.y / 2.0), door)
 	var back := Rect2(Vector2(size.x - door.x + 2, mid - door.y / 2.0), door)
 	for r in [front, back]:
-		draw_rect(r, DOOR_OPEN if opened else DOOR)
-		draw_rect(r, BOARD_EDGE, false, 1.0)
+		draw_rect(r, ActTheme.grade(DOOR_OPEN if opened else DOOR))
+		draw_rect(r, ActTheme.grade(BOARD_EDGE), false, 1.0)
 
 	# The SHOP sign.
-	var tile := SIGN.get_size()
+	var tile := _sign().get_size()
 	var left := (size.x - tile.x * SIGN_TILES) / 2.0
 	var board := _draw_sign(Vector2(left, mid - 64.0), 2)
-	_draw_text("SHOP", board.get_center(), 4, LETTERS)
+	_draw_text("SHOP", board.get_center(), 4, ActTheme.grade(LETTERS))
 
 	# Squads have left: CLOSED (smaller, to fit its six letters).
 	if opened:
@@ -166,18 +172,24 @@ func _draw() -> void:
 ## A sign: the store-sign tile, SIGN_TILES wide and `rows` high, top-left at
 ## `at`, on a drop shadow. Returns its rectangle.
 func _draw_sign(at: Vector2, rows: int) -> Rect2:
-	var r := Rect2(at, SIGN.get_size() * Vector2(SIGN_TILES, rows))
-	draw_rect(Rect2(r.position + Vector2(2, 3), r.size), SHADOW)
-	draw_texture_rect(SIGN, r, true)
+	var board_tile := _sign()
+	var r := Rect2(at, board_tile.get_size() * Vector2(SIGN_TILES, rows))
+	draw_rect(Rect2(r.position + Vector2(2, 3), r.size), ActTheme.grade(SHADOW))
+	draw_texture_rect(board_tile, r, true)
 	return r
+
+
+## The sign board tile: the act's own, or the shared one.
+func _sign() -> Texture2D:
+	return ActTheme.environment("store-sign", SIGN)
 
 
 ## The welcome mat: the act's store-mat texture tiled (top-left at `at`).
 func _draw_plate(at: Vector2) -> void:
 	var r := Rect2(at, PLATE_SIZE)
-	draw_rect(Rect2(r.position + Vector2(2, 3), r.size), SHADOW)
+	draw_rect(Rect2(r.position + Vector2(2, 3), r.size), ActTheme.grade(SHADOW))
 	draw_texture_rect_region(ActTheme.environment("store-mat", MAT), r, Rect2(Vector2.ZERO, r.size))
-	draw_rect(r, BOARD_EDGE, false, 1.0)
+	draw_rect(r, ActTheme.grade(BOARD_EDGE), false, 1.0)
 
 
 ## `text` in GLYPHS letters `scale` px per dot, centred on `center`. `neon`

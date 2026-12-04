@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dx8tr46guykd8"
-path="res://.godot/imported/block-3c.png-9549068c138f37237942e5306afbec1a.ctex"
+uid="uid://bfd065dwosmum"
+path="res://.godot/imported/block-2e.png-c3eea550d95722ea70126c16895ea657.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/meadow/environment/block-3c.png"
-dest_files=["res://.godot/imported/block-3c.png-9549068c138f37237942e5306afbec1a.ctex"]
+source_file="res://assets/junkyard/environment/block-2e.png"
+dest_files=["res://.godot/imported/block-2e.png-c3eea550d95722ea70126c16895ea657.ctex"]
 
 [params]
 
