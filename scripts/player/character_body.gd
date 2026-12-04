@@ -79,12 +79,14 @@ const DeathMarker := preload("res://scripts/death_marker.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const Guns := preload("res://scripts/guns.gd")
+const PlayerGun := preload("res://scripts/player/player_gun.gd")
 const Melee := preload("res://scripts/melee.gd")
 const MeleeSwing := preload("res://scripts/melee_swing.gd")
 const Equipment := preload("res://scripts/equipment.gd")
 const Items := preload("res://scripts/items.gd")
 
-## How far in front of the player's centre projectiles appear.
+## How far along the aim from the gun's pivot (player_gun.gd SHOULDER, at
+## chest height) projectiles appear. See muzzle_position().
 const MUZZLE_DISTANCE := 17.0
 ## Melee swing sounds, one picked at random per swing: QUICK ones for swings
 ## at least every QUICK_SWING_INTERVAL seconds (knife, machete, chainsaw, or
@@ -832,9 +834,15 @@ func _shoot(aim: Vector2) -> void:
 		shot.knockback = shot_knockback
 		shot.overkill = shot_overkill
 		shot.shooter = self
-		shot.position = global_position + direction * MUZZLE_DISTANCE  # before add_child
+		shot.position = muzzle_position(direction)  # before add_child
 		get_parent().add_child(shot)
 		shot_fired.emit(shot)
+
+
+## Where shots along `direction` (a unit vector) appear: out of the held
+## gun's barrel, which pivots at chest height.
+func muzzle_position(direction: Vector2) -> Vector2:
+	return global_position + PlayerGun.SHOULDER + direction * MUZZLE_DISTANCE
 
 
 ## True while this player holds their melee button: the right trigger on

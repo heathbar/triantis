@@ -1,8 +1,10 @@
 extends Deployable
 ## Healing Bubble: a dome where it was placed.
-## - A knocked-out player inside it is revived with 1 heart (once per player
-##   per bubble, and only while a teammate is still up: once the whole squad
-##   is down the run, or the squad's wave, is already lost).
+## - A knocked-out player inside it is revived at once with 1 heart (once per
+##   player per bubble), whenever they could be revived by hand (GameBase.
+##   can_revive: not once the run is lost, or after a failed objective). In a
+##   Squads game that can bring a squad that was all down back in, as a
+##   revive by hand does (GameBase.revive_player, scripts/player/revives.gd).
 ## - A player who stays inside for `heal_time` seconds straight (1.1s) gets half
 ##   a heart back, again every `heal_time` while they stay and are missing
 ##   health. Their HUD flashes the half heart that's coming back
@@ -22,6 +24,8 @@ const TEXTURE := preload("res://assets/weapons/equipment/healing.png")
 var _inside := {}
 ## Players this bubble has revived (each only once).
 var _revived := {}
+## A ghost: its owner's name (for the death ticker's "revived by").
+var _owner_name := ""
 var _pulse := 0.0
 
 
@@ -36,17 +40,33 @@ func _ghost_tick(delta: float) -> void:
 	_tick(delta)
 
 
+func ghost_setup() -> Dictionary:
+	return {"by": _reviver_name()}
+
+
+func apply_ghost_setup(setup: Dictionary) -> void:
+	_owner_name = str(setup.get("by", ""))
+
+
+## Who the death ticker says revived someone.
+func _reviver_name() -> String:
+	if ghost:
+		return _owner_name
+	if is_instance_valid(owner_player):
+		return owner_player.display_name()
+	return ""
+
+
 func _tick(delta: float) -> void:
 	_pulse += delta
 	var radius: float = stats["radius"]
-	var squad_up := not get_tree().get_nodes_in_group("players").is_empty()
 	for player: Node2D in get_tree().get_nodes_in_group("all_players"):
 		var inside := global_position.distance_to(player.global_position) <= radius
 		if inside and player.is_dead():
-			if squad_up and not _revived.has(player):
-				_revived[player] = true
-				player.revive()  # with 1 heart
 			_stop_healing(player)
+			if not _revived.has(player) and player.game and player.game.can_revive(player):
+				_revived[player] = true
+				player.game.revive_player(player, _reviver_name())  # with 1 heart
 			continue
 		if not inside or player.is_dead() or player.health >= player.max_health:
 			_stop_healing(player)

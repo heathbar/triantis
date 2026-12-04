@@ -33,11 +33,11 @@ const SOUND_POLYPHONY := 4
 const SOUND_VOLUME := 0.2
 ## How far along the aim the gun's back end (the grip) sits from the
 ## shoulder. Longer guns reach further out; shots still appear at
-## character_body.gd's MUZZLE_DISTANCE.
+## character_body.gd's MUZZLE_DISTANCE from the shoulder (muzzle_position()).
 const BACK := -3.0
-## Where the gun pivots, relative to the player's centre (about chest height
-## on the character art).
-const SHOULDER := Vector2(0, 2)
+## Where the gun pivots, relative to the player's centre (the middle of the
+## character art): chest height.
+const SHOULDER := Vector2(0, -2)
 
 
 var _sound := AudioStreamPlayer.new()
