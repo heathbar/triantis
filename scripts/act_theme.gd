@@ -24,8 +24,12 @@ extends RefCounted
 ## "roof" and "store-mat" (checkpoint shop), "background" (the ground, also
 ## behind the shop), "window" (32x32 tile for the panes of windows between
 ## lanes; see optional_environment: plain drawn glass when there's none),
+## "store-sign" (24x24 tile for the shop's signs: assets/misc/store-sign.png
+## when there's none),
 ## "wall" (64x16 tiles for the lane walls the level builds; see
-## optional_environment_options: block-1 art when there's none).
+## optional_environment_options: block-1 art when there's none), "decal"
+## (floor pictures for scripts/braid/braid_decal.gd, decal-1.png ... any
+## size, no outline, meant to blend into the ground; none when there's none).
 ## A role's file is assets/<theme>/environment/<role>-1.png; "block" also
 ## has variations block-2.png and block-3.png (picked per block with its
 ## `variant`). Any variation can instead come as lettered alternatives
@@ -300,8 +304,29 @@ const THEMES := [
 	{"id": "robot", "name": "Robot"},
 ]
 
+## Acts with a colour grade: their art files were all put through it (see
+## pixel-art/<theme>/grade.py, which these numbers come from), and grade()
+## applies it to colours drawn in code (shop, doors...) so they match.
+## hues: the act's colour families (OKLab hue, radians); l_ink/l_top: the
+## lightness range; the tints are OKLab a/b that shadows and highlights lean
+## toward.
+const GRADES := {
+	"junkyard": {
+		"hues": [1.24371, 0.81717, 0.45046, 1.50347, 2.13546, -2.15247, -0.74098],
+		"l_ink": 0.21134, "l_top": 0.93414,
+		"shadow_tint": Vector2(0.02113, -0.00239), "highlight_tint": Vector2(0.00118, 0.05637),
+	},
+}
+
+## Acts whose art is photo-real: their walls drop the outline and cast a
+## floor shadow (braid_block.gd), and enemies get a soft contact shadow
+## (add_contact_shadow), since their art has no shadow of its own.
+const PHOTO_THEMES: Array[String] = ["junkyard"]
+
 ## The current theme ("" = default art).
 static var current := ""
+## "theme/colour" -> graded colour (see grade()).
+static var _graded := {}
 ## "theme/role-variant" (and ".../lettered") -> Array of Texture2Ds (see
 ## _env_textures and _lettered_textures; empty when there's no file).
 static var _env_cache := {}
@@ -392,6 +417,13 @@ static func optional_environment_options(role: String, variant := 1) -> Array:
 	return _env_textures(current if current != "" else "meadow", role, variant)
 
 
+## Every texture of theme `theme`'s <role>-<variant> (a THEMES id; lettered
+## alternatives, or the plain file), or [] if it has none, whatever act is
+## on: for editor previews of art the current act may not have.
+static func theme_environment_options(theme: String, role: String, variant := 1) -> Array:
+	return _env_textures(theme if theme != "" else "meadow", role, variant)
+
+
 ## assets/<theme>/environment/<role>-<variant>.png, or null if there's none.
 ## When lettered alternatives exist (<role>-<variant>a.png, b, c, ...), one
 ## of them instead: number `pick` of them (wrapping round).
@@ -424,6 +456,128 @@ static func _lettered_textures(theme: String, role: String, variant: int) -> Arr
 				options.append(load(path))
 		_env_cache[key] = options
 	return _env_cache[key]
+
+
+## True in a photo-real act (PHOTO_THEMES).
+static func photo_real() -> bool:
+	return current in PHOTO_THEMES
+
+
+## A soft shadow on the ground under an enemy, drawn as a few stacked
+## ellipses at its feet, a little down and right (away from the light). It's
+## the enemy's child, so it follows it, but it isn't flipped with the sprite
+## and isn't part of its picture, so the hitbox (sized from the picture's
+## opaque pixels) doesn't change.
+class ContactShadow extends Node2D:
+	## The sprite's opaque rectangle, in the enemy's space.
+	var feet := Rect2()
+	var color := Color8(0x1e, 0x16, 0x19)
+
+	func _draw() -> void:
+		var width := maxf(feet.size.x * 0.95, 6.0)
+		var depth := maxf(width * 0.3, 3.0)
+		var centre := Vector2(feet.get_center().x + 2.0, feet.end.y - depth * 0.2 + 1.0)
+		for i in 4:
+			var k := 1.0 - i * 0.2
+			draw_set_transform(centre, 0.0, Vector2(width * 0.5 * k, depth * 0.5 * k))
+			draw_circle(Vector2.ZERO, 1.0, Color(color, 0.11))
+		draw_set_transform(Vector2.ZERO)
+
+
+## Gives `enemy` a ContactShadow under `sprite` (default: its "Sprite2D"
+## child; any sprite below it works), in a photo-real act. Once only: later
+## calls do nothing. Call it after the look is set (Enemy._ready does, for
+## enemies that set theirs before calling it).
+static func add_contact_shadow(enemy: Node2D, sprite: Sprite2D = null) -> void:
+	if not photo_real() or enemy.has_node("ContactShadow"):
+		return
+	if sprite == null:
+		sprite = enemy.get_node_or_null("Sprite2D") as Sprite2D
+	if sprite == null or sprite.texture == null:
+		return
+	var rect := sprite.get_rect()
+	var used := used_rect(sprite.texture)
+	var opaque := Rect2(rect.position + Vector2(used.position), Vector2(used.size))
+	# Into the enemy's space (the sprite may sit inside other nodes).
+	var to_enemy := sprite.get_relative_transform_to_parent(enemy)
+	var a := to_enemy * opaque.position
+	var b := to_enemy * opaque.end
+	var shadow := ContactShadow.new()
+	shadow.name = "ContactShadow"
+	shadow.feet = Rect2(a.min(b), (b - a).abs())
+	shadow.z_index = -1  # under the enemy, over the floor
+	enemy.add_child(shadow)
+
+
+## `c` put through the current act's colour grade (GRADES), for colours
+## drawn in code; unchanged in an act without one. Alpha is kept.
+static func grade(c: Color) -> Color:
+	var g: Dictionary = GRADES.get(current, {})
+	if g.is_empty():
+		return c
+	var key := "%s/%d" % [current, c.to_rgba64()]
+	if not _graded.has(key):
+		_graded[key] = _apply_grade(c, g)
+	return _graded[key]
+
+
+## The same steps as grade.py's grade(), in OKLab.
+static func _apply_grade(c: Color, g: Dictionary) -> Color:
+	var lab := _to_oklab(c)
+	var chroma := Vector2(lab.y, lab.z).length()
+	var hue := atan2(lab.z, lab.y)
+	# Lightness: a mild S-curve, then a soft floor near INK and a soft
+	# ceiling at bone white (mid-tones keep their contrast).
+	var t := clampf(lab.x, 0.0, 1.0)
+	t -= 0.025 * sin(TAU * t)
+	var floor_l: float = g["l_ink"] * 0.92
+	var top_l: float = g["l_top"]
+	var light := (t + floor_l + sqrt((t - floor_l) * (t - floor_l) + 0.0064)) / 2.0
+	light = (light + top_l - sqrt((light - top_l) * (light - top_l) + 0.0036)) / 2.0
+	# Hue toward the nearest of the act's colour families.
+	var nearest := 10.0
+	for family: float in g["hues"]:
+		var d := wrapf(family - hue, -PI, PI)
+		if absf(d) < absf(nearest):
+			nearest = d
+	hue += nearest * 0.35 * clampf(chroma / 0.04, 0.0, 1.0)
+	# Chroma: scaled, with a soft knee.
+	chroma *= 0.92
+	if chroma > 0.1:
+		chroma = 0.1 + (chroma - 0.1) * 0.6
+	var ab := Vector2(cos(hue), sin(hue)) * chroma
+	# Shadows lean plum-brown, highlights warm bone.
+	var w := 0.55 * clampf(1.0 - chroma / 0.12, 0.2, 1.0)
+	var shadow_w := clampf((0.55 - light) / 0.35, 0.0, 1.0) * w * 0.5
+	var light_w := clampf((light - 0.6) / 0.3, 0.0, 1.0) * w * 0.4
+	ab += (g["shadow_tint"] - ab) * shadow_w * 0.5 + (g["highlight_tint"] - ab) * light_w * 0.5
+	return _from_oklab(Vector3(light, ab.x, ab.y), c.a)
+
+
+static func _to_oklab(c: Color) -> Vector3:
+	var lin := c.srgb_to_linear()
+	var l := pow(0.4122214708 * lin.r + 0.5363325363 * lin.g + 0.0514459929 * lin.b, 1.0 / 3.0)
+	var m := pow(0.2119034982 * lin.r + 0.6806995451 * lin.g + 0.1073969566 * lin.b, 1.0 / 3.0)
+	var s := pow(0.0883024619 * lin.r + 0.2817188376 * lin.g + 0.6299787005 * lin.b, 1.0 / 3.0)
+	return Vector3(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+static func _from_oklab(v: Vector3, alpha: float) -> Color:
+	var l := v.x + 0.3963377774 * v.y + 0.2158037573 * v.z
+	var m := v.x - 0.1055613458 * v.y - 0.0638541728 * v.z
+	var s := v.x - 0.0894841775 * v.y - 1.2914855480 * v.z
+	l = l * l * l
+	m = m * m * m
+	s = s * s * s
+	var lin := Color(
+		clampf(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, 0.0, 1.0),
+		clampf(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, 0.0, 1.0),
+		clampf(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s, 0.0, 1.0))
+	var out := lin.linear_to_srgb()
+	out.a = alpha
+	return out
 
 
 ## The part of `texture` that has opaque pixels (all of it if none do).

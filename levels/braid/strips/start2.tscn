@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_strip"]
 [ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_block"]
+[ext_resource type="Script" path="res://scripts/braid/braid_decal.gd" id="9_decal"]
 
 [node name="Start" type="Node2D" unique_id=118478287]
 script = ExtResource("1_strip")
@@ -55,3 +56,23 @@ collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_block")
 size = Vector2(64, 40)
+
+[node name="Decal1" type="Node2D" parent="."]
+position = Vector2(67, 204)
+script = ExtResource("9_decal")
+
+[node name="Decal2" type="Node2D" parent="."]
+position = Vector2(378, 47)
+script = ExtResource("9_decal")
+variant = 2
+flip_h = true
+
+[node name="Decal3" type="Node2D" parent="."]
+position = Vector2(429, 165)
+script = ExtResource("9_decal")
+variant = 4
+
+[node name="Decal4" type="Node2D" parent="."]
+position = Vector2(577, 135)
+script = ExtResource("9_decal")
+variant = 3

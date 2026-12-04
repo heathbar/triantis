@@ -214,6 +214,8 @@ func _ready() -> void:
 		_spray.position = Vector2(_tip_length, 0.0)
 		_spray.offset = Vector2(0.0, -SPRAY_ROOT_Y)
 		_spray.visible = false
+	# Its body sprite is under Visual and set up after Enemy._ready.
+	ActTheme.add_contact_shadow(self, _sprite)
 
 
 func make_elite(scaling: PlayerScaling) -> void:

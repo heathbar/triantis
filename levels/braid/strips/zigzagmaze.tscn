@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_2sosm"]
 [ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_pfgyb"]
 [ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_pfgyb"]
+[ext_resource type="Script" path="res://scripts/braid/braid_decal.gd" id="9_decal"]
 
 [node name="Zigzagmaze" type="Node2D" unique_id=1036853447]
 script = ExtResource("1_2sosm")
@@ -69,3 +70,24 @@ script = ExtResource("3_pfgyb")
 z_index = -10
 position = Vector2(432, 257)
 script = ExtResource("3_pfgyb")
+
+[node name="Decal1" type="Node2D" parent="."]
+position = Vector2(84, 224)
+script = ExtResource("9_decal")
+variant = 3
+
+[node name="Decal2" type="Node2D" parent="."]
+position = Vector2(95, 295)
+script = ExtResource("9_decal")
+variant = 3
+
+[node name="Decal3" type="Node2D" parent="."]
+position = Vector2(349, 48)
+script = ExtResource("9_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal4" type="Node2D" parent="."]
+position = Vector2(594, 255)
+script = ExtResource("9_decal")
+variant = 3

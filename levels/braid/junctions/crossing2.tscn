@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://dpwgdn1kr3u22" path="res://scripts/braid/braid_junction.gd" id="1_junction"]
 [ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_block"]
 [ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_spawn"]
+[ext_resource type="Script" path="res://scripts/braid/braid_decal.gd" id="9_decal"]
 
 [node name="Crossing" type="Node2D" unique_id=1273088582]
 script = ExtResource("1_junction")
@@ -113,3 +114,100 @@ script = ExtResource("3_spawn")
 z_index = -10
 position = Vector2(473, 360)
 script = ExtResource("3_spawn")
+
+[node name="Decal1" type="Node2D" parent="."]
+position = Vector2(80, 280)
+script = ExtResource("9_decal")
+
+[node name="Decal2" type="Node2D" parent="."]
+position = Vector2(178, 583)
+script = ExtResource("9_decal")
+variant = 4
+
+[node name="Decal3" type="Node2D" parent="."]
+position = Vector2(267, 37)
+script = ExtResource("9_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal4" type="Node2D" parent="."]
+position = Vector2(325, 585)
+script = ExtResource("9_decal")
+variant = 4
+
+[node name="Decal5" type="Node2D" parent="."]
+position = Vector2(461, 537)
+script = ExtResource("9_decal")
+flip_h = true
+
+[node name="Decal6" type="Node2D" parent="."]
+position = Vector2(676, 371)
+script = ExtResource("9_decal")
+variant = 4
+
+[node name="Decal7" type="Node2D" parent="."]
+position = Vector2(697, 230)
+script = ExtResource("9_decal")
+variant = 3
+
+[node name="Decal8" type="Node2D" parent="."]
+position = Vector2(763, 591)
+script = ExtResource("9_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal9" type="Node2D" parent="."]
+position = Vector2(848, 441)
+script = ExtResource("9_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal10" type="Node2D" parent="."]
+position = Vector2(903, 498)
+script = ExtResource("9_decal")
+
+[node name="Decal11" type="Node2D" parent="."]
+position = Vector2(969, 679)
+script = ExtResource("9_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal12" type="Node2D" parent="."]
+position = Vector2(1035, 522)
+script = ExtResource("9_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal13" type="Node2D" parent="."]
+position = Vector2(1037, 591)
+script = ExtResource("9_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal14" type="Node2D" parent="."]
+position = Vector2(1038, 65)
+script = ExtResource("9_decal")
+variant = 5
+
+[node name="Decal15" type="Node2D" parent="."]
+position = Vector2(1103, 507)
+script = ExtResource("9_decal")
+flip_h = true
+
+[node name="Decal16" type="Node2D" parent="."]
+position = Vector2(1116, 397)
+script = ExtResource("9_decal")
+variant = 2
+flip_h = true
+
+[node name="Decal17" type="Node2D" parent="."]
+position = Vector2(1158, 600)
+script = ExtResource("9_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal18" type="Node2D" parent="."]
+position = Vector2(1184, 662)
+script = ExtResource("9_decal")
+variant = 4
+flip_h = true

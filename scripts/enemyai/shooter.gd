@@ -92,6 +92,7 @@ func _ready() -> void:
 	_sprite.name = "Sprite2D"
 	add_child(_sprite)
 	ActTheme.apply_look(self, look if look else STAND_FRAMES[0])
+	ActTheme.add_contact_shadow(self)  # (its sprite is made after Enemy._ready)
 	var rect := get_node_or_null("ColorRect") as CanvasItem
 	if rect:
 		rect.visible = false

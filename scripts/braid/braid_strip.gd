@@ -8,6 +8,9 @@ extends Node2D
 ##   BraidBlock nodes (scripts/braid/braid_block.gd): walls, top-left at the
 ##     node position, `size` in the inspector
 ##   BraidSpawn nodes (scripts/braid/braid_spawn.gd): enemy spawn vents
+##   BraidDecal nodes (scripts/braid/braid_decal.gd): pictures painted on the
+##     floor (weeds, oil stains...), centred on the node; nothing collides
+##     with them
 ## The level adds the solid top and bottom walls itself (drawn here as a
 ## guide), so don't build those.
 ##

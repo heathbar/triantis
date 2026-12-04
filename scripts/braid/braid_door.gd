@@ -11,7 +11,8 @@ extends Node2D
 ## Art: the act's door-1.png (assets/<theme>/environment, ActTheme), drawn as
 ## a door in a top wall (the lane below it), DOOR_WIDTH x OUTER_WALL. Its left
 ## and right halves are the two leaves, which slide apart into the wall as it
-## opens. An act without one gets the drawn door.
+## opens. An act without one gets the drawn door. The drawn colours go
+## through the act's colour grade (ActTheme.grade), when it has one.
 
 const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 const ActTheme := preload("res://scripts/act_theme.gd")
@@ -86,8 +87,8 @@ func _draw() -> void:
 	var rect := Rect2(-w / 2.0, -depth if face > 0 else 0.0, w, depth)
 	var art := ActTheme.optional_environment("door")
 	if art == null:
-		draw_rect(rect.grow(2.0), FRAME)
-	draw_rect(rect, DARK)
+		draw_rect(rect.grow(2.0), ActTheme.grade(FRAME))
+	draw_rect(rect, ActTheme.grade(DARK))
 	# The two leaves slide apart as it opens.
 	var leaf := (w / 2.0) * (1.0 - _open)
 	if art != null:
@@ -102,9 +103,9 @@ func _draw() -> void:
 			draw_texture_rect_region(art, Rect2(rect.end.x - leaf, rect.position.y, leaf, depth),
 				Rect2(art_size.x / 2.0, 0.0, src_w, art_size.y))
 	elif leaf > 0.5:
-		draw_rect(Rect2(rect.position, Vector2(leaf, depth)), SHUT)
-		draw_rect(Rect2(rect.end.x - leaf, rect.position.y, leaf, depth), SHUT)
+		draw_rect(Rect2(rect.position, Vector2(leaf, depth)), ActTheme.grade(SHUT))
+		draw_rect(Rect2(rect.end.x - leaf, rect.position.y, leaf, depth), ActTheme.grade(SHUT))
 		draw_line(Vector2(rect.position.x + leaf, rect.position.y),
-			Vector2(rect.position.x + leaf, rect.end.y), SHUT_LINE, 1.0)
+			Vector2(rect.position.x + leaf, rect.end.y), ActTheme.grade(SHUT_LINE), 1.0)
 		draw_line(Vector2(rect.end.x - leaf, rect.position.y),
-			Vector2(rect.end.x - leaf, rect.end.y), SHUT_LINE, 1.0)
+			Vector2(rect.end.x - leaf, rect.end.y), ActTheme.grade(SHUT_LINE), 1.0)
