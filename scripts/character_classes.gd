@@ -60,7 +60,6 @@ const CLASSES := {
 		"gun": "scrap_assault_rifle",
 		"melee": "scrap_knife",
 		"name": "Soldier",
-		"equipment": "gravity_well",
 		"description": "Steady all-rounder",
 		"attributes": {
 			"lives": 4, "range": 0, "speed": 0, "harvesting": 0,
