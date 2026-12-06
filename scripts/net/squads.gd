@@ -44,7 +44,7 @@ signal final_results(squad: int, results: Dictionary)
 signal remote_players(squad: int, players: Array, shots: Array)
 signal remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 	positions: PackedVector2Array, kinds: PackedByteArray, states: PackedByteArray,
-	healths: PackedInt32Array)
+	healths: PackedInt32Array, statuses: PackedByteArray)
 signal enemy_hit(shooter_squad: int, enemy_id: int, damage: int, shooter_slot: int,
 		knockback: Vector2)
 signal enemy_died(owner_squad: int, enemy_id: int, killer_squad: int, killer_slot: int,
@@ -61,7 +61,7 @@ signal mode_message(from_squad: int, data: Array)
 const GAME_ID := "triantis-squads"
 ## Games only see and join hosts with the same version. Bump it whenever the
 ## messages change, or anything both sides must agree on (like MAP_OVERLAP).
-const PROTOCOL_VERSION := 18
+const PROTOCOL_VERSION := 19
 const DISCOVERY_PORT := 47800
 const GAME_PORT := 47801
 const CONNECT_FAILED := "Couldn't connect to that game."
@@ -693,18 +693,19 @@ func _net_players(players: Array, shots: Array) -> void:
 ## damage_to_kill(), so overkill shots there know when they've killed it.
 func send_enemies(to_squad: int, wave: int, ids: PackedInt32Array,
 		positions: PackedVector2Array, kinds: PackedByteArray, states: PackedByteArray,
-		healths: PackedInt32Array) -> void:
+		healths: PackedInt32Array, statuses: PackedByteArray) -> void:
 	var peer := _peer_of_squad(to_squad)
 	if in_game() and peer != 0:
-		_net_enemies.rpc_id(peer, wave, ids, positions, kinds, states, healths)
+		_net_enemies.rpc_id(peer, wave, ids, positions, kinds, states, healths, statuses)
 
 
 @rpc("any_peer", "unreliable_ordered")
 func _net_enemies(wave: int, ids: PackedInt32Array, positions: PackedVector2Array,
-		kinds: PackedByteArray, states: PackedByteArray, healths: PackedInt32Array) -> void:
+		kinds: PackedByteArray, states: PackedByteArray, healths: PackedInt32Array,
+		statuses: PackedByteArray) -> void:
 	var squad := _sender_squad()
 	if squad >= 0:
-		remote_enemies.emit(squad, wave, ids, positions, kinds, states, healths)
+		remote_enemies.emit(squad, wave, ids, positions, kinds, states, healths, statuses)
 
 
 ## One of our players hit `owner_squad`'s enemy.

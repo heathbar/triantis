@@ -126,6 +126,8 @@ func make_elite(scaling: PlayerScaling) -> void:
 
 
 func _desired_velocity(target: Node2D, delta: float) -> Vector2:
+	if _slow_mult <= 0.0:
+		return Vector2.ZERO  # Frozen or asleep: no winding up or charging meanwhile.
 	_timer -= delta
 	match _phase:
 		Phase.WINDUP:
@@ -188,6 +190,7 @@ func mirror_state(state: int) -> void:
 func _process(delta: float) -> void:
 	if _sprite == null:
 		return
+	delta = anim_delta(delta)  # (all held while frozen)
 	var shake := 0.0
 	if _phase == Phase.WINDUP:
 		_blink += delta

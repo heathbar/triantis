@@ -35,6 +35,14 @@ const STUCK_NEAR := 40.0
 const STUCK_COUNT_MAX := 20
 const NO_REMOTE_KILLER := Vector2i(-1, -1)
 const NetFollow := preload("res://scripts/net/net_follow.gd")
+## net_status() bits: what slows it shows (a mirror shows its owner's).
+const STATUS_SLOWED := 1
+const STATUS_FROZEN := 2
+const STATUS_ASLEEP := 4
+## Mirror: a slow or sleep that's still running is passed on to its owner
+## again only once it would last this much longer (seconds), or when it's
+## stronger. (The Freeze Ray reapplies itself every frame.)
+const FORWARD_EVERY := 0.15
 ## Mirror: seconds after one of our hits in which its owner's reports can't
 ## raise its health back (a report sent before our hit got there). About a
 ## round trip online, with room to spare.
@@ -110,6 +118,15 @@ var remote_killer := NO_REMOTE_KILLER
 ## enters the tree.
 var is_mirror := false
 var forward_hit := Callable()
+## Mirror: slows and sleeps put on it go here (kind "slow" or "sleep", mult,
+## seconds) for its owner's game to apply as well; it shows them at once
+## itself, and then for as long as its owner's reports (mirror_status) say.
+var forward_status := Callable()
+## Mirror: its owner's net_status().
+var _mirror_status := 0
+## Mirror: kind -> [mult, _status_clock it runs to], as last passed on.
+var _forwarded := {}
+var _status_clock := 0.0
 ## Mirror: the damage its owner's copy still needs to die (their
 ## damage_to_kill(), less the hits we've sent since), or -1 before the first
 ## report. At 0 we take it for dead: it leaves "enemies" so shots (overkill
@@ -414,10 +431,13 @@ func apply_knockback(knockback: Vector2) -> void:
 
 
 ## Slows the enemy to `mult` x its speed for `seconds` (the strongest slow
-## wins while several overlap). Mirrors ignore it: their owner moves them.
+## wins while several overlap). A mirror passes it on to its owner (who
+## moves it) and shows it meanwhile.
 func apply_slow(mult: float, seconds: float) -> void:
-	if is_mirror or is_dead():
+	if is_dead():
 		return
+	if is_mirror:
+		_forward("slow", mult, seconds)
 	_chill_mult = mult if _slow_left <= 0.0 else minf(_chill_mult, mult)
 	_slow_left = maxf(_slow_left, seconds)
 	_refresh_slow()
@@ -426,34 +446,76 @@ func apply_slow(mult: float, seconds: float) -> void:
 ## Puts the enemy to sleep for `seconds` (Anesthesia, the Medic's melee Class
 ## Mod): like being frozen, it can't move or attack, but it keeps its colour
 ## and a moon (sleep_moon.gd) floats over its head instead. Hits don't wake
-## it. Mirrors ignore it, as they do slows.
+## it. A mirror passes it on, as it does slows.
 func apply_sleep(seconds: float) -> void:
-	if is_mirror or is_dead():
+	if is_dead():
 		return
+	if is_mirror:
+		_forward("sleep", 0.0, seconds)
 	_sleep_left = maxf(_sleep_left, seconds)
-	if _moon == null:
-		_moon = SleepMoon.new()
-		add_child(_moon)
 	_refresh_slow()
 
 
+## Mirror: passes a slow or sleep on to its owner, unless what was last
+## passed on already covers it (see FORWARD_EVERY).
+func _forward(kind: String, mult: float, seconds: float) -> void:
+	if not forward_status.is_valid():
+		return
+	var until := _status_clock + seconds
+	var last: Array = _forwarded.get(kind, [])
+	if not last.is_empty() and _status_clock < float(last[1]):
+		if mult >= float(last[0]) and until < float(last[1]) + FORWARD_EVERY:
+			return
+		mult = minf(mult, float(last[0]))
+		until = maxf(until, float(last[1]))
+	_forwarded[kind] = [mult, until]
+	forward_status.call(kind, mult, seconds)
+
+
+## Squads game: which slows it's under (STATUS_* bits), for its mirrors.
+func net_status() -> int:
+	var status := 0
+	if _slow_left > 0.0:
+		status |= STATUS_FROZEN if _chill_mult <= 0.0 else STATUS_SLOWED
+	if _sleep_left > 0.0:
+		status |= STATUS_ASLEEP
+	return status
+
+
+## Mirror: its owner's net_status() for it.
+func mirror_status(status: int) -> void:
+	if status != _mirror_status:
+		_mirror_status = status
+		_refresh_slow()
+
+
 ## True while it's frozen solid (slowed to 0: the Freeze Ray). Frozen, it
-## doesn't hurt players who touch it (character_body.gd _touching_enemy).
+## doesn't hurt players who touch it (character_body.gd _touching_enemy), and
+## its animations hold still (anim_delta).
 func is_frozen() -> bool:
-	return _slow_left > 0.0 and _chill_mult <= 0.0
+	return (_slow_left > 0.0 and _chill_mult <= 0.0) or _mirror_status & STATUS_FROZEN != 0
 
 
 ## True while Anesthesia has it asleep.
 func is_asleep() -> bool:
-	return _sleep_left > 0.0
+	return _sleep_left > 0.0 or _mirror_status & STATUS_ASLEEP != 0
+
+
+## How far its animations move on this frame: `delta`, or nothing while
+## it's frozen (they carry on where they stopped once it thaws).
+func anim_delta(delta: float) -> float:
+	return 0.0 if is_frozen() else delta
 
 
 ## Works out _slow_mult and the look from the slow and the sleep: asleep
-## stops it whatever the slow; slowed it's tinted blue, frozen it's in ice.
+## stops it whatever the slow; slowed it's tinted blue, frozen it's in ice,
+## asleep a moon floats over it. A mirror shows its owner's (mirror_status)
+## as well as its own.
 func _refresh_slow() -> void:
-	var chilled := _slow_left > 0.0
 	var frozen := is_frozen()
-	_slow_mult = 0.0 if _sleep_left > 0.0 else (_chill_mult if chilled else 1.0)
+	var asleep := is_asleep()
+	var chilled := _slow_left > 0.0 or _mirror_status & STATUS_SLOWED != 0
+	_slow_mult = 0.0 if asleep or frozen else (_chill_mult if _slow_left > 0.0 else 1.0)
 	_set_tint(SLOW_TINT if chilled and not frozen else Color.WHITE)
 	if frozen and _ice == null:
 		_ice = IceBlock.new()
@@ -461,6 +523,12 @@ func _refresh_slow() -> void:
 	elif not frozen and _ice != null:
 		_ice.queue_free()
 		_ice = null
+	if asleep and _moon == null:
+		_moon = SleepMoon.new()
+		add_child(_moon)
+	elif not asleep and _moon != null:
+		_moon.queue_free()
+		_moon = null
 
 
 ## Sets the slow/freeze tint, keeping the current alpha (Braid fades enemies).
@@ -485,18 +553,9 @@ func _update_slow(delta: float) -> void:
 		changed = _slow_left <= 0.0
 	if _sleep_left > 0.0:
 		_sleep_left -= delta
-		if _sleep_left <= 0.0:
-			changed = true
-			_wake()
+		changed = changed or _sleep_left <= 0.0
 	if changed:
 		_refresh_slow()
-
-
-func _wake() -> void:
-	_sleep_left = 0.0
-	if is_instance_valid(_moon):
-		_moon.queue_free()
-	_moon = null
 
 
 ## Mirror: its owner says it's now at `pos` (in our coordinates).
@@ -510,6 +569,8 @@ func mirror_report(pos: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if is_mirror:
 		_mirror_hold = maxf(_mirror_hold - delta, 0.0)
+		_status_clock += delta
+		_update_slow(delta)  # (the slows we put on it, shown till its owner's word comes)
 		if _follow:
 			global_position = _follow.step(global_position, delta)
 		return

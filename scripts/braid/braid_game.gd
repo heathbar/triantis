@@ -1565,6 +1565,11 @@ func _boss_fight_running() -> bool:
 	return state == State.RUNNING and boss != null
 
 
+## Pickups' magnets don't pull through walls or window glass.
+func _pickup_blocked_by() -> int:
+	return PhysicsLayers.WALLS | PhysicsLayers.WINDOWS
+
+
 ## Famine: each resource is only dropped with DROP_KEEP_CHANCE.
 func _drop_resources(at: Vector2, count: int) -> void:
 	if _mod("famine"):

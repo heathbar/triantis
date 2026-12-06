@@ -52,7 +52,7 @@ func _process(delta: float) -> void:
 	var sprite := get_node_or_null("Sprite2D") as Sprite2D
 	if sprite == null:
 		return
-	_walk += delta
+	_walk += anim_delta(delta)
 	sprite.texture = ActTheme.frame_at(_frames, _walk, _frame_time)
 	# Mirrored while heading left.
 	var facing := facing_x()

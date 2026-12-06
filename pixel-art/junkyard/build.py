@@ -10,6 +10,7 @@
   boss_hd.py    rebuilds the Crusher photo-real (a lit height field)
   props_hd.py   renders the new props (block-2e..g, block-3e..g) with pixr.py
   decals_hd.py  draws the floor decals (decal-1..5)
+  tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
   palette files palette.png (1px per colour), palette_swatch.png (labelled),
                 palette.gpl (GIMP/Aseprite/Krita palette)
 
@@ -19,7 +20,7 @@ python3 build.py --install  -> also copies out/ into assets/junkyard/
 import os, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, props_hd, decals_hd, misc_hd, boss_hd
+import harmonize, ground, bricks_hd, props_hd, decals_hd, misc_hd, boss_hd, tide_hd
 from palette import RAMPS, PALETTE, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -61,6 +62,7 @@ if __name__ == "__main__":
         make()
     decals_hd.preview([decals_hd.decal_weeds(), decals_hd.decal_flowers(), decals_hd.decal_oil(),
                        decals_hd.decal_scrap(), decals_hd.decal_dry_grass()])
+    tide_hd.build()
     palette_files()
     if install:
         sys.argv.append("--install")

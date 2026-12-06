@@ -173,14 +173,16 @@ const BLAST_RING := 0.4
 const CRUSH_DAMAGE := 1000000
 const BLOCK_ART := preload("res://assets/meadow/environment/block-1a.png")
 const ActTheme := preload("res://scripts/act_theme.gd")
+## Its floor shadow in a photo-real act: the Campaign walls' (braid_block.gd).
+const WALL_SHADOW: Array = preload("res://scripts/braid/braid_block.gd").FLOOR_SHADOW
 ## The wall's outline (as the Campaign's walls have: scripts/braid/braid_block.gd).
 const WALL_OUTLINE := Color(0.14, 0.13, 0.16)
 const WALL_ROBOT_OUTLINE := Color8(0x26, 0x28, 0x54)
 
 ## The walker.
 const TRANSFORM_TIME := 2.0
-const WALK_SPEED := 22.0
-const ENRAGED_WALK_SPEED := 32.0
+const WALK_SPEED := 44.0
+const ENRAGED_WALK_SPEED := 64.0
 ## It stops this far (centre to centre) from the player it's after.
 const WALK_STOP := 56.0
 ## It keeps this far in from the edge of the shared map.
@@ -1464,7 +1466,7 @@ func _draw() -> void:
 		if _in_air(player):
 			var at: Vector2 = player.global_position - global_position + Vector2(0, PLAYER_HALF - 2.0)
 			draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
-			draw_circle(Vector2.ZERO, 10.0, Color(0, 0, 0, 0.35))
+			draw_circle(Vector2.ZERO, 10.0, Color(ActTheme.shadow_ink() if ActTheme.photo_real() else Color.BLACK, 0.35))
 			draw_set_transform(Vector2.ZERO)
 	lasers.draw(self, elapsed)
 	# Tethers from the walker to its drones.
@@ -1564,6 +1566,19 @@ static func paint_wall(c: CanvasItem, half: Vector2, up: float, hit: bool,
 	var options := ActTheme.environment_options("block", BLOCK_ART, 1)
 	var tint := Color(1.0, 0.75, 0.7) if hit else Color.WHITE
 	tint = tint.darkened(0.4 * (1.0 - up))
+	if ActTheme.photo_real():
+		# A soft floor shadow down and right of the ring (as the Campaign's
+		# walls cast), fading in as it rises; no outline (see below).
+		var ink := ActTheme.shadow_ink()
+		var outer := Rect2(-half, half * 2.0)
+		var inner := outer.grow(-WALL_CELL)
+		var bands := [Rect2(outer.position, Vector2(outer.size.x, WALL_CELL)),
+			Rect2(Vector2(outer.position.x, inner.end.y), Vector2(outer.size.x, WALL_CELL)),
+			Rect2(Vector2(outer.position.x, inner.position.y), Vector2(WALL_CELL, inner.size.y)),
+			Rect2(Vector2(inner.end.x, inner.position.y), Vector2(WALL_CELL, inner.size.y))]
+		for step: Array in WALL_SHADOW:
+			for band: Rect2 in bands:
+				c.draw_rect(Rect2(band.position + step[0], band.size), Color(ink, step[1] * up))
 	var cells := Vector2i((half * 2.0 / WALL_CELL).round())
 	var tile := Vector2.ONE * WALL_TILE * up
 	for i in cells.x:
@@ -1581,7 +1596,8 @@ static func paint_wall(c: CanvasItem, half: Vector2, up: float, hit: bool,
 					var texture: Texture2D = options[posmod(hash(Vector2i(i * 2 + a, j * 2 + b)),
 						options.size())]
 					c.draw_texture_rect(texture, Rect2(at - tile / 2.0, tile), false, tint)
-	if up >= 1.0:
+	# The outline goes in a photo-real act, as the Campaign walls' does.
+	if up >= 1.0 and not ActTheme.photo_real():
 		var outline := WALL_ROBOT_OUTLINE if ActTheme.current == "robot" else WALL_OUTLINE
 		c.draw_rect(Rect2(-half, half * 2.0), outline, false, 1.0)
 		c.draw_rect(Rect2(-half, half * 2.0).grow(-WALL_CELL), outline, false, 1.0)
@@ -1632,8 +1648,8 @@ func _paint_drone(b: BossBody) -> void:
 		var a := spin + i * PI / 2.0
 		b.draw_line(Vector2.from_angle(a) * r * 1.2, -Vector2.from_angle(a) * r * 1.2,
 			Color(0.8, 0.85, 0.9, 0.5), 1.0)
-	b.draw_circle(Vector2.ZERO, r * 0.8, Color.WHITE if b.flash > 0.0 else STEEL)
-	b.draw_arc(Vector2.ZERO, r * 0.8, 0.0, TAU, 16, STEEL_DARK, 1.0)
+	b.draw_circle(Vector2.ZERO, r * 0.8, Color.WHITE if b.flash > 0.0 else ActTheme.grade(STEEL))
+	b.draw_arc(Vector2.ZERO, r * 0.8, 0.0, TAU, 16, ActTheme.grade(STEEL_DARK), 1.0)
 	b.draw_circle(Vector2.ZERO, r * 0.35, SHIELD)
 
 

@@ -60,6 +60,7 @@ const GRASS_SCREENS := 8
 ## Heading colour on the sign boards (the .tscn headings match it).
 const ACCENT := Color(1, 0.86, 0.5)
 const CustomGameMenu := preload("res://scripts/ui/custom_game_menu.gd")
+const MenuDecals := preload("res://scripts/ui/menu_decals.gd")
 const BossTestMenu := preload("res://scripts/ui/boss_test_menu.gd")
 ## Custom game setup (number of waves, enemies, objectives), built in code.
 var custom_menu: CustomGameMenu
@@ -93,6 +94,7 @@ var _mode_for := ModeFor.LOCAL
 
 
 func _ready() -> void:
+	MenuDecals.attach(grass, 0)  # flowers, rocks... over the grass strip
 	new_local_game_button.pressed.connect(_on_new_local_game_pressed)
 	new_squads_game_button.pressed.connect(_open_squads_menu)
 	settings_button.pressed.connect(_open_settings)

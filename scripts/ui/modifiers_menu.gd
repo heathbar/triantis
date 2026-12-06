@@ -20,6 +20,7 @@ extends Control
 
 const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
+const MenuDecals := preload("res://scripts/ui/menu_decals.gd")
 const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
 const MENU_THEME := preload("res://data/ui/menu_theme.tres")
 
@@ -155,6 +156,7 @@ func _build() -> void:
 	grass.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grass.scale = Vector2.ONE * Global.MENU_GRASS_SCALE
 	add_child(grass)
+	MenuDecals.attach(grass, 2)
 	var fit := func() -> void: grass.size = size / Global.MENU_GRASS_SCALE
 	resized.connect(fit)
 	fit.call()

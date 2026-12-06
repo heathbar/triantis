@@ -44,6 +44,12 @@ const BOWL_TOP := preload("res://assets/meadow/boss/bowl-top.png")
 const BOWL_BOTTOM := preload("res://assets/meadow/boss/bowl-bottom.png")
 ## Where the bowl's top-left corner is drawn, from the body's centre.
 const BOWL_AT := Vector2(-96.0, -30.0)
+const ActThemeArt := preload("res://scripts/act_theme.gd")
+## The bowl's and the fruit's shadows on the ground: their own outlines in the
+## act's ink, down and right (light from the top left), drawn twice for a
+## soft edge (as the Crusher's), at this alpha.
+const SHADOW_OFFSET := Vector2(3, 4)
+const SHADOW_ALPHA := 0.3
 const FRUIT_NAMES := ["Cabbage", "Cantaloupe", "Jackfruit", "Watermelon"]
 const FRUIT_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/meadow/boss/cabbage.png"),
@@ -456,6 +462,8 @@ func _paint_fruit(b: BossBody) -> void:
 	if cracked[i]:
 		paint_smashed(b, i)
 	elif pieces_arrived():
+		var tex := FRUIT_TEXTURES[i]
+		paint_texture_shadow(b, tex, -(tex.get_size() / 2.0).floor())
 		paint_fruit(b, i, Vector2.ZERO, sin(b.age * WOBBLE_SPEED + i * 1.7) * WOBBLE, true, tint)
 	else:
 		var flight := _flight(i)
@@ -471,7 +479,8 @@ func _paint_fruit(b: BossBody) -> void:
 func _paint_shadow(c: CanvasItem, i: int, lift: float) -> void:
 	var size := FRUIT_TEXTURES[i].get_size()
 	c.draw_set_transform(Vector2(0, size.y / 2.0 - 2.0), 0.0, Vector2(1.0, 0.3))
-	c.draw_circle(Vector2.ZERO, size.x * 0.4 * (1.0 - lift / (FLY_HEIGHT * 2.0)), Color(0, 0, 0, 0.25))
+	c.draw_circle(Vector2.ZERO, size.x * 0.4 * (1.0 - lift / (FLY_HEIGHT * 2.0)),
+		Color(ActThemeArt.shadow_ink(), 0.3))
 	c.draw_set_transform(Vector2.ZERO)
 
 
@@ -483,10 +492,19 @@ static func paint_preview(c: CanvasItem, age: float) -> void:
 ## (each rocking a little), then the front of the bowl over them.
 static func paint_bowl(c: CanvasItem, age: float, flashing: bool) -> void:
 	var tint := FLASH_TINT if flashing else Color.WHITE
+	paint_texture_shadow(c, BOWL_BOTTOM, BOWL_AT)
 	c.draw_texture(BOWL_TOP, BOWL_AT, tint)
 	for i: int in BOWL_ORDER:
 		paint_fruit(c, i, IN_BOWL[i], sin(age * WOBBLE_SPEED * 0.6 + i * 1.7) * WOBBLE * 0.4, true, tint)
 	c.draw_texture(BOWL_BOTTOM, BOWL_AT, tint)
+
+
+## `tex`'s shadow on the ground, for `tex` drawn with its top-left at `at`:
+## its outline in the act's ink, down and right, soft (drawn twice).
+static func paint_texture_shadow(c: CanvasItem, tex: Texture2D, at: Vector2) -> void:
+	var shade := Color(ActThemeArt.shadow_ink(), SHADOW_ALPHA)
+	c.draw_texture(tex, at + SHADOW_OFFSET * 0.6, shade)
+	c.draw_texture(tex, at + SHADOW_OFFSET * 1.2, Color(shade, shade.a * 0.6))
 
 
 ## Fruit `i` smashed: its smashed art sitting on the ground where the whole

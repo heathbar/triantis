@@ -19,6 +19,7 @@ extends RefCounted
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
 ## The log, standing on end (cut out of the user's assets/ocean/boss/log.png).
 const LOG_TEXTURE := preload("res://assets/ocean/boss/fence-log.png")
+const ActTheme := preload("res://scripts/act_theme.gd")
 
 const LOGS := 24
 ## From the Lighthouse's centre to the foot of each log.
@@ -173,7 +174,7 @@ static func draw_log(c: CanvasItem, foot: Vector2, h: float, tint := Color.WHITE
 		Vector2(w, show)), Rect2(0, 0, w, show), tint)
 	var churn := 4.0 * h * (1.0 - h)
 	_ellipse(c, foot + Vector2(0, -1), Vector2(w * 0.6 + 3.0 * churn, 2.5 + churn),
-		Color(0.85, 0.95, 1.0, (0.35 + 0.45 * churn) * tint.a))
+		ActTheme.grade(Color(0.85, 0.95, 1.0, (0.35 + 0.45 * churn) * tint.a)))
 
 
 static func _ellipse(c: CanvasItem, at: Vector2, half: Vector2, color: Color) -> void:

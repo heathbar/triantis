@@ -277,6 +277,8 @@ func _turn_aim(point: Vector2, rate: float, delta: float) -> void:
 
 
 func _desired_velocity(target: Node2D, delta: float) -> Vector2:
+	if _slow_mult <= 0.0:
+		return Vector2.ZERO  # Frozen or asleep: everything waits, the spray too.
 	_timer -= delta
 	match _phase:
 		Phase.SPRAY:
@@ -344,11 +346,13 @@ func _physics_process(delta: float) -> void:
 	if _phase != Phase.SPRAY:
 		return
 	if is_mirror:  # Its owner doesn't send timings: play the spray ourselves.
-		_spray_t += delta
+		_spray_t += delta if _slow_mult > 0.0 else 0.0
 	elif not is_dead():
 		_spray_t = _spray_length() - maxf(_timer, 0.0)
 	_reach = _spray_reach()
-	_spray_hits()
+	# Frozen or asleep, the stream holds still and does no harm.
+	if _slow_mult > 0.0:
+		_spray_hits()
 
 
 ## How far the stream can go before a wall or Barricade stops it (art
@@ -415,7 +419,7 @@ func _process(delta: float) -> void:
 	var frame := _spray_frame(_spray_t) if _phase == Phase.SPRAY else -1
 	if _animated and _sprite:
 		# Mouth open while the stream flows, shut as it winds down, else hopping.
-		_walk += delta
+		_walk += anim_delta(delta)
 		if frame >= 6:
 			_sprite.texture = SHUT_LOOK
 		elif frame >= 0:
@@ -425,7 +429,7 @@ func _process(delta: float) -> void:
 	elif _sprite and _themed_frames.size() > 1:
 		# Walking frames; holds still (the first, which the layout matches)
 		# while it sprays.
-		_walk += delta
+		_walk += anim_delta(delta)
 		_sprite.texture = _themed_frames[0] if frame >= 0 \
 				else ActTheme.frame_at(_themed_frames, _walk, THEMED_FRAME_TIME)
 		if _nozzle_sprite:  # Bobs with the body.

@@ -14,6 +14,12 @@ const SCATTER := 1.4
 ## this range).
 const BOMBLET_DELAY := Vector2(0.3, 0.6)
 const BOMBLET_SCALE := 0.5
+## The grenade in flight: frames of it turning a full circle, side by side
+## (pixel-art/equipment/cluster_grenade.py), and how many turns it makes
+## on the way.
+const TEXTURE := preload("res://assets/weapons/equipment/cluster_grenade.png")
+const FRAMES := 8
+const TUMBLE_TURNS := 1.5
 
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
@@ -93,8 +99,14 @@ func _draw() -> void:
 		var t := minf(_flight / FLIGHT_TIME, 1.0)
 		var lift := ARC_HEIGHT * 4.0 * t * (1.0 - t)
 		draw_circle(Vector2.ZERO, 4.0, Color(0, 0, 0, 0.3))  # shadow
-		draw_circle(Vector2(0, -lift), 4.0, Color.BLACK)
-		draw_circle(Vector2(0, -lift), 3.0, owner_color().darkened(0.3))
+		var size := float(TEXTURE.get_height())
+		var turn := t * TUMBLE_TURNS
+		if _from.x > _to.x:
+			turn = -turn  # thrown left: tumbles the other way
+		var index := posmod(roundi(turn * FRAMES), FRAMES)
+		var at := (Vector2(0, -lift) - Vector2(size, size) / 2.0).floor()
+		draw_texture_rect_region(TEXTURE, Rect2(at, Vector2(size, size)),
+			Rect2(index * size, 0.0, size, size))
 		return
 	# Bomblets waiting to go off, blinking.
 	for b in _bomblets:

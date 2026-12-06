@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Robot 32
+Columns: 8
+#
+ 18  19  28	ink 1
+ 31  34  48	ink 2
+ 58  60  64	concrete 1
+ 90  92  94	concrete 2
+126 127 126	concrete 3
+164 164 160	concrete 4
+228 230 228	concrete 5
+ 42  50  70	steel 1
+ 70  82 106	steel 2
+108 122 148	steel 3
+162 176 196	steel 4
+138 106  28	hazard 1
+212 166  42	hazard 2
+242 210  90	hazard 3
+ 78  38  28	rust 1
+138  66  38	rust 2
+196 106  48	rust 3
+232 160  96	rust 4
+106  26  34	red 1
+176  42  52	red 2
+232  80  90	red 3
+ 30  74  50	green 1
+ 58 138  76	green 2
+124 208 122	green 3
+ 26  90 112	cyan 1
+ 54 160 192	cyan 2
+138 224 238	cyan 3
+ 58  44  92	violet 1
+106  76 152	violet 2
+160 138 208	violet 3
+ 58  54  36	olive 1
+ 94  86  56	olive 2

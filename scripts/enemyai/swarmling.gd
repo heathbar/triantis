@@ -67,5 +67,5 @@ func _process(delta: float) -> void:
 	var facing := facing_x()
 	if facing != 0.0:
 		_sprite.flip_h = facing < 0.0
-	_walk += delta
+	_walk += anim_delta(delta)
 	_sprite.texture = ActTheme.frame_at(_frames, _walk, _frame_time)

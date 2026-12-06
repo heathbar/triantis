@@ -29,7 +29,8 @@ func _process(delta: float) -> void:
 		return
 	if is_nan(_top):
 		_top = _sprite_top(enemy)
-	_time += delta
+	# (Held still while the elite is frozen, as its own animations are.)
+	_time += enemy.anim_delta(delta) if enemy.has_method("anim_delta") else delta
 	var bob := roundf(sin(_time * TAU / BOB_PERIOD) * BOB_HEIGHT)
 	var lift := _top - GAP - TEXTURE.get_height() / 2.0 + bob
 	var size := enemy.scale.abs()

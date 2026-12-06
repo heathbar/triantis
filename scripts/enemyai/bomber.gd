@@ -192,6 +192,7 @@ func _process(delta: float) -> void:
 		_fuse = maxf(_fuse - delta, 0.0)
 	if _sprite == null:
 		return
+	delta = anim_delta(delta)  # (its looks hold while frozen; the fuse burns on)
 	if _themed_frames.size() > 1:
 		_themed_t += delta
 		_sprite.texture = ActTheme.frame_at(_themed_frames, _themed_t, THEMED_FRAME_TIME)

@@ -63,7 +63,7 @@ func make_elite(scaling: PlayerScaling) -> void:
 func _process(delta: float) -> void:
 	if _sprite == null:
 		return
-	_walk += delta
+	_walk += anim_delta(delta)
 	_sprite.texture = ActTheme.frame_at(_frames, _walk, _frame_time)
 	# The art faces right: mirror it while heading left. Face the way it's
 	# walking, not the way a hit knocked it (see facing_x).

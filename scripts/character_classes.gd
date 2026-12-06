@@ -60,6 +60,7 @@ const CLASSES := {
 		"gun": "scrap_assault_rifle",
 		"melee": "scrap_knife",
 		"name": "Soldier",
+		"equipment": "gravity_well",
 		"description": "Steady all-rounder",
 		"attributes": {
 			"lives": 4, "range": 0, "speed": 0, "harvesting": 0,
@@ -72,8 +73,8 @@ const CLASSES := {
 		"name": "Scavenger",
 		"description": "Gathers far more resources",
 		"attributes": {
-			"lives": 4, "range": 0, "speed": 20, "harvesting": 30,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": -10, "engineering": 15, "armor": -30,
+			"lives": 4, "range": 0, "speed": 15, "harvesting": 30,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": -10, "engineering": 5, "armor": -30,
 		},
 	},
 	"sniper": {
@@ -114,8 +115,8 @@ const CLASSES := {
 		"name": "Scout",
 		"description": "Very fast, easily hurt",
 		"attributes": {
-			"lives": 2, "range": 0, "speed": 40, "harvesting": 30,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -10, "knockback": -15, "engineering": 0, "armor": -40,
+			"lives": 3, "range": 0, "speed": 40, "harvesting": 30,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -10, "knockback": -15, "engineering": 20, "armor": -30,
 		},
 	},
 	"medic": {
