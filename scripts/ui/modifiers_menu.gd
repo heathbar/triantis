@@ -74,6 +74,16 @@ func _input(event: InputEvent) -> void:
 	if press.is_empty():
 		return
 	get_viewport().set_input_as_handled()
+	_press(press)
+
+
+## Up / down held: the cursor keeps moving (MenuInput).
+func _process(delta: float) -> void:
+	for press in _menu_input.held_repeats(delta):
+		_press(press)
+
+
+func _press(press: Dictionary) -> void:
 	var n := BraidModifiers.LIST.size()
 	match press["intent"]:
 		"left", "right", "prev_tab", "next_tab":

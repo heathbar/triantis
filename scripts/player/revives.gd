@@ -22,7 +22,7 @@ extends Node2D
 const BraidPrompt := preload("res://scripts/braid/braid_prompt.gd")
 
 ## Seconds the button must be held.
-const HOLD := 2.5
+const HOLD := 1.0
 ## A reviver's centre must be this close to the knocked-out player's.
 const REACH := 22.0
 ## Once nobody holds, progress drains this many times as fast as it filled.

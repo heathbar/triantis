@@ -8,9 +8,18 @@ extends RefCounted
 ##   Controller: A, Start, B, X, Y, LB / RB, D-pad / left stick
 ## The buttons are InputMap actions (INTENTS, set up in
 ## Global._setup_controller_ui_input); the left stick is read here.
+##
+## Holding up or down repeats it, like a held key: after REPEAT_DELAY, every
+## REPEAT_INTERVAL. Screens get the repeats by calling held_repeats(delta)
+## every frame (it checks the direction is still held each time, so a missed
+## release can't leave it repeating).
 
 const STICK_PRESS := 0.6
 const STICK_RELEASE := 0.3
+## Seconds up / down has to be held before it starts repeating, then the
+## seconds between repeats.
+const REPEAT_DELAY := 0.35
+const REPEAT_INTERVAL := 0.08
 ## [action, intent], checked in order. The keyboard's directions are "up" etc.
 ## (arrows and WASD); a controller's D-pad is in "ui_up" etc.
 const INTENTS := [
@@ -27,10 +36,51 @@ const INTENTS := [
 
 ## Last left-stick direction (-1, 0, 1) per [device, axis], for edge detection.
 var _stick := {}
+## device -> {"intent": "up" | "down", "wait": seconds to the next repeat}.
+var _held := {}
 
 
 ## Returns {"device": int, "intent": String}, or {} if the event isn't a menu press.
 func read(event: InputEvent) -> Dictionary:
+	var press := _read(event)
+	if press.get("intent", "") in ["up", "down"]:
+		_held[press["device"]] = {"intent": press["intent"], "wait": REPEAT_DELAY}
+	return press
+
+
+## The repeats due this frame from up / down being held: presses like read()
+## returns, at most one per device. Call every frame the screen takes input.
+func held_repeats(delta: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for device in _held.keys():
+		var hold: Dictionary = _held[device]
+		if not _still_held(device, hold["intent"]):
+			_held.erase(device)
+			continue
+		hold["wait"] -= delta
+		if hold["wait"] <= 0.0:
+			hold["wait"] = REPEAT_INTERVAL
+			out.append(_result(device, hold["intent"]))
+	return out
+
+
+## Stop repeating whatever is held (the screen stopped taking input).
+func release_all() -> void:
+	_held.clear()
+
+
+## Whether `device` still holds the `intent` ("up" / "down") direction.
+func _still_held(device: int, intent: String) -> bool:
+	var up := intent == "up"
+	if device == Global.KEYBOARD:
+		return Input.is_action_pressed(&"up" if up else &"down")
+	if Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_UP if up else JOY_BUTTON_DPAD_DOWN):
+		return true
+	var y := Input.get_joy_axis(device, JOY_AXIS_LEFT_Y)
+	return y <= -STICK_RELEASE if up else y >= STICK_RELEASE
+
+
+func _read(event: InputEvent) -> Dictionary:
 	var device: int
 	if event is InputEventKey:
 		device = Global.KEYBOARD
@@ -70,6 +120,7 @@ func _read_stick(event: InputEvent) -> Dictionary:
 
 ## Drop remembered stick state for a disconnected controller.
 func forget(device: int) -> void:
+	_held.erase(device)
 	for key in _stick.keys():
 		if key[0] == device:
 			_stick.erase(key)

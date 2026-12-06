@@ -6,9 +6,12 @@ extends Control
 ## leaves it unchanged.
 ##
 ## Built in code, like the sandbox loadout screen; driven by the mouse, or the
-## keyboard / a controller through normal focus navigation.
+## keyboard / a controller: up / down between the rows and buttons
+## (FocusGrid, so focus never strays to the custom game screen behind),
+## left / right to change a row's value, A / Enter to open its full list.
 
 const BossTest := preload("res://scripts/waves/boss_test.gd")
+const FocusGrid := preload("res://scripts/ui/focus_grid.gd")
 
 ## true = Start (Global.boss_test updated and armed), false = cancelled.
 signal finished(confirmed: bool)
@@ -26,6 +29,7 @@ var _wave_option: OptionButton
 var _resources_option: OptionButton
 var _health_option: OptionButton
 var _info: Label
+var _cancel_button: Button
 var _start_button: Button
 
 
@@ -39,18 +43,41 @@ func _ready() -> void:
 	_bosses = BossTest.bosses(_base)
 	_build()
 	_load(BossTest.settings())
+	FocusGrid.link([[_boss_option], [_wave_option], [_resources_option], [_health_option],
+		[_cancel_button, _start_button]])
 	_boss_option.grab_focus.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
-	# Escape / B backs out, unless a dropdown popup is open (it closes itself).
-	if event.is_action_pressed("ui_cancel") and not event.is_echo() and not _popup_open():
+	if _popup_open():
+		return  # The open list takes it (and Escape / B closes it).
+	# Escape / B backs out.
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		_finish(false)
+		return
+	# Left / right on a row steps through its values (stopping at the ends).
+	var step := 0
+	if event.is_action_pressed("ui_left", true):
+		step = -1
+	elif event.is_action_pressed("ui_right", true):
+		step = 1
+	var focused := get_viewport().gui_get_focus_owner()
+	if step != 0 and focused is OptionButton and focused in _options():
+		get_viewport().set_input_as_handled()
+		var option: OptionButton = focused
+		var to := clampi(option.selected + step, 0, option.item_count - 1)
+		if to != option.selected:
+			option.select(to)
+			_update_info()
+
+
+func _options() -> Array[OptionButton]:
+	return [_boss_option, _wave_option, _resources_option, _health_option]
 
 
 func _popup_open() -> bool:
-	for option in [_boss_option, _wave_option, _resources_option, _health_option]:
+	for option in _options():
 		if option.get_popup().visible:
 			return true
 	return false
@@ -122,7 +149,7 @@ func _build() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 40)
 	root.add_child(buttons)
-	_button(buttons, "Cancel", _finish.bind(false))
+	_cancel_button = _button(buttons, "Cancel", _finish.bind(false))
 	_start_button = _button(buttons, "Start", _finish.bind(true))
 
 

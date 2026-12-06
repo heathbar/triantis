@@ -231,6 +231,11 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 func _process(delta: float) -> void:
 	if _done:
 		return
+	# Up / down held: the cursor keeps moving (MenuInput).
+	for press in _menu_input.held_repeats(delta):
+		var seat := _seat_for(press["device"])
+		if not seat.is_empty():
+			_handle(seat, press["intent"])
 	var was_left := _time_left
 	_time_left = maxf(_time_left - delta, 0.0)
 	_show_time()
@@ -306,7 +311,8 @@ func _handle(seat: Dictionary, intent: String) -> void:
 		"up", "down":
 			if on_shop:
 				var step := -1 if intent == "up" else 1
-				seat["cursor"] = posmod(cursor + step, _row_count(seat))
+				# Stops at the top and bottom (no wrapping round).
+				seat["cursor"] = clampi(cursor + step, 0, _row_count(seat) - 1)
 		"accept":
 			if seat["ready"]:
 				pass

@@ -21,6 +21,10 @@ const BUTTON_WIDTH_WITH_BOSS_TEST := 500
 ## Heading / section colour, matching the title screen's signs.
 const ACCENT := Color(1, 0.86, 0.5)
 const CustomRun := preload("res://scripts/waves/custom_run.gd")
+const FocusGrid := preload("res://scripts/ui/focus_grid.gd")
+## Columns of the enemy and objective check grids.
+const ENEMY_COLUMNS := 4
+const OBJECTIVE_COLUMNS := 3
 
 var waves_slider: HSlider
 var continue_button: Button
@@ -84,7 +88,7 @@ func build(panel_style: StyleBox, max_waves: int) -> void:
 
 	# Enemies
 	vbox.add_child(_section_label("Enemies"))
-	var enemy_grid := _grid(4)
+	var enemy_grid := _grid(ENEMY_COLUMNS)
 	vbox.add_child(enemy_grid)
 	for e in CustomRun.ENEMIES:
 		var check := _check(e["name"])
@@ -94,7 +98,7 @@ func build(panel_style: StyleBox, max_waves: int) -> void:
 
 	# Objectives
 	vbox.add_child(_section_label("Objectives"))
-	var objective_grid := _grid(3)
+	var objective_grid := _grid(OBJECTIVE_COLUMNS)
 	vbox.add_child(objective_grid)
 	for t in Objective.TYPES:
 		var check := _check(t["name"])
@@ -158,7 +162,29 @@ func open(hosting: bool) -> void:
 	continue_button.custom_minimum_size.x = width
 	_refresh()
 	show()
+	_link_focus()
 	continue_button.grab_focus()
+
+
+## Keyboard / controller order, top to bottom: the waves slider, the themes,
+## the enemy and objective grids row by row, the objective slider, then the
+## buttons (FocusGrid). Redone on open: the Boss Test button comes and goes.
+func _link_focus() -> void:
+	var rows: Array = [[waves_slider]]
+	rows.append({"controls": _theme_checks.values(), "columns": _theme_checks.size()})
+	rows.append_array(_grid_rows(_enemy_checks.values(), ENEMY_COLUMNS))
+	rows.append_array(_grid_rows(_objective_checks.values(), OBJECTIVE_COLUMNS))
+	rows.append([objective_every_slider])
+	rows.append([back_button, boss_test_button, continue_button])
+	FocusGrid.link(rows)
+
+
+## `controls` (in grid order) split into FocusGrid rows of `columns`.
+static func _grid_rows(controls: Array, columns: int) -> Array:
+	var rows: Array = []
+	for start in range(0, controls.size(), columns):
+		rows.append({"controls": controls.slice(start, start + columns), "columns": columns})
+	return rows
 
 
 func _on_waves_changed(value: float) -> void:
