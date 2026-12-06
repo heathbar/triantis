@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Meadow 32
+Columns: 8
+#
+ 26  32  25	ink 1
+ 43  53  38	ink 2
+ 44  74  34	grass 1
+ 62 106  42	grass 2
+ 84 138  54	grass 3
+111 163  68	grass 4
+149 189  92	grass 5
+198 220 138	grass 6
+ 44  74  64	sage 1
+ 71 112  90	sage 2
+120 161 132	sage 3
+ 74  53  36	earth 1
+106  76  48	earth 2
+138 106  68	earth 3
+171 140  94	earth 4
+205 180 135	earth 5
+ 61  65  76	stone 1
+ 91  97 108	stone 2
+130 136 142	stone 3
+173 176 170	stone 4
+235 231 207	stone 5
+ 85  56  40	bark 1
+124  85  56	bark 2
+184 134  42	sun 1
+226 179  62	sun 2
+246 220 124	sun 3
+ 52  80 140	sky 1
+ 86 121 192	sky 2
+146 179 222	sky 3
+140  42  54	rose 1
+204  76  72	rose 2
+142  90 174	violet 1

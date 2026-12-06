@@ -1017,7 +1017,8 @@ func _refresh_melee_tune_row(seat: Dictionary) -> void:
 
 
 ## An UPGRADE KIT row: "<what> Upgrade Kit" (with the current level),
-## "<what> to <tier>" (a promotion), or "<what> Maxed". `next_tier` is the
+## "<what> tier upgrade" (a promotion, in the new tier's colour), or
+## "<what> Maxed". `next_tier` is the
 ## rarity tier of the weapon after buying.
 func _show_tune_row(seat: Dictionary, slot: int, what: String, offer: Dictionary,
 		next_tier: Dictionary, level: int, max_level: int) -> void:
@@ -1030,12 +1031,17 @@ func _show_tune_row(seat: Dictionary, slot: int, what: String, offer: Dictionary
 			name_label.text = "%s Upgrade Kit" % what
 			name_label.add_theme_color_override("font_color", TUNE_COLOR)
 		"promote":
-			name_label.text = "%s to %s" % [what, next_tier["name"]]
+			name_label.text = "%s tier upgrade" % what
 			name_label.add_theme_color_override("font_color", next_tier["color"])
 		_:
 			name_label.text = "%s Maxed" % what
 			name_label.add_theme_color_override("font_color", MUTED)
-	tag_label.text = "LV %d/%d" % [level, max_level]
+	# A promotion is a one-step tier upgrade, so it reads 0/1 rather than a
+	# full "4/4" that looked like there was nothing left to buy.
+	if offer["kind"] == "promote":
+		tag_label.text = "LV 0/1"
+	else:
+		tag_label.text = "LV %d/%d" % [level, max_level]
 	_set_label_color(tag_label, TUNE_COLOR)
 	if offer["kind"] == "max":
 		cost_label.text = "MAX"
@@ -1073,8 +1079,8 @@ func _tune_description(player: Node) -> String:
 				lines.append(_compare("Range", str(roundi(new["range"])), str(roundi(now["range"])),
 					new["range"], now["range"], false))
 		"promote":
-			lines.append("[color=#%s]Turns your %s into a %s[/color]" % [
-				muted, player.gun_name(), offer["gun"]["name"]])
+			lines.append(_promote_line(player.gun_name(), offer["gun"]["name"],
+				Guns.tier_of(offer["gun"])))
 			lines.append_array(_gun_lines(player.gun_stats(offer["gun"]), now, false))
 		_:
 			lines.append("[color=#%s]Your %s is as good as it gets[/color]" % [
@@ -1109,13 +1115,21 @@ func _melee_tune_description(player: Node) -> String:
 				lines.append(_compare("Reach", str(roundi(new["range"])), str(roundi(now["range"])),
 					new["range"], now["range"], false))
 		"promote":
-			lines.append("[color=#%s]Turns your %s into a %s[/color]" % [
-				muted, player.melee_name(), offer["weapon"]["name"]])
+			lines.append(_promote_line(player.melee_name(), offer["weapon"]["name"],
+				Melee.tier_of(offer["weapon"])))
 			lines.append_array(_melee_lines(player.melee_stats(offer["weapon"]), now, false))
 		_:
 			lines.append("[color=#%s]Your %s is as good as it gets[/color]" % [
 				muted, player.melee_name()])
 	return "\n".join(lines)
+
+
+## The first line of a tier upgrade's description: which tier the weapon
+## goes up to (in that tier's colour) and what it becomes.
+func _promote_line(now_name: String, new_name: String, tier: Dictionary) -> String:
+	var muted := MUTED.to_html(false)
+	return "[color=#%s]Upgrades your %s to [/color][color=#%s]%s[/color][color=#%s] tier: it becomes a %s[/color]" % [
+		muted, now_name, tier["color"].to_html(false), tier["name"], muted, new_name]
 
 
 ## The item's effects, one per line: buffs in green, then debuffs in red.

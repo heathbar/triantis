@@ -38,6 +38,8 @@ const TOUCH := 8.0
 const WARN_FLASH := 6.0
 const WARN_FLASH_END := 10.0
 
+const ActTheme := preload("res://scripts/act_theme.gd")
+
 ## A live beam is a fully saturated red with a wide red glow; a warning is
 ## a paler red, so the two are easy to tell apart.
 const BEAM := Color(1.0, 0.0, 0.0)
@@ -138,8 +140,10 @@ func draw(c: CanvasItem, now: float) -> void:
 		draw_beam(c, beam[0], beam[1], now)
 		for end: Vector2 in beam:
 			var box := Rect2(end - Vector2(3, 3), Vector2(6, 6))
-			c.draw_rect(box, POST)
-			c.draw_rect(box, POST_DARK, false, 1.0)
+			# The posts are steel (graded with the act's art); the beams are
+			# light, left as they are.
+			c.draw_rect(box, ActTheme.grade(POST))
+			c.draw_rect(box, ActTheme.grade(POST_DARK), false, 1.0)
 			c.draw_circle(end, 1.5, BEAM)
 
 

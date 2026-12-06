@@ -20,6 +20,9 @@ extends Node2D
 ## the game whose player touched it) and can be shot, but hits on it are sent
 ## to the owner. Whoever lands the final blow gets the kill and the resource
 ## drops; nobody else does.
+## Freezes, slows and sleeps put on a mirror go to its owner too (Enemy
+## forward_status), and each update says which its enemies are under
+## (Enemy.net_status), so mirrors show the ice cube, blue tint or moon.
 ##
 ## Equipment: whatever our players' equipment puts down shows up in the
 ## other squads' games too (scripts/net/equipment_share.gd): Barricades stop
@@ -41,7 +44,7 @@ const NEAR_MAP_MARGIN := 60.0
 ## Drop other squads' players and enemies we stop hearing about for this long
 ## (seconds of play; time spent paused between waves doesn't count).
 const STALE_TIME := 0.5
-## Enemies per message (18 bytes each, plus about 60 for the message), so
+## Enemies per message (19 bytes each, plus about 60 for the message), so
 ## each fits in one network packet (ENet's 1392 bytes): one sent in pieces
 ## is lost whole if any piece is. An update with more takes several messages.
 const ENEMIES_PER_MESSAGE := 64
@@ -118,6 +121,7 @@ func _ready() -> void:
 	Squads.remote_enemies.connect(_on_remote_enemies)
 	Squads.enemy_hit.connect(_on_enemy_hit)
 	Squads.enemy_died.connect(_on_enemy_died)
+	Squads.mode_message.connect(_on_mode_message)
 	Squads.roster_changed.connect(_forget_departed_squads)
 	_equipment = EquipmentShare.new()
 	_equipment.game = game
@@ -285,6 +289,7 @@ func _send_enemies() -> void:
 			var kinds := PackedByteArray()
 			var states := PackedByteArray()
 			var healths := PackedInt32Array()
+			var statuses := PackedByteArray()
 			for k in range(first, mini(first + ENEMIES_PER_MESSAGE, picked.size())):
 				var id: int = picked[k]
 				var enemy: Variant = _owned[id]
@@ -293,7 +298,8 @@ func _send_enemies() -> void:
 				kinds.append(enemy.net_kind)
 				states.append(enemy.net_state())
 				healths.append(enemy.damage_to_kill())
-			Squads.send_enemies(squad, game.director.index, ids, positions, kinds, states, healths)
+				statuses.append(enemy.net_status())
+			Squads.send_enemies(squad, game.director.index, ids, positions, kinds, states, healths, statuses)
 
 
 ## `owner_squad`'s enemies near our map: one message of an update (a big
@@ -301,7 +307,7 @@ func _send_enemies() -> void:
 ## out of updates (moved away from our map) time out: MIRROR_LINGER.
 func _on_remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 		positions: PackedVector2Array, kinds: PackedByteArray, states: PackedByteArray,
-		healths: PackedInt32Array) -> void:
+		healths: PackedInt32Array, statuses: PackedByteArray) -> void:
 	if owner_squad == my_squad or not game.is_wave_running() or wave != game.director.index:
 		return
 	_mirrors_heard[owner_squad] = _clock
@@ -323,6 +329,8 @@ func _on_remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 			mirror.mirror_state(states[i])
 		if mirror and i < healths.size():
 			mirror.mirror_health(healths[i])
+		if mirror and i < statuses.size():
+			mirror.mirror_status(statuses[i])
 
 
 func _make_mirror(owner_squad: int, id: int, kind: int, at: Vector2) -> Node:
@@ -339,6 +347,7 @@ func _make_mirror(owner_squad: int, id: int, kind: int, at: Vector2) -> Node:
 	var mirror: Enemy = node
 	mirror.is_mirror = true
 	mirror.forward_hit = _on_mirror_hit.bind(owner_squad, id)
+	mirror.forward_status = _on_mirror_status.bind(owner_squad, id)
 	# Only matters for what it does to our side when it dies (a bomber's blast).
 	var wave: WaveDefinition = game.director.wave
 	if wave:
@@ -369,6 +378,33 @@ func _on_mirror_hit(amount: int, source: Node, knockback: Vector2,
 	if is_instance_valid(source) and "player_index" in source:
 		slot = source.player_index
 	Squads.send_enemy_hit(owner_squad, id, amount, slot, knockback)
+
+
+## One of our players froze, slowed or put to sleep a mirror: that's for its
+## owner to apply too (Enemy.forward_status).
+func _on_mirror_status(kind: String, mult: float, seconds: float,
+		owner_squad: int, id: int) -> void:
+	Squads.send_mode_message(owner_squad, ["enemy_status", id, kind, mult, seconds])
+
+
+func _on_mode_message(squad: int, data: Array) -> void:
+	if data.is_empty() or squad == my_squad:
+		return
+	if str(data[0]) == "enemy_status":
+		_apply_enemy_status(data)
+
+
+## Another squad's player froze, slowed or put to sleep one of our enemies.
+func _apply_enemy_status(data: Array) -> void:
+	if data.size() < 5 or not game.is_wave_running():
+		return
+	var enemy: Variant = _owned.get(int(data[1]))
+	if enemy == null or not is_instance_valid(enemy) or enemy.is_dead():
+		return
+	if str(data[2]) == "sleep":
+		enemy.apply_sleep(float(data[4]))
+	else:
+		enemy.apply_slow(clampf(float(data[3]), 0.0, 1.0), float(data[4]))
 
 
 ## Another squad's player hit one of our enemies.

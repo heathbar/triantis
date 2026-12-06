@@ -110,3 +110,58 @@ position = Vector2(989, 122)
 script = ExtResource("9_decal")
 variant = 3
 flip_h = true
+
+[node name="Decal9" type="Node2D" parent="."]
+position = Vector2(53, 240)
+script = ExtResource("9_decal")
+variant = 6
+
+[node name="Decal10" type="Node2D" parent="."]
+position = Vector2(120, 174)
+script = ExtResource("9_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal11" type="Node2D" parent="."]
+position = Vector2(134, 46)
+script = ExtResource("9_decal")
+variant = 7
+
+[node name="Decal12" type="Node2D" parent="."]
+position = Vector2(181, 237)
+script = ExtResource("9_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal13" type="Node2D" parent="."]
+position = Vector2(188, 101)
+script = ExtResource("9_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal14" type="Node2D" parent="."]
+position = Vector2(231, 293)
+script = ExtResource("9_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal15" type="Node2D" parent="."]
+position = Vector2(306, 236)
+script = ExtResource("9_decal")
+variant = 7
+
+[node name="Decal16" type="Node2D" parent="."]
+position = Vector2(336, 191)
+script = ExtResource("9_decal")
+variant = 6
+
+[node name="Decal17" type="Node2D" parent="."]
+position = Vector2(529, 242)
+script = ExtResource("9_decal")
+variant = 6
+
+[node name="Decal18" type="Node2D" parent="."]
+position = Vector2(835, 55)
+script = ExtResource("9_decal")
+variant = 6
+flip_h = true

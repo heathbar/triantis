@@ -8,11 +8,18 @@ extends Deployable
 ## the exact centre.
 const CORE := 18.0
 const COLOR := Color(0.6, 0.35, 1.0)
-## The vortex, stretched to fill the radius and turning.
+## The vortex on the floor, stretched to fill the radius and turning
+## (pixel-art/equipment/equipment_hd.py).
 const TEXTURE := preload("res://assets/weapons/equipment/gravity_well.png")
-const TEXTURE_ALPHA := 0.6
+const TEXTURE_ALPHA := 0.85
 ## Radians per second (negative: anticlockwise, the way the art's arms curl in).
 const SPIN := -1.2
+## The emitter standing in the middle: CORE_BASE is the picture's pixel
+## under the middle of its puck (the well's position), CORE_ORB the glowing
+## orb it holds (from the position).
+const CORE_TEXTURE := preload("res://assets/weapons/equipment/gravity_well_core.png")
+const CORE_BASE := Vector2(11, 20)
+const CORE_ORB := Vector2(0, -9)
 
 var _anim := 0.0
 
@@ -44,4 +51,8 @@ func _draw() -> void:
 		draw_texture(TEXTURE, -TEXTURE.get_size() / 2.0, Color(1, 1, 1, TEXTURE_ALPHA))
 		draw_set_transform(Vector2.ZERO, 0.0)
 	draw_time_ring(radius + 2.0, Color(1, 1, 1, 0.5), 1.0)
+	draw_texture(CORE_TEXTURE, -CORE_BASE)
+	# The orb throbbing.
+	var throb := 0.5 + 0.5 * sin(_anim * 5.0)
+	draw_circle(CORE_ORB, 4.0 + throb * 1.5, Color(COLOR, 0.12 + 0.12 * throb))
 

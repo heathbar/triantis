@@ -478,6 +478,9 @@ func credit_remote_kill(slot: int, points: int, drops: int, at: Vector2) -> void
 ## Boss fights have few adds, so everything dropped during one comes out
 ## this many times over.
 const BOSS_DROP_MULT := 2
+## When a player picks up a resource, the chance each of their squad mates
+## gets a copy too.
+const SQUAD_COPY_CHANCE := 0.75
 
 
 ## True while a boss fight is on (its drops are doubled: BOSS_DROP_MULT).
@@ -499,17 +502,39 @@ func _spawn_resource(at: Vector2) -> void:
 	if not is_inside_tree() or not is_wave_running():
 		_on_resource_collected()
 		return
-	var pickup := ResourcePickup.new()
-	pickup.collected.connect(_on_resource_collected)
+	var pickup := new_pickup()
 	pickup.position = at  # before add_child, so it never appears at the origin
 	add_child(pickup)
+	# Campaign Squads game: it shows up in every squad's game (braid_link.gd).
+	if link and link.has_method("share_pickup"):
+		link.share_pickup(pickup)
 
 
-## Whoever picks a resource up, every player (knocked out or not) gets their
-## own copy of it.
-func _on_resource_collected() -> void:
+## A pickup that pays out to our players when collected (not yet in the tree).
+func new_pickup() -> Area2D:
+	var pickup := ResourcePickup.new()
+	pickup.blocked_by = _pickup_blocked_by()
+	pickup.collected.connect(_on_resource_collected)
+	return pickup
+
+
+## Physics layers a pickup's magnet can't pull through (none by default).
+func _pickup_blocked_by() -> int:
+	return 0
+
+
+## Whoever picks a resource up gets it, and each other player in the squad
+## (knocked out or not) gets a copy with SQUAD_COPY_CHANCE. With no one in
+## particular (`collector` null: the end-of-wave sweep, late drops), one
+## player at random takes the collector's place.
+func _on_resource_collected(collector: Node = null) -> void:
+	if all_players.is_empty():
+		return
+	if collector == null or collector not in all_players:
+		collector = all_players.pick_random()
 	for player in all_players:
-		player.harvest(1)
+		if player == collector or randf() < SQUAD_COPY_CHANCE:
+			player.harvest(1)
 
 
 # --- End of the run ---------------------------------------------------------------

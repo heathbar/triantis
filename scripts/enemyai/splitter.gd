@@ -59,7 +59,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_anim += delta
+	_anim += anim_delta(delta)
 	_sprite.texture = ActTheme.frame_at(_frames, _anim, _frame_time)
 	# The art faces right: mirrored while heading left.
 	var facing := facing_x()

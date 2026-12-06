@@ -1,0 +1,9 @@
+  sand             10.4s
+  ripples          14.5s
+  rubble           8.8s
+    seagrass tufts 10601
+  seagrass         10.1s
+    starfish 41
+  shells           0.1s
+  light+water      20.9s
+ground 2560x1440 in 69s, 20011 colours, mean [ 30.  66. 111.]

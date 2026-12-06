@@ -48,6 +48,7 @@ const Hearts := preload("res://scripts/ui/hearts.gd")
 const PlayerSprite := preload("res://scripts/player/player_sprite.gd")
 const PlayerSkins := preload("res://scripts/player/player_skins.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
+const MenuDecals := preload("res://scripts/ui/menu_decals.gd")
 const SandboxEditor := preload("res://scripts/ui/sandbox_editor.gd")
 const BossTest := preload("res://scripts/waves/boss_test.gd")
 const DummySquad := preload("res://scripts/net/dummy_squad.gd")
@@ -115,6 +116,7 @@ var _squads_before_dummy := 0
 func _ready() -> void:
 	resized.connect(_fit_background)
 	_fit_background()
+	MenuDecals.attach(background, 1)
 	for i in Global.MAX_PLAYERS:
 		slots.append({})
 		views.append(_build_slot_view(i))

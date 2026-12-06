@@ -187,7 +187,7 @@ func _process(delta: float) -> void:
 	if item == null:
 		return
 	if _windup > 0.0:
-		_blink += delta
+		_blink += anim_delta(delta)
 		var on := fmod(_blink, 0.12) < 0.06
 		if _sprite:
 			_sprite.self_modulate = BLINK_COLOR if on else (elite_color if is_elite else Color.WHITE)
@@ -204,16 +204,18 @@ func _process(delta: float) -> void:
 	if _sprite and _animated:
 		_animate(delta)
 	elif _sprite and _themed_frames.size() > 1:
-		_anim += delta
+		_anim += anim_delta(delta)
 		_sprite.texture = ActTheme.frame_at(_themed_frames, _anim, THEMED_FRAME_TIME)
 
 
 ## The scarecrow: swaying in its thistles when it stands, hopping along on
 ## its pole when it moves (bottom-aligned with the standing art).
 func _animate(delta: float) -> void:
-	_anim += delta
 	var moved := global_position.distance_to(_last_position) / maxf(delta, 0.001)
 	_last_position = global_position
+	if is_frozen():
+		return  # Held as it was.
+	_anim += delta
 	if moved > MOVING_SPEED * absf(scale.x) and _windup <= 0.0:
 		_sprite.texture = WALK_LOOK
 		_sprite.position.y = -roundf(absf(sin(_anim * HOP_RATE * PI)) * HOP_HEIGHT)

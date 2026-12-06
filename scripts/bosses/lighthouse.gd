@@ -136,6 +136,12 @@ const LAMP_GLASS := Rect2(61, 43, 5, 6)
 const LAMP := Vector2(63.5, 45.5)
 const FLASH_TINT := Color(1.0, 0.55, 0.5)
 const LIGHT := Color(1.0, 0.92, 0.55)
+const ActThemeArt := preload("res://scripts/act_theme.gd")
+## The lighthouse's shadow on the ground: its own outline in the act's ink,
+## down and right (light from the top left; the art never turns), drawn
+## twice for a soft edge (as the Fruit Bowl's), at this alpha.
+const SHADOW_OFFSET := Vector2(4, 5)
+const SHADOW_ALPHA := 0.3
 
 var body: BossBody
 ## The ring of logs (null until boss_begin).
@@ -593,6 +599,7 @@ func _draw_ground() -> void:
 	if body == null:
 		return
 	var corner := _art_corner()
+	paint_shadow(_ground, corner, 1.0 - _death_k())
 	_ground.draw_texture(TEXTURE, corner, _tint())
 	fence.draw(_ground, body.global_position, false)
 
@@ -619,6 +626,17 @@ func _draw_over() -> void:
 	_paint_sparks(c)
 
 
+## The lighthouse's shadow, for its art drawn with its top-left at `corner`
+## (`fade`: 1 = full strength, less while it dies). Only in a photo-real act
+## (ActTheme.PHOTO_THEMES), whose art has no shadow of its own.
+static func paint_shadow(c: CanvasItem, corner: Vector2, fade := 1.0) -> void:
+	if not ActThemeArt.photo_real():
+		return
+	var shade := Color(ActThemeArt.shadow_ink(), SHADOW_ALPHA * fade)
+	c.draw_texture(TEXTURE, corner + SHADOW_OFFSET * 0.6, shade)
+	c.draw_texture(TEXTURE, corner + SHADOW_OFFSET * 1.2, Color(shade, shade.a * 0.6))
+
+
 ## The lantern: glowing while lit, dimmed while not; cracked once the lamp
 ## has broken loose.
 static func paint_lamp(c: CanvasItem, corner: Vector2, age: float, lit: bool, loose: bool) -> void:
@@ -628,9 +646,9 @@ static func paint_lamp(c: CanvasItem, corner: Vector2, age: float, lit: bool, lo
 		c.draw_circle(at, 9.0 * pulse, Color(LIGHT, 0.18))
 		c.draw_circle(at, 4.5 * pulse, Color(1.0, 1.0, 0.85, 0.35))
 	else:
-		c.draw_rect(Rect2(corner + LAMP_GLASS.position, LAMP_GLASS.size), Color(0.08, 0.08, 0.16, 0.6))
+		c.draw_rect(Rect2(corner + LAMP_GLASS.position, LAMP_GLASS.size), ActThemeArt.grade(Color(0.08, 0.08, 0.16, 0.6)))
 	if loose:
-		var crack := Color(0.95, 0.97, 1.0, 0.8)
+		var crack := ActThemeArt.grade(Color(0.95, 0.97, 1.0, 0.8))
 		c.draw_line(at + Vector2(-2, -3), at + Vector2(0, 0), crack, 1.0)
 		c.draw_line(at + Vector2(0, 0), at + Vector2(2, 2), crack, 1.0)
 		c.draw_line(at + Vector2(0, 0), at + Vector2(-2, 2), crack, 1.0)
@@ -642,7 +660,7 @@ static func _paint_steam(c: CanvasItem, at: Vector2, age: float) -> void:
 		var a := i * TAU / 8.0 + age * 0.6
 		var k := fmod(age * 1.5 + i * 0.37, 1.0)
 		c.draw_circle(at + Vector2.from_angle(a) * 34.0 * (1.0 + 0.6 * k), 6.0 + 6.0 * k,
-			Color(0.9, 0.9, 0.95, 0.45 * (1.0 - k)))
+			ActThemeArt.grade(Color(0.9, 0.9, 0.95, 0.45 * (1.0 - k))))
 
 
 ## The lamp breaking: a white flash, then glass flying out and settling.
@@ -654,7 +672,7 @@ func _paint_break(c: CanvasItem, at: Vector2, t: float) -> void:
 	for i in 10:
 		var dir := Vector2.from_angle(i * TAU / 10.0 + 0.4 * sin(i * 7.0))
 		var p := at + dir * 40.0 * (0.1 + (1.0 - pow(1.0 - k, 2.0)))
-		c.draw_line(p, p + dir.orthogonal() * 3.0, Color(0.8, 0.95, 1.0, 0.9 * fade), 1.0)
+		c.draw_line(p, p + dir.orthogonal() * 3.0, ActThemeArt.grade(Color(0.8, 0.95, 1.0, 0.9 * fade)), 1.0)
 
 
 ## Little white-gold sparks where the logs turned hits away.
@@ -674,6 +692,7 @@ func _paint_sparks(c: CanvasItem) -> void:
 ## The intro: the lighthouse lit, its front row of logs up.
 static func paint_preview(c: CanvasItem, age: float) -> void:
 	var corner := -ART_ANCHOR
+	paint_shadow(c, corner)
 	c.draw_texture(TEXTURE, corner)
 	var front: Array[int] = []
 	for i in Fence.LOGS:

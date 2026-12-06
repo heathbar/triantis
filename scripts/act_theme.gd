@@ -309,19 +309,47 @@ const THEMES := [
 ## applies it to colours drawn in code (shop, doors...) so they match.
 ## hues: the act's colour families (OKLab hue, radians); l_ink/l_top: the
 ## lightness range; the tints are OKLab a/b that shadows and highlights lean
-## toward.
+## toward. Optional: the grade's strengths (hue_pull, chroma_scale,
+## chroma_knee, tone; the junkyard's are the defaults, see _apply_grade) and
+## "ink", the act's darkest colour, which code-drawn shadows use (shadow_ink).
+## "" is the meadow (act 1, the default art): it applies whenever no act
+## theme is set too (menus, an arena with no theme), as the meadow art does.
 const GRADES := {
 	"junkyard": {
 		"hues": [1.24371, 0.81717, 0.45046, 1.50347, 2.13546, -2.15247, -0.74098],
 		"l_ink": 0.21134, "l_top": 0.93414,
 		"shadow_tint": Vector2(0.02113, -0.00239), "highlight_tint": Vector2(0.00118, 0.05637),
 	},
+	"": {
+		"hues": [2.34584, 2.79170, 1.23432, 0.94041, 1.50240, -1.68725, 0.38069, -0.85042],
+		"l_ink": 0.23486, "l_top": 0.92474,
+		"shadow_tint": Vector2(-0.02087, 0.02063), "highlight_tint": Vector2(-0.00964, 0.11942),
+		"hue_pull": 0.25, "chroma_scale": 0.95, "chroma_knee": 0.12, "tone": 0.45,
+		"ink": Color8(0x1a, 0x20, 0x19),
+	},
+	"ocean": {
+		"hues": [-1.80354, -2.87669, 1.51716, 2.40589, 0.55709, 1.38001, -0.92228, 0.97711],
+		"l_ink": 0.20493, "l_top": 0.94854,
+		"shadow_tint": Vector2(-0.00969, -0.05001), "highlight_tint": Vector2(-0.08082, 0.00051),
+		"hue_pull": 0.25, "chroma_scale": 0.95, "chroma_knee": 0.12, "tone": 0.5,
+		"ink": Color8(0x0f, 0x17, 0x26),
+	},
+	"robot": {
+		"hues": [-1.68660, 1.51165, 0.80797, 0.38690, 2.59280, -2.40626, -1.04468, 1.67234],
+		"l_ink": 0.19011, "l_top": 0.92284,
+		"shadow_tint": Vector2(0.00233, -0.02671), "highlight_tint": Vector2(-0.07469, -0.04121),
+		"hue_pull": 0.25, "chroma_scale": 0.95, "chroma_knee": 0.12, "tone": 0.45,
+		"ink": Color8(0x12, 0x13, 0x1c),
+	},
 }
+## The junkyard's INK: code-drawn shadows in an act whose grade names none.
+const DEFAULT_INK := Color8(0x1e, 0x16, 0x19)
 
 ## Acts whose art is photo-real: their walls drop the outline and cast a
 ## floor shadow (braid_block.gd), and enemies get a soft contact shadow
-## (add_contact_shadow), since their art has no shadow of its own.
-const PHOTO_THEMES: Array[String] = ["junkyard"]
+## (add_contact_shadow), since their art has no shadow of its own. "" is the
+## meadow (and anything run with no act theme).
+const PHOTO_THEMES: Array[String] = ["junkyard", "", "ocean", "robot"]
 
 ## The current theme ("" = default art).
 static var current := ""
@@ -398,9 +426,10 @@ static func environment_options(role: String, fallback: Texture2D, variant := 1)
 	if options.is_empty() and variant != 1:
 		options = _env_textures("meadow", role, variant)
 	if options.is_empty() and current == "" and variant == 1:
-		# No theme: `fallback` is the default art, unless the meadow has
-		# lettered alternatives for it.
-		options = _lettered_textures("meadow", role, 1)
+		# No theme: the meadow's own art for the role (its lettered
+		# alternatives or plain file; e.g. its store-sign-1.png), else
+		# `fallback`.
+		options = _env_textures("meadow", role, 1)
 	return options if not options.is_empty() else [fallback]
 
 
@@ -471,6 +500,7 @@ static func photo_real() -> bool:
 class ContactShadow extends Node2D:
 	## The sprite's opaque rectangle, in the enemy's space.
 	var feet := Rect2()
+	## The act's ink (shadow_ink()), set by add_contact_shadow.
 	var color := Color8(0x1e, 0x16, 0x19)
 
 	func _draw() -> void:
@@ -505,8 +535,15 @@ static func add_contact_shadow(enemy: Node2D, sprite: Sprite2D = null) -> void:
 	var shadow := ContactShadow.new()
 	shadow.name = "ContactShadow"
 	shadow.feet = Rect2(a.min(b), (b - a).abs())
+	shadow.color = shadow_ink()
 	shadow.z_index = -1  # under the enemy, over the floor
 	enemy.add_child(shadow)
+
+
+## The current act's darkest colour (GRADES "ink"), for shadows drawn in
+## code; the junkyard's INK when the act's grade names none.
+static func shadow_ink() -> Color:
+	return GRADES.get(current, {}).get("ink", DEFAULT_INK)
 
 
 ## `c` put through the current act's colour grade (GRADES), for colours
@@ -540,14 +577,15 @@ static func _apply_grade(c: Color, g: Dictionary) -> Color:
 		var d := wrapf(family - hue, -PI, PI)
 		if absf(d) < absf(nearest):
 			nearest = d
-	hue += nearest * 0.35 * clampf(chroma / 0.04, 0.0, 1.0)
+	hue += nearest * float(g.get("hue_pull", 0.35)) * clampf(chroma / 0.04, 0.0, 1.0)
 	# Chroma: scaled, with a soft knee.
-	chroma *= 0.92
-	if chroma > 0.1:
-		chroma = 0.1 + (chroma - 0.1) * 0.6
+	chroma *= float(g.get("chroma_scale", 0.92))
+	var knee := float(g.get("chroma_knee", 0.1))
+	if chroma > knee:
+		chroma = knee + (chroma - knee) * 0.6
 	var ab := Vector2(cos(hue), sin(hue)) * chroma
-	# Shadows lean plum-brown, highlights warm bone.
-	var w := 0.55 * clampf(1.0 - chroma / 0.12, 0.2, 1.0)
+	# Shadows lean toward the act's shadow tint, highlights toward its light.
+	var w := float(g.get("tone", 0.55)) * clampf(1.0 - chroma / 0.12, 0.2, 1.0)
 	var shadow_w := clampf((0.55 - light) / 0.35, 0.0, 1.0) * w * 0.5
 	var light_w := clampf((light - 0.6) / 0.3, 0.0, 1.0) * w * 0.4
 	ab += (g["shadow_tint"] - ab) * shadow_w * 0.5 + (g["highlight_tint"] - ab) * light_w * 0.5

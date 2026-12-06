@@ -29,9 +29,9 @@ const OUTLINE := Color(0.14, 0.13, 0.16)
 const ROBOT_OUTLINE := Color8(0x26, 0x28, 0x54)
 ## The floor shadow: the block's rectangle drawn at each offset (down and
 ## right, away from the light at the top left) at that alpha, so it is
-## darkest by the wall and fades out. In the act's darkest colour.
+## darkest by the wall and fades out. In the act's darkest colour
+## (ActTheme.shadow_ink()).
 const FLOOR_SHADOW := [[Vector2(1, 1), 0.16], [Vector2(2, 3), 0.14], [Vector2(4, 5), 0.11], [Vector2(6, 8), 0.07]]
-const SHADOW_COLOR := Color8(0x1e, 0x16, 0x19)
 ## Above the floor and its decals (-1111, -1110), under everything else.
 const SHADOW_Z := -1105
 const GLASS := Color(0.55, 0.8, 1.0, 0.28)
@@ -100,7 +100,7 @@ func _ready() -> void:
 		_floor_shadow = FloorShadow.new()
 		_floor_shadow.size = size
 		_floor_shadow.steps = FLOOR_SHADOW
-		_floor_shadow.color = SHADOW_COLOR
+		_floor_shadow.color = ActTheme.shadow_ink()
 		_floor_shadow.z_as_relative = false
 		_floor_shadow.z_index = SHADOW_Z
 		# Built at run time, never saved into the scene.
@@ -178,7 +178,10 @@ func _draw() -> void:
 	elif variant != 1:
 		draw_texture_rect_region(options[0], Rect2(Vector2.ZERO, size), Rect2(Vector2.ZERO, size))
 	elif options.size() == 1:
-		draw_texture_rect_region(options[0], Rect2(Vector2.ZERO, size), Rect2(global_position, size))
+		# World-aligned, the offset wrapped into the texture (see _draw_tiles).
+		var tex_size: Vector2 = options[0].get_size()
+		var at := Vector2(fposmod(global_position.x, tex_size.x), fposmod(global_position.y, tex_size.y))
+		draw_texture_rect_region(options[0], Rect2(Vector2.ZERO, size), Rect2(at, size))
 	else:
 		_draw_tiles(options)
 	# Variants 2 and 3 have no outline (their art may be see-through), nor do
@@ -204,7 +207,13 @@ func _draw_tiles(options: Array) -> void:
 			var cell := Rect2(Vector2(cx, cy) * TILE, Vector2(TILE, TILE)).intersection(rect)
 			if cell.has_area():
 				var texture: Texture2D = options[posmod(hash(Vector2i(cx, cy)), options.size())]
-				draw_texture_rect_region(texture, Rect2(cell.position - origin, cell.size), cell)
+				# The cell's part of the texture, wrapped back into it: far from
+				# the origin, sampling at world coordinates (thousands of
+				# texels out, left to texture repeat) smeared some cells.
+				var tex_size := texture.get_size()
+				var src := Rect2(Vector2(fposmod(cell.position.x, tex_size.x), fposmod(cell.position.y, tex_size.y)),
+					cell.size)
+				draw_texture_rect_region(texture, Rect2(cell.position - origin, cell.size), src)
 
 
 ## Wall art (wall-1a.png, ... 64x16): laid in rows as tall as the art from
