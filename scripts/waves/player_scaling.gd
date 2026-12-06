@@ -15,15 +15,17 @@ extends Resource
 @export_range(0.0, 2.0, 0.05) var opening_spawn_per_player := 0.5
 
 @export_group("Tougher Enemies")
-## Extra enemy health (0.2 = +20% per extra player, so 4 players face 1.6x).
-@export_range(0.0, 2.0, 0.05) var health_per_player := 0.2
+## Extra enemy health (0.2 = +20% per extra player, so 4 players would face
+## 1.6x). 0: enemies take the same number of shots however many play, so
+## extra players face more enemies, not spongier ones.
+@export_range(0.0, 2.0, 0.05) var health_per_player := 0.0
 ## Extra enemy speed (0.03 = +3% per extra player, so 4 players face 1.09x).
 @export_range(0.0, 0.5, 0.01) var speed_per_player := 0.03
 
 @export_group("Elites")
 ## Chance for each enemy to spawn as an elite, added per extra player and on
 ## top of the wave's base_elite_chance.
-@export_range(0.0, 1.0, 0.01) var elite_chance_per_player := 0.06
+@export_range(0.0, 1.0, 0.01) var elite_chance_per_player := 0.04
 ## Elite chance never goes above this, however many players there are.
 @export_range(0.0, 1.0, 0.01) var max_elite_chance := 0.5
 ## Elites multiply their (already scaled) health by this.

@@ -111,6 +111,7 @@ const CLASSES := {
 	"scout": {
 		"gun": "solid_smg",
 		"melee": "scrap_chainsaw",
+		"equipment": "invisibility_cloak",
 		"name": "Scout",
 		"description": "Very fast, easily hurt",
 		"attributes": {

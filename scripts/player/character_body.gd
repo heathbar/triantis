@@ -46,6 +46,13 @@ const EQUIPMENT_TRIGGER_THRESHOLD := 0.5
 const EQUIPMENT_TRIGGER_RELEASE := 0.3
 ## Seconds a dash keeps the player safe after it ends.
 const DASH_GRACE := 0.15
+## Players walk through each other (PLAYERS is off their collision mask, so
+## walls, glass and enemies still stop them as before). Instead, two players
+## whose centres are closer than PLAYER_SPACE are eased apart at up to
+## PLAYER_PUSH pixels per second, falling to 0 as they come apart (see
+## _player_spacing). The Hurtbox is untouched: this only changes bumping.
+const PLAYER_SPACE := 16.0
+const PLAYER_PUSH := 90.0
 
 ## Health, in half hearts, before the class is applied. Touching an enemy
 ## costs its contact_damage (half a heart for most; a full heart for
@@ -273,7 +280,7 @@ var _healing_sources := {}
 var _dash_velocity := Vector2.ZERO
 var _dash_left := 0.0
 ## Instance ids of whatever stops enemies hurting this player by touch (a
-## Riot Shield, scripts/equipment/riot_shield.gd). Bosses still do.
+## Riot Shield or Invisibility Cloak, scripts/equipment/). Bosses still do.
 var _contact_shields := {}
 ## Optional: func(amount, hit_position) -> bool. An enemy attack it returns
 ## true for is blocked (like armor does). Unset in the arena game; Braid
@@ -330,6 +337,7 @@ func _ready() -> void:
 	# player) and gets carried along by it.
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	add_to_group("players")
+	collision_mask &= ~PhysicsLayers.PLAYERS
 	if dummy:
 		collision_mask = 0
 	_quick_swing_sound = _swing_player(QUICK_SWING_SOUNDS)
@@ -389,12 +397,14 @@ func _physics_process(delta: float) -> void:
 		if _dash_left <= 0.0:
 			_end_dash()
 	velocity += _recoil_velocity
+	var spacing := _player_spacing()
+	velocity += spacing
 
 	var before_move := global_position
 	move_and_slide()
 	stay_in_bounds()
 	_stay_on_screen(before_move)
-	velocity -= _recoil_velocity
+	velocity -= _recoil_velocity + spacing
 	if shot_recoil > 0.0:
 		_recoil_velocity = _recoil_velocity.move_toward(Vector2.ZERO,
 			shot_recoil / RECOIL_FADE * delta)
@@ -684,14 +694,43 @@ func _pack_up_deployable() -> bool:
 	return true
 
 
+## The push (pixels per second) easing this player away from every other
+## living player closer than PLAYER_SPACE. Each player works out its own half,
+## so a pair drifts apart evenly. Dummies, mounted and dashing players
+## aren't pushed (dummies don't push either).
+func _player_spacing() -> Vector2:
+	if dummy or is_mounted() or _dash_left > 0.0:
+		return Vector2.ZERO
+	var push := Vector2.ZERO
+	for node in get_tree().get_nodes_in_group(&"players"):
+		if node == self or not node is Player:
+			continue
+		var other: Player = node
+		if other.dummy or other.is_dead():
+			continue
+		var apart := global_position - other.global_position
+		var d2 := apart.length_squared()
+		if d2 >= PLAYER_SPACE * PLAYER_SPACE:
+			continue
+		var dist := sqrt(d2)
+		var away := apart / dist
+		if dist <= 0.01:
+			# Exactly on top of each other: opposite ways for the two of them.
+			away = Vector2.RIGHT if get_instance_id() > other.get_instance_id() else Vector2.LEFT
+		push += away * (PLAYER_PUSH * (1.0 - dist / PLAYER_SPACE))
+	return push
+
+
 ## Moves the player at `dash_velocity` for `seconds`, whatever the stick says
 ## (a Dash Pack, scripts/equipment/dash_pack.gd): straight through enemies,
-## and enemies can't hurt them until DASH_GRACE after it ends.
+## and enemies can't hurt them until DASH_GRACE after it ends. (Enemies are
+## never on a player's collision mask, so nothing needs switching off here;
+## it used to put ENEMIES on the mask when the dash ended, leaving the player
+## stuck against enemies for the rest of the run.)
 func start_dash(dash_velocity: Vector2, seconds: float) -> void:
 	_dash_velocity = dash_velocity
 	_dash_left = seconds
 	_hit_cooldown = maxf(_hit_cooldown, seconds + DASH_GRACE)
-	collision_mask &= ~PhysicsLayers.ENEMIES
 
 
 func is_dashing() -> bool:
@@ -701,8 +740,6 @@ func is_dashing() -> bool:
 func _end_dash() -> void:
 	_dash_left = 0.0
 	velocity = _dash_velocity.normalized() * move_speed
-	if not dummy:
-		collision_mask |= PhysicsLayers.ENEMIES
 
 
 ## Something (`source`, a Riot Shield) starts or stops keeping enemies from

@@ -77,6 +77,15 @@ vec3 ramp_color(vec3 armor, float level) {
 	return mix(rgb, vec3(1.0, 0.98, 0.88), w);
 }
 
+// The node's modulate (e.g. the Invisibility Cloak's see-through alpha). Taken
+// in vertex(): in fragment() COLOR already has the texture multiplied in, so
+// multiplying the texture by it again would square (darken) the art.
+varying vec4 node_modulate;
+
+void vertex() {
+	node_modulate = COLOR;
+}
+
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	// Only the armour key ramp is strongly green-dominant (its darkest step is
@@ -88,5 +97,5 @@ void fragment() {
 	c.rgb = mix(c.rgb, armor, smoothstep(0.10, 0.15, greenness));
 	c.rgb = mix(c.rgb, flash_color.rgb, flash_amount);
 	c.rgb *= brightness;
-	COLOR = c;
+	COLOR = c * node_modulate;
 }

@@ -149,6 +149,10 @@ const LIST := [
 		"blurb": "A burst of speed the way you're going. Nothing can hurt you mid-dash, and enemies you pass are knocked aside",
 		"distance": 110.0, "damage": 10, "knockback": 30,
 		"scales": ["distance", "damage"]},
+	{"id": "invisibility_cloak", "name": "Invisibility Cloak", "cost": 35,
+		"duration": 6.0, "cooldown": 24.0,
+		"blurb": "Turns you see-through. Enemies can't hurt you by touch, but shots, sprays and blasts still can",
+		"scales": []},
 ]
 
 const SCRIPTS := {
@@ -169,6 +173,7 @@ const SCRIPTS := {
 	"air_strike": preload("res://scripts/equipment/air_strike.gd"),
 	"caltrop_trail": preload("res://scripts/equipment/caltrop_trail.gd"),
 	"dash_pack": preload("res://scripts/equipment/dash_pack.gd"),
+	"invisibility_cloak": preload("res://scripts/equipment/invisibility_cloak.gd"),
 }
 
 ## How the shop shows each stat: [label, format]. Formats: "px", "per_sec"
