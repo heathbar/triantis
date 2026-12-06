@@ -200,6 +200,17 @@ func _input(event: InputEvent) -> void:
 			return
 
 
+## Up / down held: the cursor keeps moving (MenuInput).
+func _process(delta: float) -> void:
+	if _done:
+		return
+	for press in _menu_input.held_repeats(delta):
+		for seat in _seats:
+			if seat["player"].device == press["device"]:
+				_handle(seat, press["intent"])
+				break
+
+
 func _handle(seat: Dictionary, intent: String) -> void:
 	if seat["cards"].is_empty():
 		return  # Nothing to pick.

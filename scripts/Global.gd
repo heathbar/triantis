@@ -160,6 +160,8 @@ var _music: AudioStreamPlayer
 func _ready() -> void:
 	_apply_base_resolution()
 	_setup_controller_ui_input()
+	# Held D-pad / stick up and down repeat in focus-navigated menus.
+	add_child(preload("res://scripts/ui/menu_repeat.gd").new())
 	load_settings()
 	dummy_squad = DummySquad.requested()
 	if dummy_squad:

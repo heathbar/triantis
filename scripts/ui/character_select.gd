@@ -606,6 +606,16 @@ func _refresh_dummy_button() -> void:
 
 
 func _process(delta: float) -> void:
+	# Up / down held repeats (MenuInput), unless something else has the
+	# input: the sandbox / modifiers screens, or the keyboard player typing.
+	if sandbox_editor or modifiers_menu:
+		menu_input.release_all()
+	else:
+		for press in menu_input.held_repeats(delta):
+			var idx := _slot_of(press["device"])
+			if press["device"] == Global.KEYBOARD and idx != -1 and slots[idx]["editing"]:
+				continue
+			_handle(press["device"], press["intent"])
 	if _dummy_wait > 0.0:
 		_dummy_wait -= delta
 		if _dummy_wait <= 0.0:
