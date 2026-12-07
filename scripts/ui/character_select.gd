@@ -18,6 +18,10 @@ extends Control
 ##   left closes it), Y / Start - done. The keyboard player can just type
 ##   (Backspace deletes, Enter / Escape is done) or click the keys.
 ## Names are remembered per device for the session (Global.player_names).
+## The last game's players come back joined when this screen opens (each in
+## the same slot on the same controller, with their class, skin and name;
+## not ready), as long as their controller is still connected
+## (Global.last_lineup).
 ##
 ## The mouse drives the keyboard player: click an empty slot to join it, click
 ## the arrows beside the name (or scroll) to change character, click the art
@@ -54,18 +58,28 @@ const BossTest := preload("res://scripts/waves/boss_test.gd")
 const DummySquad := preload("res://scripts/net/dummy_squad.gd")
 const ModifiersMenu := preload("res://scripts/ui/modifiers_menu.gd")
 const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
+const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 ## After starting a dummy squad, its button waits this long (seconds) for it
 ## to join before another can be added.
 const DUMMY_JOIN_WAIT := 4.0
 const EMPTY_COLOR := Color(0.18, 0.2, 0.18)
-## Slot cards are the title screen's wooden sign boards (the theme's
-## PanelContainer style); an empty slot's board is darker.
-const BOARD_COLOR := Color(0.37, 0.23, 0.12, 0.97)
-const EMPTY_BOARD_COLOR := Color(0.27, 0.17, 0.09, 0.9)
-const BORDER_IDLE := Color(0.22, 0.12, 0.05)
+## Slot cards are the title screen's stone tablets (the theme's
+## PanelContainer style, scripts/ui/stone_panel_style.gd); an empty slot's
+## is darker. A joined slot gets a rim in the character's colour, faint
+## (RIM_IDLE_ALPHA) until they're ready.
+const EMPTY_TINT := Color(0.75, 0.75, 0.75)
+## Cards' inner margin: clear of the tablet's raised border (6 texels = 30 UI
+## units) with room to spare. Widths grew by the extra margin so the
+## contents keep their room (four slots + gaps still fit the 2880 layout).
+const CARD_MARGIN := 56.0
+const SLOT_WIDTH := 660.0
+const SQUAD_WIDTH := 564.0
+const RIM_IDLE_ALPHA := 0.45
+## The name keyboard's key edges.
+const BORDER_IDLE := Color(0.08, 0.09, 0.09)
 ## Text outline, and the empty part of the attribute bars.
 const OUTLINE_COLOR := Color(0.2, 0.11, 0.04)
-const TRACK_COLOR := Color(0.17, 0.1, 0.05)
+const TRACK_COLOR := Color(0.11, 0.12, 0.12)
 const POSITIVE_COLOR := AttributeBar.POSITIVE_COLOR
 const NEGATIVE_COLOR := AttributeBar.NEGATIVE_COLOR
 ## The on-screen name keyboard, NAME_KEY_COLUMNS keys a row. Single
@@ -79,7 +93,9 @@ const NAME_KEYS := [
 ]
 const NAME_KEY_COLUMNS := 8
 const NAME_KEY_TEXT := {"space": "Spc", "case": "abc", "del": "Del", "done": "OK"}
-const NAME_KEY_COLOR := Color(0.24, 0.14, 0.07)
+## The bumper icons either side of the class tab (wave_summary.gd's TAB_MUTED).
+const TAB_MUTED := Color(0.55, 0.55, 0.55)
+const NAME_KEY_COLOR := Color(0.2, 0.21, 0.21)
 ## Besides letters and digits, what the keyboard player may type.
 const NAME_EXTRA_CHARS := " -_.'!"
 
@@ -117,14 +133,37 @@ func _ready() -> void:
 	resized.connect(_fit_background)
 	_fit_background()
 	MenuDecals.attach(background, 1)
+	StonePanelStyle.back_hint(hint_label)
 	for i in Global.MAX_PLAYERS:
 		slots.append({})
 		views.append(_build_slot_view(i))
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	if Squads.is_active():
 		_setup_squads()
+	_restore_lineup()
 	_build_back_button()
 	_refresh()
+	# Load the game while everyone picks, so beginning doesn't hitch.
+	Global.preload_game_scene()
+
+
+## Rejoins the last game's players (Global.last_lineup), not ready yet.
+func _restore_lineup() -> void:
+	var pads := Input.get_connected_joypads()
+	for p: Dictionary in Global.last_lineup:
+		var device := int(p.get("device", Global.KEYBOARD))
+		var slot := int(p.get("slot", -1))
+		var character := int(p.get("character", 0))
+		if slot < 0 or slot >= slots.size() or not slots[slot].is_empty() or _slot_of(device) != -1:
+			continue
+		if device != Global.KEYBOARD and device not in pads:
+			continue
+		if character < 0 or character >= Global.CHARACTERS.size() or not _is_offered(character):
+			continue
+		var player_name := str(p.get("name", Global.player_names.get(device, "")))
+		slots[slot] = {"device": device, "character": character,
+			"skin": posmod(int(p.get("skin", 0)), PlayerSkins.count()), "ready": false,
+			"name": player_name, "editing": false, "key": 0, "upper": true}
 
 
 ## Tile the grass over the whole screen at its in-game pixel size.
@@ -523,15 +562,20 @@ func _on_slot_mouse(event: InputEvent, i: int) -> void:
 	accept_event()
 
 
-## A click on the left / right third of the "<  Name  >" label changes
-## character, one on the art changes skin; anywhere else on the slot confirms.
+## A click on the LB / RB icon (or the left / right third of the class tab)
+## changes character, one on the art changes skin; anywhere else on the slot
+## confirms.
 func _name_click_intent(i: int) -> String:
 	if slots[i]["ready"]:
 		return "accept"
 	var mouse := get_global_mouse_position()
 	if views[i]["square"].get_global_rect().has_point(mouse):
 		return "down"
-	var rect: Rect2 = views[i]["name"].get_global_rect()
+	if views[i]["lb"].get_global_rect().has_point(mouse):
+		return "left"
+	if views[i]["rb"].get_global_rect().has_point(mouse):
+		return "right"
+	var rect: Rect2 = views[i]["class_tab"].get_global_rect()
 	if rect.has_point(mouse):
 		if mouse.x < rect.position.x + rect.size.x / 3.0:
 			return "left"
@@ -624,21 +668,19 @@ func _process(delta: float) -> void:
 
 # --- UI ---------------------------------------------------------------------
 
-## A wooden sign board for a slot or squad card (its own copy, so its
-## colours can change).
-func _board_style(margin: float) -> StyleBoxFlat:
-	var style: StyleBoxFlat = get_theme_stylebox("panel", "PanelContainer").duplicate()
-	style.bg_color = BOARD_COLOR
-	style.border_color = BORDER_IDLE
+## A stone tablet for a slot or squad card (its own copy, so its tint and
+## rim can change).
+func _board_style(margin: float) -> StonePanelStyle:
+	var style := get_theme_stylebox("panel", "PanelContainer").duplicate() as StonePanelStyle
 	style.set_content_margin_all(margin)
 	return style
 
 
 func _build_slot_view(i: int) -> Dictionary:
-	var style := _board_style(24)
+	var style := _board_style(CARD_MARGIN)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(600, 0)
+	panel.custom_minimum_size = Vector2(SLOT_WIDTH, 0)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -653,7 +695,27 @@ func _build_slot_view(i: int) -> Dictionary:
 	# The player's name (or P1..P4), then the class name and description,
 	# then the art.
 	var tag_label := _label(vbox, "", 44)
-	var name_label := _label(vbox, "", 64)
+	# The class as a tab between the bumper icons, on the character's colour
+	# (like the shop's tabs; one tab, as there's no room for them all).
+	var class_row := HBoxContainer.new()
+	class_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	class_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(class_row)
+	var lb := ButtonPrompts.label("{LB}", TAB_MUTED, 52)
+	class_row.add_child(lb)
+	var class_style := StyleBoxFlat.new()
+	class_style.set_corner_radius_all(10)
+	class_style.content_margin_left = 28
+	class_style.content_margin_right = 28
+	class_style.content_margin_top = 4
+	class_style.content_margin_bottom = 4
+	var class_tab := PanelContainer.new()
+	class_tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	class_tab.add_theme_stylebox_override("panel", class_style)
+	class_row.add_child(class_tab)
+	var name_label := _label(class_tab, "", 56)
+	var rb := ButtonPrompts.label("{RB}", TAB_MUTED, 52)
+	class_row.add_child(rb)
 	var blurb := _label(vbox, "", 32)
 	blurb.modulate = Color(1, 1, 1, 0.7)
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -740,21 +802,22 @@ func _build_slot_view(i: int) -> Dictionary:
 	return {
 		"style": style,
 		"tag": tag_label, "keyboard": keyboard, "keys": keys,
-		"square": square, "skin": skin_label, "name": name_label, "blurb": blurb, "gun": gun_label, "status": status,
+		"square": square, "skin": skin_label, "name": name_label, "class_tab": class_tab,
+		"class_style": class_style, "lb": lb, "rb": rb, "blurb": blurb, "gun": gun_label, "status": status,
 		"stats": stats, "bars": bars, "values": values,
 	}
 
 
 func _build_squad_view(squad: int) -> Dictionary:
 	var color: Color = Squads.SQUAD_COLORS[squad]
-	var style := _board_style(20)
+	var style := _board_style(CARD_MARGIN)
 	# Our own squad's card is tinted with its colour so it stands out.
 	if squad == Squads.my_squad():
-		style.bg_color = style.bg_color.lerp(color, 0.3)
-	style.border_color = color
+		style.tint = Color.WHITE.lerp(color, 0.3)
+	style.rim_color = color
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(500, 0)
+	panel.custom_minimum_size = Vector2(SQUAD_WIDTH, 0)
 	panel.add_theme_stylebox_override("panel", style)
 	squads_bar.add_child(panel)
 
@@ -827,13 +890,16 @@ func _refresh() -> void:
 			v["keyboard"].hide()
 			v["stats"].show()
 			v["name"].text = " "
+			v["class_style"].bg_color = Color.TRANSPARENT
+			v["lb"].hide()
+			v["rb"].hide()
 			v["blurb"].text = " "
 			v["gun"].text = " \n \n "
 			v["stats"].modulate.a = 0.0
 			ButtonPrompts.set_text(v["status"], "Press {A} to join")
 			v["status"].modulate = Color(1, 1, 1, 0.5)
-			v["style"].border_color = BORDER_IDLE
-			v["style"].bg_color = EMPTY_BOARD_COLOR
+			v["style"].rim_color = Color.TRANSPARENT
+			v["style"].tint = EMPTY_TINT
 			continue
 
 		var character: Dictionary = Global.CHARACTERS[s["character"]]
@@ -842,7 +908,13 @@ func _refresh() -> void:
 		var loadout := Global.loadout_for_character(s["character"])
 		var attrs: Dictionary = loadout["attributes"]
 		var locked := _is_locked(s["character"], i)
-		v["style"].bg_color = BOARD_COLOR
+		v["style"].tint = Color.WHITE
+		v["name"].text = class_data["name"]
+		v["class_style"].bg_color = Color(character["color"].darkened(0.45), 0.5 if locked else 1.0)
+		# The bumpers change class until the player's ready (or naming).
+		var picking: bool = not s["ready"] and not s["editing"]
+		v["lb"].visible = picking
+		v["rb"].visible = picking
 		v["blurb"].text = class_data["description"]
 		var gun := Guns.get_gun(loadout["gun"])
 		var melee := Melee.get_weapon(loadout["melee"])
@@ -874,21 +946,18 @@ func _refresh() -> void:
 		v["skin"].text = skin_name if s["ready"] or PlayerSkins.count() < 2 \
 			else "^  %s  v" % skin_name
 		if s["editing"]:
-			v["name"].text = class_data["name"]
 			ButtonPrompts.set_text(v["status"], "{Y} done")
 			v["status"].modulate = Color.WHITE
-			v["style"].border_color = BORDER_IDLE.lerp(character["color"], 0.4)
+			v["style"].rim_color = Color(character["color"], RIM_IDLE_ALPHA)
 		elif s["ready"]:
-			v["name"].text = class_data["name"]
 			v["status"].text = "READY!"
 			v["status"].modulate = character["color"]
-			v["style"].border_color = character["color"]
+			v["style"].rim_color = character["color"]
 		else:
-			v["name"].text = "<  %s  >" % class_data["name"]
 			ButtonPrompts.set_text(v["status"], "Taken" if locked
 				else ("{A} edit loadout" if _is_sandbox(s["character"]) else "{A} confirm"))
 			v["status"].modulate = Color(1, 0.4, 0.4) if locked else Color.WHITE
-			v["style"].border_color = BORDER_IDLE.lerp(character["color"], 0.4)
+			v["style"].rim_color = Color(character["color"], RIM_IDLE_ALPHA)
 
 	var hint := ""
 	if _all_ready() and Squads.is_active():

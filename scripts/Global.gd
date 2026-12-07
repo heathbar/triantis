@@ -107,6 +107,10 @@ const MODE_BRAID := "braid"
 ## Each entry: {"slot": int (0-3), "device": int, "character": int,
 ## "skin": int, "name": String ("" = none)}
 var players: Array[Dictionary] = []
+## The players of the last game started (as `players`), so character select
+## can put them back where they were (same slot, controller, class, skin and
+## name) when it next opens. This session only.
+var last_lineup: Array[Dictionary] = []
 
 ## Longest player name the character select lets anyone type.
 const MAX_NAME_LENGTH := 12
@@ -119,6 +123,8 @@ var player_names := {}
 static func player_label(slot: int, player_name: String) -> String:
 	return player_name if player_name != "" else "P%d" % (slot + 1)
 
+## Fades into the game scene (scripts/ui/scene_fade.gd).
+var scene_fade: CanvasLayer
 ## Mode of the next local game (MODE_STANDARD, MODE_CUSTOM, ...).
 var game_mode := MODE_STANDARD
 ## Settings of the next local (or hosted) custom game: see
@@ -162,6 +168,9 @@ func _ready() -> void:
 	_setup_controller_ui_input()
 	# Held D-pad / stick up and down repeat in focus-navigated menus.
 	add_child(preload("res://scripts/ui/menu_repeat.gd").new())
+	# Fades into the game, with its scene loaded in the background.
+	scene_fade = preload("res://scripts/ui/scene_fade.gd").new()
+	add_child(scene_fade)
 	load_settings()
 	dummy_squad = DummySquad.requested()
 	if dummy_squad:
@@ -609,8 +618,22 @@ func mode_name(mode: String) -> String:
 
 func start_game(chosen_players: Array[Dictionary]) -> void:
 	players = chosen_players
+	last_lineup.clear()
+	for p in chosen_players:
+		last_lineup.append(p.duplicate())
 	run_seed = Squads.run_seed if Squads.is_active() else randi()
-	get_tree().change_scene_to_file(BRAID_SCENE if current_mode() == MODE_BRAID else GAME_SCENE)
+	scene_fade.change_scene(game_scene())
+
+
+## The game scene for the current mode.
+func game_scene() -> String:
+	return BRAID_SCENE if current_mode() == MODE_BRAID else GAME_SCENE
+
+
+## Starts loading the current mode's game scene in the background (character
+## select does, so beginning doesn't hitch).
+func preload_game_scene() -> void:
+	scene_fade.preload_scene(game_scene())
 
 
 func go_to_title() -> void:

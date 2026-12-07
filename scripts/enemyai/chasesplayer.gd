@@ -21,6 +21,7 @@ const ELITE_DAMAGE := 2
 const EliteCrown := preload("res://scripts/enemyai/elite_crown.gd")
 const SleepMoon := preload("res://scripts/enemyai/sleep_moon.gd")
 const IceBlock := preload("res://scripts/enemyai/ice_block.gd")
+const InvisibilityCloak := preload("res://scripts/equipment/invisibility_cloak.gd")
 ## Tint while slowed (see apply_slow). Frozen solid (slowed to 0, the Freeze
 ## Ray) it isn't tinted: it sits in an ice cube (ice_block.gd) instead.
 const SLOW_TINT := Color(0.55, 0.8, 1.0)
@@ -186,6 +187,12 @@ var _stuck_want := 0.0
 ## Braid mode: damage it takes is multiplied by this (a Spotter's mark,
 ## scripts/class_mods/class_mod.gd). Always 1 in the arena game.
 var damage_taken_multiplier := 1.0
+## Where it last saw the player it was after, while that player is out of
+## sight (an Invisibility Cloak: scripts/equipment/invisibility_cloak.gd):
+## it walks there and then waits. INF: nowhere. _lost_marker is a top-level
+## child at that spot, for `steering` (which wants a Node2D).
+var _last_seen := Vector2.INF
+var _lost_marker: Node2D
 ## The hit flash material (made on the first hit) and its fade.
 var _flash_material: ShaderMaterial
 var _flash_tween: Tween
@@ -580,6 +587,12 @@ func _physics_process(delta: float) -> void:
 	_update_slow(delta)
 	var target := _pick_target()
 	walk_velocity = _desired_velocity(target, delta)
+	if target != null:
+		var is_player := target.is_in_group(&"players") or target.is_in_group(&"remote_players")
+		_last_seen = target.global_position if is_player else Vector2.INF
+	elif _last_seen != Vector2.INF and walk_velocity == Vector2.ZERO:
+		target = _lost_target()
+		walk_velocity = _walk_to(target)
 	velocity = walk_velocity
 
 	velocity += _knockback_velocity + _pull
@@ -687,6 +700,12 @@ func _track_stuck(target: Node2D, delta: float) -> void:
 ## it's after (`target` may be null). Subclasses override this for new
 ## behaviour; the default walks straight at the target.
 func _desired_velocity(target: Node2D, _delta: float) -> Vector2:
+	return _walk_to(target)
+
+
+## Walking straight at `target` (round walls with `steering`), stopping
+## within STOP_DISTANCE of it. Zero for null.
+func _walk_to(target: Node2D) -> Vector2:
 	if target == null:
 		return Vector2.ZERO
 	if global_position.distance_to(target.global_position) <= STOP_DISTANCE:
@@ -695,6 +714,20 @@ func _desired_velocity(target: Node2D, _delta: float) -> Vector2:
 	if steering.is_valid():
 		dir = steering.call(self, target)
 	return dir * speed * _slow_mult
+
+
+## Nobody it can see to go after: the spot it last saw someone (as a node, for
+## steering), or null once it's there (then it waits where it is).
+func _lost_target() -> Node2D:
+	if global_position.distance_to(_last_seen) <= STOP_DISTANCE:
+		_last_seen = Vector2.INF
+		return null
+	if _lost_marker == null:
+		_lost_marker = Node2D.new()
+		_lost_marker.top_level = true
+		add_child(_lost_marker)
+	_lost_marker.global_position = _last_seen
+	return _lost_marker
 
 
 ## Which way its sprite should face along x: -1 left, 1 right, 0 no clear
@@ -797,12 +830,16 @@ func _nearest_player() -> Node2D:
 
 
 ## "players" then "remote_players" (_group's), joined once per physics frame
-## for every enemy.
+## for every enemy, less anyone under an Invisibility Cloak (InvisibilityCloak.hides).
 func _chase_targets() -> Array:
 	var frame := Engine.get_physics_frames()
 	if frame != _chase_frame:
 		_chase_frame = frame
 		_chase_list = _group(&"players") + _group(&"remote_players")
+		var ghosts := _group(&"cloak_ghosts")
+		if not ghosts.is_empty() or not _group(&"cloaked").is_empty():
+			_chase_list = _chase_list.filter(func(p: Variant) -> bool:
+				return is_instance_valid(p) and not InvisibilityCloak.hides(p, ghosts))
 	return _chase_list
 
 
