@@ -19,7 +19,7 @@ LEGEND = {
     "w": (238, 236, 230),       # white
     "e": (26, 30, 46),          # eye / nose dark (just under outline)
     "y": (236, 184, 56),        # gold / amber
-    "h": (64, 48, 56),          # hat
+    "h": (46, 38, 48),          # hat (black felt tricorn)
     "r": (96, 58, 38),          # brown hair
     "m": (120, 76, 46),         # beard
     "l": (128, 78, 42),         # leather belt
@@ -40,20 +40,20 @@ LEGEND = {
 SKINS = {}
 
 SKINS["pirate"] = [
-    "....................",
-    ".......KKKKKK.......",
-    ".....KKhhhhhhKK.....",
-    "....KhhhhhhhhhhK....",
-    "...KhhhhhhhhhhhhK...",
-    ".KKKyyyyyyyyyyyyKKK.",
-    "KhhhKKKKKKKKKKKKhhhK",
-    ".KKKrrKcccccccKKKKK.",
-    "...KrrccccccccccK...",
-    "...KrrcKKKcccecK....",
-    "...KrrccKcccccccK...",
-    "...KrrcccKcccccK....",
-    "...KrrmmmmmmmmmK....",
-    "....KrKmmmmmmmK.....",
+    ".K................K.",
+    "KhK.....KKKK.....KhK",
+    "KhhK..KKhhhhKK..KhhK",
+    "KhhhKKhhhwwwhhKKhhhK",
+    ".KhhhhhhwewewhhhhhK.",
+    ".KhhhhhhhwhwhhhhhhK.",
+    "..KyyyyyyyyyyyyyyK..",
+    "...KrrKccccccccccK..",
+    "...KrrcKccccccccK...",
+    "...KrrccKKKccweccK..",
+    "...KrrccKKKcccccccK.",
+    "...KrrcccccccccccK..",
+    "...KrrmmmmmKKmmmmK..",
+    "....KrKmmmmmmmmmK...",
     "....KKAwmmmmmwAK....",
     "...KAAAwwwwwwwAAK...",
     "..KAAAawwwwwwwaAAK..",

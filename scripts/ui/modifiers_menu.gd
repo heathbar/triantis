@@ -23,19 +23,24 @@ const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const MenuDecals := preload("res://scripts/ui/menu_decals.gd")
 const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
 const MENU_THEME := preload("res://data/ui/menu_theme.tres")
+## BEGIN is a granite slab like the buttons (sunlit + gold rim under the cursor).
+const SlabStyle := preload("res://scripts/ui/slab_style.gd")
+## Tiles and the description are the theme's stone tablets.
+const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 
 ## true = begin the run with Global.campaign_modifiers; false = back.
 signal finished(confirmed: bool)
 
 const COLUMNS := 4
-const TILE_WIDTH := 360.0
+const TILE_WIDTH := 440.0
 const ICON_SIZE := 160.0
 const GRID_GAP := 28
-## Wooden boards, as on character select.
-const BOARD_COLOR := Color(0.37, 0.23, 0.12, 0.97)
-const OFF_BOARD_COLOR := Color(0.24, 0.15, 0.08, 0.95)
-const ON_BOARD_COLOR := Color(0.55, 0.36, 0.12, 0.98)
-const BORDER_IDLE := Color(0.22, 0.12, 0.05)
+## Inner margin of a tile and of the description: clear of the stone
+## tablet's raised border (6 texels = 30 UI units) with room to spare.
+const TILE_MARGIN := 52.0
+const DESC_MARGIN := 60.0
+## A modifier that's off is a darker tablet.
+const OFF_TINT := Color(0.62, 0.62, 0.62)
 const BORDER_ON := Color(1.0, 0.78, 0.3)
 const BORDER_CURSOR := Color.WHITE
 const OUTLINE_COLOR := Color(0.2, 0.11, 0.04)
@@ -53,7 +58,7 @@ var _column := 0
 var _menu_input := MenuInput.new()
 ## Per tile: {"style", "icon", "name", "score"}.
 var _tiles: Array[Dictionary] = []
-var _begin_style: StyleBoxFlat
+var _begin_style: SlabStyle
 var _desc_name: Label
 var _desc_blurb: Label
 var _desc_score: Label
@@ -202,7 +207,7 @@ func _build() -> void:
 
 	# The highlighted modifier's description.
 	var desc := PanelContainer.new()
-	desc.add_theme_stylebox_override("panel", _board_style(28))
+	desc.add_theme_stylebox_override("panel", _board_style(DESC_MARGIN))
 	desc.custom_minimum_size.x = COLUMNS * TILE_WIDTH + (COLUMNS - 1) * GRID_GAP
 	desc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vbox.add_child(desc)
@@ -223,18 +228,20 @@ func _build() -> void:
 	var begin_center := CenterContainer.new()
 	vbox.add_child(begin_center)
 	var begin := PanelContainer.new()
-	_begin_style = _board_style(16)
+	_begin_style = SlabStyle.make(SlabStyle.Look.NORMAL, 48, 20)
 	begin.add_theme_stylebox_override("panel", _begin_style)
-	begin.custom_minimum_size = Vector2(560, 0)
+	begin.custom_minimum_size = Vector2(560, 140)
 	begin.mouse_filter = Control.MOUSE_FILTER_STOP
 	begin.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	begin.gui_input.connect(_on_tile_mouse.bind(BraidModifiers.LIST.size()))
 	begin_center.add_child(begin)
 	var begin_label := _label(begin, "BEGIN", 64)
+	SlabStyle.style_label(begin_label)
 	begin_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var hint := ButtonPrompts.label("{A} toggle     Start: begin     {B} back", Color(1, 0.94, 0.8), 44, 10)
 	hint.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
+	StonePanelStyle.back_hint(hint)
 	vbox.add_child(hint)
 
 	var back := Button.new()
@@ -249,7 +256,7 @@ func _build() -> void:
 
 func _build_tile(parent: Node, i: int) -> Dictionary:
 	var m: Dictionary = BraidModifiers.LIST[i]
-	var style := _board_style(20)
+	var style := _board_style(TILE_MARGIN)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(TILE_WIDTH, 0)
 	panel.add_theme_stylebox_override("panel", style)
@@ -285,17 +292,14 @@ func _refresh() -> void:
 		var m: Dictionary = BraidModifiers.LIST[i]
 		var t := _tiles[i]
 		var on: bool = m["id"] in selected
-		var style: StyleBoxFlat = t["style"]
-		style.bg_color = ON_BOARD_COLOR if on else OFF_BOARD_COLOR
-		style.border_color = BORDER_CURSOR if i == cursor else (BORDER_ON if on else BORDER_IDLE)
-		style.set_border_width_all(10 if i == cursor else 6)
+		var style: StonePanelStyle = t["style"]
+		style.tint = Color.WHITE if on else OFF_TINT
+		style.rim_color = BORDER_CURSOR if i == cursor else (BORDER_ON if on else Color.TRANSPARENT)
 		t["icon"].modulate = Color.WHITE if on else OFF_ICON
 		t["name"].add_theme_color_override("font_color", GOLD if on else Color(0.75, 0.7, 0.62))
 		t["score"].modulate = Color(SCORE_COLOR, 1.0) if on else Color(1, 1, 1, 0.45)
 		t["score"].text = ("ON   " if on else "") + _score_text(m)
-	_begin_style.border_color = BORDER_CURSOR if cursor == n else BORDER_IDLE
-	_begin_style.set_border_width_all(10 if cursor == n else 6)
-	_begin_style.bg_color = BOARD_COLOR.lerp(Color(0.3, 0.55, 0.2), 0.5) if cursor == n else BOARD_COLOR
+	_begin_style.look = SlabStyle.Look.HOVER if cursor == n else SlabStyle.Look.NORMAL
 
 	if cursor < n:
 		var m: Dictionary = BraidModifiers.LIST[cursor]
@@ -319,10 +323,8 @@ static func _score_text(m: Dictionary) -> String:
 
 
 ## A wooden board for a tile or panel (its own copy, so its colours can change).
-func _board_style(margin: float) -> StyleBoxFlat:
-	var style: StyleBoxFlat = get_theme_stylebox("panel", "PanelContainer").duplicate()
-	style.bg_color = BOARD_COLOR
-	style.border_color = BORDER_IDLE
+func _board_style(margin: float) -> StonePanelStyle:
+	var style := get_theme_stylebox("panel", "PanelContainer").duplicate() as StonePanelStyle
 	style.set_content_margin_all(margin)
 	return style
 

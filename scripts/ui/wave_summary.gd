@@ -14,7 +14,7 @@ extends CanvasLayer
 ## scripts/ui/button_prompts.gd).
 ##
 ## Mouse: click the prompt to continue (only the prompt, so a held fire button
-## can't skip the screen); click the < / > arrows to flip end-of-run pages.
+## can't skip the screen); click a tab to flip end-of-run pages.
 ##
 ## End of the run with `high_scores` given: continuing opens the high score
 ## screen (high_score_screen.gd) first, and `continued` waits for that.
@@ -23,6 +23,7 @@ signal continued
 
 const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
+const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const HighScoreScreen := preload("res://scripts/ui/high_score_screen.gd")
@@ -48,7 +49,15 @@ const FINAL_COLUMNS := ["Player", "Kills", "Deaths", "Resources", "Score"]
 const FINAL_COLUMN_WIDTHS := [640, 220, 220, 320, 320]
 ## End-of-run page area height (fits the stats cards), so flipping between
 ## pages never moves the title.
+## Room between the stone box's edge and the screen inside it.
+const BOX_MARGIN := 64
 const FINAL_PAGE_HEIGHT := 1000
+## End-of-run tab bar, drawn like the shop's (shop.gd ROW_BG / MUTED): the open
+## tab on its colour (the squad's, else the title's), the rest dim.
+const TAB_BG := Color(0.12, 0.15, 0.12)
+const TAB_MUTED := Color(0.55, 0.55, 0.55)
+const TAB_FONT_SIZE := 48
+const TAB_NAMES := {Page.SCOREBOARD: "SCOREBOARD", Page.STATS: "STATS"}
 
 ## True: only B / Escape continues. Set before show_summary() / show_final().
 var back_only := false
@@ -69,9 +78,12 @@ var _page := 0
 var _progress := {}
 var _points_per_resource := 0.0
 var _bonus := 0
+## Squads game: whose pages are showing (the squad's name, in its colour).
 var _page_header: Label
-var _prev_arrow: Label
-var _next_arrow: Label
+## One per page, in _pages order.
+var _tabs: Array[PanelContainer] = []
+## The open tab's colour outside a squads game (the title's).
+var _tab_color := Color.WHITE
 var _table_holder: VBoxContainer
 var _tween: Tween
 var _menu := MenuInput.new()
@@ -163,28 +175,42 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 		_pages.append([i, Page.SCOREBOARD])
 		_pages.append([i, Page.STATS])
 	_bonus = bonus
+	_tab_color = title_color
 	var vbox := _build_frame(title, title_color, subtitle, 24)
 
-	# <    page name    >   (the arrows are clickable)
-	var header_row := HBoxContainer.new()
-	header_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	header_row.add_theme_constant_override("separation", 80)
-	vbox.add_child(header_row)
-	_prev_arrow = _clickable(_label("<", Color.WHITE, 72, 12), _flip.bind(-1))
-	header_row.add_child(_prev_arrow)
-	_page_header = _label("", Color.WHITE, 72, 12)
-	header_row.add_child(_page_header)
-	_next_arrow = _clickable(_label(">", Color.WHITE, 72, 12), _flip.bind(1))
-	header_row.add_child(_next_arrow)
+	# LB  [SCOREBOARD]  [STATS]  RB, like the shop's tab bar (tabs clickable).
+	# A squads game has a pair per squad, each pair a little apart.
+	var tab_bar := HBoxContainer.new()
+	tab_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	tab_bar.add_theme_constant_override("separation", 12)
+	vbox.add_child(tab_bar)
+	tab_bar.add_child(ButtonPrompts.label("{LB}", TAB_MUTED, 52))
+	for i in _pages.size():
+		if i > 0 and _pages[i][0] != _pages[i - 1][0]:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 28
+			tab_bar.add_child(gap)
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(10)
+		style.content_margin_left = 32
+		style.content_margin_right = 32
+		style.content_margin_top = 6
+		style.content_margin_bottom = 6
+		var tab := PanelContainer.new()
+		tab.add_theme_stylebox_override("panel", style)
+		tab.add_child(_label(TAB_NAMES[_pages[i][1]], Color.WHITE, TAB_FONT_SIZE, 8))
+		tab_bar.add_child(_clickable(tab, _show_page.bind(i)))
+		_tabs.append(tab)
+	tab_bar.add_child(ButtonPrompts.label("{RB}", TAB_MUTED, 52))
+	_page_header = _label("", Color.WHITE, 64, 12)
+	_page_header.visible = _squads.size() > 1 or _squads[0]["squad"] >= 0
+	vbox.add_child(_page_header)
 
 	# Top-aligned (not centred) so short pages sit just under the header.
 	_table_holder = VBoxContainer.new()
 	_table_holder.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_table_holder.custom_minimum_size.y = FINAL_PAGE_HEIGHT
 	vbox.add_child(_table_holder)
-
-	var hint := "scoreboard / stats" if _squads.size() == 1 else "more pages"
-	vbox.add_child(ButtonPrompts.label("{LB}{RB}  " + hint, HEADING_COLOR, 44, 10))
 
 	_add_prompt(vbox, prompt)
 	_show_page(0)
@@ -281,9 +307,14 @@ func _build_frame(title: String, title_color: Color, subtitle: String, separatio
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	# The whole screen sits in a dark stone box (the menus' board).
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", StonePanelStyle.make(BOX_MARGIN))
+	center.add_child(box)
+
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", separation)
-	center.add_child(vbox)
+	box.add_child(vbox)
 
 	vbox.add_child(_label(title, title_color, 200, 28))
 	if subtitle != "":
@@ -319,13 +350,19 @@ func _show_page(index: int) -> void:
 	var squad_i: int = _pages[index][0]
 	var kind: Page = _pages[index][1]
 	var squad: Dictionary = _squads[squad_i]
-	var page_name := "Scoreboard" if kind == Page.SCOREBOARD else "Player Stats"
 	if squad["squad"] >= 0:
-		_page_header.text = "%s Squad  -  %s  (%d / %d)" % [
-			squad["name"], page_name, index + 1, _pages.size()]
+		_page_header.text = "%s Squad" % squad["name"]
 		_page_header.add_theme_color_override("font_color", squad["color"])
-	else:
-		_page_header.text = "%s  (%d / %d)" % [page_name, index + 1, _pages.size()]
+	for t in _tabs.size():
+		var tab_squad: Dictionary = _squads[_pages[t][0]]
+		var color: Color = tab_squad["color"] if tab_squad["squad"] >= 0 else _tab_color
+		var active := t == index
+		var style := _tabs[t].get_theme_stylebox("panel") as StyleBoxFlat
+		# Squads: every tab keeps a dark shade of its squad's colour, so the
+		# pairs tell apart; otherwise the shop's dark row colour.
+		style.bg_color = color.darkened(0.45) if active \
+			else (color.darkened(0.8) if tab_squad["squad"] >= 0 else TAB_BG)
+		_tabs[t].modulate = Color.WHITE if active else Color(1, 1, 1, 0.55)
 
 	var results: Dictionary = squad["results"]
 	if results.is_empty():

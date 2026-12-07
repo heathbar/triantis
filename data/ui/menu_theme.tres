@@ -7,23 +7,48 @@
 [ext_resource type="Texture2D" uid="uid://3yoft8yiifig" path="res://assets/ui/grabber.png" id="5_grab"]
 [ext_resource type="Texture2D" uid="uid://d3oiotgak4rva" path="res://assets/ui/grabber_highlight.png" id="6_grab_hi"]
 [ext_resource type="Texture2D" uid="uid://dc0icgpx8ac1v" path="res://assets/ui/grabber_disabled.png" id="7_grab_dis"]
+[ext_resource type="Script" path="res://scripts/ui/slab_style.gd" id="8_slab"]
+[ext_resource type="Script" path="res://scripts/ui/stone_panel_style.gd" id="9_stone"]
 
-[sub_resource type="StyleBoxFlat" id="PlankDisabled"]
+[sub_resource type="StyleBox" id="Slab"]
+script = ExtResource("8_slab")
+look = 0
 content_margin_left = 48.0
 content_margin_top = 20.0
 content_margin_right = 48.0
 content_margin_bottom = 20.0
-bg_color = Color(0.4, 0.33, 0.27, 0.85)
-border_width_left = 10
-border_width_top = 10
-border_width_right = 10
-border_width_bottom = 10
-border_color = Color(0.25, 0.19, 0.14, 0.85)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-corner_detail = 1
+
+[sub_resource type="StyleBox" id="SlabHover"]
+script = ExtResource("8_slab")
+look = 1
+content_margin_left = 48.0
+content_margin_top = 20.0
+content_margin_right = 48.0
+content_margin_bottom = 20.0
+
+[sub_resource type="StyleBox" id="SlabPressed"]
+script = ExtResource("8_slab")
+look = 2
+content_margin_left = 48.0
+content_margin_top = 25.0
+content_margin_right = 48.0
+content_margin_bottom = 15.0
+
+[sub_resource type="StyleBox" id="SlabDisabled"]
+script = ExtResource("8_slab")
+look = 3
+content_margin_left = 48.0
+content_margin_top = 20.0
+content_margin_right = 48.0
+content_margin_bottom = 20.0
+
+[sub_resource type="StyleBox" id="SlabFocus"]
+script = ExtResource("8_slab")
+look = 4
+content_margin_left = 48.0
+content_margin_top = 20.0
+content_margin_right = 48.0
+content_margin_bottom = 20.0
 
 [sub_resource type="StyleBoxFlat" id="FocusRing"]
 draw_center = false
@@ -37,66 +62,6 @@ corner_radius_top_right = 16
 corner_radius_bottom_right = 16
 corner_radius_bottom_left = 16
 corner_detail = 1
-
-[sub_resource type="StyleBoxFlat" id="PlankHover"]
-content_margin_left = 48.0
-content_margin_top = 20.0
-content_margin_right = 48.0
-content_margin_bottom = 20.0
-bg_color = Color(0.7, 0.45, 0.24, 1)
-border_width_left = 10
-border_width_top = 10
-border_width_right = 10
-border_width_bottom = 10
-border_color = Color(1, 0.86, 0.5, 1)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-corner_detail = 1
-shadow_color = Color(0, 0, 0, 0.35)
-shadow_size = 1
-shadow_offset = Vector2(0, 14)
-
-[sub_resource type="StyleBoxFlat" id="PlankPressed"]
-content_margin_left = 48.0
-content_margin_top = 24.0
-content_margin_right = 48.0
-content_margin_bottom = 16.0
-bg_color = Color(0.46, 0.27, 0.13, 1)
-border_width_left = 10
-border_width_top = 10
-border_width_right = 10
-border_width_bottom = 10
-border_color = Color(1, 0.86, 0.5, 1)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-corner_detail = 1
-shadow_color = Color(0, 0, 0, 0.35)
-shadow_size = 1
-shadow_offset = Vector2(0, 4)
-
-[sub_resource type="StyleBoxFlat" id="Plank"]
-content_margin_left = 48.0
-content_margin_top = 20.0
-content_margin_right = 48.0
-content_margin_bottom = 20.0
-bg_color = Color(0.56, 0.34, 0.18, 1)
-border_width_left = 10
-border_width_top = 10
-border_width_right = 10
-border_width_bottom = 10
-border_color = Color(0.29, 0.16, 0.08, 1)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-corner_detail = 1
-shadow_color = Color(0, 0, 0, 0.35)
-shadow_size = 1
-shadow_offset = Vector2(0, 14)
 
 [sub_resource type="StyleBoxEmpty" id="CheckNormal"]
 content_margin_left = 24.0
@@ -139,7 +104,7 @@ corner_detail = 1
 [sub_resource type="StyleBoxFlat" id="Groove"]
 content_margin_top = 20.0
 content_margin_bottom = 20.0
-bg_color = Color(0.17, 0.1, 0.05, 1)
+bg_color = Color(0.11, 0.12, 0.12, 1)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -151,12 +116,12 @@ content_margin_left = 32.0
 content_margin_top = 12.0
 content_margin_right = 32.0
 content_margin_bottom = 12.0
-bg_color = Color(0.17, 0.1, 0.05, 1)
+bg_color = Color(0.11, 0.12, 0.12, 1)
 border_width_left = 8
 border_width_top = 12
 border_width_right = 8
 border_width_bottom = 6
-border_color = Color(0.12, 0.07, 0.03, 1)
+border_color = Color(0.07, 0.08, 0.08, 1)
 corner_radius_top_left = 12
 corner_radius_top_right = 12
 corner_radius_bottom_right = 12
@@ -168,32 +133,19 @@ content_margin_left = 32.0
 content_margin_top = 12.0
 content_margin_right = 32.0
 content_margin_bottom = 12.0
-bg_color = Color(0.17, 0.1, 0.05, 0.5)
+bg_color = Color(0.11, 0.12, 0.12, 0.5)
 corner_radius_top_left = 12
 corner_radius_top_right = 12
 corner_radius_bottom_right = 12
 corner_radius_bottom_left = 12
 corner_detail = 1
 
-[sub_resource type="StyleBoxFlat" id="Board"]
+[sub_resource type="StyleBox" id="Board"]
+script = ExtResource("9_stone")
 content_margin_left = 96.0
 content_margin_top = 56.0
 content_margin_right = 96.0
 content_margin_bottom = 64.0
-bg_color = Color(0.37, 0.23, 0.12, 0.97)
-border_width_left = 14
-border_width_top = 14
-border_width_right = 14
-border_width_bottom = 14
-border_color = Color(0.22, 0.12, 0.05, 1)
-corner_radius_top_left = 28
-corner_radius_top_right = 28
-corner_radius_bottom_right = 28
-corner_radius_bottom_left = 28
-corner_detail = 1
-shadow_color = Color(0, 0, 0, 0.35)
-shadow_size = 1
-shadow_offset = Vector2(0, 22)
 
 [resource]
 default_font_size = 72
@@ -206,12 +158,12 @@ Button/colors/font_outline_color = Color(0.2, 0.11, 0.04, 1)
 Button/colors/font_pressed_color = Color(1, 0.9, 0.7, 1)
 Button/constants/outline_size = 14
 Button/font_sizes/font_size = 80
-Button/styles/disabled = SubResource("PlankDisabled")
-Button/styles/focus = SubResource("FocusRing")
-Button/styles/hover = SubResource("PlankHover")
-Button/styles/hover_pressed = SubResource("PlankPressed")
-Button/styles/normal = SubResource("Plank")
-Button/styles/pressed = SubResource("PlankPressed")
+Button/styles/disabled = SubResource("SlabDisabled")
+Button/styles/focus = SubResource("SlabFocus")
+Button/styles/hover = SubResource("SlabHover")
+Button/styles/hover_pressed = SubResource("SlabPressed")
+Button/styles/normal = SubResource("Slab")
+Button/styles/pressed = SubResource("SlabPressed")
 CheckButton/colors/font_color = Color(1, 0.94, 0.8, 1)
 CheckButton/colors/font_disabled_color = Color(0.85, 0.8, 0.72, 0.5)
 CheckButton/colors/font_focus_color = Color(1, 0.98, 0.9, 1)

@@ -11,6 +11,7 @@ extends CanvasLayer
 signal continued
 
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
+const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const PlayerSkins := preload("res://scripts/player/player_skins.gd")
 const PlayerSprite := preload("res://scripts/player/player_sprite.gd")
@@ -53,9 +54,14 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	# The whole screen sits in a dark stone box (the menus' board).
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", StonePanelStyle.make(56))
+	center.add_child(box)
+
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 24)
-	center.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 12)
+	box.add_child(vbox)
 	vbox.add_child(_label("HIGH SCORES", TITLE_COLOR, 160, 24))
 	vbox.add_child(_label(subtitle, TEXT_COLOR, 64, 12))
 

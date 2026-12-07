@@ -59,6 +59,7 @@ const CLASSES := {
 	"soldier": {
 		"gun": "scrap_assault_rifle",
 		"melee": "scrap_knife",
+		"equipment": "air_strike",
 		"name": "Soldier",
 		"description": "Steady all-rounder",
 		"attributes": {
@@ -69,6 +70,7 @@ const CLASSES := {
 	"scavenger": {
 		"gun": "scrap_smg",
 		"melee": "scrap_machete",
+		"equipment": "dash_pack",
 		"name": "Scavenger",
 		"description": "Gathers far more resources",
 		"attributes": {
@@ -101,6 +103,7 @@ const CLASSES := {
 	"brawler": {
 		"gun": "scrap_shotgun",
 		"melee": "scrap_spiked_bat",
+		"equipment": "riot_shield",
 		"name": "Brawler",
 		"description": "Tough up close, weak at range",
 		"attributes": {
@@ -133,6 +136,7 @@ const CLASSES := {
 	"gunner": {
 		"gun": "scrap_minigun",
 		"melee": "scrap_knife",
+		"equipment": "land_mine",
 		"name": "Gunner",
 		"description": "Raw firepower, little else",
 		"attributes": {
@@ -158,6 +162,7 @@ const CLASSES := {
 	"duelist": {
 		"gun": "scrap_revolver",
 		"melee": "scrap_katana",
+		"equipment": "adrenaline_shot",
 		"name": "Duelist",
 		"description": "Quick blade, thin skin",
 		"attributes": {

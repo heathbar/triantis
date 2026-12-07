@@ -25,6 +25,8 @@ const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const ControlsMenu := preload("res://scripts/ui/controls_menu.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const MENU_THEME := preload("res://data/ui/menu_theme.tres")
+## The tabs are granite slabs like the buttons (sunlit + gold rim when open).
+const SlabStyle := preload("res://scripts/ui/slab_style.gd")
 ## Heading colour on the sign boards (as title_screen.gd ACCENT).
 const ACCENT := Color(1, 0.86, 0.5)
 const MUTED := Color(0.75, 0.7, 0.6)
@@ -50,7 +52,7 @@ var location := ""
 
 var _root: Control
 var _page := Page.MENU
-var _tab_styles: Array[StyleBoxFlat] = []
+var _tab_styles: Array[StyleBox] = []
 var _menu_page: Control
 var _stats_page: Control
 var _resume_button: Button
@@ -147,7 +149,7 @@ func _show_page(page: Page) -> void:
 	_menu_page.visible = page == Page.MENU
 	_stats_page.visible = page == Page.STATS
 	for i in _tab_styles.size():
-		_tab_styles[i].bg_color = Color(ACCENT, 0.9) if i == page else Color(0, 0, 0, 0.45)
+		(_tab_styles[i] as SlabStyle).look = SlabStyle.Look.HOVER if i == page else SlabStyle.Look.NORMAL
 	if page == Page.MENU:
 		_resume_button.grab_focus()
 	else:
@@ -296,12 +298,8 @@ func _build_tabs() -> Control:
 	bar.add_theme_constant_override("separation", 24)
 	bar.add_child(ButtonPrompts.label("{LB}", MUTED, 64))
 	for i in PAGE_NAMES.size():
-		var style := StyleBoxFlat.new()
-		style.set_corner_radius_all(16)
-		style.content_margin_left = 48
-		style.content_margin_right = 48
-		style.content_margin_top = 8
-		style.content_margin_bottom = 8
+		# 21 + 72pt text + 21 = 140, the slab's full height.
+		var style := SlabStyle.make(SlabStyle.Look.NORMAL, 48, 21)
 		_tab_styles.append(style)
 		var tab := PanelContainer.new()
 		tab.add_theme_stylebox_override("panel", style)
@@ -313,8 +311,7 @@ func _build_tabs() -> Control:
 		var label := Label.new()
 		label.text = PAGE_NAMES[i]
 		label.add_theme_font_size_override("font_size", 72)
-		label.add_theme_color_override("font_outline_color", Color.BLACK)
-		label.add_theme_constant_override("outline_size", 12)
+		SlabStyle.style_label(label)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tab.add_child(label)
 		bar.add_child(tab)
@@ -385,10 +382,15 @@ func _build_menu_page() -> Control:
 
 
 func _build_stats_page() -> Control:
+	# The theme's stone board, like the menu page.
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 32)
 	# Centred in the height it's padded to (_match_sizes).
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(vbox)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
@@ -400,7 +402,7 @@ func _build_stats_page() -> Control:
 		row.add_child(card)
 		_cards.append([player, card])
 	vbox.add_child(ButtonPrompts.label("{B} Resume", MUTED, 56, 10))
-	return vbox
+	return panel
 
 
 ## "Quit the game?" with Keep Playing (focused, so a stray A press is safe)

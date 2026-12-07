@@ -36,6 +36,8 @@ WALK_SKINS = ["chicken", "pickle", "astronaut", "girl", "pirate", "bunny", "cat"
               "hedgehog", "anime_girl", "raccoon"]
 # Regions smaller than this (px) stay flat instead of being shaded.
 MIN_SHADE = {"cat": 16}
+# Colours (RGB) that stay flat on a skin: small faces smudge when shaded.
+FLAT_TONES = {"pirate": {(240, 188, 150), (120, 76, 46)}}   # skin, beard
 FLAT = {"mario"}
 ALL_BASE3 = {"pacman", "harry_potter"}    # only dark green in the art, but it's the main colour
 FORM_CAP = {"pacman": 11.0}   # big round body: shade as one sphere          # flat colours on purpose: only rekey the green
@@ -176,6 +178,8 @@ def shade(name, a):
             reg = labels == i
             size = reg.sum()
             if size < MIN_SHADE.get(name, 7):  # eyes, buttons, muzzles: keep crisp
+                continue
+            if tuple(c[:3]) in FLAT_TONES.get(name, ()):
                 continue
             loc = form_light(reg, cap=2.0 if size < 40 else 3.0)
             val = 0.55 * glob + 0.45 * loc - 0.35 * (yfall - 0.5)
