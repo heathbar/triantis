@@ -1140,13 +1140,14 @@ func _records_high_scores() -> bool:
 
 func _end_prompt(button: String) -> String:
 	if not squads_game:
-		return "Press %s to return to menu" % button
+		return "Press %s to return to character select" % button
 	return "Press %s to return everyone to character select" % button if Squads.is_host() \
 		else "Waiting for the host...     {B} leave game"
 
 
-## The run is over: back to the title (alone), character select (squads,
-## the host decides), or for a strip test, round again.
+## The run is over: back to character select (alone; in squads, the host
+## decides and a joiner leaving goes to the title), or for a strip test,
+## round again.
 func _leave() -> void:
 	if squads_game:
 		if Squads.is_host():
@@ -1155,7 +1156,7 @@ func _leave() -> void:
 			Global.go_to_title()  # A joiner pressing back leaves the game.
 		return
 	if _debug.is_empty():
-		Global.go_to_title()
+		Global.go_to_character_select()
 		return
 	_write_debug_file(_debug)
 	get_tree().paused = false
@@ -1636,6 +1637,9 @@ func _update_camera(weight: float) -> void:
 			zoom = BraidTuning.VERTICAL_ZOOM
 			break
 	var pair := -1
+	# Progress along lane `pair` (a window in a vertical slice: lane pair + 1's
+	# runs ahead of it, BraidLevel.windows "shift").
+	var pair_x := x
 	for j in level.junctions:
 		if x < j["x0"] - ZOOM_LEAD or x >= j["x1"] + ZOOM_LEAD / 2.0:
 			continue
@@ -1648,9 +1652,11 @@ func _update_camera(weight: float) -> void:
 		var w := level.window_at(lane, x)
 		if not w.is_empty():
 			pair = w["pair"]
+			if lane == pair + 1:
+				pair_x = x - float(w["shift"])
 	if pair >= 0:
 		zoom = BraidTuning.ZOOM_OUT
-		target = level.point_at(pair, x, BraidTuning.BAND_HEIGHT)
+		target = level.point_at(pair, pair_x, BraidTuning.BAND_HEIGHT)
 	elif not watched and _anyone_mounted():
 		# Someone of ours on a turret: zoomed out to show the lane it fires
 		# into too, but centred on the squad (no lead: nobody's moving).

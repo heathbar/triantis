@@ -43,7 +43,18 @@ const SHAKE_RATE := 14.0
 ## How fast it turns to face its charge / rights itself (radians per second).
 const TURN_SPEED := 30.0
 const UPRIGHT_SPEED := 10.0
-const LANE_COLOR := Color(1.0, 0.95, 0.5, 0.18)
+## The warning strip (pixel-art/charger-lane): a faint red wash, shaped like
+## one long chevron, with glowing red chevrons running down it, faster (and
+## the wash a little stronger) once its aim locks.
+const LANE_COLOR := Color(1.0, 0.3, 0.2, 0.12)
+const LANE_LOCKED_COLOR := Color(1.0, 0.3, 0.2, 0.2)
+const CHEVRON := preload("res://assets/misc/charger_chevron.png")
+## Pixels between chevrons, and how fast they run (pixels per second).
+const CHEVRON_GAP := 30.0
+const CHEVRON_SPEED := 90.0
+const CHEVRON_LOCKED_SPEED := 220.0
+## Chevrons fade in over this many pixels at each end of the lane.
+const CHEVRON_FADE := 24.0
 ## Aim is sent to mirrors as one of this many directions (see net_state).
 const AIM_STEPS := 64
 ## The default (meadow) ram: walk frames, charge frames, and the dust it
@@ -194,6 +205,7 @@ func _process(delta: float) -> void:
 	var shake := 0.0
 	if _phase == Phase.WINDUP:
 		_blink += delta
+		queue_redraw()  # The chevrons run down the lane.
 		# Flashes, faster once its aim is locked.
 		var rate := 0.08 if (is_mirror or _timer <= AIM_LOCK) else 0.16
 		_sprite.self_modulate = WINDUP_COLOR if fmod(_blink, rate * 2.0) < rate else _sprite_color
@@ -282,12 +294,32 @@ func _kick_up_dust() -> void:
 	tween.tween_callback(dust.queue_free)
 
 
-## While winding up: the lane it's about to charge down.
+## While winding up: the lane it's about to charge down (see LANE_COLOR).
 func _draw() -> void:
 	if _phase != Phase.WINDUP:
 		return
-	var width := half_extent() * 2.0 / maxf(absf(scale.x), 0.01)
-	var length := CHARGE_DISTANCE / maxf(absf(scale.x), 0.01)
-	draw_set_transform(Vector2.ZERO, _aim.angle() - rotation, Vector2.ONE)
-	draw_rect(Rect2(0.0, -width / 2.0, length, width), LANE_COLOR)
+	var inv := 1.0 / maxf(absf(scale.x), 0.01)
+	var width := roundf(half_extent() * 2.0 * inv)
+	var length := CHARGE_DISTANCE * inv
+	var locked := is_mirror or _timer <= AIM_LOCK
+	var half := width / 2.0
+	var angle := _aim.angle() - rotation
+	draw_set_transform(Vector2.ZERO, angle, Vector2.ONE)
+	# The wash is one long chevron: pointed at the far end, notched at the
+	# near end, its corners cut at 45 degrees like the chevrons.
+	var wash := PackedVector2Array([
+		Vector2(0.0, -half), Vector2(length - half, -half), Vector2(length, 0.0),
+		Vector2(length - half, half), Vector2(0.0, half), Vector2(half, 0.0),
+	])
+	draw_colored_polygon(wash, LANE_LOCKED_COLOR if locked else LANE_COLOR)
+	# Chevrons, scrolling from the charger out to the end of the lane.
+	var speed := CHEVRON_LOCKED_SPEED if locked else CHEVRON_SPEED
+	var size := Vector2(CHEVRON.get_size())
+	var x := fposmod(_blink * speed, CHEVRON_GAP)
+	while x < length:
+		var fade := clampf(minf(x, length - x) / CHEVRON_FADE, 0.0, 1.0)
+		if fade > 0.0:
+			draw_texture(CHEVRON, Vector2(roundf(x - size.x / 2.0), -floorf(size.y / 2.0)),
+					Color(1.0, 1.0, 1.0, fade))
+		x += CHEVRON_GAP
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

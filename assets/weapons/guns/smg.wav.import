@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://ccdkltncfundh"
-path="res://.godot/imported/gunshot.wav-0f4db58077b650884b43c631c5da781f.sample"
+uid="uid://cuv4bkh8adfc2"
+path="res://.godot/imported/smg.wav-886eac1f393dfd416bb2a641e51c596c.sample"
 
 [deps]
 
-source_file="res://assets/weapons/guns/gunshot.wav"
-dest_files=["res://.godot/imported/gunshot.wav-0f4db58077b650884b43c631c5da781f.sample"]
+source_file="res://assets/weapons/guns/smg.wav"
+dest_files=["res://.godot/imported/smg.wav-886eac1f393dfd416bb2a641e51c596c.sample"]
 
 [params]
 

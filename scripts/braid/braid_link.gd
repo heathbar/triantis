@@ -17,9 +17,8 @@ extends Node2D
 ## kill; the drops fall in the game the enemy was in (ours, for our enemies).
 ##
 ## Pickups: every pickup that drops in our game is sent to everyone, and each
-## other game shows a copy (a mirror, scripts/resource_pickup.gd). Only the
-## squad it dropped for may take it for its first CLAIM_TIME seconds; after
-## that, anyone. We own ours and settle who gets each one: the first squad to
+## other game shows a copy (a mirror, scripts/resource_pickup.gd) that anyone
+## may take straight away. We own ours and settle who gets each one: the first squad to
 ## catch it (with its magnet, or by touch) gets it, we tell everyone who did,
 ## and every other copy disappears. Our tide and our end-of-segment sweep only
 ## act on ours, and we tell the others when they do.

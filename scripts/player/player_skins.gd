@@ -58,6 +58,18 @@ const SKINS := [
 		"walk": preload("res://assets/player/anime_girl_walk.png")},
 	{"name": "Raccoon", "texture": preload("res://assets/player/raccoon.png"),
 		"walk": preload("res://assets/player/raccoon_walk.png")},
+	{"name": "Knight", "texture": preload("res://assets/player/knight.png"),
+		"walk": preload("res://assets/player/knight_walk.png")},
+	{"name": "Trooper", "texture": preload("res://assets/player/trooper.png"),
+		"walk": preload("res://assets/player/trooper_walk.png")},
+	{"name": "Rogue", "texture": preload("res://assets/player/rogue.png"),
+		"walk": preload("res://assets/player/rogue_walk.png")},
+	{"name": "Adventurer", "texture": preload("res://assets/player/adventurer.png"),
+		"walk": preload("res://assets/player/adventurer_walk.png")},
+	{"name": "Army", "texture": preload("res://assets/player/army.png"),
+		"walk": preload("res://assets/player/army_walk.png")},
+	{"name": "Biker", "texture": preload("res://assets/player/biker.png"),
+		"walk": preload("res://assets/player/biker_walk.png")},
 ]
 
 ## texture -> Rect2 of its opaque pixels (see art_rect()). 

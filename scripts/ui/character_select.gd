@@ -41,6 +41,12 @@ extends Control
 ## top; the host (always Alpha) starts once every squad is ready. While
 ## Global.sandbox_enabled() the host also gets a "+ Dummy squad" button, for
 ## testing alone (scripts/net/dummy_squad.gd).
+##
+## While Global.sandbox_enabled() there's also a "+ NPC player" button: it
+## fills the next free slot with an NPC teammate (scripts/player/player_bot.gd),
+## ready at once. Click an NPC's slot to change its character (the wheel
+## too), right-click it to remove it. NPCs come back with the line-up like
+## anyone else, and a run with one doesn't go in the high score tables.
 
 const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const CharacterClasses := preload("res://scripts/character_classes.gd")
@@ -56,6 +62,7 @@ const MenuDecals := preload("res://scripts/ui/menu_decals.gd")
 const SandboxEditor := preload("res://scripts/ui/sandbox_editor.gd")
 const BossTest := preload("res://scripts/waves/boss_test.gd")
 const DummySquad := preload("res://scripts/net/dummy_squad.gd")
+const PlayerBot := preload("res://scripts/player/player_bot.gd")
 const ModifiersMenu := preload("res://scripts/ui/modifiers_menu.gd")
 const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
@@ -127,6 +134,8 @@ var modifiers_menu: Control
 var dummy_button: Button
 var _dummy_wait := 0.0
 var _squads_before_dummy := 0
+## With the sandbox on: the "+ NPC player" button (else null).
+var npc_button: Button
 
 
 func _ready() -> void:
@@ -142,6 +151,8 @@ func _ready() -> void:
 		_setup_squads()
 	_restore_lineup()
 	_build_back_button()
+	if Global.sandbox_enabled():
+		_build_npc_button()
 	_refresh()
 	# Load the game while everyone picks, so beginning doesn't hitch.
 	Global.preload_game_scene()
@@ -156,14 +167,17 @@ func _restore_lineup() -> void:
 		var character := int(p.get("character", 0))
 		if slot < 0 or slot >= slots.size() or not slots[slot].is_empty() or _slot_of(device) != -1:
 			continue
-		if device != Global.KEYBOARD and device not in pads:
+		var bot: bool = p.get("bot", false)
+		if bot and not Global.sandbox_enabled():
+			continue
+		if device != Global.KEYBOARD and device not in pads and not bot:
 			continue
 		if character < 0 or character >= Global.CHARACTERS.size() or not _is_offered(character):
 			continue
 		var player_name := str(p.get("name", Global.player_names.get(device, "")))
 		slots[slot] = {"device": device, "character": character,
-			"skin": posmod(int(p.get("skin", 0)), PlayerSkins.count()), "ready": false,
-			"name": player_name, "editing": false, "key": 0, "upper": true}
+			"skin": posmod(int(p.get("skin", 0)), PlayerSkins.count()), "ready": bot,
+			"name": player_name, "editing": false, "key": 0, "upper": true, "bot": bot}
 
 
 ## Tile the grass over the whole screen at its in-game pixel size.
@@ -476,7 +490,7 @@ func _start_game() -> void:
 		var s := slots[i]
 		if not s.is_empty():
 			chosen.append({"slot": i, "device": s["device"], "character": s["character"],
-				"skin": s["skin"], "name": s["name"]})
+				"skin": s["skin"], "name": s["name"], "bot": s.get("bot", false)})
 	Global.start_game(chosen)
 
 
@@ -527,6 +541,10 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 func _on_slot_mouse(event: InputEvent, i: int) -> void:
 	if not (event is InputEventMouseButton and event.pressed):
+		return
+	if slots[i].get("bot", false):
+		_on_npc_mouse(event, i)
+		accept_event()
 		return
 	var kb := Global.KEYBOARD
 	var own := _slot_of(kb)
@@ -624,10 +642,79 @@ func _build_dummy_button() -> void:
 	dummy_button.anchor_right = 1.0
 	dummy_button.offset_left = -520
 	dummy_button.offset_right = -40
-	dummy_button.offset_top = 40
-	dummy_button.offset_bottom = 140
+	# (Under the "+ NPC player" button.)
+	dummy_button.offset_top = 160
+	dummy_button.offset_bottom = 260
 	dummy_button.pressed.connect(_add_dummy_squad)
 	add_child(dummy_button)
+
+
+## Testing: fills the next free slot with an NPC teammate
+## (scripts/player/player_bot.gd).
+func _build_npc_button() -> void:
+	npc_button = Button.new()
+	npc_button.text = "+ NPC player"
+	npc_button.tooltip_text = "Testing: add a computer-controlled teammate. Click its slot to change its character, right-click to remove it."
+	npc_button.focus_mode = Control.FOCUS_NONE
+	npc_button.add_theme_font_size_override("font_size", 48)
+	npc_button.custom_minimum_size = Vector2(480, 100)
+	npc_button.anchor_left = 1.0
+	npc_button.anchor_right = 1.0
+	npc_button.offset_left = -520
+	npc_button.offset_right = -40
+	npc_button.offset_top = 40
+	npc_button.offset_bottom = 140
+	npc_button.pressed.connect(_add_npc)
+	add_child(npc_button)
+
+
+func _add_npc() -> void:
+	for i in slots.size():
+		if not slots[i].is_empty():
+			continue
+		var device := PlayerBot.device_for(i)
+		# Start just before the first character nobody's showing.
+		var taken := []
+		for other in slots:
+			if not other.is_empty():
+				taken.append(other["character"])
+		var first := 0
+		for c in Global.CHARACTERS.size():
+			if c not in taken and not _is_sandbox(c):
+				first = c
+				break
+		slots[i] = {"device": device, "character": first - 1, "skin": 0, "ready": false,
+			"name": "NPC %d" % (i + 1), "editing": false, "key": 0, "upper": true, "bot": true}
+		_cycle_npc(i, 1)
+		break
+	_refresh()
+
+
+## Moves NPC slot `i` on to the next character nobody's confirmed (never the
+## sandbox one: it needs its loadout set by hand), ready.
+func _cycle_npc(i: int, dir: int) -> void:
+	var s := slots[i]
+	s["ready"] = false
+	var c: int = s["character"]
+	for _k in Global.CHARACTERS.size():
+		c = posmod(c + dir, Global.CHARACTERS.size())
+		if not _is_sandbox(c) and not _is_locked(c, i):
+			break
+	s["character"] = c
+	s["ready"] = true
+
+
+func _on_npc_mouse(event: InputEventMouseButton, i: int) -> void:
+	match event.button_index:
+		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_RIGHT:
+			_cycle_npc(i, 1)
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_LEFT:
+			_cycle_npc(i, -1)
+		MOUSE_BUTTON_RIGHT:
+			slots[i] = {}
+		_:
+			return
+	_refresh()
 
 
 func _add_dummy_squad() -> void:
@@ -875,6 +962,8 @@ func _refresh() -> void:
 	if Squads.is_active():
 		_refresh_squads()
 	_refresh_dummy_button()
+	if npc_button:
+		npc_button.disabled = _joined_count() >= slots.size()
 	var test_name := _boss_test_name()
 	if not Squads.is_active():
 		heading_label.text = "Boss Test  -  %s" % test_name if test_name != "" \
@@ -949,6 +1038,10 @@ func _refresh() -> void:
 			ButtonPrompts.set_text(v["status"], "{Y} done")
 			v["status"].modulate = Color.WHITE
 			v["style"].rim_color = Color(character["color"], RIM_IDLE_ALPHA)
+		elif s.get("bot", false):
+			v["status"].text = "NPC READY"
+			v["status"].modulate = character["color"]
+			v["style"].rim_color = character["color"]
 		elif s["ready"]:
 			v["status"].text = "READY!"
 			v["status"].modulate = character["color"]

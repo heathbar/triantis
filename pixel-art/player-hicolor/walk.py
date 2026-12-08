@@ -31,6 +31,12 @@ CONFIG = {
     "hedgehog": {"mode": "legs", "hip": 23, "split": 11, "stride": 1},
     "anime_girl": {"mode": "legs", "hip": 27, "split": 9, "stride": 1},
     "raccoon": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
+    "knight": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
+    "trooper": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
+    "rogue": {"mode": "legs", "hip": 24, "split": 10, "stride": 1},
+    "adventurer": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
+    "army": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
+    "biker": {"mode": "legs", "hip": 23, "split": 11, "stride": 1},
 }
 
 

@@ -15,6 +15,7 @@ extends Node2D
 ## spawn_enemy_at(), squad_failed_objective().
 
 const PLAYER_SCENE := preload("res://scenenodethings/player.tscn")
+const PlayerBot := preload("res://scripts/player/player_bot.gd")
 const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
@@ -206,7 +207,8 @@ func score_multiplier() -> float:
 ## Whether this run's scores go in the local high score tables
 ## (scripts/high_scores.gd). Test runs (Boss Test, strip tests) say no.
 func _records_high_scores() -> bool:
-	return not Global.dummy_squad
+	return not Global.dummy_squad \
+		and not Global.players.any(func(p: Dictionary) -> bool: return p.get("bot", false))
 
 
 ## One of our players killed one of our enemies at `at` (after the points and
@@ -266,6 +268,9 @@ func _spawn_players(bounds: Rect2) -> void:
 		player.player_name = p.get("name", "")
 		player.device = p["device"]
 		player.dummy = Global.dummy_squad
+		if p.get("bot", false):
+			player.bot = PlayerBot.new()
+			player.add_child(player.bot)
 		var character: Dictionary = Global.CHARACTERS[p["character"]]
 		player.color = character["color"]
 		player.skin = p.get("skin", 0)
