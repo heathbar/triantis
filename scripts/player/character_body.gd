@@ -114,8 +114,8 @@ const SLOW_SWING_SOUNDS: Array[AudioStream] = [
 	preload("res://assets/weapons/melee/melee-whoosh-10.ogg"),
 ]
 const QUICK_SWING_INTERVAL := 0.55
-## Swing sounds play at this fraction of the Effects volume (like gun shots,
-## player_gun.gd SOUND_VOLUME).
+## Swing sounds play at this fraction of the Effects volume (gun shots set
+## theirs per gun: player_gun.gd SHOT_SOUNDS).
 const SWING_VOLUME := 0.2
 ## Overlapping swing sounds allowed (a chainsaw swings every 0.12s).
 const SWING_POLYPHONY := 3
@@ -271,6 +271,10 @@ var _equipment_trigger_down := false
 var _recoil_velocity := Vector2.ZERO
 ## Draws the heat bar (guns that overheat).
 var _heat_bar: Node2D
+## The heat the bar and gun tint last showed. (Shots add heat before
+## _update_heat runs, so it compares against this, not the frame's start:
+## else the bar sat still while heating up and only moved cooling down.)
+var _shown_heat := 0.0
 ## Which way the next swing sweeps; flips every swing.
 var _swing_clockwise := true
 var _death_marker: Node2D
@@ -308,6 +312,10 @@ var mount: Node = null
 ## joins the tree): nothing hurts it, and walls and enemies don't stop it (so
 ## the Campaign's tide can always push it along).
 var dummy := false
+## An NPC teammate driving this player (scripts/player/player_bot.gd, a child
+## of it; testing only), or null. Its move / aim / melee / interact replace
+## the controller's.
+var bot: Node = null
 ## Thrown through the air (the Vault blasting players out of its wall,
 ## scripts/bosses/vault.gd), or empty: {"from", "to", "time", "left",
 ## "height"}. Set it with toss().
@@ -452,7 +460,6 @@ func _physics_process(delta: float) -> void:
 ## has overheated, see overheat_lockout) and updates the heat bar and tint.
 ## Heat itself is added per shot, in _shoot().
 func _update_heat(delta: float, firing: bool) -> void:
-	var was := heat
 	if overheat_time <= 0.0:
 		heat = 0.0
 		overheated = false
@@ -461,7 +468,8 @@ func _update_heat(delta: float, firing: bool) -> void:
 		overheated = heat > 0.0
 	elif not firing:
 		heat = maxf(heat - delta / HEAT_COOL_TIME, 0.0)
-	if heat != was or overheated:
+	if heat != _shown_heat or overheated:
+		_shown_heat = heat
 		_heat_bar.queue_redraw()
 		gun_sprite.self_modulate = Color.WHITE.lerp(HOT_GUN_COLOR, heat)
 
@@ -515,7 +523,7 @@ func _is_my_press(event: InputEvent, action: StringName) -> bool:
 ## Controllers: pulling the left trigger uses the equipment, once per pull
 ## (it has to come back past EQUIPMENT_TRIGGER_RELEASE before it fires again).
 func _poll_equipment_trigger() -> void:
-	if device == Global.KEYBOARD:
+	if device == Global.KEYBOARD or bot:  # (an NPC uses it itself)
 		return
 	var pull := Input.get_joy_axis(device, JOY_AXIS_TRIGGER_LEFT)
 	if _equipment_trigger_down:
@@ -539,6 +547,8 @@ func _code_button(event: InputEvent) -> String:
 ## True while this player holds their interact button: X on their
 ## controller, E on the keyboard (Braid's airstrike pads and turrets).
 func interact_held() -> bool:
+	if bot:
+		return bot.interact
 	if device == Global.KEYBOARD:
 		return Input.is_action_pressed(&"interact")
 	return Input.is_joy_button_pressed(device, JOY_BUTTON_X)
@@ -547,6 +557,8 @@ func interact_held() -> bool:
 ## True while this player holds their "drop" button: B on their controller,
 ## Q on the keyboard (also how they get off a Braid turret).
 func drop_held() -> bool:
+	if bot:
+		return false
 	if device == Global.KEYBOARD:
 		return Input.is_action_pressed(&"drop")
 	return Input.is_joy_button_pressed(device, JOY_BUTTON_B)
@@ -827,6 +839,8 @@ func _stay_on_screen(from: Vector2) -> void:
 ## Returns a unit vector to face/shoot along, or Vector2.ZERO when not shooting.
 ## Keyboard players shoot toward the mouse while it's held.
 func _read_aim() -> Vector2:
+	if bot:
+		return bot.aim
 	if device == Global.KEYBOARD:
 		# The world is drawn in the game's pixel-art view (game_base.gd), so ask it.
 		var mouse := game.world_mouse_position() if game else get_global_mouse_position()
@@ -887,6 +901,8 @@ func muzzle_position(direction: Vector2) -> Vector2:
 ## the keyboard player). Holding it swings again each time the weapon is
 ## ready, so tapping can't swing any faster.
 func _melee_held() -> bool:
+	if bot:
+		return bot.melee
 	if device == Global.KEYBOARD:
 		# Space picks the Vault's lock instead.
 		if keypad != null and is_instance_valid(keypad) \
@@ -1345,6 +1361,8 @@ func _die(hit_position: Vector2) -> void:
 
 
 func _read_direction() -> Vector2:
+	if bot:
+		return bot.move
 	if device == Global.KEYBOARD:
 		return Input.get_vector("left", "right", "up", "down")
 

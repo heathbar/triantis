@@ -14,6 +14,10 @@ const WARNING := 0.9
 const BOMB_GAP := 0.08
 ## The line starts this far in front of the player.
 const START_OFFSET := 40.0
+## The big blast sound (the bomber's, as on Campaign airstrike pads), played
+## on every other bomb so the run doesn't stack into a roar.
+const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.ogg")
+const BLAST_VOLUME := 0.3
 
 ## Where each bomb lands (world), in order.
 var _targets: Array[Vector2] = []
@@ -52,6 +56,7 @@ func apply_ghost_setup(setup: Dictionary) -> void:
 func _ghost_tick(delta: float) -> void:
 	_clock += delta
 	while _dropped < _targets.size() and _clock >= WARNING + _dropped * BOMB_GAP:
+		_blast_sound()
 		_dropped += 1
 	queue_redraw()
 
@@ -60,11 +65,18 @@ func _tick(delta: float) -> void:
 	_clock += delta
 	while _dropped < _targets.size() and _clock >= WARNING + _dropped * BOMB_GAP:
 		explode(_targets[_dropped], stats["radius"], int(stats["damage"]), stats.get("knockback", 0.0))
+		_blast_sound()
 		_dropped += 1
 	if _dropped >= _targets.size():
 		expire()
 		return
 	queue_redraw()
+
+
+## Bomb `_dropped` just landed: every other one (the first included) booms.
+func _blast_sound() -> void:
+	if _dropped % 2 == 0:
+		Global.play_sfx(BLAST_SOUND, BLAST_VOLUME)
 
 
 func _draw() -> void:

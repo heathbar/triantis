@@ -6,6 +6,7 @@ Original characters: pirate, bunny (sporty, hoodie), cat, hedgehog
 (goggles + scarf), anime girl (school uniform, long skirt), raccoon (mechanic).
 """
 import os
+import sys
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +36,17 @@ LEGEND = {
     "N": (48, 50, 92),          # navy hair
     "k": (56, 50, 66),          # dark stockings
     "S": (176, 182, 196),       # steel
+    "t": (112, 118, 134),       # dark steel
+    "u": (64, 66, 82),          # undersuit (dark grey-blue)
+    "H": (172, 74, 46),         # auburn hair
+    "T": (198, 164, 112),       # tan (bush hat)
+    "q": (150, 126, 92),        # khaki trousers
+    "L": (54, 48, 58),          # black leather
+    "d": (72, 98, 150),         # denim
+    "D": (74, 56, 70),          # shadow inside a hood
+    "z": (190, 146, 116),       # stubble
+    "Z": (150, 150, 156),       # grey whiskers
+    "j": (78, 92, 128),         # mirrored sunglass lens
 }
 
 SKINS = {}
@@ -240,10 +252,224 @@ SKINS["raccoon"] = [
 ]
 
 
+SKINS["knight"] = [
+    "......KKK...........",
+    ".....KAAAK..........",
+    "....KAAaAAK.........",
+    "...KAAaKKKKKK.......",
+    "..KAAaKSSSSSSKK.....",
+    "..KAaKSSSSSSSSSK....",
+    "..KAKSSSSSSSSSSSK...",
+    "...KSSSSSSttttttttK.",
+    "...KSSSSSSSKeeeeeK..",
+    "...KSSSSSSSttttttK..",
+    "...KSSSSSSSSSeSeSK..",
+    "...KSSSSSSSSSSSSSK..",
+    "....KSSSSSSSSSSSK...",
+    "....KKKSSSSSSSKKK...",
+    "...KSSSKKKKKKKSSSK..",
+    "..KSSSSKAAAAAKSSSSK.",
+    "..KSSSKAAAyAAAKSSSK.",
+    "..KgKAAAyyyyyAAAKgK.",
+    "..KgKAAAAAyAAAAAKgK.",
+    "..KgKAAAAAyAAAAAKgK.",
+    "..KSKlllllyllllllKSK",
+    "..KSKAAAAAAAAAAAKSK.",
+    "..KKKAAAAAKAAAAAKKK.",
+    "....KAAAAKgKAAAAK...",
+    "....KKAAAKgKAAAKK...",
+    "......KSSSKSSSK.....",
+    "......KSSSKSSSK.....",
+    "......KStSKStSK.....",
+    "......KSSSKSSSK.....",
+    ".....KSSSSKSSSSK....",
+    ".....KttttKtttttK...",
+    ".....KKKKKKKKKKKK...",
+]
+
+SKINS["trooper"] = [
+    "...K................",
+    "...SK..KKKKK........",
+    "...SKKKAAAAAKK......",
+    "...KAAAAAAAAAAK.....",
+    "...KAAAAAAAAAAAK....",
+    "..KAAaAAAAAAAAAAK...",
+    "..KAAaAAAKKKKKKKKK..",
+    "..KAAaAAKbbbbbbwbK..",
+    "..KAAaAAKbbbbbbbbK..",
+    "..KSSaAAAKKKKKKKKK..",
+    "..KSSaAAAAAAAAAAK...",
+    "...KAAaAAAAAAuuuK...",
+    "...KAAAaAAAAAuSuK...",
+    "....KKAAAAAAAKKK....",
+    "...KKKKuuuuuKKKK....",
+    "..KAAAAKAAAAAKAAAAK.",
+    "..KAAAaKAAbAAKaAAAK.",
+    "..KuKKAAAbbbAAAKKuK.",
+    "..KuKaAAAAAAAAAaKuK.",
+    "..KuKuaAAAAAAAauKuK.",
+    "..KuKSSSSSySSSSSKuK.",
+    "..KGKuuuuuuuuuuuKGK.",
+    "..KKKAAAAAKAAAAAKKK.",
+    "....KAAAAKuKAAAAK...",
+    "....KKaAAKuKAAaKK...",
+    "......KuuuKuuuK.....",
+    "......KAAAKAAAK.....",
+    "......KuuuKuuuK.....",
+    "......KuuuKuuuK.....",
+    ".....KSSSSKSSSSK....",
+    ".....KGGGGKGGGGGK...",
+    ".....KKKKKKKKKKKK...",
+]
+
+SKINS["rogue"] = [
+    "......KKKK..........",
+    "....KKAAAAKK........",
+    "...KAAAAAAAAKK......",
+    "..KAAaAAAAAAAAK.....",
+    "..KAaAAAAAAAAAAK....",
+    ".KAaAAAAAAAAAAAAK...",
+    ".KAaAAAAKKKKKKKAAK..",
+    ".KAaAAAKHHHHHHHDKAK.",
+    ".KAaAAKHHHHHHHccDKK.",
+    ".KAaAAKHHcccKKcccK..",
+    ".KAaAAKHHcccweccccK.",
+    ".KAaAAKHHccccccccK..",
+    ".KAaAAKHHcccccpcK...",
+    "..KAaAKHHKcccccK....",
+    "..KAaAKHHHKKKKK.....",
+    "..KAAAKHHLLLLLKAK...",
+    "..KAAKHHLLLLLLLKAK..",
+    "..KAKLKHLLLwLLLLKLK.",
+    "..KAKLKLLLLwLLLLKLK.",
+    "..KAKLKLLLLwLLLLKLK.",
+    "..KAKcKllllllySlKcK.",
+    "..KAKKKffffffffSKKK.",
+    "..KAAAKffffffffKK...",
+    "...KAAKffffKfffK....",
+    "....KKKkkkKkkkK.....",
+    "......KkkkKkkkK.....",
+    "......KoooKoooK.....",
+    "......KoooKoooK.....",
+    "......KoooKoooK.....",
+    ".....KooooKooooK....",
+    ".....KooooKoooooK...",
+    ".....KKKKKKKKKKKK...",
+]
+
+SKINS["adventurer"] = [
+    "......KKKKKK........",
+    ".....KTTTTTTK.......",
+    ".....KTTTTTTTK......",
+    "....KllllllllK......",
+    "..KKTTTTTTTTTTKKK...",
+    ".KTTTTTTTTTTTTTTTK..",
+    "..KKKrrrKKKKKKKKKKK.",
+    "....KrrcccccccccK...",
+    "....KrrccccccweccK..",
+    "....KrcKcccccwecccK.",
+    "....KrcccccccccccK..",
+    "....KrrcccccczzzK...",
+    ".....KKccccczzzK....",
+    ".......KKKKKKKK.....",
+    "....KKARRRRRRAKK....",
+    "...KAAAKRRRRKAAAK...",
+    "..KAAAaAlAAAAaAAAK..",
+    "..KAKAaAAlAAAaKAK...",
+    "..KcKAaAAAlAAaKcK...",
+    "..KcKAaAAAAlAaKcK...",
+    "..KcKlllllllllKcK...",
+    "..KKKqqqqqqlolKKK...",
+    "....KqqqqqqlllK.....",
+    "....KqqqqqqqqqK.....",
+    "....KKqqqqKqqqKK....",
+    "......KqqqKqqqK.....",
+    "......KqqqKqqqK.....",
+    "......KqqqKqqqK.....",
+    "......KoooKoooK.....",
+    ".....KooooKooooK....",
+    ".....KooooKoooooK...",
+    ".....KKKKKKKKKKKK...",
+]
+
+SKINS["army"] = [
+    "......KKKKKKK.......",
+    "....KKAAAAAAAKK.....",
+    "...KAAaAAAAaAAAK....",
+    "..KAAAAAAaAAAAAAK...",
+    "..KAaAAAAAAAAaAAAK..",
+    ".KAAAAAaAAAAAAAAAAK.",
+    ".KKKKKKKKKKKKKKKKKK.",
+    "...KrlccccccccccK...",
+    "...KrlccccccweccK...",
+    "...KclcccccceeccccK.",
+    "...KcclccccccccccK..",
+    "....KclcccczzzzcK...",
+    "....KKclczzKKzzK....",
+    "......KKzzzzzzK.....",
+    "....KKAaKcccKaAKK...",
+    "...KAAAaAKcKAAaAAK..",
+    "..KAAaAAAAaSAAAAAAK.",
+    "..KAKaAAaAASAaAAKAK.",
+    "..KAKAAAAaAAAAaAKAK.",
+    "..KAKaaAAAAaaAAAKAK.",
+    "..KcKllllllyllllKcK.",
+    "..KKKAAaAAAAAaAAKKK.",
+    "....KAAAAaKAAAAK....",
+    "....KaAAAAKAaAAK....",
+    "....KKAAaKKAAAKK....",
+    "......KAAAKaAAK.....",
+    "......KAaAKAAaK.....",
+    "......KAAAKAAAK.....",
+    "......KLLLKLLLK.....",
+    ".....KLLLLKLLLLK....",
+    ".....KLLLLKLLLLLK...",
+    ".....KKKKKKKKKKKK...",
+]
+
+SKINS["biker"] = [
+    ".......KKKKKK.......",
+    ".....KKAAAAAAKK.....",
+    "....KAAAAAAAAAAK....",
+    "...KAAAAAAAAAAAK....",
+    "...KAAAAAAAAAAAAK...",
+    "..KAAAAAAAAAAAAAAKK.",
+    "..KaKKKKKKKKKKKKAaK.",
+    "..KaKcccccccccccKaK.",
+    "..KAKccccccccccccK..",
+    "...KccccKjjjKwjjK...",
+    "...KcKccKKKKKKKcccK.",
+    "...KcccccccccccccK..",
+    "....KccccZZZZZZZK...",
+    "....KcccZZZKKZZZK...",
+    ".....KKKZZZZZZZK....",
+    "...KLLLLKKZZZKLLLK..",
+    "..KLLLLLLAAAAALLLLK.",
+    ".KLLLLLLAAAAAAALLLLK",
+    ".KLLKLLLAAAAAAALKLLK",
+    ".KLLKLLLAAAAAAALKLLK",
+    ".KLLKLLLllllyllKLLK.",
+    ".KccKLLLddddddLKccK.",
+    ".KKKKKKKddddddKKKKK.",
+    "......KddddKdddK....",
+    "......KddddKdddKS...",
+    "......KddddKdddKS...",
+    "......KddddKdddK....",
+    "......KddddKdddK....",
+    ".....KLLLLLKLLLLK...",
+    ".....KLLLLLKLLLLLK..",
+    ".....KLLLLLKLLLLLLK.",
+    ".....KKKKKKKKKKKKKK.",
+]
+
+
 def main():
     out = os.path.join(HERE, "orig")
     os.makedirs(out, exist_ok=True)
+    only = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else None
     for name, rows in SKINS.items():
+        if only and name not in only:
+            continue
         w = max(len(r) for r in rows)
         im = Image.new("RGBA", (w, len(rows)), (0, 0, 0, 0))
         for y, row in enumerate(rows):

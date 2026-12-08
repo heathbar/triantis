@@ -32,10 +32,12 @@ const BLAST_VOLUME := 0.3
 ## The lane it's in, and the lane it calls the strike on.
 var lane := 0
 var target_lane := 1
-## Progress along the lanes where it is (BraidLevel.progress), and the world y
-## of the middle of the target lane there (set by the level).
+## Progress along its lane where it is (BraidLevel.progress), and the world
+## point in the middle of the target lane across from it (set by the level).
 var s := 0.0
-var crush_y := 0.0
+var crush_at := Vector2.ZERO
+## In a vertical slice: the strike box is turned to run along the lane.
+var crush_turned := false
 ## Recharging after a strike.
 var used := false
 ## Seconds until it's ready again.
@@ -114,7 +116,9 @@ func _physics_process(delta: float) -> void:
 ## Where the bombs land: across the window, in the target lane.
 func crush_rect() -> Rect2:
 	var size := BraidTuning.FAVOUR_CRUSH_SIZE
-	return Rect2(Vector2(position.x - size.x / 2.0, crush_y - size.y / 2.0), size)
+	if crush_turned:
+		size = Vector2(size.y, size.x)
+	return Rect2(crush_at - size / 2.0, size)
 
 
 func _draw() -> void:

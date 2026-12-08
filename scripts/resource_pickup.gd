@@ -8,10 +8,10 @@ extends Area2D
 ## speeding up, until it reaches them.
 ##
 ## Campaign Squads game: every pickup shows up in every squad's game
-## (scripts/braid/braid_link.gd). The game it dropped in owns it; the others
-## show a copy (is_mirror) that only the owner squad may take for the first
-## CLAIM_TIME seconds. Catching a copy asks the owner for it, and only the
-## first squad to ask gets it (`share` handles that).
+## (scripts/braid/braid_link.gd), right where its enemy died. The game it
+## dropped in owns it; the others show a copy (is_mirror) that anyone may take
+## straight away. Catching a copy asks the owner for it, and only the first
+## squad to ask gets it (`share` handles that).
 
 signal collected(collector: Node)
 
@@ -27,11 +27,6 @@ const MAGNET_RADIUS := 36.0
 ## always catches even a fast player running away.
 const MAGNET_START_SPEED := 40.0
 const MAGNET_ACCEL := 500.0
-## Shared pickups: seconds only the squad whose game it dropped in may take
-## it. Other squads see it dimmed (CLAIM_ALPHA) until then.
-const CLAIM_TIME := 3.0
-const CLAIM_ALPHA := 0.4
-
 ## Physics layers the magnet can't pull through (Braid walls and window
 ## glass); 0 pulls through anything.
 var blocked_by := 0
@@ -47,7 +42,6 @@ var _taken := false
 ## The player this pickup is flying to (null until one comes in range).
 var _target: Node2D
 var _speed := 0.0
-var _age := 0.0
 ## A mirror: we've asked its owner for it.
 var _claimed := false
 ## A mirror: its owner said it's ours.
@@ -66,8 +60,6 @@ func _ready() -> void:
 	collision_layer = 0
 	collision_mask = PhysicsLayers.PLAYERS
 	monitorable = false
-	if is_mirror:
-		modulate.a = CLAIM_ALPHA
 
 	var shape := CircleShape2D.new()
 	shape.radius = RADIUS
@@ -79,10 +71,6 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_age += delta
-	if not _claimable():
-		return
-	modulate.a = 1.0
 	# Knocked-out players leave the "players" group: let go of them.
 	if _target and (not is_instance_valid(_target) or not _target.is_in_group("players")):
 		_target = null
@@ -94,11 +82,6 @@ func _physics_process(delta: float) -> void:
 		_caught(_target)
 	_speed += MAGNET_ACCEL * delta
 	global_position = global_position.move_toward(_target.global_position, _speed * delta)
-
-
-## Whether our players may take it yet (a mirror waits out CLAIM_TIME).
-func _claimable() -> bool:
-	return not is_mirror or _age >= CLAIM_TIME
 
 
 ## A player of ours caught it: tell the link (it asks the owner for a mirror,
@@ -134,7 +117,7 @@ func _clear_to(player: Node2D) -> bool:
 
 func _on_body_entered(body: Node) -> void:
 	# Only living players (knocked-out ones leave the "players" group).
-	if not body.is_in_group("players") or not _claimable():
+	if not body.is_in_group("players"):
 		return
 	_caught(body)
 	collect(body)

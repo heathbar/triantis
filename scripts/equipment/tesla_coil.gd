@@ -23,6 +23,11 @@ const SPARK_TIME := 0.09
 const SPARK_REACH := Vector2(4.0, 9.0)
 ## For the time ring round it.
 const SIZE := 18.0
+## Played on every zap, at a fraction of the Effects volume (matched to the
+## guns' loudness, as in player_gun.gd SHOT_SOUNDS).
+const ZAP_SOUND := preload("res://assets/weapons/equipment/tesla.wav")
+const ZAP_VOLUME := 0.4
+const ZAP_POLYPHONY := 2
 
 var _cooldown := 0.0
 ## World positions of the last bolt's path (coil first), while it's showing.
@@ -31,6 +36,19 @@ var _bolt_age := 0.0
 var _anim := 0.0
 ## Sparks showing: [start, end, seconds left] (local).
 var _sparks := []
+var _sound: AudioStreamPlayer
+
+
+func _ready() -> void:
+	super()
+	if ghost:
+		return  # Ghosts don't zap.
+	_sound = AudioStreamPlayer.new()
+	_sound.stream = ZAP_SOUND
+	_sound.volume_linear = ZAP_VOLUME
+	_sound.bus = Global.SFX_BUS
+	_sound.max_polyphony = ZAP_POLYPHONY
+	add_child(_sound)
 
 
 ## A ghost (another squad's) spins, but its bolts aren't shown.
@@ -71,6 +89,7 @@ func _zap() -> void:
 			BossBody.deal(enemy, int(stats["damage"]), credit(), Vector2.ZERO, global_position, true)
 	_bolt = path
 	_bolt_age = 0.0
+	_sound.play()
 
 
 func _nearest(from: Vector2, reach: float, exclude: Array[Node2D]) -> Node2D:
@@ -133,4 +152,3 @@ func _jagged(a: Vector2, b: Vector2, steps := 6, wiggle := 5.0) -> PackedVector2
 		points.append(a.lerp(b, i / float(steps)) + side * randf_range(-wiggle, wiggle))
 	points.append(b)
 	return points
-

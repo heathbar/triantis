@@ -16,6 +16,7 @@ extends CanvasLayer
 ## In a squads game the other squads keep playing, so the menu doesn't pause
 ## anything: it's just a way to leave. The host's "End Game" sends every squad
 ## back to character select; anyone else's "Leave Game" quits to the title.
+## Alone, "Quit Game" goes back to character select (the same line-up).
 ## Every way out asks for confirmation first.
 ##
 ## Styled by the menus' theme (data/ui/menu_theme.tres: wooden sign board and
@@ -368,7 +369,7 @@ func _build_menu_page() -> Control:
 		_quit_action = Global.go_to_character_select
 	elif not squads_game:
 		quit_text = "Quit Game"
-		_quit_action = Global.go_to_title
+		_quit_action = Global.go_to_character_select
 	elif Squads.is_host():
 		quit_text = "End Game for All Squads"
 		_quit_action = Squads.return_to_lobby
@@ -476,6 +477,8 @@ func _confirm_question() -> String:
 func _confirm_note() -> String:
 	if squads_game and Squads.is_host():
 		return "Every squad goes back to character select."
+	if not squads_game:
+		return "This run's progress will be lost. Back to character select."
 	return "This run's progress will be lost."
 
 

@@ -22,7 +22,8 @@ extends RefCounted
 ##   3 lanes: 1-2 junction; next segment 2-3.
 ##   2 lanes: 1-2 junction.
 ## And windows all along it (2026-12-03: they used to be one slot a
-## segment, near its start): every slot outside vertical slices has a window
+## segment, near its start): every straight slot (vertical slices' too,
+## 2026-12-07) has a window
 ## in every wall between lanes that isn't inside a junction (the junction
 ## slot's other walls too, looking into the junction rooms). Any slot but
 ## an opener gets it over one half (window_half), the halves alternating
@@ -35,8 +36,12 @@ extends RefCounted
 ## SLICE_STRIPS_BY_LANES strips, and turn back to running right; once up,
 ## once down (which comes first is by the seed). A slice goes after its
 ## segment's first normal slot, and counts toward the segment's tide time;
-## junctions and windows stay out of it (BraidLevel needs the lanes running
-## right for those).
+## junctions stay out of it (BraidLevel needs the lanes running right for
+## those).
+## Two lanes: every segment gets at least two normal slots (2026-12-07), even
+## past its length, as the junction takes a whole slot's wall: with only one,
+## the segment's sole window was in its opener (the act's start strip, or a
+## calm strip).
 ## Mounted turrets: with 2+ lanes, every lane gets TURRET_PER_LANE_MIN to
 ## _MAX turrets in every segment (by the seed, from its own random sequence
 ## so the rest of the layout doesn't change), each in a slot where the wall
@@ -176,7 +181,7 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 		# Fill to within a screen's worth of the time wanted (normal slots are
 		# two screens, so this stops at the nearer whole slot).
 		var screen := BraidTuning.SCREEN_WIDTH / BraidTuning.TIDE_SPEED
-		while seconds < want - screen - 0.01:
+		while seconds < want - screen - 0.01 or (lanes == 2 and _normal_count(slots) < 2):
 			var names := []
 			var slowest := INF
 			for lane in lanes:
@@ -389,7 +394,7 @@ static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: i
 	var n := turn
 	for k in slots.size():
 		var slot: Dictionary = slots[k]
-		if slot.has("corner") or slot.get("slice", false):
+		if slot.has("corner"):
 			continue
 		var opener: bool = slot.get("opener", false)
 		for pair in lanes - 1:
@@ -401,6 +406,12 @@ static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: i
 					slot["window_half"] = {}
 				slot["window_half"][pair] = (n + pair) % 2
 		n += 1
+
+
+## How many of `slots` are normal slots (not an opener, slice or corner).
+static func _normal_count(slots: Array) -> int:
+	return slots.filter(func(s: Dictionary) -> bool:
+		return not s.get("opener", false) and not s.get("slice", false) and not s.has("corner")).size()
 
 
 static func _of(strips: Array[Dictionary], theme: String, zone: String) -> Array[Dictionary]:

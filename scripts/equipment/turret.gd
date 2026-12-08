@@ -4,6 +4,7 @@ extends Deployable
 ## range and fire rate (scripts/equipment.gd).
 
 const Projectile := preload("res://scripts/projectile.gd")
+const PlayerGun := preload("res://scripts/player/player_gun.gd")
 
 ## The barrel art points right; it turns about PIVOT (texture pixels), which
 ## sits on the turret's position, and is flipped upright when it aims left.
@@ -18,13 +19,26 @@ const BASE_ANCHOR := Vector2(10, 2)
 ## For the time ring round it.
 const SIZE := 22.0
 const SHOT_SPEED := 480.0
+## It sounds like a minigun (at the minigun's volume: PlayerGun.SHOT_SOUNDS).
+const SOUND_TYPE := "minigun"
+## Overlapping shot sounds allowed (Engineering makes it fire faster).
+const SOUND_POLYPHONY := 3
 
 var _cooldown := 0.0
 var _aim := 0.0
+var _sound: AudioStreamPlayer
 
 
 func _ready() -> void:
 	super()
+	if ghost:
+		return  # Ghosts never fire.
+	_sound = AudioStreamPlayer.new()
+	_sound.stream = PlayerGun.shot_sound(SOUND_TYPE)
+	_sound.volume_linear = PlayerGun.shot_volume(SOUND_TYPE)
+	_sound.bus = Global.SFX_BUS
+	_sound.max_polyphony = SOUND_POLYPHONY
+	add_child(_sound)
 
 
 func _tick(delta: float) -> void:
@@ -74,6 +88,7 @@ func _fire() -> void:
 	shot.from_equipment = true
 	shot.position = global_position + direction * BARREL  # before add_child
 	get_parent().add_child(shot)
+	_sound.play()
 
 
 func _draw() -> void:

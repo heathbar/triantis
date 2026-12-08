@@ -372,13 +372,10 @@ func _on_wave_finished(index: int, failed := false) -> void:
 		elif Global.current_mode() == Global.MODE_BOSS_RUSH:
 			won = "All %d bosses defeated in %s" % [wave_set.wave_count(), _clock_text(_boss_time)]
 		var summary := _show_final_summary("VICTORY!", Color(1, 0.85, 0.3),
-			won, bonus, "Press {A} to return to character select" if boss_test
-				else "Press {A} to return to menu")
+			won, bonus, "Press {A} to return to character select")
 		await summary.continued
-		if boss_test:
+		if boss_test or not squads_game:
 			Global.go_to_character_select()
-		elif not squads_game:
-			Global.go_to_title()
 		elif Squads.is_host():
 			Squads.return_to_lobby()
 		else:
@@ -510,10 +507,8 @@ func _on_all_squads_down(index: int) -> void:
 
 ## What the game over screen tells the player to press.
 func _game_over_prompt() -> String:
-	if boss_test:
+	if boss_test or not squads_game:
 		return "Press {B} to return to character select"
-	if not squads_game:
-		return "Press {B} to return to menu"
 	return "Press {B} to return everyone to character select" if Squads.is_host() \
 		else "Waiting for the host...     {B} leave game"
 
@@ -696,7 +691,7 @@ func _records_high_scores() -> bool:
 
 ## The run is lost: the same score summary as a victory (unspent resources
 ## cashed in), minus the wave bonus.
-func _game_over(subtitle: String, prompt: String = "Press {B} to return to menu") -> void:
+func _game_over(subtitle: String, prompt: String = "Press {B} to return to character select") -> void:
 	state = State.GAME_OVER
 	director.stop()
 	if objective:
@@ -716,9 +711,9 @@ func _game_over(subtitle: String, prompt: String = "Press {B} to return to menu"
 	var summary := _show_final_summary("GAME OVER", Color(1, 0.25, 0.25), subtitle, 0,
 		prompt, true)
 	await summary.continued
-	if boss_test:
+	if boss_test or not squads_game:
 		Global.go_to_character_select()
-	elif squads_game and Squads.is_host():
+	elif Squads.is_host():
 		Squads.return_to_lobby()
 	else:
 		Global.go_to_title()  # Joiners leave the squads game.

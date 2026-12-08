@@ -142,6 +142,11 @@ func world_rect() -> Rect2:
 func _draw() -> void:
 	if style == "window":
 		var pane := ActTheme.optional_environment("window")
+		if pane and size.y > size.x:
+			# A pane in a wall running up and down (a vertical slice): the art
+			# turned 90 degrees clockwise, as on a seal.
+			_draw_turned(pane)
+			return
 		if pane:
 			draw_texture_rect_region(pane, Rect2(Vector2.ZERO, size), Rect2(Vector2.ZERO, size))
 			return
@@ -153,14 +158,7 @@ func _draw() -> void:
 	if style == "seal":
 		var art := ActTheme.optional_environment("window")
 		if art:
-			# The act's window art turned 90 degrees clockwise (its top edge on
-			# the right), tiling down from the top, centred across the seal
-			# (it may be wider than the seal: it overhangs both sides).
-			var art_h := art.get_size().y
-			draw_set_transform(Vector2((size.x + art_h) / 2.0, 0.0), PI / 2.0)
-			var turned := Rect2(0.0, 0.0, size.y, art_h)
-			draw_texture_rect_region(art, turned, turned)
-			draw_set_transform(Vector2.ZERO)
+			_draw_turned(art)
 			return
 		draw_rect(Rect2(Vector2.ZERO, size), Color(tint, 0.25))
 		var y := 2.0
@@ -190,6 +188,17 @@ func _draw() -> void:
 	if variant == 1 and not ActTheme.photo_real():
 		var outline := ROBOT_OUTLINE if ActTheme.current == "robot" else OUTLINE
 		draw_rect(Rect2(Vector2.ZERO, size), outline, false, 1.0)
+
+
+## The act's window art turned 90 degrees clockwise (its top edge on the
+## right), tiling down from the top, centred across the block (it may be
+## wider than the block: it overhangs both sides).
+func _draw_turned(art: Texture2D) -> void:
+	var art_h := art.get_size().y
+	draw_set_transform(Vector2((size.x + art_h) / 2.0, 0.0), PI / 2.0)
+	var turned := Rect2(0.0, 0.0, size.y, art_h)
+	draw_texture_rect_region(art, turned, turned)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Lettered block art (block-1a.png, ...): each TILE-sized cell of the world

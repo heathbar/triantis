@@ -118,7 +118,9 @@ var doors: Array[Node] = []
 ## Every junction: {"x0", "x1" (progress at its ends), "pair" (lanes pair,
 ## pair+1), "node", "rect" (where it is)}, by progress.
 var junctions: Array[Dictionary] = []
-## Every window: {"x0", "x1" (progress), "pair"}, by progress.
+## Every window: {"x0", "x1" (lane "pair"'s progress), "pair", "shift" (how
+## far lane pair + 1's progress runs ahead of it there: 0 but in a vertical
+## slice)}, by progress.
 var windows: Array[Dictionary] = []
 ## Every vertical slice: {"from", "to" (progress, the same in every lane at
 ## both ends), "up": true going up}, by progress.
@@ -251,20 +253,17 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 				var seam: String = seams[k]
 				if seam == "junction" and (k in junction_lanes):
 					continue
-				if seam == "window" and (in_slice or dir != Vector2.RIGHT):
-					problems.append("A window in a vertical slice (left solid).")
-					seam = "solid"
 				# The plain part of the wall (gun ports go in it).
 				var plain_from := 0.0
 				var plain_to := length
 				if seam == "window":
 					if not halves.has(k):
-						for problem in _add_window(origin, s0[0], length, k, blockers):
+						for problem in _add_window(p, 0.0, length, k, blockers):
 							problems.append(problem)
 						continue
 					# A window over one half; plain wall over the other.
 					var w0 := 0.0 if int(halves[k]) == 0 else length / 2.0
-					for problem in _add_window(origin + dir * w0, s0[0] + w0, length / 2.0, k, blockers):
+					for problem in _add_window(p, w0, length / 2.0, k, blockers):
 						problems.append(problem)
 					glass[k] = [w0, w0 + length / 2.0]
 					plain_from = length / 2.0 - w0
@@ -649,32 +648,42 @@ func _add_room(origin: Vector2, room_lanes: int) -> void:
 		Vector2(BraidTuning.ROOM_LENGTH - BraidTuning.MOUTH_DEPTH, height - 2.0 * wall))
 
 
-## A window in the wall between lanes `pair` and `pair` + 1 over the slot
-## from `origin` (running right; progress `s`, `length` long): glass panes
-## between pillars, and a favour plate on each side, where the strips in
-## `placed` (lane -> strip) leave it room (FAVOUR_SPOTS). Returns problems
-## (a side with no room gets no plate).
-func _add_window(origin: Vector2, s: float, length: float, pair: int, placed: Dictionary) -> PackedStringArray:
+## A window in the wall between lanes `pair` and `pair` + 1 of straight
+## piece `p` (one slot, running any way), `length` long from `from` along it:
+## glass panes between pillars, and a favour plate on each side, where the
+## strips in `placed` (lane -> strip) leave it room (FAVOUR_SPOTS). Returns
+## problems (a side with no room gets no plate).
+func _add_window(p: Dictionary, from: float, length: float, pair: int, placed: Dictionary) -> PackedStringArray:
 	var problems := PackedStringArray()
-	var y := origin.y + (pair + 1) * BraidTuning.BAND_HEIGHT - BraidTuning.OUTER_WALL
+	var origin: Vector2 = p["origin"]
+	var dir: Vector2 = p["dir"]
+	var normal: Vector2 = p["normal"]
+	var band := BraidTuning.BAND_HEIGHT
+	# Across the piece (lane 0's edge = 0): the wall's near face, and its depth.
+	var top := (pair + 1) * band - BraidTuning.OUTER_WALL
 	var h := BraidTuning.SEPARATOR
-	var x := origin.x
-	var end := x + length
-	var at := x
-	_block(Vector2(at, y), Vector2(BraidTuning.WINDOW_INSET, h), "WindowPillar")
+	var end := from + length
+	var at := from
+	_window_part(p, at, BraidTuning.WINDOW_INSET, top, "WindowPillar", "wall")
 	at += BraidTuning.WINDOW_INSET
 	while at + BraidTuning.WINDOW_PANE + BraidTuning.WINDOW_PILLAR + BraidTuning.WINDOW_INSET <= end:
-		_block(Vector2(at, y), Vector2(BraidTuning.WINDOW_PANE, h), "WindowGlass", "window")
+		_window_part(p, at, BraidTuning.WINDOW_PANE, top, "WindowGlass", "window")
 		at += BraidTuning.WINDOW_PANE
-		_block(Vector2(at, y), Vector2(BraidTuning.WINDOW_PILLAR, h), "WindowPillar")
+		_window_part(p, at, BraidTuning.WINDOW_PILLAR, top, "WindowPillar", "wall")
 		at += BraidTuning.WINDOW_PILLAR
 	if end - at > 0.0:
-		_block(Vector2(at, y), Vector2(end - at, h), "WindowPillar")
-	windows.append({"x0": s, "x1": s + length, "pair": pair})
+		_window_part(p, at, end - at, top, "WindowPillar", "wall")
+	# Progress is lane `pair`'s; in a vertical slice lane `pair` + 1's runs
+	# `shift` ahead of it (each lane turns its own corner).
+	var s0: float = p["s0"][pair]
+	windows.append({"x0": s0 + from, "x1": s0 + end, "pair": pair,
+		"shift": float(p["s0"][pair + 1]) - s0})
 	# A favour plate on each side (about a third of the way along from its
 	# own end), clear of the strips' blocks from the wall to past the plate.
+	var half_width := BraidFavour.RADIUS + FAVOUR_CLEAR
+	var reach := 28.0 + BraidFavour.RADIUS + FAVOUR_CLEAR
 	for side in 2:
-		var fy := y - 28.0 if side == 0 else y + h + 28.0
+		var across := top - 28.0 if side == 0 else top + h + 28.0
 		var f := -1.0
 		var spots: Array[float] = []
 		spots.append_array(FAVOUR_SPOTS)
@@ -684,26 +693,35 @@ func _add_window(origin: Vector2, s: float, length: float, pair: int, placed: Di
 			step += SCAN_STEP
 		for spot in spots:
 			var try := spot if side == 0 else 1.0 - spot
-			var px := x + length * try
-			var reach := 28.0 + BraidFavour.RADIUS + FAVOUR_CLEAR
-			var room := Rect2(px - BraidFavour.RADIUS - FAVOUR_CLEAR, y - reach, 2.0 * (BraidFavour.RADIUS + FAVOUR_CLEAR), reach) \
-				if side == 0 else Rect2(px - BraidFavour.RADIUS - FAVOUR_CLEAR, y + h, 2.0 * (BraidFavour.RADIUS + FAVOUR_CLEAR), reach)
-			if not _blocked(room, placed):
+			var along := from + length * try
+			var room := Rect2(along - half_width, top - reach, 2.0 * half_width, reach) \
+				if side == 0 else Rect2(along - half_width, top + h, 2.0 * half_width, reach)
+			if not _blocked(_frame_rect(origin, dir, room), placed):
 				f = try
 				break
 		if f < 0.0:
 			problems.append("No clear spot for a favour plate (lane %d)." % (pair + side + 1))
 			continue
+		var along := from + length * f
 		var plate := BraidFavour.new()
 		plate.name = "Favour"
 		plate.lane = pair + side
 		plate.target_lane = pair + 1 - side
-		plate.position = Vector2(x + length * f, fy)
-		plate.s = s + length * f
-		plate.crush_y = origin.y + (plate.target_lane + 0.5) * BraidTuning.BAND_HEIGHT
+		plate.position = origin + dir * along + normal * across
+		plate.s = float(p["s0"][plate.lane]) + along
+		plate.crush_at = origin + dir * along + normal * ((plate.target_lane + 0.5) * band)
+		plate.crush_turned = dir != Vector2.RIGHT
 		add_child(plate)
 		favours.append(plate)
 	return problems
+
+
+## One pillar or pane of a window (see _add_window): `length` long from
+## `along` on piece `p`, across from `top`.
+func _window_part(p: Dictionary, along: float, length: float, top: float, block_name: String,
+		style: String) -> void:
+	var r := _frame_rect(p["origin"], p["dir"], Rect2(along, top, length, BraidTuning.SEPARATOR))
+	_block(r.position, r.size, block_name, style)
 
 
 ## Whether any block of the strips in `placed` (lane -> strip) overlaps `r`.
@@ -828,8 +846,11 @@ func junction_at(lane: int, x: float) -> Dictionary:
 ## The window beside lane `lane` at progress x ({} if none).
 func window_at(lane: int, x: float) -> Dictionary:
 	for w in windows:
-		if x >= w["x0"] - BraidTuning.SCREEN_WIDTH / 4.0 and x < w["x1"] + BraidTuning.SCREEN_WIDTH / 4.0 \
-				and (lane == w["pair"] or lane == w["pair"] + 1):
+		if lane != w["pair"] and lane != w["pair"] + 1:
+			continue
+		var shift: float = w["shift"] if lane == w["pair"] + 1 else 0.0
+		if x >= w["x0"] + shift - BraidTuning.SCREEN_WIDTH / 4.0 \
+				and x < w["x1"] + shift + BraidTuning.SCREEN_WIDTH / 4.0:
 			return w
 	return {}
 

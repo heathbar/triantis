@@ -49,6 +49,9 @@ static func problems() -> PackedStringArray:
 		if not PlayerGun.TEXTURES.has(type.get("id", "")):
 			out.append("Gun type %s: no image in PlayerGun.TEXTURES (it draws as a %s)" % [
 				type.get("id", "?"), PlayerGun.DEFAULT_TYPE])
+		if not PlayerGun.SHOT_SOUNDS.has(type.get("id", "")):
+			out.append("Gun type %s: no sound in PlayerGun.SHOT_SOUNDS (it sounds like a %s)" % [
+				type.get("id", "?"), PlayerGun.DEFAULT_TYPE])
 	_check_table(out, "Melee", Melee.LIST, MELEE_KEYS)
 	_check_positive(out, "Melee", Melee.LIST, ["damage", "interval", "range"])
 	_check_table(out, "Equipment", Equipment.LIST, EQUIPMENT_KEYS)

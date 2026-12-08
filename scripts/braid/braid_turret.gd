@@ -22,8 +22,7 @@ const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 const BraidPrompt := preload("res://scripts/braid/braid_prompt.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 
-const SHOT_SOUND := preload("res://assets/weapons/guns/gunshot.wav")
-const SOUND_VOLUME := 0.2
+const PlayerGun := preload("res://scripts/player/player_gun.gd")
 const SOUND_POLYPHONY := 4
 ## The gunner stands this far out from the wall's face.
 const SEAT_DEPTH := 14.0
@@ -73,9 +72,10 @@ func _ready() -> void:
 		return
 	add_to_group("braid_turrets")
 	_sound = AudioStreamPlayer.new()
-	_sound.stream = SHOT_SOUND
+	# It fires like a minigun, and sounds like one.
+	_sound.stream = PlayerGun.shot_sound("minigun")
 	_sound.bus = Global.SFX_BUS
-	_sound.volume_db = linear_to_db(SOUND_VOLUME)
+	_sound.volume_linear = PlayerGun.shot_volume("minigun")
 	_sound.max_polyphony = SOUND_POLYPHONY
 	add_child(_sound)
 

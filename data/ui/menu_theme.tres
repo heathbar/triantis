@@ -7,48 +7,63 @@
 [ext_resource type="Texture2D" uid="uid://3yoft8yiifig" path="res://assets/ui/grabber.png" id="5_grab"]
 [ext_resource type="Texture2D" uid="uid://d3oiotgak4rva" path="res://assets/ui/grabber_highlight.png" id="6_grab_hi"]
 [ext_resource type="Texture2D" uid="uid://dc0icgpx8ac1v" path="res://assets/ui/grabber_disabled.png" id="7_grab_dis"]
-[ext_resource type="Script" path="res://scripts/ui/slab_style.gd" id="8_slab"]
-[ext_resource type="Script" path="res://scripts/ui/stone_panel_style.gd" id="9_stone"]
+[ext_resource type="Script" uid="uid://4ow0mnwpmeyw" path="res://scripts/ui/slab_style.gd" id="8_slab"]
+[ext_resource type="Script" uid="uid://c0ee3ncbyg1kl" path="res://scripts/ui/stone_panel_style.gd" id="9_stone"]
 
-[sub_resource type="StyleBox" id="Slab"]
-script = ExtResource("8_slab")
-look = 0
+[sub_resource type="StyleBox" id="SlabDisabled"]
+resource_local_to_scene = false
+resource_name = ""
 content_margin_left = 48.0
 content_margin_top = 20.0
 content_margin_right = 48.0
 content_margin_bottom = 20.0
+script = ExtResource("8_slab")
+look = 3
+
+[sub_resource type="StyleBox" id="SlabFocus"]
+resource_local_to_scene = false
+resource_name = ""
+content_margin_left = 48.0
+content_margin_top = 20.0
+content_margin_right = 48.0
+content_margin_bottom = 20.0
+script = ExtResource("8_slab")
+look = 4
 
 [sub_resource type="StyleBox" id="SlabHover"]
-script = ExtResource("8_slab")
-look = 1
+resource_local_to_scene = false
+resource_name = ""
 content_margin_left = 48.0
 content_margin_top = 20.0
 content_margin_right = 48.0
 content_margin_bottom = 20.0
+script = ExtResource("8_slab")
+look = 1
 
 [sub_resource type="StyleBox" id="SlabPressed"]
-script = ExtResource("8_slab")
-look = 2
+resource_local_to_scene = false
+resource_name = ""
 content_margin_left = 48.0
 content_margin_top = 25.0
 content_margin_right = 48.0
 content_margin_bottom = 15.0
-
-[sub_resource type="StyleBox" id="SlabDisabled"]
 script = ExtResource("8_slab")
-look = 3
+look = 2
+
+[sub_resource type="StyleBox" id="Slab"]
+resource_local_to_scene = false
+resource_name = ""
 content_margin_left = 48.0
 content_margin_top = 20.0
 content_margin_right = 48.0
 content_margin_bottom = 20.0
-
-[sub_resource type="StyleBox" id="SlabFocus"]
 script = ExtResource("8_slab")
-look = 4
-content_margin_left = 48.0
-content_margin_top = 20.0
-content_margin_right = 48.0
-content_margin_bottom = 20.0
+
+[sub_resource type="StyleBoxEmpty" id="CheckNormal"]
+content_margin_left = 24.0
+content_margin_top = 8.0
+content_margin_right = 24.0
+content_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxFlat" id="FocusRing"]
 draw_center = false
@@ -62,12 +77,6 @@ corner_radius_top_right = 16
 corner_radius_bottom_right = 16
 corner_radius_bottom_left = 16
 corner_detail = 1
-
-[sub_resource type="StyleBoxEmpty" id="CheckNormal"]
-content_margin_left = 24.0
-content_margin_top = 8.0
-content_margin_right = 24.0
-content_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxFlat" id="CheckHover"]
 content_margin_left = 24.0
@@ -141,11 +150,13 @@ corner_radius_bottom_left = 12
 corner_detail = 1
 
 [sub_resource type="StyleBox" id="Board"]
-script = ExtResource("9_stone")
+resource_local_to_scene = false
+resource_name = ""
 content_margin_left = 96.0
 content_margin_top = 56.0
 content_margin_right = 96.0
 content_margin_bottom = 64.0
+script = ExtResource("9_stone")
 
 [resource]
 default_font_size = 72
