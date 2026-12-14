@@ -1,0 +1,323 @@
+"""The ocean act's lane walls: a packed coral reef seen from above.
+
+wall-1a..e.png (64x16, the walls the level builds round and between the
+lanes; braid_block.gd tiles them along the wall, one random pick per tile,
+and turns them for walls running up and down). Blocks inside the strips keep
+the cobbles (block-1a..f), so the lanes' edges read apart from the
+obstacles in them; the window (the user's see-through strip of branching
+coral and kelp) stays the light, open thing, the reef the solid one.
+
+The reef: dark reef rock (coralline pink crusts, turf algae) piled into a
+rounded ridge, packed with coral colonies, each a lit dome with its own
+surface: brain coral (meandering grooves), boulder coral (polyp pits), table
+coral (a flat, high plate with fine radial lines), staghorn (thick short
+branches, pale tips), sponges (a rim round a dark hole), anemones (a ring of
+tentacles round the mouth), a giant clam (wavy mantle between two shells).
+Lit from the top left, put under the water's veil (water.py: the reef rises
+toward the light, so a lighter veil than the floor's) and the act's grade.
+
+Seams: one shared reef (rock and boulder coral) is drawn as well as each
+tile's own, and every tile takes the shared reef's colonies that touch its
+two ends, cut along their outlines (where the rock's shade already is). So
+any tile sits next to any other with no seam, and only those colonies
+repeat. The middle of each tile is its own:
+  a  a big brain coral among boulders     d  a giant clam and tube sponges
+  b  anemones, pink and green             e  a staghorn thicket, violet tips
+  c  a table coral over staghorn
+
+python3 walls_hd.py -> out/environment/wall-1a..e.png, previews/hd_walls.png
+"""
+import math, os
+import numpy as np
+from scipy import ndimage
+
+import pixr
+from palette import RAMPS, INK, hex_rgb
+from grade import grade, srgb_to_linear, linear_to_srgb
+from misc_hd import noise, save, PREV, LIGHT
+from water import veil
+
+KE, TE, SA, GO, CO, VI, WA = (RAMPS[k] for k in ("kelp", "teal", "sand", "gold", "coral", "violet", "water"))
+W, H = 64, 16
+SHARED_SEED = 900
+SEAM_REACH = 5.0
+VEIL = 0.28
+# The rock ridge across the wall (top edge to bottom edge).
+PROFILE = np.array([0.0, 0.9, 1.5, 1.9, 2.1, 2.2, 2.25, 2.25, 2.2, 2.1, 2.0, 1.8, 1.5, 1.1, 0.6, 0.0])
+ROCK = "#3a2e38"
+DEEP = INK
+
+
+def lin(hexcol):
+    return srgb_to_linear(np.array(hex_rgb(hexcol), float))
+
+
+def render(height, albedo, bump=1.6, ambient=0.24, exposure=1.1, shadow_len=4, shine=None):
+    """misc_hd.render (top-left light, wrapping), with the water's veil
+    between the light and the grade."""
+    gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 2
+    gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 2
+    n = np.stack([-gx * bump, -gy * bump, np.ones_like(gx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    diff = np.clip((n * LIGHT).sum(-1), 0, 1)
+    shadow = np.ones_like(height)
+    lx, ly, _ = LIGHT
+    for k in range(1, shadow_len + 1):
+        ox, oy = int(round(-lx / math.hypot(lx, ly) * k)), int(round(-ly / math.hypot(lx, ly) * k))
+        other = np.roll(np.roll(height, oy, 0), ox, 1)
+        shadow = np.minimum(shadow, np.clip(1 - (other - height - 0.35 * math.hypot(ox, oy)) * 1.4, 0.3, 1))
+    ao = np.clip(1 + 0.4 * (height - ndimage.gaussian_filter(height, 1.5, mode="wrap")), 0.45, 1.15)
+    light = ambient * ao + 0.95 * diff * shadow
+    col = albedo * light[..., None] * exposure
+    if shine is not None:
+        spec = np.clip((n * np.array([-0.3, -0.35, 0.89])).sum(-1), 0, 1) ** 20 * shine
+        col = col + spec[..., None] * 0.6
+    rgb = veil(linear_to_srgb(col).reshape(-1, 3), VEIL)
+    rgb = grade(rgb, chroma_knee=0.16).reshape(height.shape + (3,))
+    img = np.zeros(height.shape + (4,), np.uint8)
+    img[..., :3] = np.clip(np.round(rgb), 0, 255)
+    img[..., 3] = 255
+    return img
+
+
+def placed(rng, step=7.0, rows=(3.4, 8.0, 12.6), radii=(3.4, 4.8)):
+    """Colony centres and radii in a jittered, staggered grid along the tile."""
+    pts = []
+    for k, ry in enumerate(rows):
+        x = (k % 2) * step / 2 + rng.uniform(-0.8, 0.8)
+        while x < W - step * 0.5:
+            pts.append([x + rng.uniform(-1.0, 1.0), ry + rng.uniform(-0.8, 0.8), rng.uniform(*radii)])
+            x += step * rng.uniform(0.8, 1.2)
+    return pts
+
+
+class Reef:
+    """A reef's height field and colour map, colony by colony (wrapping)."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.y, self.x = np.mgrid[0:H, 0:W].astype(float)
+        # The rock: a rough rounded ridge, coralline crusts and turf.
+        self.height = PROFILE[:, None] + 0.35 * noise(rng, (H, W), 0.8) + 0.2 * noise(rng, (H, W), 2.0)
+        self.albedo = np.broadcast_to(lin(ROCK), (H, W, 3)).copy()
+        self.albedo *= (0.8 + 0.3 * rng.random((H, W)))[..., None]
+        crust = noise(rng, (H, W), 1.0) > 0.9
+        self.albedo[crust] = lin("#b8708a") * (0.8 + 0.3 * rng.random((crust.sum(), 1)))
+        turf = noise(rng, (H, W), 0.9) > 1.0
+        self.albedo[turf] = lin(KE[0]) * 1.1
+        self.who = np.full((H, W), -1)
+        self.kinds = []
+        self.shine = np.zeros((H, W))
+
+    def colony(self, kind, cx, cy, r, lift=0.0, aspect=1.0):
+        """Adds colony `kind` where its dome stands above what's there;
+        returns its mask and the pixels' offsets (dx, dy) / r and angle."""
+        i = len(self.kinds)
+        self.kinds.append(kind)
+        best = np.zeros((H, W), bool)
+        dxs, dys = np.zeros((H, W)), np.zeros((H, W))
+        for off in (-W, 0, W):
+            dx, dy = (self.x - cx - off) / r, (self.y - cy) / (r * aspect)
+            d = np.hypot(dx, dy)
+            top = PROFILE[int(np.clip(round(cy), 0, H - 1))] * 0.5 + lift + 0.8 * r * np.clip(1 - d * d, 0, 1) ** 0.5
+            win = (d < 1) & (top > self.height)
+            self.height[win] = top[win]
+            best |= win
+            dxs[win], dys[win] = dx[win], dy[win]
+        self.who[best] = i
+        return best, dxs, dys, np.hypot(dxs, dys), np.arctan2(dys, dxs)
+
+    def paint(self, m, col, var=0.12):
+        self.albedo[m] = lin(col) * (1 - var + 2 * var * self.rng.random((m.sum(), 1)))
+
+    def brain(self, cx, cy, r, col, lift=0.0):
+        m, dx, dy, d, a = self.colony("brain", cx, cy, r, lift)
+        warp = noise(self.rng, (H, W), 1.4) * 2.2 + noise(self.rng, (H, W), 0.8) * 0.6
+        groove = np.abs(np.sin((dx * r * 0.8 + dy * r * 0.5 + warp) * math.pi / 3.0)) < 0.38
+        self.paint(m, col)
+        g = m & groove
+        self.albedo[g] *= 0.5
+        self.height[g] -= 0.45
+        rim = m & (d > 0.85)
+        self.albedo[rim] *= 0.75
+
+    def boulder(self, cx, cy, r, col, lift=0.0):
+        m, dx, dy, d, a = self.colony("boulder", cx, cy, r, lift)
+        self.paint(m, col, 0.12)
+        lump = noise(self.rng, (H, W), 0.9)
+        self.height[m] += 0.3 * lump[m]
+        self.albedo[m] *= (1 + 0.12 * lump[m])[:, None]
+        speck = self.rng.random((H, W))
+        self.albedo[m & (speck < 0.16)] *= 0.65
+        self.albedo[m & (speck > 0.9)] *= 1.25
+        self.albedo[m & (d > 0.85)] *= 0.75
+
+    def table(self, cx, cy, r, col, rim_col, lift=1.4):
+        m, dx, dy, d, a = self.colony("table", cx, cy, r, lift, aspect=0.85)
+        self.height[m] = self.height[m] * 0.3 + (PROFILE.max() + lift + 1.6) * 0.7
+        self.paint(m, col, 0.08)
+        # Radial ridges out from the centre, growth rings, a pale growing rim.
+        ridge = m & (np.sin(a * 18 + 2.5 * d) > 0.45)
+        self.albedo[ridge] *= 0.7
+        self.height[ridge] -= 0.15
+        rings = m & (np.abs(np.mod(d * 3.2, 1.0) - 0.5) < 0.09)
+        self.albedo[rings] *= 0.78
+        edge = m & (d > 0.8)
+        self.albedo[edge] = lin(rim_col) * (0.9 + 0.2 * self.rng.random((edge.sum(), 1)))
+        self.albedo[m & (d < 0.15)] *= 1.15
+
+    def staghorn(self, cx, cy, r, col, tip, count=11):
+        # Thick short branches seen end-on: little domes, pale tips.
+        for k in range(count):
+            a, rr = self.rng.uniform(0, 2 * math.pi), r * math.sqrt(self.rng.uniform(0, 1))
+            bx, by = cx + rr * math.cos(a), cy + rr * math.sin(a) * 0.8
+            m, dx, dy, d, _ = self.colony("staghorn", bx, by, self.rng.uniform(1.2, 1.8), lift=0.8 + self.rng.uniform(0, 0.8))
+            self.paint(m, col, 0.1)
+            self.albedo[m & (d < 0.45)] = lin(tip) * 1.0
+
+    def sponge(self, cx, cy, r, col):
+        m, dx, dy, d, a = self.colony("sponge", cx, cy, r, lift=0.9)
+        self.paint(m, col, 0.1)
+        hole = m & (d < 0.38)
+        self.albedo[hole] = lin(DEEP) * 1.4
+        self.height[hole] -= 1.4
+        pores = m & ~hole & (self.rng.random((H, W)) < 0.15)
+        self.albedo[pores] *= 0.7
+
+    def anemone(self, cx, cy, r, col, tip, disc):
+        m, dx, dy, d, a = self.colony("anemone", cx, cy, r, lift=0.4)
+        tent = np.cos(a * 11 + d * 4.0) > 0.0
+        self.paint(m, col, 0.1)
+        self.albedo[m & ~tent] *= 0.6
+        self.height[m & tent] += 0.3
+        self.albedo[m & tent & (d > 0.6)] = lin(tip)
+        mouth = m & (d < 0.32)
+        self.albedo[mouth] = lin(disc)
+        self.height[mouth] -= 0.4
+        self.albedo[m & (d < 0.12)] = lin(DEEP) * 1.5
+        self.shine[m] = 0.25
+
+    def clam(self, cx, cy, r, mantle, spot):
+        m, dx, dy, d, a = self.colony("clam", cx, cy, r, lift=0.6, aspect=0.6)
+        self.paint(m, "#d8ccb0", 0.06)                         # the shells' lips
+        wave = 0.18 * np.sin(dx * r * 2.2)
+        inner = m & (np.abs(dy - wave) < 0.55) & (d < 0.92)
+        self.paint(inner, mantle, 0.08)
+        spots = inner & (self.rng.random((H, W)) < 0.18)
+        self.albedo[spots] = lin(spot)
+        gape = inner & (np.abs(dy - wave) < 0.12)
+        self.albedo[gape] = lin(DEEP) * 1.4
+        self.height[inner] -= 0.3
+        ribs = m & ~inner & (np.sin(dx * r * 2.6) > 0.5)
+        self.albedo[ribs] *= 0.8
+        self.shine[inner] = 0.35
+
+    def done(self):
+        # Gaps between colonies (lower than a neighbour) and the rock's
+        # hollows in deep shade.
+        h = self.height
+        rim = h - np.maximum.reduce([np.roll(h, s, a) for s in (-1, 1) for a in (0, 1)])
+        gap = np.clip(-rim - 0.5, 0, 1) * 0.7
+        cav = np.clip(-(h - ndimage.gaussian_filter(h, 1.2, mode="wrap")) * 0.8, 0, 0.6)
+        dark = np.maximum(gap, cav)[..., None]
+        self.albedo = self.albedo * (1 - dark) + lin(DEEP) * dark
+        self.albedo[0] *= 0.7
+        self.albedo[H - 1] *= 0.55
+        return render(self.height, self.albedo, shine=self.shine)
+
+
+def shared_reef():
+    rng = np.random.default_rng(SHARED_SEED)
+    reef = Reef(rng)
+    pts = placed(rng, step=6.0, radii=(3.0, 4.4))
+    for k, (cx, cy, r) in enumerate(pts):
+        if k % 3 == 1:
+            reef.brain(cx, cy, r, BRAIN[k % 2], lift=rng.uniform(-0.1, 0.1))
+        else:
+            reef.boulder(cx, cy, r, BOULDER[k % len(BOULDER)], lift=rng.uniform(-0.1, 0.1))
+    img = reef.done()
+    near = [i for i, (cx, cy, r) in enumerate(pts) if min(cx, W - cx) < SEAM_REACH or min(cx, W - cx) < r + 1.0]
+    mask = np.isin(reef.who, near)
+    mask[:, :2] = True
+    mask[:, -2:] = True
+    return img, mask
+
+
+# The reef's mix of colonies (colour choices per kind), for the bed of every tile.
+BOULDER = ("#8a7a3e", "#6e8a44", "#9a6a44", "#7a7a52", "#5e7a5a")
+BRAIN = ("#d0a850", "#a8b058", "#c89060")
+SPONGE = (CO[2], VI[1], GO[1], "#c8508a", CO[1])
+ENCRUST = ("#9a4a8a", "#c86a8a", "#6a4aa0")
+
+
+def bed(reef, rng, skip=None):
+    """Colonies packed along the tile: mostly boulder and brain coral, some
+    sponges, a few purple or pink encrusting patches; none inside `skip`
+    (x0, x1): the centrepiece's room."""
+    for cx, cy, r in placed(rng, step=6.0, radii=(3.0, 4.4)):
+        if skip and skip[0] < cx < skip[1]:
+            continue
+        roll = rng.random()
+        if roll < 0.45:
+            reef.boulder(cx, cy, r, BOULDER[int(rng.integers(len(BOULDER)))], lift=rng.uniform(-0.2, 0.3))
+        elif roll < 0.7:
+            reef.brain(cx, cy, r, BRAIN[int(rng.integers(len(BRAIN)))], lift=rng.uniform(-0.1, 0.3))
+        elif roll < 0.88:
+            reef.sponge(cx, cy, rng.uniform(2.2, 2.9), SPONGE[int(rng.integers(len(SPONGE)))])
+        else:
+            m, *_ = reef.colony("encrust", cx, cy, r * 0.9, lift=-0.4)
+            reef.paint(m, ENCRUST[int(rng.integers(len(ENCRUST)))], 0.15)
+
+
+def tile(letter, seed, shared, mask):
+    rng = np.random.default_rng(seed)
+    reef = Reef(rng)
+    mx = 32 + rng.uniform(-4, 4)
+    room = {"a": 9, "b": 12, "c": 12, "d": 9, "e": 13}[letter]
+    bed(reef, rng, (mx - room, mx + room))
+    if letter == "a":
+        reef.brain(mx - 2, 7.6, 7.4, "#d0a850", lift=0.6)
+        reef.brain(mx + 9, 9.5, 4.0, "#a8b058", lift=0.3)
+    elif letter == "b":
+        reef.anemone(mx - 6, 7.0, 5.4, "#c0508a", "#f6b0d4", "#f0c878")
+        reef.anemone(mx + 6, 8.8, 5.0, "#3a9a7a", "#c8f8b0", "#e090b0")
+        reef.anemone(mx + 0.5, 2.8, 2.8, "#c0508a", "#f6b0d4", "#f0c878")
+    elif letter == "c":
+        reef.staghorn(mx - 7, 9, 5, "#c09868", "#f0dcb8", count=10)
+        reef.staghorn(mx + 8, 6, 4.5, "#c09868", "#f0dcb8", count=9)
+        reef.table(mx, 7.6, 7.2, "#8a8a5a", "#e8e0c0")
+    elif letter == "d":
+        reef.clam(mx, 8.0, 7.0, "#2a8ac0", "#a8e8f8")
+        reef.sponge(mx - 10, 4.8, 2.6, CO[2])
+        reef.sponge(mx + 10, 11, 2.6, VI[1])
+    else:
+        reef.staghorn(mx - 6, 7.5, 6.5, "#a89070", VI[2], count=15)
+        reef.staghorn(mx + 7, 8.5, 6.0, "#a89070", "#f0b0d0", count=14)
+    own = reef.done()
+    out = np.where(mask[..., None], shared, own)
+    # A touch of shade along the cut, on the tile's own side.
+    cut = ~mask & (np.roll(mask, 1, 1) | np.roll(mask, -1, 1) | np.roll(mask, 1, 0))
+    out[cut, :3] = (out[cut, :3] * 0.82).astype(np.uint8)
+    return save(out, "wall-1" + letter)
+
+
+def main():
+    shared, mask = shared_reef()
+    walls = [tile(l, 910 + i, shared, mask) for i, l in enumerate("abcde")]
+    sc = 4
+    row = np.concatenate(walls + [walls[0]], 1)
+    big = np.zeros((H * sc * 2 + 12, row.shape[1] * sc + 8, 4), np.uint8)
+    big[..., :3] = hex_rgb(WA[1])
+    big[..., 3] = 255
+    big[4:4 + H * sc, 4:4 + row.shape[1] * sc] = np.repeat(np.repeat(row, sc, 0), sc, 1)
+    row2 = np.concatenate([walls[i] for i in (3, 1, 4, 0, 2, 1)], 1)
+    big[8 + H * sc:8 + 2 * H * sc, 4:4 + row2.shape[1] * sc] = np.repeat(np.repeat(row2, sc, 0), sc, 1)
+    os.makedirs(PREV, exist_ok=True)
+    pixr.save(big, os.path.join(PREV, "hd_walls.png"))
+    for t in walls[1:]:
+        assert (t[:, :2] == walls[0][:, :2]).all() and (t[:, -2:] == walls[0][:, -2:]).all(), "tile ends differ"
+    print("drew wall-1a..e (shared ends: %d%% of a tile)" % round(100 * mask.mean()))
+
+
+if __name__ == "__main__":
+    main()

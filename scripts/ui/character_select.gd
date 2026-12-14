@@ -939,13 +939,13 @@ func _mode_name() -> String:
 	return Global.mode_name(Global.current_mode())
 
 
-func _label(parent: Node, text: String, size: int) -> Label:
+func _label(parent: Node, text: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", size)
+	UiFonts.apply(label, font_size)
 	# The theme's outline is sized for big menu text.
-	if size < 48:
+	if font_size < 48:
 		label.add_theme_constant_override("outline_size", 6)
 	parent.add_child(label)
 	return label
@@ -1103,6 +1103,7 @@ func _refresh_name(i: int) -> void:
 		var cursor := "_" if text.length() < Global.MAX_NAME_LENGTH else ""
 		v["tag"].text = "%s%s  (%d/%d)" % [text, cursor, text.length(), Global.MAX_NAME_LENGTH]
 	else:
+		@warning_ignore("static_called_on_instance")
 		v["tag"].text = Global.player_label(i, text)
 	if not editing:
 		return

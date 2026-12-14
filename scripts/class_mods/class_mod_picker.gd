@@ -361,21 +361,21 @@ func _refresh() -> void:
 	for seat in _seats:
 		var panels: Array = seat["panels"]
 		var color: Color = seat["player"].color
-		var ready: bool = seat["ready"]
-		seat["frame"].border_color = color if ready else COLUMN_BORDER_IDLE.lerp(color, 0.4)
+		var is_ready: bool = seat["ready"]
+		seat["frame"].border_color = color if is_ready else COLUMN_BORDER_IDLE.lerp(color, 0.4)
 		for i in panels.size():
 			var chosen: bool = seat["selected"] == i
-			var hovered: bool = not ready and seat["cursor"] == i
+			var hovered: bool = not is_ready and seat["cursor"] == i
 			var style := _box(CARD_BG.lerp(color, CARD_TINT) if (chosen or hovered) else CARD_BG,
 				color if hovered else (color.darkened(0.35) if chosen else CARD_BG),
 				6 if hovered else (4 if chosen else 2))
 			panels[i].add_theme_stylebox_override("panel", style)
-			panels[i].modulate.a = 0.45 if ready and not chosen else 1.0
+			panels[i].modulate.a = 0.45 if is_ready and not chosen else 1.0
 			seat["badges"][i].modulate.a = 1.0 if chosen else 0.0
 		var button: PanelContainer = seat["ready_button"]
 		if button:
 			Shop.style_ready_row(button, button.get_child(0) as Label,
-				not ready and _on_ready_button(seat), ready, color)
+				not is_ready and _on_ready_button(seat), is_ready, color)
 		var status: Control = seat["status"]
 		if status:
 			status.visible = seat["inspecting"]
@@ -415,7 +415,7 @@ func _label(text: String, color: Color, font_size: int, outline: int, center := 
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size = Vector2(width, 0)
 	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
+	UiFonts.apply(label, font_size)
 	label.add_theme_color_override("font_color", color)
 	if outline > 0:
 		label.add_theme_color_override("font_outline_color", Color.BLACK)

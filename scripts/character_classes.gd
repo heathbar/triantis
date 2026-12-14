@@ -59,7 +59,7 @@ const CLASSES := {
 	"soldier": {
 		"gun": "scrap_assault_rifle",
 		"melee": "scrap_knife",
-		"equipment": "air_strike",
+		"equipment": "corrosive_goo",
 		"name": "Soldier",
 		"description": "Steady all-rounder",
 		"attributes": {
@@ -75,7 +75,7 @@ const CLASSES := {
 		"description": "Gathers far more resources",
 		"attributes": {
 			"lives": 4, "range": 0, "speed": 15, "harvesting": 30,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": -10, "engineering": 5, "armor": -30,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -15, "knockback": -10, "engineering": 5, "armor": -20,
 		},
 	},
 	"sniper": {
@@ -85,8 +85,8 @@ const CLASSES := {
 		"name": "Sniper",
 		"description": "Long reach, hard hits, fragile",
 		"attributes": {
-			"lives": 3, "range": 50, "speed": 0, "harvesting": 20,
-			"ranged_damage": 40, "fire_rate": -15, "melee_damage": -60, "knockback": 20, "engineering": 0, "armor": -30,
+			"lives": 3, "range": 40, "speed": 0, "harvesting": 10,
+			"ranged_damage": 30, "fire_rate": -10, "melee_damage": -60, "knockback": 10, "engineering": 0, "armor": -20,
 		},
 	},
 	"engineer": {
@@ -96,19 +96,22 @@ const CLASSES := {
 		"name": "Engineer",
 		"description": "Builder and tinkerer",
 		"attributes": {
-			"lives": 4, "range": 0, "speed": -10, "harvesting": 25,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -30, "knockback": 0, "engineering": 40, "armor": 15,
+			"lives": 4, "range": 0, "speed": -15, "harvesting": 20,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": -10, "engineering": 40, "armor": 15,
 		},
 	},
+	# The shotgun class (id kept as "brawler" so saved line-ups and the
+	# Orange colour still point at it). Low knockback on purpose: pushing
+	# enemies away would take them out of Point Blank range.
 	"brawler": {
 		"gun": "scrap_shotgun",
 		"melee": "scrap_spiked_bat",
 		"equipment": "riot_shield",
-		"name": "Brawler",
-		"description": "Tough up close, weak at range",
+		"name": "Breacher",
+		"description": "Point-blank power, short reach",
 		"attributes": {
-			"lives": 6, "range": 0, "speed": 15, "harvesting": -20,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": 60, "knockback": 25, "engineering": -30, "armor": 40,
+			"lives": 5, "range": 0, "speed": 15, "harvesting": -15,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -10, "knockback": 5, "engineering": -25, "armor": 20,
 		},
 	},
 	"scout": {
@@ -118,8 +121,8 @@ const CLASSES := {
 		"name": "Scout",
 		"description": "Very fast, easily hurt",
 		"attributes": {
-			"lives": 3, "range": 0, "speed": 40, "harvesting": 30,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -10, "knockback": -15, "engineering": 20, "armor": -30,
+			"lives": 3, "range": 0, "speed": 70, "harvesting": 30,
+			"ranged_damage": 0, "fire_rate": 10, "melee_damage": -10, "knockback": 0, "engineering": 20, "armor": -30,
 		},
 	},
 	"medic": {
@@ -140,8 +143,8 @@ const CLASSES := {
 		"name": "Gunner",
 		"description": "Raw firepower, little else",
 		"attributes": {
-			"lives": 4, "range": 0, "speed": -15, "harvesting": -25,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": 0, "knockback": 15, "engineering": -35, "armor": 5,
+			"lives": 3, "range": 0, "speed": -10, "harvesting": -25,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": 0, "knockback": 10, "engineering": -30, "armor": 10,
 		},
 	},
 	"tank": {
@@ -156,7 +159,7 @@ const CLASSES := {
 		"perks": {"hit_cooldown": 1.6, "melee_interval_mult": 0.9 / 1.3, "melee_reach_bonus": 6.0},
 		"attributes": {
 			"lives": 6, "range": -15, "speed": -20, "harvesting": -20,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": 20, "knockback": 30, "engineering": 0, "armor": 50,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": 15, "knockback": 20, "engineering": 0, "armor": 40,
 		},
 	},
 	"duelist": {
@@ -166,8 +169,8 @@ const CLASSES := {
 		"name": "Duelist",
 		"description": "Quick blade, thin skin",
 		"attributes": {
-			"lives": 2, "range": 0, "speed": 35, "harvesting": -5,
-			"ranged_damage": 10, "fire_rate": 0, "melee_damage": 50, "knockback": 0, "engineering": -30, "armor": -30,
+			"lives": 2, "range": 20, "speed": 30, "harvesting": -20,
+			"ranged_damage": -30, "fire_rate": 25, "melee_damage": 35, "knockback": 0, "engineering": -20, "armor": 30,
 		},
 	},
 	# Sandbox class for testing: only offered from the editor (see
@@ -223,6 +226,7 @@ static func starting_equipment(class_id: String) -> String:
 
 ## Half hearts as text: 3 -> "1.5", 4 -> "2".
 static func hearts_text(halves: int) -> String:
+	@warning_ignore("integer_division")
 	var whole := halves / HALVES_PER_HEART
 	return str(whole) if halves % HALVES_PER_HEART == 0 else "%d.5" % whole
 

@@ -198,16 +198,16 @@ func _forget_departed_squads() -> void:
 
 ## `setup` with its positions (Vector2, PackedVector2Array) passed through
 ## `convert` (to_shared or to_local).
-static func _convert(setup: Dictionary, convert: Callable) -> Dictionary:
+static func _convert(setup: Dictionary, to_coords: Callable) -> Dictionary:
 	var out := {}
 	for key in setup:
 		var value: Variant = setup[key]
 		if value is Vector2:
-			out[key] = convert.call(value)
+			out[key] = to_coords.call(value)
 		elif value is PackedVector2Array:
 			var moved := PackedVector2Array()
 			for p in value:
-				moved.append(convert.call(p))
+				moved.append(to_coords.call(p))
 			out[key] = moved
 		else:
 			out[key] = value

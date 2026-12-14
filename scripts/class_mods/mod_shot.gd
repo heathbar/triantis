@@ -17,7 +17,11 @@ extends "res://scripts/projectile.gd"
 ##   stun     hit enemies stop for stun_secs; blast_radius > 0 also hits
 ##            everything that close
 ##   slow     hit enemies move at slow_mult for slow_secs
-##   flak     bursts into flak_shards shards at flak_at of its range
+##   flak     bursts into flak_shards shards at flak_at of its range;
+##            each shard goes through shard_pierce enemies and does
+##            x (1 + shard_gain) a shard's usual damage
+##   close    x (1 + close_bonus) damage to enemies whose near edge is
+##            within close_range px of its shooter (Point Blank)
 ##   grenade  bursts where it stops (burst_radius, burst_mult x its damage),
 ##            scattering `bomblets` small bursts
 ##   nail     leaves a spike trap where it stops (nail_secs)
@@ -39,6 +43,7 @@ extends "res://scripts/projectile.gd"
 
 const Zap := preload("res://scripts/class_mods/mod_fx_visuals.gd")
 const Blast := preload("res://scripts/equipment/blast.gd")
+const ModArt := preload("res://scripts/class_mods/mod_art.gd")
 
 ## The Class Mod effects node (for spikes, heals, hit effects and messages
 ## to other squads). Set before adding.
@@ -63,8 +68,22 @@ var slow_mult := 1.0
 var slow_secs := 0.0
 var flak_shards := 0
 var flak_at := 1.0
+var shard_pierce := 0
+var shard_gain := 0.0
+var close_range := 0.0
+var close_bonus := 0.0
+## Which of its shooter's volleys (trigger pulls) it's from, how many
+## pellets that volley had, and how many of them this shot counts as (a
+## Choke slug carries every pellet): Point Blank and Pump Action count a
+## volley's hits by these. volley -1 = not counted.
+var volley := -1
+var volley_size := 1
+var pellet_weight := 1
 ## A flak shard (so the effects node can tell).
 var is_shard := false
+## A melee wave's art: "wind_blade" (Wind Cutter), "shockwave" (Shockwave),
+## or "" for a plain shot.
+var wave_art := ""
 var burst_radius := 0.0
 var burst_mult := 1.0
 var bomblets := 0
@@ -180,6 +199,14 @@ func _find_hit_excluding(from: Vector2, to: Vector2) -> Node:
 	return best
 
 
+## True if `enemy`'s near edge is within close_range of the shooter.
+func is_close(enemy: Node) -> bool:
+	if not is_instance_valid(shooter):
+		return false
+	var edge: float = enemy.half_extent() if enemy.has_method("half_extent") else 8.0
+	return shooter.global_position.distance_to(enemy.global_position) - edge <= close_range
+
+
 static func is_big(enemy: Node) -> bool:
 	return enemy is BossBody or bool(enemy.get("is_elite")) \
 		or str(enemy.scene_file_path).ends_with("brute.tscn")
@@ -192,6 +219,8 @@ func _hit(enemy: Node) -> int:
 	var amount := damage
 	if big_bonus > 0.0 and is_big(enemy):
 		amount = roundi(amount * (1.0 + big_bonus))
+	if close_bonus > 0.0 and is_close(enemy):
+		amount = roundi(amount * (1.0 + close_bonus))
 	var left := mini(deal_overkill(enemy, amount, shooter, direction * knockback, global_position,
 		from_equipment), damage)
 	if fx:
@@ -344,7 +373,12 @@ func _burst_flak() -> void:
 		var shard: Node2D = get_script().new()
 		var spread := lerpf(-0.9, 0.9, (i + 0.5) / flak_shards)
 		shard.direction = direction.rotated(spread)
-		shard.damage = maxi(roundi(damage * 0.6), 1)
+		shard.damage = maxi(roundi(damage * 0.6 * (1.0 + shard_gain)), 1)
+		shard.pierce_left = shard_pierce
+		# Shrapnel kills count for Pump Action, but its hits aren't pellets.
+		shard.volley = volley
+		shard.volley_size = volley_size
+		shard.pellet_weight = 0
 		shard.speed = speed * 0.8
 		shard.lifetime = 0.12
 		shard.size = Vector2(3, 2)
@@ -354,7 +388,7 @@ func _burst_flak() -> void:
 		shard.is_shard = true
 		shard.position = global_position
 		get_parent().add_child(shard)
-	Zap.ring(get_parent(), global_position, 10.0, tint)
+	ModArt.play(get_parent(), "flak_burst", global_position, 0.05)
 
 
 func _burst_mortar() -> void:
@@ -367,10 +401,28 @@ func _burst_mortar() -> void:
 
 func _draw() -> void:
 	if is_mortar():
-		# A rivet on a high arc: drawn lifted off its shadow.
+		# A rivet on a high arc: drawn lifted off its shadow, spinning.
 		var lift := -sin(PI * clampf(_age / lifetime, 0.0, 1.0)) * 26.0
 		draw_rect(Rect2(-size / 2.0, size), Color(0, 0, 0, 0.35))
 		draw_set_transform(Vector2(0, lift).rotated(-rotation), 0.0, Vector2.ONE)
-		draw_rect(Rect2(-size / 2.0, size), tint)
+		var rivet := ModArt.frame_at("rivet", _age, 0.05)
+		if rivet:
+			draw_texture(rivet, -rivet.get_size() / 2.0)
+		else:
+			draw_rect(Rect2(-size / 2.0, size), tint)
 		return
+	if wave_art != "":
+		# Facing along the flight (the node is turned to it), its leading
+		# edge at the front of the shot, scaled to the shot's width.
+		var tex := ModArt.frame_at(ModArt.wave_name(wave_art, size.y), _age)
+		if tex:
+			var k := size.y / tex.get_height()
+			var draw_size := tex.get_size() * k
+			draw_texture_rect(tex, Rect2(Vector2(size.x / 2.0 - draw_size.x, -draw_size.y / 2.0), draw_size), false)
+			return
+	if is_shard:
+		var shard := ModArt.frame_at("flak_shard", _age + float(get_instance_id() % 7) * 0.03, 0.03)
+		if shard:
+			draw_texture(shard, -shard.get_size() / 2.0)
+			return
 	draw_rect(Rect2(-size / 2.0, size), tint)

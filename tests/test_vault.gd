@@ -161,3 +161,54 @@ func test_sweep_lines_cross_the_whole_map() -> void:
 	check(d.size() == 2 and d[0].is_equal_approx(Vector2(0, 0)) and d[1].is_equal_approx(Vector2(600, 600)),
 		"diagonal: clipped at the edges")
 	check(VaultLasers.line_across(Vector2(-50, -50), PI / 2.0, map).is_empty(), "off the map: nothing")
+
+
+func test_charge_lane_stops_at_the_edge() -> void:
+	var rect := Rect2(0, 0, 1000, 800)
+	check_near(Vault.ray_to_edge(Vector2(100, 400), Vector2.RIGHT, rect), 900.0, "right to the edge")
+	check_near(Vault.ray_to_edge(Vector2(100, 400), Vector2.LEFT, rect), 100.0, "left to the edge")
+	check_near(Vault.ray_to_edge(Vector2(500, 700), Vector2(1, 1).normalized(), rect),
+		100.0 * sqrt(2.0), "a diagonal stops at the nearer side", 0.01)
+	check(Vault.CHARGE_MIN >= 500.0 and Vault.CHARGE_MAX <= 600.0, "a charge sprints 500-600 px")
+	check(Vault.CHARGE_SPEED > Vault.WALK_SPEED * 2.0, "the sprint is well over its walk")
+
+
+func test_charge_waits_then_sprints_down_its_lane() -> void:
+	var h := {"pos": Vector2(100, 100), "dir": Vector2.RIGHT, "len": 550.0, "go": 2.0,
+		"speed": Vault.CHARGE_SPEED}
+	check(Vault.charge_position(h, 1.5) == Vector2(100, 100), "planted while it winds up")
+	check_near(Vault.charge_position(h, 2.5).x, 100.0 + Vault.CHARGE_SPEED * 0.5,
+		"sprinting down the lane", 0.01)
+	check(Vault.charge_position(h, 10.0) == Vector2(650, 100), "stops at the end of its lane")
+
+
+func test_wander_spots_stay_on_the_map_and_go_somewhere() -> void:
+	var roam := Rect2(0, 0, 900, 700)
+	for i in 200:
+		var me := Vector2(randf_range(0, 900), randf_range(0, 700))
+		var spot := Vault.wander_spot(me, roam)
+		check(roam.has_point(spot), "on the map")
+		check(spot.distance_to(me) >= Vault.WANDER_MIN, "far enough to be a walk")
+
+
+func test_note_flies_out_and_settles_full_screen() -> void:
+	var VaultWreck := preload("res://scripts/bosses/vault_wreck.gd")
+	check(VaultWreck.TIME > VaultWreck.BLOW_AT + EndingNote.FLY_TIME,
+		"the wave lasts until the note's settled")
+	var note := EndingNote.new()
+	var screen := Vector2(2880, 1864)
+	note._from = Vector2(700, 500)
+	note._from_height = 40.0
+	var start: Dictionary = note.pose(0.0, screen)
+	check((start["at"] as Vector2).distance_to(note._from) < 1.0, "it starts at the Vault")
+	check_near(float(start["height"]), 40.0, "as small as it came out", 0.5)
+	var settled: Dictionary = note.pose(EndingNote.FLY_TIME, screen)
+	check_near(float(settled["height"]), screen.y * EndingNote.FULL_HEIGHT, "filling the screen", 1.0)
+	check_near(float(settled["flip"]), 1.0, "writing side up", 0.001)
+	check((settled["at"] as Vector2).distance_to(screen / 2.0) < screen.y * 0.05, "in the middle")
+	var flipped := false
+	for i in 60:
+		if float(note.pose(i * EndingNote.FLY_TIME / 60.0, screen)["flip"]) < 0.0:
+			flipped = true
+	check(flipped, "it turns over on the way")
+	note.free()

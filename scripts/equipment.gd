@@ -96,6 +96,7 @@ const LIST := [
 		"size": 140.0, "damage": 4, "tick": 0.5, "slow": 0.5,
 		"scales": ["damage"]},
 	{"id": "freeze_ray", "name": "Freeze Ray", "cost": 35,
+		"duration": 5.0, "cooldown": 40.0,
 		"blurb": "A cold beam where you aim. Freezes enemies in place, never players",
 		"range": 180.0, "arc": 50.0, "freeze": 1.3,
 		"scales": ["range", "freeze"]},
@@ -263,7 +264,10 @@ static func stats(item: Dictionary, engineering: int, enemy_health := 1.0, tunin
 	for key in WAVE_SCALING:
 		if result.has(key):
 			var grown: float = result[key] * wave_mult(key, enemy_health)
-			result[key] = maxi(roundi(grown), 1) if result[key] is int else grown
+			if result[key] is int:
+				result[key] = maxi(roundi(grown), 1)
+			else:
+				result[key] = grown
 	for key in WAVE_SPEEDUP:
 		if result.has(key):
 			var rule: Dictionary = WAVE_SPEEDUP[key]

@@ -4,6 +4,7 @@
   harmonize.py  grades the original art (orig/) into the act's look
   ground.py     draws the photo-real ground (background-1.png, ~1 min)
   bricks_hd.py  draws the wall bricks (block-1a..f)
+  walls_hd.py   draws the lane walls' corrugated sheets (wall-1a..e)
   misc_hd.py    draws the lane door, shop roof, mat, sign board and windows
   upgrade.py    the photo-real passes harmonize.py gives the hand-made props
                 and the enemies
@@ -11,6 +12,8 @@
   props_hd.py   renders the new props (block-2e..g, block-3e..g) with pixr.py
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
+  garage_hd.py  renders the Crusher's garage and propane tanks with pixr.py
+  acid_hd.py    draws the Crusher's acid pools and their stains
   palette files palette.png (1px per colour), palette_swatch.png (labelled),
                 palette.gpl (GIMP/Aseprite/Krita palette)
 
@@ -20,7 +23,7 @@ python3 build.py --install  -> also copies out/ into assets/junkyard/
 import os, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, props_hd, decals_hd, misc_hd, boss_hd, tide_hd
+import harmonize, ground, bricks_hd, walls_hd, props_hd, decals_hd, misc_hd, boss_hd, tide_hd, grenadier_hd, garage_hd, acid_hd
 from palette import RAMPS, PALETTE, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,6 +59,7 @@ if __name__ == "__main__":
     if "--no-ground" not in sys.argv:
         ground.main()
     bricks_hd.main()
+    walls_hd.main()
     misc_hd.main()
     boss_hd.main()
     for make in props_hd.PROPS.values():
@@ -63,6 +67,9 @@ if __name__ == "__main__":
     decals_hd.preview([decals_hd.decal_weeds(), decals_hd.decal_flowers(), decals_hd.decal_oil(),
                        decals_hd.decal_scrap(), decals_hd.decal_dry_grass()])
     tide_hd.build()
+    grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)
+    garage_hd.build()     # the Crusher's garage and tanks (installed with the rest)
+    acid_hd.build()       # the Crusher's acid trail (after tide_hd: same colours)
     palette_files()
     if install:
         sys.argv.append("--install")

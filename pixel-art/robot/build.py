@@ -21,7 +21,7 @@ python3 build.py --install  -> also copies out/ into assets/robot/
 import glob, os, shutil, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, misc_hd, decals_hd, tide_hd
+import harmonize, ground, bricks_hd, misc_hd, decals_hd, tide_hd, grenadier_hd
 from palette import RAMPS, PALETTE, PALETTE_NAME, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +60,7 @@ if __name__ == "__main__":
     misc_hd.main()
     decals_hd.main()
     tide_hd.build()
+    grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)
     palette_files()
     if install:
         for src in sorted(glob.glob(os.path.join(harmonize.OUT, "**", "*.png"), recursive=True)):

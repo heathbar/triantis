@@ -892,6 +892,8 @@ func _reach_checkpoint() -> void:
 	pause_menu.close()
 	pause_menu.enabled = false
 	get_tree().paused = true
+	# The Vault's thank-you note (scripts/ui/ending_note.gd) is read first.
+	await EndingNote.wait_for(get_tree())
 
 	var bonus := segment_wave.reward()
 	for player in all_players:
@@ -911,9 +913,9 @@ func _reach_checkpoint() -> void:
 		if acts == BraidTuning.ACTS and _debug.is_empty():
 			Global.mark_campaign_cleared()
 		var won := "All %d acts crossed" % acts if acts > 1 else "All %d chapters crossed" % level.segment_count()
-		var summary := _show_final_summary("VICTORY!", Color(1, 0.85, 0.3),
+		var final_summary := _show_final_summary("VICTORY!", Color(1, 0.85, 0.3),
 			"%s  (seed %d)%s" % [won, run_seed, _modifiers_note()], bonus, _end_prompt("{A}"))
-		await summary.continued
+		await final_summary.continued
 		if squads_game and not Squads.is_host():
 			hud.show_notice("Waiting for the host...")
 			return
@@ -1405,12 +1407,19 @@ func _room_spawn_point() -> Vector2:
 	var area: Rect2 = level.arena.grow(-BraidTuning.FLOW_CELL * 2.0)
 	var view := view_rect().grow(BraidTuning.SPAWN_SCREEN_MARGIN)
 	var p := Vector2.INF
-	for i in 16:
+	var allowed := Vector2.INF
+	for i in 32:
 		p = level.nearest_open(Vector2(randf_range(area.position.x, area.end.x),
 			randf_range(area.position.y, area.end.y)))
+		# (Somewhere the boss allows: not in the Great Mole's fire.)
+		if is_instance_valid(boss) and not boss.spawn_ok(p):
+			continue
 		if not view.has_point(p):
 			return p
-	return p
+		allowed = p
+	if allowed != Vector2.INF:
+		return allowed
+	return boss.spawn_fallback(p) if is_instance_valid(boss) else p
 
 
 ## Just ahead of the tide, in whichever lane our squad was in there (before a
@@ -1623,10 +1632,10 @@ func _update_camera(weight: float) -> void:
 		var positions: Dictionary = link.squad_positions()
 		if positions.has(_watching):
 			watched = true
-			var pos: Vector2 = positions[_watching]["pos"]
-			x = level.progress(pos)
-			lane = level.lane_of(pos)
-			squad_y = pos.y
+			var watched_pos: Vector2 = positions[_watching]["pos"]
+			x = level.progress(watched_pos)
+			lane = level.lane_of(watched_pos)
+			squad_y = watched_pos.y
 	var zoom := 1.0
 	var target := level.lane_point(lane, x)
 	var along := level.dir_at(lane, x)

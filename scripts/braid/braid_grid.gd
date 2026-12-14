@@ -195,6 +195,7 @@ func update_flow(sources: Array, from_x: float, to_x: float) -> void:
 		var i := queue[head]
 		head += 1
 		var cx := i % cols
+		@warning_ignore("integer_division")
 		var cy := i / cols
 		var d := dist[i] + 1
 		# Unrolled 4-neighbour step (this loop is the hot path).

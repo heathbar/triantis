@@ -12,13 +12,15 @@ extends Node2D
 ## what applies. It hooks the players' existing weapons from outside:
 ##   - each shot a player fires (their shot_fired signal) is swapped for a
 ##     ModShot (scripts/class_mods/mod_shot.gd) carrying every gun Class Mod
-##     they have, plus a burst after it for Fan / Spray,
+##     they have, plus a burst after it for Fan / Spray; Choke narrows a
+##     volley's pellets (or folds them into one slug), and Point Blank /
+##     Pump Action count each volley's hits (_volley_hit),
 ##   - a Laser Sight beam along each aiming player's line of fire,
 ##   - each melee swing (a MeleeSwing child added to the player) is widened
 ##     (spin), carries the player forward (lunge), fixes it to the gun
 ##     (bayonet), throws shots (wave), sends
-##     a ring (ring) or shoves (shove), and its hits feed Combo / Bulwark
-##     and put enemies to sleep (Anesthesia),
+##     a ring (ring) or shoves (shove), and its hits feed Bulwark, put
+##     enemies to sleep (Anesthesia) and reload the gun (Stock Bash),
 ##   - attribute boosts (Player.add_boost) for the timed and conditional
 ##     ones: Drum Mag, Emplacement, Run & Gun, Hit & Run, Stim Darts...,
 ##   - Player.hit_filter for Riposte blocks and Triage shields.
@@ -34,6 +36,7 @@ const Projectile := preload("res://scripts/projectile.gd")
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
 const Visuals := preload("res://scripts/class_mods/mod_fx_visuals.gd")
 const Blast := preload("res://scripts/equipment/blast.gd")
+const ModArt := preload("res://scripts/class_mods/mod_art.gd")
 
 const TINTS := {
 	"pierce": Color(0.55, 0.9, 1.0), "mark": Color(1.0, 0.4, 0.4), "ricochet": Color(1.0, 0.9, 0.4),
@@ -46,7 +49,11 @@ const TINTS := {
 	"push": Color(0.9, 0.8, 0.6), "brace": Color(0.9, 0.9, 0.7), "tracer": Color(1.0, 0.35, 0.3),
 	"moving": Color(0.5, 1.0, 1.0), "hitrun": Color(0.7, 1.0, 0.6), "concussion": Color(0.8, 0.65, 1.0),
 	"ring": Color(0.9, 0.8, 0.6), "sleep": Color(1.0, 0.93, 0.55),
+	"close": Color(1.0, 0.6, 0.35), "pump": Color(1.0, 0.85, 0.45), "choke": Color(0.85, 0.9, 1.0),
 }
+## How long a volley's hits are counted for (Point Blank III, Pump Action):
+## longer than any pellet flies.
+const VOLLEY_SECS := 1.0
 ## Fan bursts: seconds between the shots.
 const FAN_GAP := 0.06
 ## Heals: half hearts, and seconds before the same player can be healed again.
@@ -79,6 +86,10 @@ var _marks := {}
 var _shred := {}
 ## Suppression: enemy instance id -> [hit times].
 var _suppress := {}
+## Volley hits (Point Blank III, Pump Action): "player id:volley" ->
+## {"at", "hits" (pellets landed), "per" ({enemy id: pellets}), "killed",
+## "full" (Pump III used)}.
+var _volleys := {}
 ## Bulldozer III: [{"enemy", "until", "stun"}] watched for hitting a wall.
 var _shoved: Array[Dictionary] = []
 ## Juggernaut III: [{"enemy", "until", "amount", "source", "done"}].
@@ -113,12 +124,13 @@ func watch(player: Node) -> void:
 	_st[player] = _new_state(player)
 
 
-func _new_state(player: Node) -> Dictionary:
+func _new_state(_player: Node) -> Dictionary:
 	return {
 		"shots": 0, "volley": -1, "drum": 0.0, "still": 0.0, "kills": 0,
 		"laser": [], "laser_on": -INF,
-		"shot_bonus": 1.0, "swing_at": -INF, "next_double": false, "swings": 0,
-		"combo": 0, "combo_at": -INF, "bulwark": 0, "bulwark_at": -INF, "thorn": 0.0,
+		"shot_bonus": 1.0, "volley_bonus": 1.0, "slug": false,
+		"swing_at": -INF, "next_double": false, "swings": 0,
+		"bulwark": 0, "bulwark_at": -INF, "thorn": 0.0,
 		"hitrun": 0, "timed": {},
 	}
 
@@ -138,6 +150,9 @@ func _physics_process(delta: float) -> void:
 	for player in _st.keys():
 		if is_instance_valid(player):
 			_tick_player(player, delta)
+	for key in _volleys.keys():
+		if _time - _volleys[key]["at"] > VOLLEY_SECS:
+			_volleys.erase(key)
 	_tick_shoved()
 	_tick_thrown()
 	queue_redraw()
@@ -172,9 +187,6 @@ func _tick_player(p: Node, delta: float) -> void:
 		_set_boost(p, "brace", effects)
 	if ev.has("moving"):
 		_set_boost(p, "moving", {"ranged_damage": _attr(ev["moving"]["dmg"])} if moving else {})
-	if ev.has("combo") and s["combo"] > 0 and _time - s["combo_at"] > ev["combo"]["window"]:
-		s["combo"] = 0
-		_set_boost(p, "combo", {})
 	if ev.has("bulwark"):
 		var st: Dictionary = ev["bulwark"]
 		if s["bulwark"] > 0 and _time - s["bulwark_at"] > st["secs"]:
@@ -299,8 +311,24 @@ func _on_shot(shot: Node, player: Node) -> void:
 	if first:
 		s["volley"] = frame
 		s["shots"] += 1
+		# A Bayonet / Stock Bash bonus goes on every pellet of this volley.
+		s["volley_bonus"] = s["shot_bonus"]
+		s["shot_bonus"] = 1.0
+		s["slug"] = ev.has("choke") and ev["choke"].has("slug_every") \
+			and s["shots"] % int(ev["choke"]["slug_every"]) == 0
+	elif s["slug"]:
+		# Choke III: the slug (this volley's first pellet) carries this one.
+		_kill(shot)
+		return
 	var modded := _copy(shot, player, _tint_for(ev))
+	modded.volley = s["shots"]
+	modded.volley_size = player.shot_pellets
 	_apply(modded, player, ev, first)
+	if ev.has("choke"):
+		_choke(modded, player, ev["choke"], s["slug"])
+	if s["volley_bonus"] > 1.0:
+		modded.damage = roundi(modded.damage * s["volley_bonus"])
+		modded.size = Vector2(modded.size.x, modded.size.y + 1.0)
 	_kill(shot)
 	shot.get_parent().add_child(modded)
 	# "every" N: only every Nth volley is a burst (default every one).
@@ -313,9 +341,28 @@ func _on_shot(shot: Node, player: Node) -> void:
 				shot.speed, shot.size, shot.knockback, k == extra - 1 and st.has("home_last")))
 
 
+## Choke: pulls pellet `s` in toward the aim (x the stage's spread) and
+## sends it further. With `slug`, it becomes Choke III's slug instead: dead
+## on the aim, every pellet's damage, twice as far, through everything.
+func _choke(s: Node, player: Node, st: Dictionary, slug: bool) -> void:
+	var aim := Vector2.from_angle(player.body.rotation)
+	s.lifetime *= st["range"]
+	if slug:
+		s.direction = aim
+		s.damage *= maxi(player.shot_pellets, 1)
+		s.pellet_weight = maxi(player.shot_pellets, 1)
+		s.lifetime *= 2.0
+		s.pierce_left = 99
+		s.flak_shards = 0  # a slug doesn't burst
+		s.size = Vector2(7, 4)
+		s.tint = TINTS["choke"]
+	else:
+		s.direction = aim.rotated(aim.angle_to(s.direction) * st["spread"])
+	s.position = player.muzzle_position(s.direction)
+
+
 ## Puts every gun Class Mod `player` has (`ev`) on shot `s`. `first` is the
-## first shot of a volley (per-volley things: every-Nth shots, the
-## Bayonet bonus).
+## first shot of a volley (per-volley things: every-Nth shots).
 func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 	var state: Dictionary = _st[player]
 	var st: Dictionary
@@ -382,8 +429,14 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.stun_secs = maxf(s.stun_secs, st["stun"])
 		s.blast_radius = maxf(s.blast_radius, st["blast"])
 	if ev.has("flak"):
-		s.flak_shards = int(ev["flak"]["shards"])
-		s.flak_at = ev["flak"]["at"]
+		st = ev["flak"]
+		s.flak_shards = int(st["shards"])
+		s.flak_at = st["at"]
+		s.shard_pierce = int(st.get("shard_pierce", 0))
+		s.shard_gain = st.get("shard_dmg", 0.0)
+	if ev.has("close"):
+		s.close_range = ev["close"]["range"]
+		s.close_bonus = ev["close"]["dmg"]
 	if ev.has("chain"):
 		st = ev["chain"]
 		s.chain_jumps = int(st["jumps"])
@@ -397,12 +450,6 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.mortar_damage = st["dmg"]
 		s.puddle_secs = st.get("puddle", 0.0)
 		s.size = Vector2(5, 5)
-	if not first:
-		return
-	if state["shot_bonus"] > 1.0:
-		s.damage = roundi(s.damage * state["shot_bonus"])
-		state["shot_bonus"] = 1.0
-		s.size = Vector2(s.size.x, s.size.y + 1.0)
 
 
 ## The colour for `ev`'s shots: its first gun branch's.
@@ -473,8 +520,8 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 	var ev := ClassMod.mechanics(p)
 	if ev.has("overclock"):
 		p.equipment_cooldown = maxf(p.equipment_cooldown - ev["overclock"]["per_hit"], 0.0)
-	if shot.is_shard and ev.has("flak") and ev["flak"].get("combo", false) and ev.has("combo"):
-		_combo_hit(p, ev["combo"])
+	if shot.volley >= 0 and (ev.has("close") or ev.has("pump")):
+		_volley_hit(shot, enemy, p, ev)
 	if not is_instance_valid(enemy) or enemy is BossBody or enemy.is_dead():
 		return
 	if ev.has("slow") and ev["slow"].has("stun_hits"):
@@ -496,6 +543,37 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 			st.get("explode", 0.0), int(st.get("stacks", 1)))
 	if ev.has("push") and ev["push"].has("wall_stun"):
 		_shoved.append({"enemy": enemy, "until": _time + 0.5, "stun": ev["push"]["wall_stun"]})
+
+
+## Point Blank III and Pump Action: counts `shot`'s hit toward its volley.
+## Every pellet of a volley on one enemy knocks it down (Point Blank III);
+## the volley's first kill takes some of the wait off the next shot, and
+## 4+ pellets landed loads it at once (Pump Action).
+func _volley_hit(shot: Node, enemy: Node, p: Node, ev: Dictionary) -> void:
+	var key := "%d:%d" % [p.get_instance_id(), shot.volley]
+	if not _volleys.has(key):
+		_volleys[key] = {"at": _time, "hits": 0, "per": {}, "killed": false, "full": false}
+	var v: Dictionary = _volleys[key]
+	var alive: bool = is_instance_valid(enemy) and not enemy.is_dead()
+	v["hits"] += shot.pellet_weight
+	if ev.has("pump"):
+		var st: Dictionary = ev["pump"]
+		if not alive and not v["killed"]:
+			v["killed"] = true
+			p.shorten_fire_cooldown(p.fire_interval * st["cut"])
+			Visuals.ring(game, p.global_position, 8.0, TINTS["pump"])
+		if st.has("full_hits") and not v["full"] and v["hits"] >= int(st["full_hits"]):
+			v["full"] = true
+			p.shorten_fire_cooldown(INF)
+			Visuals.ring(game, p.global_position, 12.0, TINTS["pump"])
+	if ev.has("close") and ev["close"].has("knockdown") and alive and shot.pellet_weight > 0 \
+			and not enemy is BossBody and enemy.has_method("apply_slow"):
+		var id := enemy.get_instance_id()
+		var on_it: int = v["per"].get(id, 0) + shot.pellet_weight
+		v["per"][id] = on_it
+		if on_it >= shot.volley_size and on_it - shot.pellet_weight < shot.volley_size:
+			enemy.apply_slow(0.02, ev["close"]["knockdown"])
+			Visuals.ring(game, enemy.global_position, 12.0, TINTS["close"])
 
 
 func _shred_hit(enemy: Node, st: Dictionary, p: Node, shot_damage: int) -> void:
@@ -545,12 +623,6 @@ func _on_child(node: Node, player: Node) -> void:
 	if ev.has("mark") and ev["mark"].get("melee_double", false):
 		node.damage_for = _dead_eye
 	var facing := Vector2.from_angle(player.body.rotation)
-	if ev.has("combo") and ev["combo"].has("slam") and s["combo"] >= int(ev["combo"]["max"]):
-		var st: Dictionary = ev["combo"]
-		s["combo"] = 0
-		_set_boost(player, "combo", {})
-		_area(player.global_position, st["slam"], player.melee_damage, player, st["stun"])
-		Visuals.ring(game, player.global_position, st["slam"], TINTS["ring"])
 	if ev.has("spin"):
 		var st: Dictionary = ev["spin"]
 		node.arc = TAU
@@ -584,6 +656,9 @@ func _on_child(node: Node, player: Node) -> void:
 			s2.shooter = player
 			s2.fx = self
 			s2.tint = TINTS["wave"]
+			# Only the Duelist's Wind Cutter has a wave now (blades of wind).
+			# ModArt's dust "shockwave" art is still there for another.
+			s2.wave_art = "wind_blade"
 			s2.set_meta("melee", true)
 			s2.position = player.global_position + facing * 14.0
 			player.get_parent().add_child(s2)
@@ -605,8 +680,6 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 	if not is_instance_valid(player) or not _st.has(player):
 		return
 	var ev := ClassMod.mechanics(player)
-	if ev.has("combo"):
-		_combo_hit(player, ev["combo"])
 	if ev.has("bulwark"):
 		var st: Dictionary = ev["bulwark"]
 		var s: Dictionary = _st[player]
@@ -615,6 +688,12 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 		_set_boost(player, "bulwark", {"armor": s["bulwark"]})
 	if swing != null and ev.has("bayonet") and ev["bayonet"].has("next_shot"):
 		_st[player]["shot_bonus"] = ev["bayonet"]["next_shot"]
+	if swing != null and ev.has("shove"):
+		var st: Dictionary = ev["shove"]
+		if st.get("reload", false):
+			player.shorten_fire_cooldown(INF)
+		if st.has("next_shot"):
+			_st[player]["shot_bonus"] = st["next_shot"]
 	if not is_instance_valid(enemy) or enemy is BossBody:
 		return
 	if enemy.is_dead():
@@ -651,13 +730,6 @@ func _on_melee_kill(enemy: Node, player: Node, ev: Dictionary) -> void:
 		game._drop_resources(enemy.global_position, int(ev["spin"]["kill_drop"]))
 
 
-func _combo_hit(p: Node, st: Dictionary) -> void:
-	var s: Dictionary = _st[p]
-	s["combo"] = mini(s["combo"] + 1, int(st["max"])) if _time - s["combo_at"] <= st["window"] else 1
-	s["combo_at"] = _time
-	_set_boost(p, "combo", {"melee_damage": _attr(st["per"] * s["combo"])})
-
-
 ## Moves `player` `st.dist` along `facing`, through enemies (walls still
 ## stop them), and does whatever this lunge does to what it passes.
 func _lunge(player: Node, st: Dictionary, facing: Vector2) -> void:
@@ -667,6 +739,7 @@ func _lunge(player: Node, st: Dictionary, facing: Vector2) -> void:
 	player.move_and_collide(facing * st["dist"])
 	player.collision_mask = mask
 	var to: Vector2 = player.global_position
+	ModArt.dash(game, player, from, to)
 	if st["guard"] > 0.0:
 		player.extend_invulnerability(st["guard"])
 	if st.has("stun") or st.has("mark"):
@@ -758,7 +831,7 @@ func _thorns(p: Node, share: float) -> void:
 
 
 ## `amount` damage (and a `stun`) to every enemy within `radius` of `at`.
-## With `melee`, each hit counts as `source`'s melee hit (Combo, Bulwark).
+## With `melee`, each hit counts as `source`'s melee hit (Bulwark).
 func _area(at: Vector2, radius: float, amount: int, source: Node, stun := 0.0, melee := false) -> void:
 	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 		if not e.has_method("take_damage"):
@@ -1073,6 +1146,7 @@ func clear() -> void:
 		if is_instance_valid(e):
 			_refresh_taken(e)
 	_suppress.clear()
+	_volleys.clear()
 	_shoved.clear()
 	_thrown.clear()
 	_revive_hits.clear()
@@ -1194,11 +1268,22 @@ class Dot extends Node2D:
 			Blast.spawn(fx.game, at, explode)
 
 	func _draw() -> void:
-		var c: Color = COLORS.get(kind, Color.WHITE)
-		var n := maxi(stacks, 3)
-		for k in n:
-			var a := Time.get_ticks_msec() / 300.0 + k * TAU / n
-			draw_circle(Vector2.from_angle(a) * 7.0, 1.5, c)
+		# assets/class_mods/dot_<kind>-N.png over the host, upright, sized
+		# to it (an elite or Brute gets bigger flames), each host on its own
+		# beat. Fire burns brighter and bigger with more stacks.
+		var t := Time.get_ticks_msec() / 1000.0 + float(get_instance_id() % 97) * 0.013
+		var tex := ModArt.frame_at("dot_" + kind, t, 0.08)
+		var host := get_parent()
+		var he: float = host.half_extent() if host.has_method("half_extent") else 8.0
+		var k := clampf(he / 8.0, 1.0, 2.5)
+		if kind == "burn":
+			k *= 1.0 + 0.04 * (stacks - 1)
+		draw_set_transform(Vector2.ZERO, -global_rotation, Vector2.ONE / global_scale.abs().max(Vector2(0.01, 0.01)))
+		if tex == null:
+			draw_circle(Vector2.ZERO, 2.0, COLORS.get(kind, Color.WHITE))
+			return
+		var size := tex.get_size() * roundf(k * 2.0) / 2.0
+		draw_texture_rect(tex, Rect2(Vector2(-size.x / 2.0, -size.y * 0.62), size), false)
 
 
 ## A spike trap left by a Nailer rivet.
@@ -1209,6 +1294,7 @@ class Spike extends Node2D:
 	var slow := 1.0
 	var source: Node
 	var _tick := 0.0
+	var _age := 0.0
 
 	func _ready() -> void:
 		z_index = -8
@@ -1216,6 +1302,9 @@ class Spike extends Node2D:
 
 	func _physics_process(delta: float) -> void:
 		left -= delta
+		_age += delta
+		if _age < 0.2 or left < 0.4:
+			queue_redraw()
 		_tick -= delta
 		if _tick <= 0.0:
 			_tick = SPIKE_TICK
@@ -1231,11 +1320,17 @@ class Spike extends Node2D:
 			queue_free()
 
 	func _draw() -> void:
-		var c := Color(0.75, 0.75, 0.8)
-		for k in 4:
-			var d := Vector2.from_angle(k * PI / 2.0 + PI / 4.0)
-			draw_line(Vector2.ZERO, d * 5.0, c, 1.0)
-		draw_circle(Vector2.ZERO, 1.5, Color(0.4, 0.4, 0.45))
+		# The nails pop up (frames 1-2) and rest (3); they sink away over
+		# the last 0.4 s. A slowing trap (Nailer III) sits in a tar stain.
+		var f := ModArt.frames("spike_trap")
+		if f.is_empty():
+			return
+		var tex: Texture2D = f[0 if _age < 0.06 else (1 if _age < 0.12 else 2)]
+		if left < 0.4:
+			tex = f[0 if left < 0.15 else 1]
+		if slow < 1.0:
+			draw_circle(Vector2(0.5, 0.5), 9.0, Color(0.08, 0.06, 0.07, 0.35))
+		draw_texture(tex, -tex.get_size() / 2.0)
 
 
 ## A burning line (Rail III) or a corrosive puddle (Mortar III): hurts
@@ -1274,8 +1369,43 @@ class Hazard extends Node2D:
 			queue_free()
 
 	func _draw() -> void:
-		var c := Color(color, 0.45 * clampf(left / _life, 0.0, 1.0) + 0.1)
+		var fade := clampf(left / _life, 0.0, 1.0)
+		var c := Color(color, 0.45 * fade + 0.1)
 		if to == Vector2.ZERO:
 			draw_circle(Vector2.ZERO, radius, c)
-		else:
+			return
+		# A burning line (Rail III): the ember ribbon tiled along it, and
+		# small flames stood upright along it, dying down as it burns out.
+		var t := Time.get_ticks_msec() / 1000.0
+		var strip := ModArt.frame_at("burn_strip", t, 0.09)
+		if strip == null:
 			draw_line(Vector2.ZERO, to, c, radius * 2.0)
+			return
+		var length := to.length()
+		var w := strip.get_width()
+		var h := strip.get_height()
+		var tint := Color(1, 1, 1, minf(1.0, fade * 2.5))
+		draw_set_transform(Vector2.ZERO, to.angle(), Vector2.ONE)
+		var x := 0.0
+		while x < length:
+			var seg := minf(w, length - x)
+			draw_texture_rect_region(strip, Rect2(x, -h / 2.0, seg, h), Rect2(0, 0, seg, h), tint)
+			x += w
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var flames := ModArt.frames("burn_flame")
+		if flames.is_empty():
+			return
+		var dir := to / maxf(length, 0.001)
+		var step := 9.0
+		var n := int(length / step)
+		# Flames go out from the ends first, the middle last.
+		for i in n + 1:
+			var along := float(i) / maxf(n, 1)
+			var keep := 1.0 - absf(along - 0.5) * 2.0
+			if fade < 0.35 * (1.0 - keep):
+				continue
+			var tex: Texture2D = flames[(int(t / 0.08) + i * 3) % flames.size()]
+			var s := clampf(fade * 1.6, 0.35, 1.0) * (0.8 + 0.2 * float((i * 7) % 3) / 2.0)
+			var size := tex.get_size() * s
+			var at := dir * (along * length)
+			draw_texture_rect(tex, Rect2(at + Vector2(-size.x / 2.0, 1.0 - size.y), size), false, tint)

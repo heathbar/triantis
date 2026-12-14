@@ -6,9 +6,11 @@
                 enemies and the Fruit Bowl
   ground.py     draws the photo-real ground (background-1.png, ~50 s)
   bricks_hd.py  draws the wall stones (block-1a..f)
+  walls_hd.py   draws the lane walls' coral reef (wall-1a..e)
   misc_hd.py    draws the lane door, shop roof, doormat, sign board, fence
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
+  grenadier_hd.py, shark_hd.py  draw the Grenadier and the Lighthouse's sharks
   palette files palette.png (1px per colour), palette_swatch.png (labelled),
                 palette.gpl (GIMP/Aseprite/Krita palette)
 
@@ -21,7 +23,7 @@ python3 build.py --install  -> also copies out/ into assets/ocean/
 import glob, os, shutil, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, misc_hd, decals_hd, tide_hd
+import harmonize, ground, bricks_hd, walls_hd, misc_hd, decals_hd, tide_hd, grenadier_hd, shark_hd
 from palette import RAMPS, PALETTE, PALETTE_NAME, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,9 +59,12 @@ if __name__ == "__main__":
         sys.argv = [a for a in sys.argv if a not in ("--install", "--no-ground")]
         ground.main()
     bricks_hd.main()
+    walls_hd.main()
     misc_hd.main()
     decals_hd.main()
     tide_hd.build()
+    grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)
+    shark_hd.build()  # the Lighthouse's sharks (drawn from scratch, not in orig/)
     palette_files()
     if install:
         for src in sorted(glob.glob(os.path.join(harmonize.OUT, "**", "*.png"), recursive=True)):

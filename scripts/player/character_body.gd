@@ -280,6 +280,9 @@ var _swing_clockwise := true
 var _death_marker: Node2D
 ## Instance ids of whatever is healing this player right now.
 var _healing_sources := {}
+## Aiming (right stick, or the mouse while firing) this physics frame: body
+## faces the aim. Shooters dodge sideways when aimed at (shooter.gd).
+var aiming := false
 ## A dash going on (start_dash): its velocity and seconds left.
 var _dash_velocity := Vector2.ZERO
 var _dash_left := 0.0
@@ -377,6 +380,11 @@ func is_dead() -> bool:
 	return health <= 0
 
 
+## Siege mode: true while the player is in build mode (scripts/siege/
+## siege_builder.gd): their gun, melee weapon and equipment stay quiet.
+var weapons_held := false
+
+
 func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
@@ -424,10 +432,12 @@ func _physics_process(delta: float) -> void:
 	# Not while idle: the trigger can't bank shots.
 	_fire_cooldown -= delta
 	var aim := _read_aim()
+	aiming = aim != Vector2.ZERO
 	# Melee and shooting don't mix: the gun is quiet while the melee button
 	# is held or a swing is still going (aiming still turns the player, so
 	# swings go where they aim).
-	var firing := aim and not is_carrying() and not overheated and not mounted and not melee_busy()
+	var firing := aim and not is_carrying() and not overheated and not mounted and not melee_busy() \
+		and not weapons_held
 	if mounted:
 		mount.mounted_aim(self, aim, delta)
 	if not firing:
@@ -445,7 +455,7 @@ func _physics_process(delta: float) -> void:
 		gun_sprite.aim(body.rotation)
 
 	_melee_cooldown -= delta
-	var swinging := _melee_held() and not is_carrying() and not mounted
+	var swinging := _melee_held() and not is_carrying() and not mounted and not weapons_held
 	if not swinging:
 		_melee_cooldown = maxf(_melee_cooldown, 0.0)
 	elif _melee_cooldown <= 0.0:
@@ -665,7 +675,7 @@ func recharge_equipment() -> void:
 ## deployable down where they stand and starts the cooldown. Anything already
 ## out stays (equipment is never used up). Returns true if it was used.
 func use_equipment() -> bool:
-	if equipment.is_empty() or is_dead() or not is_inside_tree() \
+	if equipment.is_empty() or is_dead() or not is_inside_tree() or weapons_held \
 			or is_carrying() or (keypad != null and is_instance_valid(keypad)) or is_mounted():
 		return false
 	if _pack_up_deployable():
@@ -1200,6 +1210,13 @@ func reset_melee_cooldown() -> void:
 	_melee_cooldown = 0.0
 
 
+## Takes `seconds` off the wait before the next shot (INF: ready now).
+## Never banks a shot: the wait stops at 0.
+func shorten_fire_cooldown(seconds: float) -> void:
+	if _fire_cooldown > 0.0:
+		_fire_cooldown = maxf(_fire_cooldown - seconds, 0.0)
+
+
 ## Can't be hurt for at least the next `seconds`.
 func extend_invulnerability(seconds: float) -> void:
 	_hit_cooldown = maxf(_hit_cooldown, seconds)
@@ -1381,4 +1398,5 @@ func _read_direction() -> Vector2:
 
 ## The player's name, or "P1".."P4" if they didn't enter one.
 func display_name() -> String:
+	@warning_ignore("static_called_on_instance")
 	return Global.player_label(player_index, player_name)

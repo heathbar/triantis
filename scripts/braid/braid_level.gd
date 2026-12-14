@@ -693,10 +693,10 @@ func _add_window(p: Dictionary, from: float, length: float, pair: int, placed: D
 			step += SCAN_STEP
 		for spot in spots:
 			var try := spot if side == 0 else 1.0 - spot
-			var along := from + length * try
-			var room := Rect2(along - half_width, top - reach, 2.0 * half_width, reach) \
-				if side == 0 else Rect2(along - half_width, top + h, 2.0 * half_width, reach)
-			if not _blocked(_frame_rect(origin, dir, room), placed):
+			var try_along := from + length * try
+			var try_room := Rect2(try_along - half_width, top - reach, 2.0 * half_width, reach) \
+				if side == 0 else Rect2(try_along - half_width, top + h, 2.0 * half_width, reach)
+			if not _blocked(_frame_rect(origin, dir, try_room), placed):
 				f = try
 				break
 		if f < 0.0:
@@ -950,9 +950,9 @@ func flow_range(from_s: float, to_s: float) -> Vector2:
 		var r: Rect2 = p["rect"]
 		if p["kind"] == "straight" and p["dir"].x != 0.0:
 			var x0: float = p["origin"].x
-			var len: float = p["len"][0]
-			lo = minf(lo, x0 + clampf(from_s - p["s0"][0], 0.0, len))
-			hi = maxf(hi, x0 + clampf(to_s - p["s0"][0], 0.0, len))
+			var seg_len: float = p["len"][0]
+			lo = minf(lo, x0 + clampf(from_s - p["s0"][0], 0.0, seg_len))
+			hi = maxf(hi, x0 + clampf(to_s - p["s0"][0], 0.0, seg_len))
 		else:
 			lo = minf(lo, r.position.x)
 			hi = maxf(hi, r.end.x)

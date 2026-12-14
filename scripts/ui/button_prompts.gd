@@ -51,6 +51,7 @@ static func label(text: String, color: Color, font_size: int, outline := 0) -> R
 	rich.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rich.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rich.add_theme_font_size_override("normal_font_size", font_size)
+	rich.add_theme_font_override("normal_font", UiFonts.for_size(font_size))
 	rich.add_theme_color_override("default_color", color)
 	rich.add_theme_color_override("font_outline_color", Color.BLACK)
 	rich.add_theme_constant_override("outline_size", outline)

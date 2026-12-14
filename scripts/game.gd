@@ -62,6 +62,8 @@ const SPAWN_ATTEMPTS := 16
 const SPAWN_RING_ATTEMPTS := 8
 ## Squads game: enemies spawn at least this far inside our map's edges.
 const SPAWN_EDGE_INSET := 24.0
+## Spots tried for an enemy before giving up on the objective's spawn_ok.
+const SPAWN_OK_TRIES := 24
 const CustomRun := preload("res://scripts/waves/custom_run.gd")
 const ActTheme := preload("res://scripts/act_theme.gd")
 ## Waves per art theme: the theme changes after each boss (waves 5, 10, ...),
@@ -221,6 +223,7 @@ func has_objective(index: int) -> bool:
 ## objective waves are numbered among themselves, so two in a row never
 ## repeat a type.
 func objective_type(index: int) -> Dictionary:
+	@warning_ignore("integer_division")
 	index = (index + 1) / maxi(1, objective_every) - 1
 	return Objective.type_for_wave(Global.run_seed, index, Global.allowed_objectives())
 
@@ -315,7 +318,10 @@ func _start_wave(index: int) -> void:
 		subtitle = objective.info["summary"]
 	elif objective:
 		subtitle = "%s: %s" % [objective.info["name"], objective.info["summary"]]
-	hud.show_wave_start(index, wave_set.wave_count(), subtitle)
+	# A boss has had its own intro (name and epithet): the banner just starts
+	# the fight (it said "FINAL WAVE" in a Boss Test or Boss Rush's last).
+	hud.show_wave_start(index, wave_set.wave_count(), subtitle,
+		"FIGHT!" if objective and wave.is_boss_wave() else "")
 	_update_wave_hud()
 
 
@@ -347,6 +353,8 @@ func _on_wave_finished(index: int, failed := false) -> void:
 	pause_menu.close()  # In a squads game it may be open; the world never paused.
 	pause_menu.enabled = false
 	get_tree().paused = true
+	# The Vault's thank-you note (scripts/ui/ending_note.gd) is read first.
+	await EndingNote.wait_for(get_tree())
 
 	# A failed objective ends the run.
 	if failed:
@@ -371,9 +379,9 @@ func _on_wave_finished(index: int, failed := false) -> void:
 			won = boss_note
 		elif Global.current_mode() == Global.MODE_BOSS_RUSH:
 			won = "All %d bosses defeated in %s" % [wave_set.wave_count(), _clock_text(_boss_time)]
-		var summary := _show_final_summary("VICTORY!", Color(1, 0.85, 0.3),
+		var final_summary := _show_final_summary("VICTORY!", Color(1, 0.85, 0.3),
 			won, bonus, "Press {A} to return to character select")
-		await summary.continued
+		await final_summary.continued
 		if boss_test or not squads_game:
 			Global.go_to_character_select()
 		elif Squads.is_host():
@@ -604,6 +612,18 @@ func spawn_enemy_at(scene: PackedScene, at: Vector2, elite := false,
 ## A random point just outside what the camera currently shows, so new
 ## enemies walk in from off-screen instead of popping in on top of players.
 func _offscreen_spawn_point() -> Vector2:
+	# (Somewhere the objective allows: not in the Great Mole's fire.)
+	var p := _offscreen_spawn_try()
+	if objective == null or objective.spawn_ok(p):
+		return p
+	for i in SPAWN_OK_TRIES:
+		p = _offscreen_spawn_try()
+		if objective.spawn_ok(p):
+			return p
+	return objective.spawn_fallback(p)
+
+
+func _offscreen_spawn_try() -> Vector2:
 	var half_view := view_size() / world_zoom() / 2.0
 	var radius := half_view.length() + ENEMY_SPAWN_MARGIN
 	if link:

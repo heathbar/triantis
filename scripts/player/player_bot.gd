@@ -18,8 +18,9 @@ extends Node
 ##   - goes and revives a downed teammate when it's quiet enough,
 ##   - jumps back to the leader if it falls far behind or gets stuck on a
 ##     wall (it doesn't path-find).
-## It never shops (the shop readies up a player with no controller), so it
-## falls behind on upgrades as a run goes on.
+## In the shop it buys one gun Upgrade Kit (or promotion) a visit when it can
+## afford it, and nothing else (scripts/ui/shop.gd, open()); the shop readies
+## up a player with no controller, so it never holds the shop up.
 
 ## The device id of slot `slot`'s NPC: no real controller gets one this high
 ## (the dummy squad's is 90).
@@ -32,16 +33,17 @@ const SHOOT_RANGE := 240.0
 const MELEE_RANGE := 22.0
 ## Backs off from enemies this close...
 const KEEP_AWAY := 40.0
-## ...and stays within this of its spot beside the leader.
-const FOLLOW_SLACK := 14.0
-## Spots around the leader by slot (px).
-const FORMATION := [Vector2(-22, -18), Vector2(-22, 18), Vector2(-36, 0), Vector2(-10, 0)]
+## ...and only walks back to its spot beside the leader once it's this far
+## from it, so it doesn't shadow every step.
+const FOLLOW_SLACK := 32.0
+## Spots around the leader by slot (px): a loose ring, not a huddle.
+const FORMATION := [Vector2(-44, -36), Vector2(-44, 36), Vector2(-70, 0), Vector2(10, -50)]
 ## Farther than this from the leader (or stuck this long) and it hops back.
 const LEASH := 200.0
 const STUCK_TIME := 1.2
 ## Uses its equipment with this many enemies within CROWD_RADIUS.
-const CROWD_COUNT := 3
-const CROWD_RADIUS := 60.0
+const CROWD_COUNT := 2
+const CROWD_RADIUS := 80.0
 ## Goes to revive a downed teammate this close, with no enemy within
 ## REVIVE_SAFE of them.
 const REVIVE_RANGE := 160.0
@@ -182,9 +184,11 @@ func _downed_to_revive() -> Player:
 func _use_equipment_if_crowded(here: Vector2) -> void:
 	if not player.has_equipment() or player.equipment_cooldown > 0.0:
 		return
-	# use_equipment packs up our own deployable if one's near: leave it be.
+	# use_equipment packs up our own deployable if we're standing by one
+	# that can be packed away: leave that one be (others don't matter).
 	for deployed in get_tree().get_nodes_in_group("deployables"):
-		if deployed is Deployable and deployed.owner_player == player:
+		if deployed is Deployable and deployed.owner_player == player \
+				and deployed.owner_can_pack_up():
 			return
 	var near := 0
 	for e: Node2D in get_tree().get_nodes_in_group("enemies"):

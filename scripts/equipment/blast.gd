@@ -13,9 +13,9 @@ var _age := 0.0
 
 
 ## Adds a blast of `radius` to `world` at world position `at`.
-static func spawn(world: Node2D, at: Vector2, radius: float) -> void:
+static func spawn(world: Node2D, at: Vector2, blast_radius: float) -> void:
 	var blast := Self.new()
-	blast.radius = radius
+	blast.radius = blast_radius
 	blast.position = world.to_local(at)  # before add_child
 	world.add_child(blast)
 

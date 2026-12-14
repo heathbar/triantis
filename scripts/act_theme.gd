@@ -141,6 +141,25 @@ const ENEMY_LOOKS := {
 				preload("res://assets/junkyard/enemies/sprayer-1b.png"),
 			],
 		],
+		"grenadier": [
+			# The toaster hops along on its bottom; it pops up burning toast
+			# ("grenadier-throw", "grenadier-shell": see grenadier.gd).
+			[
+				preload("res://assets/junkyard/enemies/grenadier-1a.png"),
+				preload("res://assets/junkyard/enemies/grenadier-1b.png"),
+				preload("res://assets/junkyard/enemies/grenadier-1c.png"),
+				preload("res://assets/junkyard/enemies/grenadier-1d.png"),
+			],
+		],
+		"grenadier-throw": [preload("res://assets/junkyard/enemies/grenadier-throw-1.png")],
+		"grenadier-shell": [
+			[
+				preload("res://assets/junkyard/enemies/grenadier-shell-1a.png"),
+				preload("res://assets/junkyard/enemies/grenadier-shell-1b.png"),
+				preload("res://assets/junkyard/enemies/grenadier-shell-1c.png"),
+				preload("res://assets/junkyard/enemies/grenadier-shell-1d.png"),
+			],
+		],
 	},
 	"ocean": {
 		"grunt": [
@@ -193,6 +212,25 @@ const ENEMY_LOOKS := {
 		"bomber": [preload("res://assets/ocean/enemies/bomber-1.png")],
 		"splitter": [preload("res://assets/ocean/enemies/splitter-1.png")],
 		"shooter": [preload("res://assets/ocean/enemies/shooter-1.png")],
+		"grenadier": [
+			# The octopus creeps on its arms; it lobs a sea urchin
+			# ("grenadier-throw", "grenadier-shell": see grenadier.gd).
+			[
+				preload("res://assets/ocean/enemies/grenadier-1a.png"),
+				preload("res://assets/ocean/enemies/grenadier-1b.png"),
+				preload("res://assets/ocean/enemies/grenadier-1c.png"),
+				preload("res://assets/ocean/enemies/grenadier-1d.png"),
+			],
+		],
+		"grenadier-throw": [preload("res://assets/ocean/enemies/grenadier-throw-1.png")],
+		"grenadier-shell": [
+			[
+				preload("res://assets/ocean/enemies/grenadier-shell-1a.png"),
+				preload("res://assets/ocean/enemies/grenadier-shell-1b.png"),
+				preload("res://assets/ocean/enemies/grenadier-shell-1c.png"),
+				preload("res://assets/ocean/enemies/grenadier-shell-1d.png"),
+			],
+		],
 	},
 	"robot": {
 		"grunt": [
@@ -290,6 +328,25 @@ const ENEMY_LOOKS := {
 				preload("res://assets/robot/enemies/sprayer-1b.png"),
 				preload("res://assets/robot/enemies/sprayer-1c.png"),
 				preload("res://assets/robot/enemies/sprayer-1d.png"),
+			],
+		],
+		"grenadier": [
+			# The cyberpunk droid stomps along; it throws a plasma grenade
+			# ("grenadier-throw", "grenadier-shell": see grenadier.gd).
+			[
+				preload("res://assets/robot/enemies/grenadier-1a.png"),
+				preload("res://assets/robot/enemies/grenadier-1b.png"),
+				preload("res://assets/robot/enemies/grenadier-1c.png"),
+				preload("res://assets/robot/enemies/grenadier-1d.png"),
+			],
+		],
+		"grenadier-throw": [preload("res://assets/robot/enemies/grenadier-throw-1.png")],
+		"grenadier-shell": [
+			[
+				preload("res://assets/robot/enemies/grenadier-shell-1a.png"),
+				preload("res://assets/robot/enemies/grenadier-shell-1b.png"),
+				preload("res://assets/robot/enemies/grenadier-shell-1c.png"),
+				preload("res://assets/robot/enemies/grenadier-shell-1d.png"),
 			],
 		],
 	},

@@ -243,9 +243,9 @@ func _draw() -> void:
 				var a := _age * 9.0 + i * TAU / 4.0
 				var p := gen.position + Vector2.RIGHT.rotated(a) * (gen.radius * 0.6 + fmod(_age * 28.0 + i * 3.4, 10.0))
 				draw_circle(p, 1.0, Color(1.0, 0.9, 0.4))
-			draw_string_outline(ThemeDB.fallback_font, gen.position + Vector2(-30, -gen.radius - 6),
-				"REBUILDING" if gen.is_dead() else "REPAIRING", HORIZONTAL_ALIGNMENT_CENTER, 60, 8, 2,
-				Color.BLACK)
-			draw_string(ThemeDB.fallback_font, gen.position + Vector2(-30, -gen.radius - 6),
-				"REBUILDING" if gen.is_dead() else "REPAIRING", HORIZONTAL_ALIGNMENT_CENTER, 60, 8,
-				Color(1.0, 0.9, 0.4))
+			draw_string_outline(UiFonts.SMALL, gen.position + Vector2(-40, -gen.radius - 6),
+				"REBUILDING" if gen.is_dead() else "REPAIRING", HORIZONTAL_ALIGNMENT_CENTER, 80,
+				UiFonts.WORLD_SMALL, 2, Color.BLACK)
+			draw_string(UiFonts.SMALL, gen.position + Vector2(-40, -gen.radius - 6),
+				"REBUILDING" if gen.is_dead() else "REPAIRING", HORIZONTAL_ALIGNMENT_CENTER, 80,
+				UiFonts.WORLD_SMALL, Color(1.0, 0.9, 0.4))

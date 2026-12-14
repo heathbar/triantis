@@ -264,33 +264,44 @@ const TREES := {
 					"dist": 72.0, "guard": 0.35, "mark": 1.2, "mark_secs": 3.0}]},
 		],
 	},
+	# Breacher (id "brawler"): built round the shotgun. Get in close, fire,
+	# and keep the gun cycling.
 	"brawler": {
-		"main": "melee",
-		"melee": [
-			{"id": "charge", "name": "Shoulder Charge", "mechanic": "lunge", "stages": [
-				{"text": "Each swing charges you 48 px forward, through enemies.", "dist": 48.0, "guard": 0.0},
-				{"text": "Each swing charges you 72 px forward, through enemies, and you can't be hurt during it.", "dist": 72.0, "guard": 0.4},
-				{"text": "Each swing charges you 72 px forward and you can't be hurt during it, stunning everything you go through for 0.6 s.",
-					"dist": 72.0, "guard": 0.4, "stun": 0.6}]},
-			{"id": "haymaker", "name": "Haymaker", "mechanic": "spin", "stages": [
-				_FULL_SPIN[0], _FULL_SPIN[1],
-				{"text": "Swings go all the way round and reach 40% further, and hits pull enemies 24 px toward you.", "reach": 1.4, "pull": 24.0}]},
-			{"id": "shockwave", "name": "Shockwave", "mechanic": "wave", "stages": [
-				{"text": "Swings send a short shockwave ahead.", "count": 1, "range": 0.25, "width": 24.0},
-				{"text": "Swings send a bigger shockwave that goes further.", "count": 1, "range": 0.4, "width": 40.0},
-				{"text": "Swings send an even longer shockwave that goes through walls (into the next lane, in the Campaign).",
-					"count": 1, "range": 0.55, "width": 40.0, "walls": true}]},
-			{"id": "combo", "name": "Combo", "mechanic": "combo", "stages": [
-				{"text": "Melee hits within 1.5 s of each other add +10% melee damage (up to 5).", "per": 0.1, "max": 5, "window": 1.5},
-				{"text": "Melee hits within 1.5 s of each other add +15% melee damage (up to 6).", "per": 0.15, "max": 6, "window": 1.5},
-				{"text": "Melee hits within 1.5 s of each other add +15% melee damage (up to 6). At full combo your next swing is a ground slam that stuns everything within 48 px for 0.8 s.",
-					"per": 0.15, "max": 6, "window": 1.5, "slam": 48.0, "stun": 0.8}]},
-		],
+		"main": "gun",
 		"gun": [
+			# Distance is from the Breacher to the enemy's near edge.
+			{"id": "pointblank", "name": "Point Blank", "mechanic": "close", "stages": [
+				{"text": "Pellets do +25% damage to enemies within 40 px of you.", "range": 40.0, "dmg": 0.25},
+				{"text": "Pellets do +50% damage to enemies within 48 px of you.", "range": 48.0, "dmg": 0.5},
+				{"text": "Pellets do +50% damage within 48 px, and an enemy hit by every pellet of one shot is knocked down for 0.6 s.",
+					"range": 48.0, "dmg": 0.5, "knockdown": 0.6}]},
+			# "cut": share of the wait before the next shot taken off by a
+			# kill (once per shot).
+			{"id": "pump", "name": "Pump Action", "mechanic": "pump", "stages": [
+				{"text": "A shot that kills cuts 30% off the wait before your next shot.", "cut": 0.3},
+				{"text": "A shot that kills cuts 50% off the wait before your next shot.", "cut": 0.5},
+				{"text": "A shot that kills cuts 50% off the wait, and a shot that lands 4 or more pellets loads the next one instantly.",
+					"cut": 0.5, "full_hits": 4}]},
+			# "spread": x the pellets' fan; "range": x how far they fly.
+			{"id": "choke", "name": "Choke", "mechanic": "choke", "stages": [
+				{"text": "Pellets spread 30% less and fly 20% further.", "spread": 0.7, "range": 1.2},
+				{"text": "Pellets spread 50% less and fly 40% further.", "spread": 0.5, "range": 1.4},
+				{"text": "Pellets spread 50% less and fly 40% further. Every 4th shot is a slug: one round that hits as hard as all the pellets, flies twice as far and goes through everything.",
+					"spread": 0.5, "range": 1.4, "slug_every": 4}]},
 			{"id": "flak", "name": "Flak", "mechanic": "flak", "stages": [
 				{"text": "Pellets burst into shrapnel after a short distance: hits round corners.", "shards": 3, "at": 0.45},
 				{"text": "Pellets burst into more shrapnel, sooner: hits round corners.", "shards": 5, "at": 0.3},
-				{"text": "Pellets burst into more shrapnel, sooner, and shrapnel hits add to your Combo.", "shards": 5, "at": 0.3, "combo": true}]},
+				{"text": "Pellets burst into more shrapnel, sooner, and the shrapnel goes through 1 enemy with +25% damage.",
+					"shards": 5, "at": 0.3, "shard_pierce": 1, "shard_dmg": 0.25}]},
+		],
+		"melee": [
+			# The Gunner's Shove, plus reloading the shotgun.
+			{"id": "stockbash", "name": "Stock Bash", "mechanic": "shove", "stages": [
+				{"text": "Melee hits push enemies back 40 px.", "push": 40.0, "stun": 0.0},
+				{"text": "Melee hits push enemies back 40 px, stun them for 0.4 s and load your shotgun instantly.",
+					"push": 40.0, "stun": 0.4, "reload": true},
+				{"text": "Melee hits push back, stun for 0.4 s and load your shotgun instantly, and your next shot does +50% damage.",
+					"push": 40.0, "stun": 0.4, "reload": true, "next_shot": 1.5}]},
 		],
 	},
 	"duelist": {
@@ -311,7 +322,7 @@ const TREES := {
 				{"text": "Swings send a wider, longer blade of wind that flies back to you, hitting again.",
 					"count": 1, "range": 0.55, "width": 28.0, "returns": true}]},
 			{"id": "riposte", "name": "Riposte", "mechanic": "riposte", "stages": [
-				{"text": "An enemy hit in the first 0.2 s of a swing is blocked.", "window": 0.2, "counter": 0.0},
+				{"text": "An enemy hit in the first 0.3 s of a swing is blocked.", "window": 0.3, "counter": 0.0},
 				{"text": "An enemy hit in the first 0.3 s of a swing is blocked, and the block hits back for 2x melee damage.", "window": 0.3, "counter": 2.0},
 				{"text": "Enemy hits in the first 0.3 s of a swing are blocked and hit back for 2x melee damage. A block also stuns enemies close by for 1 s and doubles your next swing.",
 					"window": 0.3, "counter": 2.0, "stun": 1.0, "next_double": true}]},

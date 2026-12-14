@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_dic47"]
 [ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_yux7l"]
 [ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_rw7k7"]
-[ext_resource type="Script" path="res://scripts/braid/braid_decal.gd" id="9_decal"]
+[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://scripts/braid/braid_decal.gd" id="9_decal"]
 
 [node name="Bunkers" type="Node2D" unique_id=782590762]
 script = ExtResource("1_dic47")
@@ -15,7 +15,7 @@ position = Vector2(137, 105)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_yux7l")
-size = Vector2(375, 24)
+size = Vector2(360, 24)
 
 [node name="Block3" type="StaticBody2D" parent="." unique_id=1213107454]
 texture_repeat = 2
@@ -51,11 +51,11 @@ size = Vector2(24, 112)
 
 [node name="Block8" type="StaticBody2D" parent="." unique_id=1485741213]
 texture_repeat = 2
-position = Vector2(321, 232)
+position = Vector2(321, 248)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_yux7l")
-size = Vector2(24, 112)
+size = Vector2(24, 96)
 
 [node name="Block6" type="StaticBody2D" parent="." unique_id=817784269]
 texture_repeat = 2
@@ -85,101 +85,137 @@ z_index = -10
 position = Vector2(706, 43)
 script = ExtResource("3_rw7k7")
 
-[node name="Decal1" type="Node2D" parent="."]
+[node name="Decal1" type="Node2D" parent="." unique_id=507364542]
+z_index = -1110
+z_as_relative = false
 position = Vector2(287, 203)
 script = ExtResource("9_decal")
 variant = 3
 
-[node name="Decal2" type="Node2D" parent="."]
+[node name="Decal2" type="Node2D" parent="." unique_id=1097892375]
+z_index = -1110
+z_as_relative = false
 position = Vector2(313, 73)
 script = ExtResource("9_decal")
 variant = 4
 flip_h = true
 
-[node name="Decal3" type="Node2D" parent="."]
+[node name="Decal3" type="Node2D" parent="." unique_id=1837403648]
+z_index = -1110
+z_as_relative = false
 position = Vector2(510, 71)
 script = ExtResource("9_decal")
 variant = 2
 flip_h = true
 
-[node name="Decal4" type="Node2D" parent="."]
+[node name="Decal4" type="Node2D" parent="." unique_id=315812755]
+z_index = -1110
+z_as_relative = false
 position = Vector2(860, 119)
 script = ExtResource("9_decal")
 variant = 3
 
-[node name="Decal5" type="Node2D" parent="."]
+[node name="Decal5" type="Node2D" parent="." unique_id=1102739271]
+z_index = -1110
+z_as_relative = false
 position = Vector2(921, 316)
 script = ExtResource("9_decal")
 variant = 3
 flip_h = true
 
-[node name="Decal6" type="Node2D" parent="."]
+[node name="Decal6" type="Node2D" parent="." unique_id=1309482957]
+z_index = -1110
+z_as_relative = false
 position = Vector2(974, 195)
 script = ExtResource("9_decal")
 
-[node name="Decal7" type="Node2D" parent="."]
+[node name="Decal7" type="Node2D" parent="." unique_id=1269880520]
+z_index = -1110
+z_as_relative = false
 position = Vector2(989, 85)
 script = ExtResource("9_decal")
 variant = 3
 flip_h = true
 
-[node name="Decal8" type="Node2D" parent="."]
+[node name="Decal8" type="Node2D" parent="." unique_id=1960734492]
+z_index = -1110
+z_as_relative = false
 position = Vector2(1017, 310)
 script = ExtResource("9_decal")
 variant = 2
 flip_h = true
 
-[node name="Decal9" type="Node2D" parent="."]
+[node name="Decal9" type="Node2D" parent="." unique_id=1773167235]
+z_index = -1110
+z_as_relative = false
 position = Vector2(32, 242)
 script = ExtResource("9_decal")
 variant = 6
 flip_h = true
 
-[node name="Decal10" type="Node2D" parent="."]
+[node name="Decal10" type="Node2D" parent="." unique_id=1878249066]
+z_index = -1110
+z_as_relative = false
 position = Vector2(58, 205)
 script = ExtResource("9_decal")
 variant = 7
 
-[node name="Decal11" type="Node2D" parent="."]
+[node name="Decal11" type="Node2D" parent="." unique_id=1105674476]
+z_index = -1110
+z_as_relative = false
 position = Vector2(152, 171)
 script = ExtResource("9_decal")
 variant = 7
 flip_h = true
 
-[node name="Decal12" type="Node2D" parent="."]
+[node name="Decal12" type="Node2D" parent="." unique_id=641641716]
+z_index = -1110
+z_as_relative = false
 position = Vector2(395, 163)
 script = ExtResource("9_decal")
 variant = 6
 
-[node name="Decal13" type="Node2D" parent="."]
+[node name="Decal13" type="Node2D" parent="." unique_id=50291160]
+z_index = -1110
+z_as_relative = false
 position = Vector2(475, 214)
 script = ExtResource("9_decal")
 variant = 6
 flip_h = true
 
-[node name="Decal14" type="Node2D" parent="."]
+[node name="Decal14" type="Node2D" parent="." unique_id=1838319928]
+z_index = -1110
+z_as_relative = false
 position = Vector2(565, 227)
 script = ExtResource("9_decal")
 variant = 6
 
-[node name="Decal15" type="Node2D" parent="."]
+[node name="Decal15" type="Node2D" parent="." unique_id=991109213]
+z_index = -1110
+z_as_relative = false
 position = Vector2(642, 326)
 script = ExtResource("9_decal")
 variant = 7
 flip_h = true
 
-[node name="Decal16" type="Node2D" parent="."]
+[node name="Decal16" type="Node2D" parent="." unique_id=194920059]
+z_index = -1110
+z_as_relative = false
 position = Vector2(646, 216)
 script = ExtResource("9_decal")
 variant = 7
 
-[node name="Decal17" type="Node2D" parent="."]
+[node name="Decal17" type="Node2D" parent="." unique_id=397106529]
+z_index = -1110
+z_as_relative = false
 position = Vector2(724, 303)
 script = ExtResource("9_decal")
 variant = 6
 flip_h = true
 
-[node name="Decal18" type="Node2D" parent="."]
+[node name="Decal18" type="Node2D" parent="." unique_id=348544330]
+z_index = -1110
+z_as_relative = false
 position = Vector2(873, 58)
 script = ExtResource("9_decal")
 variant = 7

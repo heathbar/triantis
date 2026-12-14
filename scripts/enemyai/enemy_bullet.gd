@@ -51,6 +51,10 @@ func _physics_process(delta: float) -> void:
 			return
 	global_position = to
 	if not wall.is_empty():
+		# (Siege mode: a defense, gate or the crystal takes the hit.)
+		var hit: Object = wall.get("collider")
+		if hit != null and hit.has_method("take_enemy_hit"):
+			hit.take_enemy_hit(damage, to)
 		queue_free()
 
 

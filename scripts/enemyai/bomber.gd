@@ -146,6 +146,11 @@ func _explode(center: Vector2, killer: Node) -> void:
 	for player: Node2D in get_tree().get_nodes_in_group("players"):
 		if player is Player and center.distance_to(player.global_position) - PLAYER_HALF <= blast_radius:
 			player.hurt_by(blast_damage, center)
+	# (Siege mode: defenses, gates and the crystal, scripts/siege/.)
+	if not is_mirror:
+		for thing: Node2D in get_tree().get_nodes_in_group("blast_takers"):
+			if thing.edge_distance(center) <= blast_radius:
+				thing.take_enemy_hit(blast_damage, center)
 	var world := get_parent() as Node2D
 	if world == null:
 		return

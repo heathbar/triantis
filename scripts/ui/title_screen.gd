@@ -50,6 +50,9 @@ extends Control
 @onready var campaign_button: Button = %CampaignButton
 @onready var arena_button: Button = %ArenaButton
 @onready var play_back_button: Button = %PlayBackButton
+## Siege, made in code (_add_siege_button).
+var siege_button: Button
+var siege_info: Label
 
 const STANDARD_RUN := "res://data/waves/standard_run.tres"
 ## Seconds the camera takes to pan from one menu to the next.
@@ -123,6 +126,7 @@ func _ready() -> void:
 	campaign_button.pressed.connect(_choose_mode.bind(Global.MODE_BRAID))
 	arena_button.pressed.connect(_open_mode_menu)
 	play_back_button.pressed.connect(_close_play_menu)
+	_add_siege_button()
 
 	custom_menu = CustomGameMenu.new()
 	custom_menu.name = "CustomMenu"
@@ -342,8 +346,31 @@ func _on_new_local_game_pressed() -> void:
 func _open_play_menu(mode_for: ModeFor) -> void:
 	_mode_for = mode_for
 	play_heading.text = "Host a Game" if mode_for == ModeFor.HOST else "Local Game"
+	siege_button.visible = mode_for == ModeFor.LOCAL
+	siege_info.visible = mode_for == ModeFor.LOCAL
 	_push(play_menu)
 	_default_focus().grab_focus()
+
+
+## Siege (scripts/siege/), under Arena on the play menu: a copy of the
+## Arena button and its line, made here so the scene file stays as it is.
+## Local games only for now (hidden when hosting).
+func _add_siege_button() -> void:
+	var arena_info := arena_button.get_parent().get_node("ArenaInfo") as Label
+	siege_button = arena_button.duplicate(Node.DUPLICATE_GROUPS) as Button
+	siege_button.unique_name_in_owner = false
+	siege_button.name = "SiegeButton"
+	siege_button.text = "Siege"
+	siege_info = arena_info.duplicate(Node.DUPLICATE_GROUPS) as Label
+	siege_info.unique_name_in_owner = false
+	siege_info.name = "SiegeInfo"
+	siege_info.text = "Build defenses down the lanes and keep the crystal standing."
+	var box := arena_info.get_parent()
+	box.add_child(siege_button)
+	box.move_child(siege_button, arena_info.get_index() + 1)
+	box.add_child(siege_info)
+	box.move_child(siege_info, siege_button.get_index() + 1)
+	siege_button.pressed.connect(_choose_mode.bind(Global.MODE_SIEGE))
 
 
 func _close_play_menu() -> void:

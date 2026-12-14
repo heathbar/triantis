@@ -146,3 +146,86 @@ func test_rising_logs_push_players_out() -> void:
 	check_near(inside_front.position.y, 0.0, "straight out")
 	check_near(against.position.x, clear, "can't lean into a log from outside")
 	check_eq(inside_back.position, Vector2(-60, 0), "nothing behind it moves")
+
+
+# --- Dark lock-on -----------------------------------------------------------------
+
+func test_dark_lock_rate_follows_the_target() -> void:
+	var hug := Lighthouse.RADIUS + Lighthouse.PLAYER_HALF
+	check_near(Lighthouse.lock_rate_for(100.0), Lighthouse.LOCK_PACE * 100.0 / hug,
+		"set by how fast they can go round its rocks")
+	check(Lighthouse.lock_rate_for(100.0) < 100.0 / hug, "can be outrun round its rocks")
+	check(Lighthouse.lock_rate_for(130.0) > Lighthouse.lock_rate_for(100.0), "faster players: faster lock")
+	check(Lighthouse.lock_rate_for(100.0) > Lighthouse.TURN_SPEED * Lighthouse.DARK_TURN,
+		"faster than the old dark turn")
+
+
+func test_dark_hunt_keeps_its_way_round() -> void:
+	var lh := _tower()
+	# Its target just behind it, a little anticlockwise: it goes that way...
+	lh.goal = PI - 0.1
+	lh.angle = lh.hunt(0.05)
+	check(lh.angle > 0.0, "turns the short way")
+	# ...and keeps going that way when they slip past straight behind it.
+	lh.goal = -PI + 0.3
+	var before: float = lh.angle
+	lh.angle = lh.hunt(0.05)
+	check(lh.angle > before, "keeps chasing the same way round")
+	# Close to them, it follows wherever they go.
+	lh.angle = 0.0
+	lh.goal = -0.4
+	lh.angle = lh.hunt(0.05)
+	check(lh.angle < 0.0, "within LOCK_CATCH it turns straight at them")
+	lh.goal = lh.angle + 0.01
+	check_eq(lh.hunt(0.05), lh.goal, "and locks on")
+	_free(lh)
+
+
+## `seconds` dark against a 100-speed player `r` from its centre, starting
+## just off straight behind it and running away round it at `speed` (0 =
+## standing still). Returns how close it got to facing them (radians).
+func _dark_chase(r: float, speed: float, seconds := 3.3) -> float:
+	var lh := _tower()
+	var player := PI - 0.05
+	var closest := PI
+	var dt := 1.0 / 60.0
+	var rate := maxf(Lighthouse.TURN_SPEED * Lighthouse.DARK_TURN, Lighthouse.lock_rate_for(100.0))
+	for i in roundi(seconds / dt):
+		player = wrapf(player + speed / r * dt, -PI, PI)
+		lh.goal = player
+		lh.angle = lh.hunt(rate * dt)
+		closest = minf(closest, absf(angle_difference(lh.angle, player)))
+	_free(lh)
+	return closest
+
+
+func test_dark_lock_escaped_by_running_close() -> void:
+	var hug := Lighthouse.RADIUS + Lighthouse.PLAYER_HALF
+	var dark := Lighthouse.CYCLE - Lighthouse.CHARGE - Lighthouse.FIRE
+	check(_dark_chase(hug, 0.0, 2.0) < 0.01, "standing still behind it: caught in 2 s")
+	check(_dark_chase(hug, 0.0, 1.0) < Lighthouse.FRONT_ARC, "in front of it within 1 s")
+	check(_dark_chase(110.0, 100.0, 2.0) < Lighthouse.FRONT_ARC, "running round outside the logs: caught")
+	check(_dark_chase(hug, 100.0, dark) > Lighthouse.FRONT_ARC + deg_to_rad(45.0),
+		"flat out round its rocks: well behind its shield all the dark")
+	check(_dark_chase(hug, 80.0, dark) > Lighthouse.FRONT_ARC, "80% speed: still behind it")
+	check(_dark_chase(hug + 20.0, 100.0, dark) > Lighthouse.FRONT_ARC, "a little further out: only just")
+	check(_dark_chase(hug + 30.0, 100.0, dark) < Lighthouse.FRONT_ARC, "further out: caught")
+
+
+func test_wave_waits_for_it_to_sink() -> void:
+	var lh := _tower()
+	lh.elapsed = 30.0
+	lh.defeat()
+	lh.elapsed = 30.0 + Lighthouse.SINK_TIME - 0.1
+	check_eq(lh.outcome(), Lighthouse.Outcome.RUNNING, "still sinking")
+	lh.elapsed = 30.0 + Lighthouse.SINK_TIME
+	check_eq(lh.outcome(), Lighthouse.Outcome.SUCCESS, "gone: the wave's won")
+	check_eq(Lighthouse.sink_depth(0.0), 0.0, "not down at all to start")
+	check_eq(Lighthouse.sink_depth(Lighthouse.SINK_SHAKE), 0.0, "shudders in place first")
+	check_eq(Lighthouse.sink_depth(Lighthouse.SINK_SHAKE + Lighthouse.SINK_FALL), Lighthouse.SINK_DEPTH,
+		"all the way down")
+	# Deep enough that every column of its art is under.
+	for col in Lighthouse._art_columns():
+		if col.x >= 0:
+			check(Lighthouse._waterline(col) + 1 - Lighthouse.SINK_DEPTH <= col.x, "column under at the end")
+	_free(lh)

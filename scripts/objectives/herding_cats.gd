@@ -325,7 +325,7 @@ func _pick_calm_state(cat: Cat) -> void:
 
 
 func _set_state(cat: Cat, state: int) -> void:
-	cat.state = state
+	cat.state = state as CatState
 	match state:
 		CatState.IDLE:
 			cat.timer = randf_range(0.6, 2.0)
@@ -514,10 +514,11 @@ func _draw() -> void:
 		draw_set_transform(at, 0.0, Vector2(1.3, 0.8))
 		draw_circle(Vector2.ZERO, 9.0, Color(c, 0.55))
 		draw_set_transform(Vector2.ZERO)
-	var font := ThemeDB.fallback_font
+	var font := UiFonts.BOLD
 	var label_at := pen_corner + Vector2(_into_map) * pen_radius * 0.45 + Vector2(-16, 0)
-	draw_string_outline(font, label_at, "PEN", HORIZONTAL_ALIGNMENT_CENTER, 32, 13, 2, Color.BLACK)
-	draw_string(font, label_at, "PEN", HORIZONTAL_ALIGNMENT_CENTER, 32, 13, c)
+	draw_string_outline(font, label_at, "PEN", HORIZONTAL_ALIGNMENT_CENTER, 32, UiFonts.WORLD_LARGE, 2,
+		Color.BLACK)
+	draw_string(font, label_at, "PEN", HORIZONTAL_ALIGNMENT_CENTER, 32, UiFonts.WORLD_LARGE, c)
 
 
 ## The cats, over the players.
@@ -541,9 +542,9 @@ func _draw_cat(canvas: Node2D, cat: Cat) -> void:
 		canvas.draw_arc(at, 4.0, 0.3, 2.6, 12, dark, 1.0)
 		_draw_head(canvas, at + Vector2(3 * f, -2), f, cat.color, dark, true)
 		var z := fmod(_age + cat.phase, 2.0)
-		var font := ThemeDB.fallback_font
+		var font := UiFonts.SMALL
 		canvas.draw_string(font, at + Vector2(4, -10 - z * 4), "z", HORIZONTAL_ALIGNMENT_LEFT, -1,
-			8, Color(1, 1, 1, 1.0 - z / 2.0))
+			UiFonts.WORLD_SMALL, Color(1, 1, 1, 1.0 - z / 2.0))
 		return
 	var moving := cat.vel.length() > 8.0
 	var squash := Vector2.ONE
@@ -569,11 +570,11 @@ func _draw_cat(canvas: Node2D, cat: Cat) -> void:
 	var head_at := body + Vector2(7 * f * squash.x, -4 * squash.y)
 	_draw_head(canvas, head_at, f, cat.color, dark, false)
 	if cat.state == CatState.TELL:
-		var font := ThemeDB.fallback_font
+		var font := UiFonts.BOLD
 		canvas.draw_string_outline(font, head_at + Vector2(-2, -8), "!", HORIZONTAL_ALIGNMENT_LEFT, -1,
-			11, 2, Color.BLACK)
+			UiFonts.WORLD_LARGE, 2, Color.BLACK)
 		canvas.draw_string(font, head_at + Vector2(-2, -8), "!", HORIZONTAL_ALIGNMENT_LEFT, -1,
-			11, Color(1, 0.9, 0.3))
+			UiFonts.WORLD_LARGE, Color(1, 0.9, 0.3))
 
 
 func _draw_head(canvas: Node2D, at: Vector2, f: float, color: Color, dark: Color, asleep: bool) -> void:

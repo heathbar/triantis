@@ -9,6 +9,8 @@
 [ext_resource type="Texture2D" uid="uid://dc0icgpx8ac1v" path="res://assets/ui/grabber_disabled.png" id="7_grab_dis"]
 [ext_resource type="Script" uid="uid://4ow0mnwpmeyw" path="res://scripts/ui/slab_style.gd" id="8_slab"]
 [ext_resource type="Script" uid="uid://c0ee3ncbyg1kl" path="res://scripts/ui/stone_panel_style.gd" id="9_stone"]
+[ext_resource type="FontFile" uid="uid://bymhcxtx53xup" path="res://assets/ui/pixel_operator/PixelOperator.ttf" id="10_font"]
+[ext_resource type="FontFile" uid="uid://xq0gffnghvho" path="res://assets/ui/pixel_operator/PixelOperator-Bold.ttf" id="11_bold"]
 
 [sub_resource type="StyleBox" id="SlabDisabled"]
 resource_local_to_scene = false
@@ -159,6 +161,7 @@ content_margin_bottom = 64.0
 script = ExtResource("9_stone")
 
 [resource]
+default_font = ExtResource("10_font")
 default_font_size = 72
 Button/colors/font_color = Color(1, 0.94, 0.8, 1)
 Button/colors/font_disabled_color = Color(0.85, 0.8, 0.72, 0.5)
@@ -169,6 +172,7 @@ Button/colors/font_outline_color = Color(0.2, 0.11, 0.04, 1)
 Button/colors/font_pressed_color = Color(1, 0.9, 0.7, 1)
 Button/constants/outline_size = 14
 Button/font_sizes/font_size = 80
+Button/fonts/font = ExtResource("11_bold")
 Button/styles/disabled = SubResource("SlabDisabled")
 Button/styles/focus = SubResource("SlabFocus")
 Button/styles/hover = SubResource("SlabHover")
@@ -184,6 +188,7 @@ CheckButton/colors/font_outline_color = Color(0.2, 0.11, 0.04, 1)
 CheckButton/colors/font_pressed_color = Color(1, 0.94, 0.8, 1)
 CheckButton/constants/outline_size = 10
 CheckButton/font_sizes/font_size = 72
+CheckButton/fonts/font = ExtResource("10_font")
 CheckButton/icons/checked = ExtResource("1_on")
 CheckButton/icons/checked_disabled = ExtResource("3_on_dis")
 CheckButton/icons/checked_disabled_mirrored = ExtResource("3_on_dis")

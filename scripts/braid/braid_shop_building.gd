@@ -194,10 +194,10 @@ func _draw_plate(at: Vector2) -> void:
 
 ## `text` in GLYPHS letters `scale` px per dot, centred on `center`. `neon`
 ## draws it as a lit tube: a glow round each dot and a hot centre.
-func _draw_text(text: String, center: Vector2, scale: int, color: Color, neon := false) -> void:
-	var advance := 4 * scale
-	var width := text.length() * advance - scale
-	var origin := (center - Vector2(width, 5 * scale) / 2.0).round()
+func _draw_text(text: String, center: Vector2, dot_size: int, color: Color, neon := false) -> void:
+	var advance := 4 * dot_size
+	var width := text.length() * advance - dot_size
+	var origin := (center - Vector2(width, 5 * dot_size) / 2.0).round()
 	var dots: Array[Rect2] = []
 	for i in text.length():
 		var glyph: Array = GLYPHS.get(text[i], [])
@@ -205,14 +205,14 @@ func _draw_text(text: String, center: Vector2, scale: int, color: Color, neon :=
 			var line: String = glyph[gy]
 			for gx in line.length():
 				if line[gx] == "1":
-					dots.append(Rect2(origin + Vector2(i * advance + gx * scale, gy * scale),
-						Vector2(scale, scale)))
+					dots.append(Rect2(origin + Vector2(i * advance + gx * dot_size, gy * dot_size),
+						Vector2(dot_size, dot_size)))
 	if neon:  # The glow first, so it never covers a neighbouring dot.
 		for dot in dots:
 			draw_rect(dot.grow(2.0), Color(color, 0.12))
 	for dot in dots:
 		draw_rect(dot, color)
-	if neon and scale > 2:
+	if neon and dot_size > 2:
 		var hot := color.lerp(Color.WHITE, 0.65)
 		# The tube's hot centre runs on through to the next dot right and down.
 		var taken := {}
@@ -220,8 +220,8 @@ func _draw_text(text: String, center: Vector2, scale: int, color: Color, neon :=
 			taken[dot.position] = true
 		for dot in dots:
 			var core := dot.grow(-1.0)
-			if taken.has(dot.position + Vector2(scale, 0)):
-				core.size.x += scale
+			if taken.has(dot.position + Vector2(dot_size, 0)):
+				core.size.x += dot_size
 			draw_rect(core, hot)
-			if taken.has(dot.position + Vector2(0, scale)):
-				draw_rect(Rect2(core.position, Vector2(scale - 2.0, scale * 2.0 - 2.0)), hot)
+			if taken.has(dot.position + Vector2(0, dot_size)):
+				draw_rect(Rect2(core.position, Vector2(dot_size - 2.0, dot_size * 2.0 - 2.0)), hot)

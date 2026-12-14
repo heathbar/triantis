@@ -8,6 +8,16 @@ extends Enemy
 ## Frozen, it doesn't shoot; slowed, its timers run slower too. Touching it
 ## still hurts (contact_damage).
 ##
+## Dodging: when a player aims at it (their aim line passes within DODGE_WIDTH
+## of its centre, up to DODGE_RANGE ahead of them, no wall between) for
+## REACTION seconds, it dashes DASH_DISTANCE sideways, off the line, over
+## DASH_TIME, much like a Dash Pack: mid-dash shots and swings pass through it,
+## nothing hurts it and it passes through players and enemies, leaving a
+## streak. It has DASH_CHARGES dashes (at least DASH_GAP apart); DASH_RECHARGE
+## seconds after its last dash they're all back. Other squads' players count
+## by the way they face. A wind-up waits out the dash, then fires. Frozen or
+## asleep, it can't dodge.
+##
 ## Art (meadow, the default): a scarecrow standing in its thistles, swaying
 ## (shooter-1a..c), that hops along on its pole (shooter-walk-1) while it
 ## moves, and fires thistle darts (shooter-dart-1a/b, see enemy_bullet.gd).
@@ -58,6 +68,30 @@ const HOP_RATE := 3.0
 const MOVING_SPEED := 4.0
 ## Seconds per frame of act-themed frames.
 const THEMED_FRAME_TIME := 0.15
+## Dodging (see the top): how far ahead of a player and how close to their aim
+## line (pixels) counts as aimed at, and for how long before it dashes.
+const DODGE_RANGE := 260.0
+const DODGE_WIDTH := 16.0
+const REACTION := 0.1
+## Each dash: pixels sideways, over this many seconds (a Dash Pack's time).
+const DASH_DISTANCE := 70.0
+const DASH_TIME := 0.18
+## Dashes in hand, the least seconds between two, and seconds after the last
+## one until they're all back.
+const DASH_CHARGES := 2
+const DASH_GAP := 0.3
+const DASH_RECHARGE := 3.0
+## The streak a dash leaves, and how long it lingers after.
+const DASH_COLOR := Color(1.0, 1.0, 1.0)
+const DASH_FADE := 0.15
+## What it won't dash into (it picks the other side if that's clear), and
+## what hides it from a player's aim.
+const DASH_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.WINDOWS \
+	| PhysicsLayers.BARRICADES | PhysicsLayers.ENEMY_SOLIDS
+const AIM_BLOCKERS := PhysicsLayers.WALLS
+## Mid-dash it's off the enemy layer (shots pass through) and doesn't bump
+## into players or other enemies.
+const DASH_PASSES := PhysicsLayers.PLAYERS | PhysicsLayers.ENEMIES
 
 ## Half hearts each bullet costs.
 @export var bullet_damage := 1
@@ -66,7 +100,7 @@ var _reload := FIRST_SHOT
 ## Seconds left of the wind-up (0 = not winding up).
 var _windup := 0.0
 var _aim := Vector2.RIGHT
-## Counts shots (mod 4) so mirrors see each new one.
+## Counts shots (mod 2) so mirrors see each new one.
 var _shots := 0
 var _blink := 0.0
 var _sprite: Sprite2D
@@ -81,6 +115,26 @@ var _anim := 0.0
 var _last_position := Vector2.ZERO
 ## Act-themed art's frames (one for a still image).
 var _themed_frames: Array = []
+## Dodging: dashes in hand, seconds till they're all back, seconds till the
+## next may start, seconds of the current dash left (owner's copy), and how
+## long a player has been aiming at it.
+var _dashes := DASH_CHARGES
+var _recharge := 0.0
+var _dash_gap := 0.0
+var _dash_left := 0.0
+var _dash_dir := Vector2.ZERO
+var _aimed_for := 0.0
+## Mid-dash (mirrors: as their owner says).
+var _dashing := false
+## The streak: where the last dash started and ended (world), seconds since
+## it ended.
+var _dash_start := Vector2.INF
+var _dash_end := Vector2.ZERO
+var _streak_fade := DASH_FADE
+## Its collision layer and mask from before the dash (DASH_PASSES are taken
+## off mid-dash).
+var _layer := 0
+var _mask := 0
 
 
 func _ready() -> void:
@@ -112,15 +166,24 @@ func _objective_target() -> Node2D:
 	return null
 
 
+## Mid-dash nothing hurts it.
+func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) -> void:
+	if _dashing:
+		return
+	super(amount, source, knockback)
+
+
 func _desired_velocity(target: Node2D, delta: float) -> Vector2:
+	# Frozen: nothing happens. Slowed: its timers (and dashes) run slower too.
+	var pace := _slow_mult
+	if _update_dodge(delta * pace):
+		return _dash_dir * (DASH_DISTANCE / DASH_TIME) * pace
 	if target == null:
 		_windup = 0.0
 		return Vector2.ZERO
 	# Faces its target (mirrors face the aim they're sent).
 	if global_position.distance_squared_to(target.global_position) > 0.01:
 		_aim = global_position.direction_to(target.global_position)
-	# Frozen: nothing happens. Slowed: its timers run slower too.
-	var pace := _slow_mult
 	var dist := global_position.distance_to(target.global_position)
 	var clear := dist <= FIRE_RANGE and _clear_line(target.global_position)
 	if _windup > 0.0:
@@ -145,14 +208,121 @@ func _desired_velocity(target: Node2D, delta: float) -> Vector2:
 
 ## Nothing that stops bullets between it and `point`.
 func _clear_line(point: Vector2) -> bool:
-	var query := PhysicsRayQueryParameters2D.create(global_position, point, LINE_BLOCKERS)
+	return _ray_clear(global_position, point, LINE_BLOCKERS)
+
+
+func _ray_clear(from: Vector2, to: Vector2, mask: int) -> bool:
+	var query := PhysicsRayQueryParameters2D.create(from, to, mask)
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Runs the dodge for a frame (`step`: seconds, slowed). True while dashing.
+func _update_dodge(step: float) -> bool:
+	if _dash_left > 0.0:
+		_dash_left -= step
+		if _dash_left > 0.0:
+			return true
+		_set_dashing(false)
+	if step <= 0.0:
+		return false  # Frozen or asleep.
+	if _dashes < DASH_CHARGES:
+		_recharge -= step
+		if _recharge <= 0.0:
+			_dashes = DASH_CHARGES
+	_dash_gap = maxf(_dash_gap - step, 0.0)
+	var aimer := _aimed_at_by()
+	if aimer == null:
+		_aimed_for = 0.0
+		return false
+	_aimed_for += step
+	if _aimed_for < REACTION or _dashes <= 0 or _dash_gap > 0.0:
+		return false
+	_start_dash(aimer)
+	return true
+
+
+## A player (ours, or another squad's on our map) aiming at it, or null.
+func _aimed_at_by() -> Node2D:
+	var reach := DODGE_WIDTH * absf(scale.x)
+	for player: Variant in _chase_targets():
+		if not is_instance_valid(player):
+			continue
+		var aim := _aim_of(player)
+		if aim == Vector2.ZERO:
+			continue
+		var offset: Vector2 = global_position - player.global_position
+		var along := offset.dot(aim)
+		if along <= 0.0 or along > DODGE_RANGE or absf(aim.cross(offset)) > reach:
+			continue
+		if _ray_clear(player.global_position, global_position, AIM_BLOCKERS):
+			return player
+	return null
+
+
+## Which way `player` aims (ZERO if they aren't): ours while they aim, other
+## squads' the way they face.
+static func _aim_of(player: Variant) -> Vector2:
+	if player is Player:
+		if not player.aiming or player.is_dead():
+			return Vector2.ZERO
+		return Vector2.from_angle(player.body.rotation)
+	if player.has_method("aim_angle"):
+		return Vector2.from_angle(player.aim_angle())
+	return Vector2.ZERO
+
+
+## Dashes off `aimer`'s aim line: to the side it's already on (either if it's
+## dead on the line), or the other if that's blocked and the other isn't.
+func _start_dash(aimer: Node2D) -> void:
+	var side := _aim_of(aimer).orthogonal()
+	var offset := global_position - aimer.global_position
+	var lean := side.dot(offset)
+	if lean < 0.0 or (absf(lean) < 1.0 and randf() < 0.5):
+		side = -side
+	if not _dash_clear(side) and _dash_clear(-side):
+		side = -side
+	_dash_dir = side
+	_dash_left = DASH_TIME
+	_dashes -= 1
+	_recharge = DASH_RECHARGE
+	_dash_gap = DASH_GAP
+	_aimed_for = 0.0
+	_set_dashing(true)
+
+
+## Room for a whole dash along `side`: no wall or the like, inside its bounds.
+func _dash_clear(side: Vector2) -> bool:
+	var end := global_position + side * (DASH_DISTANCE + half_extent())
+	if move_bounds.has_area() and not move_bounds.has_point(end):
+		return false
+	return _ray_clear(global_position, end, DASH_BLOCKERS)
+
+
+## Starts or ends a dash (mirrors too): off the enemy layer and through
+## players and enemies while it lasts, streak drawn from where it started.
+func _set_dashing(on: bool) -> void:
+	if on == _dashing:
+		return
+	_dashing = on
+	if on:
+		_layer = collision_layer
+		_mask = collision_mask
+		collision_layer = _layer & ~DASH_PASSES
+		collision_mask = _mask & ~DASH_PASSES
+		_dash_start = global_position
+	else:
+		collision_layer = _layer
+		collision_mask = _mask
+		_dash_left = 0.0
+		_dash_end = global_position
+		_streak_fade = 0.0
+	queue_redraw()
 
 
 func _fire(direction: Vector2) -> void:
 	if direction == Vector2.ZERO:
 		return
-	_shots = (_shots + 1) % 4
+	_shots = (_shots + 1) % 2
 	var bullet := EnemyBullet.new()
 	bullet.direction = direction
 	bullet.speed = BULLET_SPEED
@@ -163,26 +333,32 @@ func _fire(direction: Vector2) -> void:
 	get_parent().add_child(bullet)
 
 
-## Bit 0: winding up; bits 1-2: shot count (mod 4); bits 3-7: aim.
+## Bit 0: winding up; bit 1: shot count (mod 2); bit 2: dashing; bits 3-7: aim.
 func net_state() -> int:
 	var step := posmod(roundi(_aim.angle() / TAU * AIM_STEPS), AIM_STEPS)
-	return int(_windup > 0.0) | (_shots << 1) | (step << 3)
+	return int(_windup > 0.0) | (_shots << 1) | (int(_dashing) << 2) | (step << 3)
 
 
 ## Mirrors fire their own copy of each new shot (it hurts our players).
 func mirror_state(state: int) -> void:
 	_windup = WINDUP if state & 1 else 0.0
 	_aim = Vector2.RIGHT.rotated(float((state >> 3) & 31) / AIM_STEPS * TAU)
-	var shots := (state >> 1) & 3
+	_set_dashing(state & 4 != 0)
+	var shots := (state >> 1) & 1
 	if not _synced:
 		_synced = true
 		_shots = shots
 	elif shots != _shots:
-		_shots = (shots + 3) % 4  # _fire counts it back up.
+		_shots = (shots + 1) % 2  # _fire counts it back up.
 		_fire(_aim)
 
 
 func _process(delta: float) -> void:
+	if _dashing:
+		queue_redraw()
+	elif _streak_fade < DASH_FADE:
+		_streak_fade += delta
+		queue_redraw()
 	var item: CanvasItem = _sprite if _sprite else get_node_or_null("ColorRect") as CanvasItem
 	if item == null:
 		return
@@ -222,3 +398,20 @@ func _animate(delta: float) -> void:
 	else:
 		_sprite.texture = ActTheme.frame_at(STAND_FRAMES, _anim, STAND_FRAME_TIME)
 		_sprite.position.y = 0.0
+
+
+## A dash's streak, like a Dash Pack's: from where it started to where it is
+## (mid-dash) or ended (fading out after), under its art.
+func _draw() -> void:
+	if _dash_start == Vector2.INF:
+		return
+	var fade := 1.0 if _dashing else 1.0 - clampf(_streak_fade / DASH_FADE, 0.0, 1.0)
+	if fade <= 0.0:
+		return
+	var from := to_local(_dash_start)
+	var to := Vector2.ZERO if _dashing else to_local(_dash_end)
+	var c := DASH_COLOR
+	c.a = 0.5 * fade
+	draw_line(from, to, c, 6.0)
+	c.a = 0.85 * fade
+	draw_line(from.lerp(to, 0.5), to, c, 2.0)

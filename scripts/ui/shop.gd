@@ -201,6 +201,10 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 			"offer": offer, "sold": sold, "banked": banked, "price_waves": slot_waves,
 			"rerolls": 0,
 		}
+		# An NPC teammate (scripts/player/player_bot.gd) buys one gun Upgrade
+		# Kit or promotion a visit, when it can afford it.
+		if player.bot != null:
+			Items.buy_tune(player, _waves_done)
 		_build_column(seat, columns)
 		_seats.append(seat)
 		# New kit changes the item details (and how tall they can get), so
@@ -1261,7 +1265,7 @@ func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
+	UiFonts.apply(label, font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)

@@ -88,7 +88,7 @@ var _knocked_out := false
 ## the types with ids in `allowed` (all of them if it's empty). Never the
 ## same type twice in a row if there's a choice; every squad gets the same
 ## answer.
-static func type_for_wave(seed: int, index: int, allowed: Array = []) -> Dictionary:
+static func type_for_wave(wave_seed: int, index: int, allowed: Array = []) -> Dictionary:
 	var pool: Array = TYPES.filter(func(t: Dictionary) -> bool:
 		return allowed.is_empty() or allowed.has(t["id"]))
 	if pool.is_empty():
@@ -96,7 +96,7 @@ static func type_for_wave(seed: int, index: int, allowed: Array = []) -> Diction
 	if pool.size() == 1:
 		return pool[0]
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = wave_seed
 	var last := -1
 	for i in index + 1:
 		var pick := rng.randi_range(0, pool.size() - (1 if last < 0 else 2))
@@ -190,8 +190,8 @@ func uses_wave_clock() -> bool:
 
 
 ## What the wave timer shows, in seconds.
-func display_time(elapsed: float) -> float:
-	return maxf(wave.duration - elapsed, 0.0)
+func display_time(time: float) -> float:
+	return maxf(wave.duration - time, 0.0)
 
 
 ## True if display_time counts up (no time limit) rather than down.
@@ -228,6 +228,18 @@ func periodic_report() -> Dictionary:
 ## spot just off screen.
 func spawn_point() -> Vector2:
 	return Vector2.INF
+
+
+## Whether the usual spawning may put one of our enemies at `at` (the Great
+## Mole's fire says no to burnt ground).
+func spawn_ok(_at: Vector2) -> bool:
+	return true
+
+
+## Where to put an enemy instead when no spot tried was spawn_ok (`at`, the
+## last one tried).
+func spawn_fallback(at: Vector2) -> Vector2:
+	return at
 
 
 ## Things to point at from the screen edge while they're off screen:

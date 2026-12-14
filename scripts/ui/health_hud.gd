@@ -289,8 +289,9 @@ func hide_boss() -> void:
 	_boss_bar.hide()
 
 
-## Updates the wave counter and flashes a big "WAVE N" banner mid-screen.
-func show_wave_start(index: int, total: int, wave_name: String) -> void:
+## Updates the wave counter and flashes a big "WAVE N" banner mid-screen
+## (`title` instead, if given).
+func show_wave_start(index: int, total: int, wave_name: String, title := "") -> void:
 	_wave_label.text = "WAVE %d / %d" % [index + 1, total]
 
 	hide_wave_banner()
@@ -299,7 +300,8 @@ func show_wave_start(index: int, total: int, wave_name: String) -> void:
 	_banner.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(_banner)
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var title := "FINAL WAVE" if index == total - 1 else "WAVE %d" % (index + 1)
+	if title == "":
+		title = "FINAL WAVE" if index == total - 1 else "WAVE %d" % (index + 1)
 	_banner.add_child(_outlined_label(title, Color(1, 0.85, 0.3), 200, 28))
 	if wave_name != "":
 		_banner.add_child(_outlined_label(wave_name, Color.WHITE, 80, 16))
@@ -345,7 +347,7 @@ func set_wave_time(seconds_left: float, can_warn := true) -> void:
 
 func _outlined_label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	var label := _label(text, color)
-	label.add_theme_font_size_override("font_size", font_size)
+	UiFonts.apply(label, font_size)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

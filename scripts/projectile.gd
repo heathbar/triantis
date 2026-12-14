@@ -81,12 +81,12 @@ func _physics_process(delta: float) -> void:
 ## didn't need if that killed it, else 0. Bosses always give 0. Another
 ## squad's enemy (a mirror) goes by the health its owner last reported: when
 ## our hit should kill it the shot flies on, and its owner's game decides.
-static func deal_overkill(enemy: Node, amount: int, source: Node, knockback: Vector2, at: Vector2,
-		from_equipment := false) -> int:
+static func deal_overkill(enemy: Node, amount: int, source: Node, push: Vector2, at: Vector2,
+		by_equipment := false) -> int:
 	var needed := -1
 	if not enemy is BossBody and enemy.has_method("damage_to_kill"):
 		needed = enemy.damage_to_kill()
-	BossBody.deal(enemy, amount, source, knockback, at, from_equipment)
+	BossBody.deal(enemy, amount, source, push, at, by_equipment)
 	if needed < 0 or not is_instance_valid(enemy) or enemy.damage_to_kill() != 0:
 		return 0
 	return maxi(amount - needed, 0)

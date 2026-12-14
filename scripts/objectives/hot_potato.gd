@@ -325,8 +325,8 @@ func _draw_top() -> void:
 	var fuse_end := at + Vector2(6, -12)
 	canvas.draw_line(at + Vector2(4, -7), fuse_end, Color(0.2, 0.2, 0.2), 1.0)
 	canvas.draw_circle(fuse_end, 1.8 + sin(_age * 30.0) * 0.6, Color(1, 0.85, 0.3))
-	var font := ThemeDB.fallback_font
+	var font := UiFonts.SMALL_BOLD
 	canvas.draw_string_outline(font, at + Vector2(-16, -20), str(ceili(_fuse)), HORIZONTAL_ALIGNMENT_CENTER,
-		32, 9, 2, Color.BLACK)
+		32, UiFonts.WORLD_SMALL, 2, Color.BLACK)
 	canvas.draw_string(font, at + Vector2(-16, -20), str(ceili(_fuse)), HORIZONTAL_ALIGNMENT_CENTER,
-		32, 9, Color(1, 0.9, 0.5))
+		32, UiFonts.WORLD_SMALL, Color(1, 0.9, 0.5))

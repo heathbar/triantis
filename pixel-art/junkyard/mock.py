@@ -1,7 +1,7 @@
 """Mock-up of a Campaign strip in junkyard art, drawn the way the game does.
 
 Reads a strip scene (levels/braid/strips/<name>.tscn), lays the floor
-(world-aligned tiling of background-1.png), the outer walls and blocks
+(world-aligned tiling of background-1.png), the outer walls (wall-1 art) and blocks
 (braid_block.gd rules: variant 1 tiled on the world grid with lettered tiles
 mixed per 24px cell + a 1px outline; variants 2/3 laid out as pictures from
 the block's top-left), decals (braid_decal.gd: centred on their position) and
@@ -89,6 +89,18 @@ def draw_tiles(canvas, opts, x, y, w, h, outline=False):
         ImageDraw.Draw(canvas).rectangle((x, y, x + w - 1, y + h - 1), outline=OUTLINE)
 
 
+def draw_walls(canvas, opts, x, y, w, h):
+    """braid_block._draw_wall_tiles for a horizontal lane wall: 64x16 art in
+    rows from the top edge, columns on the world grid, one pick per tile."""
+    aw, ah = opts[0].size
+    for row in range(-(-h // ah)):
+        for col in range(x // aw, -(-(x + w) // aw)):
+            t = opts[hash((col, row, y)) % len(opts)]
+            x0, x1 = max(col * aw, x), min((col + 1) * aw, x + w)
+            th = min(ah, h - row * ah)
+            canvas.alpha_composite(t.crop((x0 - col * aw, 0, x1 - col * aw, th)), (x0, y + row * ah))
+
+
 def draw_pictures(canvas, opts, x, y, w, h):
     cw = max(o.size[0] for o in opts)
     ch = max(o.size[1] for o in opts)
@@ -128,8 +140,12 @@ def render(root, strip, out, scale=2, enemies=True, crop=None):
             x, y = (int(v) for v in n.get("position", (0, 0)))
             w, h = (int(v) for v in n.get("size", (64, 64)))
             floor_shadow(canvas, x, y, w, h)
-    draw_tiles(canvas, block1, 0, 0, length, WALL)
-    draw_tiles(canvas, block1, 0, BAND - WALL, length, WALL)
+    walls = options(root, "wall", 1)
+    for wy in (0, BAND - WALL):
+        if walls:
+            draw_walls(canvas, walls, 0, wy, length, WALL)
+        else:
+            draw_tiles(canvas, block1, 0, wy, length, WALL)
     for n in nodes:
         if n["kind"] != "braid_block":
             continue

@@ -5,6 +5,8 @@ const GAME_SCENE := "res://scenenodethings/main.tscn"
 ## Braid mode's game scene (scripts/braid/braid_game.gd), used in place of
 ## GAME_SCENE when the mode is MODE_BRAID.
 const BRAID_SCENE := "res://scenenodethings/braid/braid_game.tscn"
+## GAME_SCENE when the mode is MODE_SIEGE.
+const SIEGE_SCENE := "res://scenenodethings/siege/siege_game.tscn"
 const TITLE_SCENE := "res://scenenodethings/title_screen.tscn"
 const CHARACTER_SELECT_SCENE := "res://scenenodethings/character_select.tscn"
 
@@ -102,6 +104,9 @@ const MODE_BOSS_RUSH := "boss_rush"
 ## Shown as "Campaign" everywhere in the UI. Each squad crosses its own
 ## lane, chased by a tide (scripts/braid/). Its own scene (BRAID_SCENE).
 const MODE_BRAID := "braid"
+## Hold a crystal against enemies coming down lanes, building defenses
+## (scripts/siege/). Local games only for now. Its own scene (SIEGE_SCENE).
+const MODE_SIEGE := "siege"
 
 ## Players chosen on the character select screen.
 ## Each entry: {"slot": int (0-3), "device": int, "character": int,
@@ -613,6 +618,8 @@ func mode_name(mode: String) -> String:
 			return "Boss Rush"
 		MODE_BRAID:
 			return "Campaign"
+		MODE_SIEGE:
+			return "Siege"
 	return "Standard"
 
 
@@ -627,7 +634,12 @@ func start_game(chosen_players: Array[Dictionary]) -> void:
 
 ## The game scene for the current mode.
 func game_scene() -> String:
-	return BRAID_SCENE if current_mode() == MODE_BRAID else GAME_SCENE
+	match current_mode():
+		MODE_BRAID:
+			return BRAID_SCENE
+		MODE_SIEGE:
+			return SIEGE_SCENE
+	return GAME_SCENE
 
 
 ## Starts loading the current mode's game scene in the background (character

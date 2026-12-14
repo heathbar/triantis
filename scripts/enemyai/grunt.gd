@@ -5,6 +5,10 @@ extends Enemy
 ## act 2's clownfish flicks its tail). The collision rectangle is resized to the art's opaque pixels, and
 ## the Sprite2D is uncentered with a whole-pixel offset that centres those
 ## pixels on the grunt, so odd sizes don't land on half pixels.
+##
+## Each grunt is a little quicker than the base speed, by a random amount up
+## to SPEED_BOOST_MAX, so a stream of them bunches up instead of trailing the
+## player in single file.
 
 const ActTheme := preload("res://scripts/act_theme.gd")
 
@@ -33,6 +37,8 @@ const BLUE_FRAMES: Array[Texture2D] = [
 ## act-themed art.
 const FRAME_TIME := 0.07
 const THEMED_FRAME_TIME := 0.15
+## The most extra speed one grunt can get (0.15 = up to 15% faster).
+const SPEED_BOOST_MAX := 0.15
 
 var _sprite: Sprite2D
 var _frames: Array = []
@@ -51,6 +57,8 @@ func _ready() -> void:
 		else:
 			_frame_time = THEMED_FRAME_TIME
 		ActTheme.apply_look(self, _frames[0])
+	# (After apply_modifiers / make_elite, which game.gd calls before this.)
+	speed *= 1.0 + randf() * SPEED_BOOST_MAX
 	super()
 	# Out of step with the others.
 	_walk = randf() * _frame_time * _frames.size()

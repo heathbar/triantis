@@ -625,7 +625,7 @@ func _record_high_scores() -> Dictionary:
 	var new_ids := HighScores.record(mode, entries)
 	var mode_name := Global.mode_name(mode)
 	return {
-		"subtitle": mode_name if mode == Global.MODE_BRAID else "Arena: %s" % mode_name,
+		"subtitle": mode_name if mode in [Global.MODE_BRAID, Global.MODE_SIEGE] else "Arena: %s" % mode_name,
 		"table": HighScores.load_table(mode),
 		"new_ids": new_ids,
 	}
@@ -640,4 +640,5 @@ func _on_squad_final_results(squad: int, results: Dictionary) -> void:
 ## "1:23" for `seconds`.
 static func _clock_text(seconds: float) -> String:
 	var secs := floori(seconds)
+	@warning_ignore("integer_division")
 	return "%d:%02d" % [secs / 60, secs % 60]

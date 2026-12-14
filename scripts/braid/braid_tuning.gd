@@ -152,6 +152,7 @@ const BRAID_BOSSES := {
 	"crusher": "res://scripts/braid/bosses/braid_crusher.gd",
 	"lighthouse": "res://scripts/braid/bosses/braid_lighthouse.gd",
 	"fruit_bowl": "res://scripts/braid/bosses/braid_fruit_bowl.gd",
+	"mole": "res://scripts/braid/bosses/braid_mole.gd",
 	"vault": "res://scripts/braid/bosses/braid_vault.gd",
 }
 const FALLBACK_BOSS := "crusher"

@@ -98,7 +98,9 @@ box. Claude's calls (unplaytested):
   new equipment class (skipped) has five branches, each three stages deep.
   Gun classes (Soldier, Scavenger, Sniper, Engineer, Medic, Gunner, Scout)
   get four gun branches plus one melee branch; melee classes (Brawler,
-  Duelist, Tank) get four melee branches plus one gun branch. Slug,
+  Duelist, Tank) get four melee branches plus one gun branch. (2026-12-12:
+  the Brawler became the Breacher, a shotgun gun class: Point Blank, Pump
+  Action, Choke, Flak + Stock Bash.) Slug,
   Breacher, Fan the Hammer, Trick Shot and Thrown Knives are gone.
 - **Picks can spread:** each card is stage 1 of a branch not started, or
   the next stage of one started (3 cards drawn at random from those). Only

@@ -56,8 +56,15 @@ extends Boss
 ## everyone up). Then the wall drops and every squad can hit it.
 ##
 ## The walker: TRANSFORM_TIME to stand up (it can't be hurt meanwhile), then
-## it walks after the nearest player (WALK_SPEED) but stops short of them. It
+## it wanders the map (WALK_SPEED): to a random spot at least WANDER_MIN away,
+## a pause of WANDER_PAUSE, then on to the next, paying players no mind. It
 ## keeps to the part of the map every squad shares, so everyone can reach it.
+## Every so often (CHARGE_FIRST, then CHARGE_GAP after each) it charges: it
+## plants and winds up at the nearest player for CHARGE_WINDUP (flashing,
+## legs churning, its lane flashing on the ground), then sprints straight down
+## the lane at CHARGE_SPEED for CHARGE_MIN..CHARGE_MAX px (less if the edge
+## of where it may roam comes first) and stands for CHARGE_RECOVER. Anyone it
+## runs into loses CHARGE_DAMAGE and is knocked out to the side of the lane.
 ## Its turret fires a burst at a player in every squad every BURST_EVERY
 ## seconds (every FAN_EVERY-th one a fan instead), marked by an aim line for
 ## BURST_AIM first. Anyone within STOMP_TRIGGER when it can stomp gets a
@@ -67,12 +74,18 @@ extends Boss
 ## lasers at a time, each right across its map (one through one of its
 ## players): flashing for SWEEP_WARN, then burning for SWEEP_ON, then a new set.
 ##
+## Beaten, it overloads and blows apart (scripts/bosses/vault_wreck.gd): the
+## lid blows off, the walls blow out, and a hand-written note flies out with
+## the blast and ends up filling the screen (scripts/ui/ending_note.gd),
+## thanking everyone for playing. The run's end waits for it to be put away.
+##
 ## The mortar fires all fight: every VOLLEY_EVERY seconds it lobs a shell at
 ## a player in each squad (two for a squad of three or more). It never aims
 ## at players at a lock or keypad, and a shell that would land on one is
 ## pushed off it. A shell is marked on the ground for SHELL_FLIGHT seconds
 ## before it lands. Enraged: faster volleys, quicker landings, shorter sweep
-## warnings, and a faster, angrier walker.
+## warnings, and a faster, angrier walker (quicker, faster, more frequent
+## charges).
 ##
 ## Squads game: the host runs the wall (when it stands up), the windows, the
 ## walker, the sweeps and the mortar. Every squad's copy blasts its own
@@ -181,12 +194,61 @@ const WALL_ROBOT_OUTLINE := Color8(0x26, 0x28, 0x54)
 
 ## The walker.
 const TRANSFORM_TIME := 2.0
-const WALK_SPEED := 44.0
-const ENRAGED_WALK_SPEED := 64.0
-## It stops this far (centre to centre) from the player it's after.
-const WALK_STOP := 56.0
+const WALK_SPEED := 200.0  # Was 44, then 132 (2026-12-10); 200 asked 2026-12-12.
+const ENRAGED_WALK_SPEED := 290.0  # Kept about 1.45x the walk (was 64, then 192).
+## The most walk frames a second it plays (8 a cycle). Its sheet's stride
+## (WALK_STEP) is for a slow walk: any faster and the legs would blur, so
+## above this its feet slide instead.
+const WALK_FPS := 20.0
+const SPRINT_FPS := 30.0
+## Wandering (2026-12-12, asked: it used to stalk the nearest player): each
+## spot it heads for is at least this far from where it is (if the map has
+## room), and it stands this long on reaching one.
+const WANDER_MIN := 220.0
+const WANDER_PAUSE := 0.6
 ## It keeps this far in from the edge of the shared map.
 const ROAM_INSET := 50.0
+## Charges (see the top): seconds to the first once it's up, and between the
+## end of one and the start of the next.
+const CHARGE_FIRST := 4.0
+const CHARGE_GAP := 6.0
+const ENRAGED_CHARGE_GAP := 4.0
+const CHARGE_WINDUP := 1.0
+const ENRAGED_CHARGE_WINDUP := 0.75
+const CHARGE_SPEED := 480.0
+const ENRAGED_CHARGE_SPEED := 560.0
+## How far a charge goes (picked at random in between).
+const CHARGE_MIN := 500.0
+const CHARGE_MAX := 600.0
+## A lane shorter than this (it's backed up to the edge) isn't worth it: it
+## tries again CHARGE_RETRY later.
+const CHARGE_SHORTEST := 160.0
+const CHARGE_RETRY := 1.0
+const CHARGE_RECOVER := 0.7
+const CHARGE_DAMAGE := 2
+## Players this far past its edge count as run into (a bit under touching).
+const CHARGE_REACH := 6.0
+## Knocked aside: a short hop out to this far past its edge, sideways from the
+## lane's middle.
+const CHARGE_FLING := 40.0
+const CHARGE_TOSS_TIME := 0.35
+const CHARGE_TOSS_HEIGHT := 12.0
+const CHARGE_TOSS_GRACE := 0.3
+## Its lane on the ground (the Charger's warning strip, three chevrons
+## abreast): a faint red wash, stronger once it's sprinting; the chevrons
+## run faster then too.
+const CHARGE_WASH := Color(1.0, 0.3, 0.2, 0.14)
+const CHARGE_WASH_LIVE := Color(1.0, 0.3, 0.2, 0.22)
+const CHEVRON := preload("res://assets/misc/charger_chevron.png")
+const CHEVRON_GAP := 30.0
+const CHEVRON_ROWS := [-22.0, 0.0, 22.0]
+const CHEVRON_SPEED := 120.0
+const CHEVRON_LIVE_SPEED := 300.0
+## Chevrons fade in over this many pixels at each end of the lane.
+const CHEVRON_FADE := 24.0
+## Winding up it flashes bright this many times a second.
+const CHARGE_GLOW := Color(1.7, 1.7, 1.4)
+const CHARGE_FLASH_RATE := 8.0
 const STOMP_TRIGGER := 64.0
 const STOMP_RADIUS := 72.0
 const STOMP_WIND := 0.9
@@ -237,6 +299,7 @@ const SHELL_RADIUS := 24.0
 const TargetMarker := preload("res://scripts/target_marker.gd")
 const MortarShell := preload("res://scripts/mortar_shell.gd")
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
+const VaultWreck := preload("res://scripts/bosses/vault_wreck.gd")
 const SHELL_FLIGHT := 1.6
 const ENRAGED_SHELL_FLIGHT := 1.2
 const SHELL_DAMAGE := 2
@@ -379,12 +442,23 @@ var _next_stomp := 0.0
 var _stomp_until := -1.0
 var _next_drones := 0.0
 var _next_sweep := 0.0
+var _next_charge := 0.0
+## Host: the spot it's wandering to (shared; INF: pick one), and when it may
+## set off again after reaching the last.
+var _wander := Vector2.INF
+var _wander_from := 0.0
 ## Joiner: the walker's position as the host last said (shared), and when.
 var _host_walk := Vector2.ZERO
 var _host_walk_at := -1.0
 
 var _ui: CanvasLayer
 var _ui_canvas: Control
+## Once it's beaten: its blowing apart (vault_wreck.gd), and whether the note
+## has flown out of it yet (scripts/ui/ending_note.gd).
+var _wreck := VaultWreck.new()
+## Seconds of invulnerability our players get every frame while it blows up.
+const WRECK_GUARD := 0.25
+var _note_out := false
 
 
 func boss_begin() -> void:
@@ -480,11 +554,16 @@ func window_floor(from_hp: int) -> int:
 # --- Every frame --------------------------------------------------------------------
 
 func boss_tick(delta: float) -> void:
+	if is_defeated():
+		_tick_wreck()
 	var before := body.global_position
 	if is_authority:
 		_host_think(delta)
 	elif is_walking():
 		_follow_host(delta)
+	var charge: Dictionary = _charge() if is_walking() else {}
+	if not charge.is_empty():
+		_move_charging(charge, delta)
 	if _keypad_for != windows:
 		_place_station()
 	match stage():
@@ -498,7 +577,11 @@ func boss_tick(delta: float) -> void:
 	lasers.tick()
 	_update_wall(delta)
 	if is_walking():
-		_walked += before.distance_to(body.global_position)
+		var sprinting := not charge.is_empty() and elapsed >= float(charge["go"])
+		var fps := SPRINT_FPS if sprinting else WALK_FPS
+		_walked += minf(before.distance_to(body.global_position), fps * WALK_STEP * delta)
+		if not charge.is_empty() and not sprinting:
+			_walked += SPRINT_FPS * WALK_STEP * delta  # Legs churning as it winds up.
 		if before.distance_squared_to(body.global_position) > 0.0001:
 			_heading = before.direction_to(body.global_position)
 			_moved_at = elapsed
@@ -1022,6 +1105,7 @@ func _fire_volley() -> void:
 func _keys_by_squad() -> Dictionary:
 	var by_squad := {}
 	for key in _positions:
+		@warning_ignore("integer_division")
 		var squad := int(key) / 16
 		if not by_squad.has(squad):
 			by_squad[squad] = []
@@ -1126,6 +1210,30 @@ func _start_walking() -> void:
 	_next_burst = walk_from + 1.0
 	_next_stomp = walk_from
 	_next_sweep = walk_from + 1.0
+	_next_charge = walk_from + CHARGE_FIRST
+
+
+## Every copy once it's beaten: the blasts' sounds, and at the big blast the
+## note flies out (only once: it's put away before the wave's freed). Our
+## players can't be hurt meanwhile: the note covers the screen before the
+## wave ends, and nobody should fall after the last boss is down.
+func _tick_wreck() -> void:
+	var t := elapsed - defeated_at
+	_wreck.play_sounds(t)
+	for player in living_players():
+		if player.has_method("extend_invulnerability"):
+			player.extend_invulnerability(WRECK_GUARD)
+	if not _note_out and t >= VaultWreck.BLOW_AT:
+		_note_out = true
+		EndingNote.launch(game, body.global_position + VaultWreck.NOTE_FROM, t - VaultWreck.BLOW_AT)
+
+
+## The wave waits for it to blow apart and the note to fly out
+## (VaultWreck.TIME).
+func outcome() -> int:
+	if is_defeated() and elapsed >= defeated_at + VaultWreck.TIME:
+		return Outcome.SUCCESS
+	return Outcome.RUNNING
 
 
 ## Host: walking, stomping, shooting and the drones.
@@ -1137,7 +1245,8 @@ func _walker_think(delta: float) -> void:
 		drone_hp.fill(drone_max)
 		drones_at = elapsed
 	var me := to_shared_pos(body.global_position)
-	if elapsed >= _next_stomp and _anyone_within(me, STOMP_TRIGGER):
+	var charging := not _charge().is_empty()
+	if not charging and elapsed >= _next_stomp and _anyone_within(me, STOMP_TRIGGER):
 		var land := elapsed + (ENRAGED_STOMP_WIND if is_enraged() else STOMP_WIND)
 		emit_hazard("stomp", body.global_position, land + ExplosionArt.DURATION, {"land": land})
 		_stomp_until = land
@@ -1150,19 +1259,133 @@ func _walker_think(delta: float) -> void:
 		var warn := ENRAGED_SWEEP_WARN if is_enraged() else SWEEP_WARN
 		_next_sweep = elapsed + warn + SWEEP_ON + SWEEP_PAUSE
 		_fire_sweeps(warn)
-	if elapsed < _stomp_until:
-		return  # Planted for the stomp.
+	if charging or elapsed < _stomp_until:
+		return  # Charging (see _move_charging), or planted for the stomp.
 	var target := _nearest_known(me)
-	if target == Vector2.INF:
+	if target != Vector2.INF and elapsed >= _next_charge and _start_charge(me, target):
 		return
-	var to := target - me
-	var step := minf((ENRAGED_WALK_SPEED if is_enraged() else WALK_SPEED) * delta,
-		to.length() - WALK_STOP)
-	if step > 0.0:
-		me += to.normalized() * step
+	if elapsed < _wander_from:
+		return  # Standing a moment where it wandered to.
 	var roam := roam_rect()
+	if _wander == Vector2.INF or not roam.grow(1.0).has_point(_wander):
+		_wander = wander_spot(me, roam)
+	var to := _wander - me
+	var step := (ENRAGED_WALK_SPEED if is_enraged() else WALK_SPEED) * delta
+	if step >= to.length():
+		me = _wander
+		_wander = Vector2.INF
+		_wander_from = elapsed + WANDER_PAUSE
+	else:
+		me += to.normalized() * step
 	me = me.clamp(roam.position, roam.end)
 	body.global_position = to_local_pos(me)
+
+
+## A random spot in `roam` (shared) to wander to from `me`: at least
+## WANDER_MIN away if a few tries find one, else the farthest tried.
+static func wander_spot(me: Vector2, roam: Rect2) -> Vector2:
+	var best := me
+	for i in 12:
+		var spot := Vector2(randf_range(roam.position.x, roam.end.x),
+			randf_range(roam.position.y, roam.end.y))
+		if spot.distance_to(me) >= WANDER_MIN:
+			return spot
+		if spot.distance_to(me) > best.distance_to(me):
+			best = spot
+	return best
+
+
+## Host: winds up a charge from `me` at `target` (both shared): its lane runs
+## CHARGE_MIN..CHARGE_MAX px through them, cut short at the edge of where it
+## may roam. False (and it tries again a moment later) if that leaves too
+## short a lane to bother.
+func _start_charge(me: Vector2, target: Vector2) -> bool:
+	var dir := me.direction_to(target)
+	if dir == Vector2.ZERO:
+		dir = _heading
+	var length := minf(randf_range(CHARGE_MIN, CHARGE_MAX), ray_to_edge(me, dir, roam_rect()))
+	if length < CHARGE_SHORTEST:
+		_next_charge = elapsed + CHARGE_RETRY
+		return false
+	var go := elapsed + (ENRAGED_CHARGE_WINDUP if is_enraged() else CHARGE_WINDUP)
+	var speed := ENRAGED_CHARGE_SPEED if is_enraged() else CHARGE_SPEED
+	var end := go + length / speed + CHARGE_RECOVER
+	emit_hazard("charge", body.global_position, end,
+		{"dir": dir, "len": length, "go": go, "speed": speed})
+	_next_charge = end + (ENRAGED_CHARGE_GAP if is_enraged() else CHARGE_GAP)
+	return true
+
+
+## How far it is from `from` (inside `rect`) along `dir` to the rect's edge.
+static func ray_to_edge(from: Vector2, dir: Vector2, rect: Rect2) -> float:
+	var best := INF
+	if dir.x > 0.0001:
+		best = minf(best, (rect.end.x - from.x) / dir.x)
+	elif dir.x < -0.0001:
+		best = minf(best, (rect.position.x - from.x) / dir.x)
+	if dir.y > 0.0001:
+		best = minf(best, (rect.end.y - from.y) / dir.y)
+	elif dir.y < -0.0001:
+		best = minf(best, (rect.position.y - from.y) / dir.y)
+	return maxf(best, 0.0)
+
+
+## The charge under way (it's a hazard, so every copy has it), or {}.
+func _charge() -> Dictionary:
+	for id in hazards:
+		var h: Dictionary = hazards[id]
+		if h["kind"] == "charge" and elapsed < float(h["end"]):
+			return h
+	return {}
+
+
+## How far down its lane charge `h` has it at `now`.
+static func charge_run(h: Dictionary, now: float) -> float:
+	return clampf((now - float(h["go"])) * float(h["speed"]), 0.0, float(h["len"]))
+
+
+## Where charge `h` has it at `now` (our coordinates): planted at the start
+## until it goes, then down its lane, then stood at the end.
+static func charge_position(h: Dictionary, now: float) -> Vector2:
+	return Vector2(h["pos"]) + Vector2(h["dir"]) * charge_run(h, now)
+
+
+## Every copy plays a charge out from its hazard, so they all agree on it
+## exactly (the host's walker is planted at the start, and a joiner's settles
+## onto it while it winds up). Our players it runs into are knocked aside.
+func _move_charging(h: Dictionary, delta: float) -> void:
+	var at := charge_position(h, elapsed)
+	var go := float(h["go"])
+	if elapsed < go:
+		body.global_position = body.global_position.lerp(at, 1.0 - exp(-20.0 * delta))
+		return
+	body.global_position = at
+	if elapsed <= go + float(h["len"]) / float(h["speed"]):
+		_run_into_players(h["dir"])
+
+
+## Our players the sprinting walker (heading `dir`) touches: hurt, and tossed
+## out to the side of its lane they were on (the other side if the map edge
+## leaves no room there).
+func _run_into_players(dir: Vector2) -> void:
+	var centre := body.global_position
+	var side := dir.orthogonal()
+	var area := map_rect().grow(-PLAYER_HALF - 2.0)
+	var clear := RADIUS + PLAYER_HALF
+	for player in living_players():
+		if _in_air(player):
+			continue
+		var off: Vector2 = player.global_position - centre
+		if off.length() > clear + 2.0:
+			continue
+		var way := 1.0 if off.dot(side) >= 0.0 else -1.0
+		var along := centre + dir * maxf(off.dot(dir), 0.0)
+		var spot := (along + side * way * (RADIUS + CHARGE_FLING)).clamp(area.position, area.end)
+		if absf((spot - centre).dot(side)) < clear:
+			spot = (along - side * way * (RADIUS + CHARGE_FLING)).clamp(area.position, area.end)
+		player.hurt_by(CHARGE_DAMAGE, player.global_position)
+		if player.has_method("toss"):
+			player.toss(spot, CHARGE_TOSS_TIME, CHARGE_TOSS_HEIGHT, CHARGE_TOSS_GRACE)
 
 
 ## Host: whether any player we know of is within `reach` of `at` (shared).
@@ -1229,8 +1452,8 @@ func roam_rect() -> Rect2:
 
 ## Joiner: carry the walker towards where the host last put it.
 func _follow_host(delta: float) -> void:
-	if _host_walk_at < 0.0:
-		return
+	if _host_walk_at < 0.0 or not _charge().is_empty():
+		return  # (A charge is played out from its hazard: _move_charging.)
 	var goal := to_local_pos(_host_walk)
 	body.global_position = body.global_position.lerp(goal, 1.0 - exp(-10.0 * delta))
 
@@ -1368,6 +1591,40 @@ func draw_hazard(h: Dictionary) -> void:
 			_draw_burst(h)
 		"sweep":
 			_draw_sweep(h)
+		"charge":
+			_draw_charge(h)
+
+
+## A charge's lane, from where it is to the far end (its middle's run plus
+## its radius), shaped like one long chevron (pointed at the far end, notched
+## at the near) with chevrons running down it: faint while it winds up,
+## stronger and faster once it's sprinting, gone when it stops.
+func _draw_charge(h: Dictionary) -> void:
+	var run := charge_run(h, elapsed)
+	var far := float(h["len"]) + RADIUS - run
+	var half := RADIUS
+	if run >= float(h["len"]) or far <= half * 2.0:
+		return
+	var live := elapsed >= float(h["go"])
+	var dir: Vector2 = h["dir"]
+	draw_set_transform(Vector2(h["pos"]) + dir * run, dir.angle(), Vector2.ONE)
+	var wash := PackedVector2Array([
+		Vector2(0.0, -half), Vector2(far - half, -half), Vector2(far, 0.0),
+		Vector2(far - half, half), Vector2(0.0, half), Vector2(half, 0.0),
+	])
+	draw_colored_polygon(wash, CHARGE_WASH_LIVE if live else CHARGE_WASH)
+	# The chevrons keep their places on the lane as the walker eats it up.
+	var size := Vector2(CHEVRON.get_size())
+	var speed := CHEVRON_LIVE_SPEED if live else CHEVRON_SPEED
+	var x := fposmod((elapsed - float(h["born"])) * speed - run, CHEVRON_GAP)
+	while x < far:
+		var fade := clampf(minf(x, far - x) / CHEVRON_FADE, 0.0, 1.0)
+		if fade > 0.0:
+			for row: float in CHEVRON_ROWS:
+				draw_texture(CHEVRON, Vector2(roundf(x - size.x / 2.0), roundf(row - size.y / 2.0)),
+					Color(1.0, 1.0, 1.0, fade))
+		x += CHEVRON_GAP
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_shell(h: Dictionary) -> void:
@@ -1506,7 +1763,7 @@ func _draw_rise_warning(centre: Vector2) -> void:
 
 func _paint(b: BossBody) -> void:
 	if is_defeated():
-		paint_death(b, RADIUS, elapsed - defeated_at, info["color"])
+		VaultWreck.draw(b, elapsed - defeated_at, b.global_position, map_rect(), b.age)
 		return
 	var aim := Vector2.UP
 	var target := _nearest_player()
@@ -1517,8 +1774,16 @@ func _paint(b: BossBody) -> void:
 		if walk_from >= 0.0:
 			since = elapsed - (walk_from - TRANSFORM_TIME)
 		var moving := elapsed - _moved_at < WALK_HOLD
-		paint_walker(b, b.age, _heading if moving else aim, _walked, since, moving, drones_up(),
-			b.flash > 0.0 and not is_standing_up())
+		var face := _heading if moving else aim
+		var glow := false
+		var charge := _charge()
+		if not charge.is_empty() and elapsed < float(charge["go"]):
+			# Winding up: facing down its lane, legs churning, flashing.
+			face = charge["dir"]
+			moving = true
+			glow = fmod(elapsed * CHARGE_FLASH_RATE, 1.0) < 0.5
+		paint_walker(b, b.age, face, _walked, since, moving, drones_up(),
+			b.flash > 0.0 and not is_standing_up(), glow)
 		if since >= 0.0:
 			# The door blowing off as it starts to get up.
 			ExplosionArt.draw(b, DOOR_AT, since, 24.0)
@@ -1606,11 +1871,12 @@ static func paint_wall(c: CanvasItem, half: Vector2, up: float, hit: bool,
 ## The walker. `since` is seconds since it started getting up (-1 before
 ## that): the stand-up sheet plays first (the door blown off, legs growing
 ## out of its sides, then it pushes itself up). Then it walks while
-## `moving`, one frame per WALK_STEP pixels walked (`stride`) so its feet
-## don't slide, or stands breathing, facing `face` (the nearest of the
-## four sheets' ways). A faint shield shows while its drones fly.
+## `moving`, one frame per WALK_STEP of `stride` (pixels walked, held back
+## to WALK_FPS / SPRINT_FPS), or stands breathing, facing `face` (the nearest
+## of the four sheets' ways). A faint shield shows while its drones fly.
+## `glow` brightens it (winding up a charge).
 static func paint_walker(c: CanvasItem, age: float, face: Vector2, stride: float, since: float,
-		moving: bool, armoured: bool, hit: bool) -> void:
+		moving: bool, armoured: bool, hit: bool, glow := false) -> void:
 	if since < RISE_TOTAL:
 		var t := maxf(since, 0.0)
 		var frame := 0
@@ -1626,7 +1892,7 @@ static func paint_walker(c: CanvasItem, age: float, face: Vector2, stride: float
 		elif face.y < 0.0:
 			side = 1
 		var frame := posmod(int(stride / WALK_STEP), 8) if moving else int(age / STAND_FRAME) % 4
-		_draw_cell(c, sheets[side], frame, hit)
+		_draw_cell(c, sheets[side], frame, hit, glow)
 	if armoured:
 		var pulse := 0.5 + 0.2 * sin(age * 4.0)
 		c.draw_circle(SHIELD_AT, SHIELD_RADIUS, Color(SHIELD, 0.08 * pulse))
@@ -1634,10 +1900,12 @@ static func paint_walker(c: CanvasItem, age: float, face: Vector2, stride: float
 
 
 ## Frame `frame` of a strip of CELL-square frames, placed so the cell's
-## ANCHOR lands on the body's centre; `hit` tints it.
-static func _draw_cell(c: CanvasItem, sheet: Texture2D, frame: int, hit: bool) -> void:
+## ANCHOR lands on the body's centre; `hit` tints it, `glow` brightens it.
+static func _draw_cell(c: CanvasItem, sheet: Texture2D, frame: int, hit: bool,
+		glow := false) -> void:
+	var tint := FLASH_TINT if hit else (CHARGE_GLOW if glow else Color.WHITE)
 	c.draw_texture_rect_region(sheet, Rect2(-ANCHOR, Vector2(CELL, CELL)),
-		Rect2(frame * CELL, 0, CELL, CELL), FLASH_TINT if hit else Color.WHITE)
+		Rect2(frame * CELL, 0, CELL, CELL), tint)
 
 
 ## Stand-in art for a shield drone: a little disc with a light and rotors.

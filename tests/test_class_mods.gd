@@ -110,6 +110,155 @@ func test_small_blasts_use_the_small_explosion() -> void:
 	world.free()
 
 
+func test_choke_narrows_pellets_and_sends_them_further() -> void:
+	var fx := ClassModFx.new()
+	var player := _FakeShooter.new()
+	add_child(player)
+	var shot := ModShot.new()
+	shot.direction = Vector2.from_angle(0.4)
+	shot.lifetime = 1.0
+	shot.damage = 5
+	fx._choke(shot, player, ClassMod.TREES["brawler"]["gun"][2]["stages"][1], false)
+	check_near(shot.direction.angle(), 0.2, "Choke II halves the pellet's angle off the aim")
+	check_near(shot.lifetime, 1.4, "and it flies 40% further")
+	check_eq(shot.damage, 5, "a pellet keeps its damage")
+	shot.free()
+	player.free()
+	fx.free()
+
+
+func test_choke_slug_carries_every_pellet() -> void:
+	var fx := ClassModFx.new()
+	var player := _FakeShooter.new()
+	add_child(player)
+	var shot := ModShot.new()
+	shot.direction = Vector2.from_angle(0.3)
+	shot.lifetime = 1.0
+	shot.damage = 5
+	shot.flak_shards = 5
+	fx._choke(shot, player, ClassMod.TREES["brawler"]["gun"][2]["stages"][2], true)
+	check_near(shot.direction.angle(), 0.0, "the slug flies dead on the aim")
+	check_eq(shot.damage, 25, "with all 5 pellets' damage")
+	check_eq(shot.pellet_weight, 5, "and counts as all 5 pellets")
+	check_near(shot.lifetime, 2.8, "twice Choke's range")
+	check_eq(shot.pierce_left, 99, "through everything")
+	check_eq(shot.flak_shards, 0, "and never bursts into flak")
+	shot.free()
+	player.free()
+	fx.free()
+
+
+func test_point_blank_only_close_up() -> void:
+	var shooter := Node2D.new()
+	add_child(shooter)
+	var near := _FakeEnemy.new()
+	near.position = Vector2(50, 0)  # near edge 42 px away (8 px half extent)
+	add_child(near)
+	var far := _FakeEnemy.new()
+	far.position = Vector2(70, 0)
+	add_child(far)
+	var shot := ModShot.new()
+	shot.shooter = shooter
+	shot.close_range = 48.0
+	check(shot.is_close(near), "an enemy whose edge is 42 px away is close")
+	check(not shot.is_close(far), "one 62 px away isn't")
+	shot.free()
+	shooter.free()
+	near.free()
+	far.free()
+
+
+func test_point_blank_three_knocks_down_on_a_full_volley() -> void:
+	var fx := _fx_with_game()
+	var player := _FakeShooter.new()
+	player.class_id = "brawler"
+	player.class_mod_picks = {"pointblank": 3}
+	var enemy := _FakeEnemy.new()
+	add_child(enemy)
+	var ev := ClassMod.mechanics(player)
+	for i in 4:
+		fx._volley_hit(_pellet(1, 1), enemy, player, ev)
+	check_eq(enemy.slows, 0, "4 of 5 pellets don't knock down")
+	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
+	check_eq(enemy.slows, 1, "the 5th pellet does")
+	fx._volley_hit(_pellet(2, 5), enemy, player, ev)
+	check_eq(enemy.slows, 2, "a slug counts as a full volley")
+	enemy.free()
+	player.free()
+	fx.game.free()
+	fx.free()
+
+
+func test_pump_action_cuts_the_wait_once_per_volley() -> void:
+	var fx := _fx_with_game()
+	var player := _FakeShooter.new()
+	player.class_id = "brawler"
+	player.class_mod_picks = {"pump": 3}
+	var enemy := _FakeEnemy.new()
+	enemy.dead = true
+	add_child(enemy)
+	var ev := ClassMod.mechanics(player)
+	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
+	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
+	check_eq(player.cuts, [0.45] as Array[float], "one kill cut (50% of 0.9 s) per volley")
+	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
+	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
+	check_eq(player.cuts, [0.45, INF] as Array[float], "the 4th pellet landed loads the next shot")
+	enemy.free()
+	player.free()
+	fx.game.free()
+	fx.free()
+
+
+func _fx_with_game() -> Node:
+	var fx := ClassModFx.new()
+	fx.game = Node2D.new()
+	add_child(fx.game)
+	return fx
+
+
+func _pellet(volley: int, weight: int) -> Node:
+	var shot := ModShot.new()
+	shot.volley = volley
+	shot.volley_size = 5
+	shot.pellet_weight = weight
+	shot.queue_free()
+	return shot
+
+
+## Just enough of a Player for Choke, Point Blank and Pump Action.
+class _FakeShooter:
+	extends Node2D
+	var class_id := ""
+	var class_mod_picks := {}
+	var body := Node2D.new()
+	var shot_pellets := 5
+	var fire_interval := 0.9
+	var cuts: Array[float] = []
+
+	func muzzle_position(direction: Vector2) -> Vector2:
+		return global_position + direction * 17.0
+
+	func shorten_fire_cooldown(seconds: float) -> void:
+		cuts.append(seconds)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			body.free()
+
+
+class _FakeEnemy:
+	extends Node2D
+	var dead := false
+	var slows := 0
+
+	func is_dead() -> bool:
+		return dead
+
+	func apply_slow(_mult: float, _secs: float) -> void:
+		slows += 1
+
+
 ## Just enough of a Player for ClassMod.offer and the Salvage tide hook.
 class _FakePlayer:
 	extends Node

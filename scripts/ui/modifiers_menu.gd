@@ -329,13 +329,13 @@ func _board_style(margin: float) -> StonePanelStyle:
 	return style
 
 
-func _label(parent: Node, text: String, size: int) -> Label:
+func _label(parent: Node, text: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", size)
+	UiFonts.apply(label, font_size)
 	# The theme's outline is sized for big menu text.
-	if size < 48:
+	if font_size < 48:
 		label.add_theme_constant_override("outline_size", 6)
 	parent.add_child(label)
 	return label

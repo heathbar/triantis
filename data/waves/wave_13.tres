@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" uid="uid://dg3ae7hgbnmjk" path="res://scenenodethings/enemies/runner.tscn" id="e_runner"]
 [ext_resource type="PackedScene" path="res://scenenodethings/enemies/shooter.tscn" id="e_shooter"]
 [ext_resource type="PackedScene" path="res://scenenodethings/enemies/splitter.tscn" id="e_splitter"]
+[ext_resource type="PackedScene" path="res://scenenodethings/enemies/grenadier.tscn" id="e_grenadier"]
 
 [sub_resource type="Resource" id="Group_grunt"]
 script = ExtResource("1_group")
@@ -45,10 +46,15 @@ script = ExtResource("1_group")
 enemy_scene = ExtResource("e_shooter")
 count = 6
 
+[sub_resource type="Resource" id="Group_grenadier"]
+script = ExtResource("1_group")
+enemy_scene = ExtResource("e_grenadier")
+count = 3
+
 [resource]
 script = ExtResource("2_wave")
 duration = 72.0
-enemy_groups = Array[ExtResource("1_group")]([SubResource("Group_grunt"), SubResource("Group_runner"), SubResource("Group_brute"), SubResource("Group_charger"), SubResource("Group_bomber"), SubResource("Group_splitter"), SubResource("Group_shooter")])
+enemy_groups = Array[ExtResource("1_group")]([SubResource("Group_grunt"), SubResource("Group_runner"), SubResource("Group_brute"), SubResource("Group_charger"), SubResource("Group_bomber"), SubResource("Group_splitter"), SubResource("Group_shooter"), SubResource("Group_grenadier")])
 opening_spawn = 12
 enemy_health_multiplier = 3.6
 enemy_speed_multiplier = 1.42

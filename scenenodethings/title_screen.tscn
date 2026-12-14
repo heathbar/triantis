@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://dtwxoq0r7b78" path="res://scripts/ui/title_screen.gd" id="1_title"]
 [ext_resource type="Theme" uid="uid://cm3btnhrfdock" path="res://data/ui/menu_theme.tres" id="2_theme"]
 [ext_resource type="Texture2D" uid="uid://dxth3sirdlo38" path="res://assets/meadow/environment/background-1.png" id="3_grass"]
+[ext_resource type="FontFile" uid="uid://xq0gffnghvho" path="res://assets/ui/pixel_operator/PixelOperator-Bold.ttf" id="9_bold"]
 
 [node name="TitleScreen" type="Control" unique_id=508258352]
 texture_filter = 2
@@ -48,6 +49,7 @@ theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 22
 theme_override_constants/outline_size = 40
 theme_override_constants/shadow_outline_size = 40
+theme_override_fonts/font = ExtResource("9_bold")
 theme_override_font_sizes/font_size = 200
 text = "Triantis"
 horizontal_alignment = 1
@@ -107,6 +109,7 @@ theme_override_constants/separation = 56
 [node name="Heading" type="Label" parent="Strip/SettingsMenu/Panel/VBox" unique_id=151827794]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
+theme_override_fonts/font = ExtResource("9_bold")
 theme_override_font_sizes/font_size = 120
 text = "Settings"
 horizontal_alignment = 1
@@ -217,6 +220,7 @@ theme_override_constants/separation = 56
 [node name="Heading" type="Label" parent="Strip/SquadsMenu/Panel/VBox" unique_id=777373420]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
+theme_override_fonts/font = ExtResource("9_bold")
 theme_override_font_sizes/font_size = 120
 text = "Squads Game"
 horizontal_alignment = 1
@@ -268,6 +272,7 @@ theme_override_constants/separation = 48
 [node name="Heading" type="Label" parent="Strip/JoinMenu/Panel/VBox" unique_id=1326827371]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
+theme_override_fonts/font = ExtResource("9_bold")
 theme_override_font_sizes/font_size = 120
 text = "Join a Squads Game"
 horizontal_alignment = 1
@@ -335,6 +340,7 @@ theme_override_constants/separation = 48
 [node name="Heading" type="Label" parent="Strip/HostMenu/Panel/VBox" unique_id=2095642978]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
+theme_override_fonts/font = ExtResource("9_bold")
 theme_override_font_sizes/font_size = 120
 text = "Host a Squads Game"
 horizontal_alignment = 1
@@ -394,6 +400,7 @@ theme_override_constants/separation = 18
 [node name="Heading" type="Label" parent="Strip/ModeMenu/Panel/VBox" unique_id=1222515984]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
+theme_override_fonts/font = ExtResource("9_bold")
 theme_override_font_sizes/font_size = 120
 text = "Arena"
 horizontal_alignment = 1
@@ -470,6 +477,7 @@ theme_override_constants/separation = 18
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
+theme_override_fonts/font = ExtResource("9_bold")
 theme_override_font_sizes/font_size = 120
 text = "Local Game"
 horizontal_alignment = 1

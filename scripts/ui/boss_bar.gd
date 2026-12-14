@@ -32,7 +32,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var left := (size.x - WIDTH) / 2.0
 	var color: Color = boss.info.get("color", Color.WHITE)
-	_text(font, Vector2(left, TITLE_SIZE * 0.85), WIDTH, String(boss.info.get("name", "")).to_upper(),
+	_text(UiFonts.BOLD, Vector2(left, TITLE_SIZE * 0.85), WIDTH, String(boss.info.get("name", "")).to_upper(),
 		TITLE_SIZE, color)
 
 	var top := TITLE_SIZE + 10.0

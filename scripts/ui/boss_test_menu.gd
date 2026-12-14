@@ -132,13 +132,13 @@ func _build() -> void:
 		_wave_option.add_item("Wave %d" % (i + 1))
 
 	_resources_option = _row(grid, "Resources")
-	for scale in BossTest.RESOURCE_SCALES:
-		_resources_option.add_item("None (no shop)" if scale == 0.0 else
-			"%d%% of a run's" % roundi(scale * 100))
+	for amount in BossTest.RESOURCE_SCALES:
+		_resources_option.add_item("None (no shop)" if amount == 0.0 else
+			"%d%% of a run's" % roundi(amount * 100))
 
 	_health_option = _row(grid, "Boss health")
-	for scale in BossTest.HEALTH_SCALES:
-		_health_option.add_item("%d%%" % roundi(scale * 100))
+	for amount in BossTest.HEALTH_SCALES:
+		_health_option.add_item("%d%%" % roundi(amount * 100))
 
 	_info = _label(root, "", 38)
 	_info.modulate = Color(0.75, 1.0, 0.75)
@@ -166,7 +166,7 @@ func _row(grid: GridContainer, text: String) -> OptionButton:
 func _label(parent: Node, text: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
+	UiFonts.apply(label, font_size)
 	parent.add_child(label)
 	return label
 

@@ -80,13 +80,13 @@ func _tick(_delta: float) -> void:
 ## Makes this another squad's ghost, before it's added to the world: at
 ## `at` (ours), `age` seconds into its `full_duration`, in its owner's
 ## colour, with ghost_state() `value`.
-func start_ghost(at: Vector2, full_duration: float, age: float, color: Color,
+func start_ghost(at: Vector2, full_duration: float, start_age: float, color: Color,
 		value: float) -> void:
 	ghost = true
 	ghost_color = color
 	ghost_value = value
 	duration = full_duration
-	_age = age
+	_age = start_age
 	position = at
 	_ghost_at = at
 

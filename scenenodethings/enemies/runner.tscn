@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dg3ae7hgbnmjk"]
 
 [ext_resource type="Script" uid="uid://dq1ykyihu4gft" path="res://scripts/enemyai/runner.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/meadow/enemies/runner-1a.png" id="2_look"]
+[ext_resource type="Texture2D" uid="uid://cs1ktusrmv1rf" path="res://assets/meadow/enemies/runner-1a.png" id="2_look"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_runner"]
 size = Vector2(21, 25)
@@ -11,7 +11,7 @@ collision_layer = 2
 collision_mask = 3
 script = ExtResource("1_script")
 max_health = 5
-speed = 90.0
+speed = 99.0
 points_value = 8
 mass = 0.6
 elite_color = Color(1, 0.55, 0.55, 1)

@@ -67,6 +67,7 @@ static func launch() -> int:
 		args.append("--headless")
 	else:
 		var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+		@warning_ignore("integer_division")
 		var slot := posmod(_launched, maxi(screen.size.y / (WINDOW_SIZE.y + WINDOW_GAP), 1))
 		var at := Vector2i(screen.end.x - WINDOW_SIZE.x - WINDOW_GAP,
 			screen.position.y + WINDOW_GAP + slot * (WINDOW_SIZE.y + WINDOW_GAP))

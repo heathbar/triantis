@@ -1,6 +1,6 @@
 extends Area2D
-## A resource dropped by an eliminated enemy: a small dark blue dot with a
-## white rim. The first living player to touch it collects it; the game
+## A resource dropped by an eliminated enemy: assets/misc/resource.png, a
+## small blue dot with a white rim. The first living player to touch it collects it; the game
 ## (game_base.gd) gives it to them, and each of their squad mates gets a
 ## copy by chance (SQUAD_COPY_CHANCE there).
 ## Living players also pull nearby pickups in (a magnet whose reach grows with
@@ -16,8 +16,8 @@ extends Area2D
 signal collected(collector: Node)
 
 const RADIUS := 3.0
-## White rim so the dot stands out against the ground.
-const OUTLINE_WIDTH := 1.0
+## Drawn size of the art (assets/misc/resource.png, via ResourceIcon), px.
+const ART_SIZE := 8.0
 const ResourceIcon := preload("res://scripts/ui/resource_icon.gd")
 ## Magnet reach (pixels, from the player's centre) at average harvesting. It
 ## scales with the square root of the player's harvest rate: about 16px at
@@ -86,7 +86,7 @@ func _physics_process(delta: float) -> void:
 
 ## A player of ours caught it: tell the link (it asks the owner for a mirror,
 ## and tells everyone our own one is taken).
-func _caught(by: Node2D) -> void:
+func _caught(_by: Node2D) -> void:
 	if share and not _claimed:
 		_claimed = true
 		share.pickup_caught(self)
@@ -159,4 +159,4 @@ func vanish() -> void:
 
 
 func _draw() -> void:
-	ResourceIcon.draw_dot(self, Vector2.ZERO, RADIUS, OUTLINE_WIDTH)
+	ResourceIcon.draw_dot(self, Vector2.ZERO, ART_SIZE)

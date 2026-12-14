@@ -228,10 +228,12 @@ func _draw_tiles(options: Array) -> void:
 ## Wall art (wall-1a.png, ... 64x16): laid in rows as tall as the art from
 ## the block's top edge, so a 16px lane wall is exactly one row, with the
 ## columns on the world grid so the tiles carry on across blocks side by
-## side. A block taller than it is wide (a wall running up and down) turns
-## the art 90 degrees clockwise: columns from its left edge, rows on the
-## world grid. Each tile is its own pick (from its world cell, so stable and
-## the same for every player); the block's edges crop the last ones.
+## side. A block taller than it is wide (a wall running up and down) lays
+## the art transposed (mirrored across its diagonal: the art's top edge on
+## the left, its left end at the top), so the light baked into it still
+## comes from the top left: columns from its left edge, rows on the world
+## grid. Each tile is its own pick (from its world cell, so stable and the
+## same for every player); the block's edges crop the last ones.
 func _draw_wall_tiles(options: Array) -> void:
 	var art: Vector2 = options[0].get_size()
 	var turned := size.y > size.x
@@ -253,10 +255,11 @@ func _draw_wall_tiles(options: Array) -> void:
 			var texture: Texture2D = options[posmod(hash([col, row, origin.x if turned else origin.y]), options.size())]
 			var src := Rect2(from - col * art.x, 0.0, to - from, thick)
 			if turned:
-				# Clockwise: the art's top edge on the right, its left end at the top.
-				draw_set_transform(Vector2((row + 1) * art.y - (art.y - thick), from - start) , PI / 2.0)
+				# Transposed: the art's x runs down the wall, its y across it
+				# (top edge on the left).
+				draw_set_transform_matrix(Transform2D(Vector2(0, 1), Vector2(1, 0), Vector2(row * art.y, from - start)))
 				draw_texture_rect_region(texture, Rect2(Vector2.ZERO, src.size), src)
-				draw_set_transform(Vector2.ZERO)
+				draw_set_transform_matrix(Transform2D.IDENTITY)
 			else:
 				draw_texture_rect_region(texture,
 					Rect2(from - start, row * art.y, to - from, thick), src)

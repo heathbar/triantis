@@ -67,6 +67,11 @@ func apply(pos: Vector2, aim: float, alive: bool, gun_id := "") -> void:
 		_set_alive(alive)
 
 
+## Which way they face (their aim while they aim, else their walk), radians.
+func aim_angle() -> float:
+	return _body.rotation
+
+
 func is_alive() -> bool:
 	return _alive
 

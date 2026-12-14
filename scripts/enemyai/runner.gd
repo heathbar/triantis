@@ -6,11 +6,14 @@ extends Enemy
 ## uncentered with a whole-pixel offset, so odd sizes don't land on half
 ## pixels. (The meadow splitter's mole bursts into these.)
 ##
-## It swerves as it runs: its heading swings either side of the way to its
-## target (SWERVE_ANGLE, every SWERVE_PERIOD seconds, each runner out of step
-## with the rest), straightening up as it closes in (SWERVE_FADE) so it still
-## lands its hit, and while it's working its way round a wall (unsticking).
-## Its pace is unchanged, so it closes in about 10% slower on average.
+## It zigzags as it runs: it cuts off to one side of the way to its target,
+## then the other, each leg a random length (SWERVE_LEG_MIN..MAX seconds) at
+## a random angle (SWERVE_ANGLE_MIN..MAX), now and then cutting the same way
+## twice (SWERVE_REPEAT_CHANCE), so its turns are hard to call. It swings
+## round to each new heading at SWERVE_TURN_RATE rather than snapping. It
+## straightens up as it closes in (SWERVE_FADE) so it still lands its hit,
+## and while it's working its way round a wall (unsticking). Its pace is
+## unchanged, so it closes in a little slower on average.
 
 const ActTheme := preload("res://scripts/act_theme.gd")
 
@@ -26,10 +29,15 @@ const FRAMES: Array[Texture2D] = [
 ## Seconds per run frame, and per frame of act-themed art.
 const FRAME_TIME := 0.07
 const THEMED_FRAME_TIME := 0.1
-## Swerve: how far either side of straight it turns, and seconds per full
-## left-right-left swing (a little either way per runner).
-const SWERVE_ANGLE := deg_to_rad(45.0)
-const SWERVE_PERIOD := 0.9
+## Zigzag: how far off straight each leg cuts (picked per leg), how long a
+## leg lasts (seconds, picked per leg), the chance a leg cuts the same way as
+## the last one, and how fast it swings to a new leg's heading (radians/s).
+const SWERVE_ANGLE_MIN := deg_to_rad(20.0)
+const SWERVE_ANGLE_MAX := deg_to_rad(55.0)
+const SWERVE_LEG_MIN := 0.15
+const SWERVE_LEG_MAX := 0.75
+const SWERVE_REPEAT_CHANCE := 0.2
+const SWERVE_TURN_RATE := deg_to_rad(400.0)
 ## Swerving fades out from this far from its target (px) down to none at the
 ## closest third of it.
 const SWERVE_FADE := 36.0
@@ -38,8 +46,11 @@ var _sprite: Sprite2D
 var _frames: Array = []
 var _walk := 0.0
 var _frame_time := FRAME_TIME
-var _swerve_clock := 0.0
-var _swerve_period := SWERVE_PERIOD
+## Seconds left on this leg, its heading off straight, and the heading now
+## (swinging toward the leg's).
+var _leg_left := 0.0
+var _leg_angle := 0.0
+var _swerve_angle := 0.0
 
 
 func _ready() -> void:
@@ -64,19 +75,27 @@ func _ready() -> void:
 			shape_node.position = offset + size / 2.0
 	super()
 	_walk = randf() * _frame_time * _frames.size()
-	_swerve_clock = randf() * SWERVE_PERIOD
-	_swerve_period = SWERVE_PERIOD * randf_range(0.85, 1.15)
+	_leg_angle = randf_range(SWERVE_ANGLE_MIN, SWERVE_ANGLE_MAX) * (1.0 if randf() < 0.5 else -1.0)
+	_swerve_angle = _leg_angle
+	_leg_left = randf_range(0.0, SWERVE_LEG_MAX)
 
 
-## Walks at its target like any chaser, turned by the swerve.
+## Walks at its target like any chaser, turned by the zigzag.
 func _desired_velocity(target: Node2D, delta: float) -> Vector2:
 	var v := super(target, delta)
-	_swerve_clock += delta
+	_leg_left -= delta
+	if _leg_left <= 0.0:
+		_leg_left = randf_range(SWERVE_LEG_MIN, SWERVE_LEG_MAX)
+		var side := signf(_leg_angle)
+		if randf() >= SWERVE_REPEAT_CHANCE:
+			side = -side
+		_leg_angle = randf_range(SWERVE_ANGLE_MIN, SWERVE_ANGLE_MAX) * side
+	_swerve_angle = move_toward(_swerve_angle, _leg_angle, SWERVE_TURN_RATE * delta)
 	if v == Vector2.ZERO or target == null or unstick_left > 0.0:
 		return v
 	var d := global_position.distance_to(target.global_position)
 	var strength := clampf((d - SWERVE_FADE / 3.0) / (SWERVE_FADE * 2.0 / 3.0), 0.0, 1.0)
-	return v.rotated(sin(_swerve_clock / _swerve_period * TAU) * SWERVE_ANGLE * strength)
+	return v.rotated(_swerve_angle * strength)
 
 
 ## Elites tint the sprite (there's no ColorRect for the base class to recolour).

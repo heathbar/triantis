@@ -41,17 +41,17 @@ const Rarity := preload("res://scripts/rarity.gd")
 
 const TYPES := [
 	{"id": "knife", "name": "Knife", "cost": 6,
-		"damage": 8, "interval": 0.4, "range": 14, "arc": 70, "knockback": 10},
+		"damage": 8, "interval": 0.4, "range": 14, "arc": 70, "knockback": 40},
 	{"id": "wrench", "name": "Wrench", "cost": 8,
-		"damage": 11, "interval": 0.6, "range": 17, "arc": 90, "knockback": 28},
+		"damage": 11, "interval": 0.6, "range": 17, "arc": 90, "knockback": 45},
 	{"id": "machete", "name": "Machete", "cost": 10,
-		"damage": 12, "interval": 0.5, "range": 22, "arc": 110, "knockback": 20},
+		"damage": 12, "interval": 0.5, "range": 22, "arc": 110, "knockback": 35},
 	{"id": "spiked_bat", "name": "Spiked Bat", "cost": 12,
-		"damage": 16, "interval": 0.75, "range": 24, "arc": 130, "knockback": 52},
+		"damage": 20, "interval": 0.6, "range": 24, "arc": 130, "knockback": 80},
 	{"id": "katana", "name": "Katana", "cost": 16,
-		"damage": 18, "interval": 0.6, "range": 28, "arc": 120, "knockback": 14},
+		"damage": 18, "interval": 0.6, "range": 28, "arc": 120, "knockback": 35},
 	{"id": "chainsaw", "name": "Chainsaw", "cost": 18,
-		"damage": 6, "interval": 0.12, "range": 16, "arc": 60, "knockback": 6},
+		"damage": 6, "interval": 0.12, "range": 16, "arc": 60, "knockback": 15},
 	{"id": "sledgehammer", "name": "Sledgehammer", "cost": 18,
 		"damage": 38, "interval": 1.3, "range": 26, "arc": 150, "knockback": 80},
 ]
@@ -81,7 +81,7 @@ const LEVEL_BONUSES := [
 	{"fire_rate": 0.05},
 	{"damage": 0.1},
 	{"fire_rate": 0.1},
-	{"range": 0.15},
+	{"range": 0.30},
 ]
 ## Upgrade Kit levels a weapon can take before it can be promoted.
 static var MAX_LEVEL: int = LEVEL_BONUSES.size()

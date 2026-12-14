@@ -6,9 +6,11 @@
                 enemies and the Fruit Bowl
   ground.py     draws the photo-real ground (background-1.png, ~50 s)
   bricks_hd.py  draws the wall stones (block-1a..f)
+  walls_hd.py   draws the lane walls' hedgerow (wall-1a..e)
   misc_hd.py    draws the lane door, shop roof, doormat, sign board, fence
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's wildfire: flames, smoke, embers, burnt ground
+  grenadier_hd.py, mole_hd.py  the Grenadier squirrel and the Great Mole boss
   palette files palette.png (1px per colour), palette_swatch.png (labelled),
                 palette.gpl (GIMP/Aseprite/Krita palette)
 
@@ -21,7 +23,7 @@ python3 build.py --install  -> also copies out/ into assets/meadow/
 import glob, os, shutil, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, misc_hd, decals_hd, tide_hd
+import harmonize, ground, bricks_hd, walls_hd, misc_hd, decals_hd, tide_hd, grenadier_hd, mole_hd
 from palette import RAMPS, PALETTE, PALETTE_NAME, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,9 +59,12 @@ if __name__ == "__main__":
         sys.argv = [a for a in sys.argv if a not in ("--install", "--no-ground")]
         ground.main()
     bricks_hd.main()
+    walls_hd.main()
     misc_hd.main()
     decals_hd.main()
     tide_hd.build()  # after ground.py: the ash is the ground burnt
+    grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)
+    mole_hd.build()  # the Great Mole boss (drawn from scratch)
     palette_files()
     if install:
         for src in sorted(glob.glob(os.path.join(harmonize.OUT, "**", "*.png"), recursive=True)):

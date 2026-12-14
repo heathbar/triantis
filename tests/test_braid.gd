@@ -16,8 +16,8 @@ func test_same_seed_same_layout() -> void:
 
 func test_seeds_differ() -> void:
 	var layouts := {}
-	for seed in 8:
-		layouts[var_to_str(BraidGenerator.act_layout(seed * 7777, 0, 3, 2))] = true
+	for layout_seed in 8:
+		layouts[var_to_str(BraidGenerator.act_layout(layout_seed * 7777, 0, 3, 2))] = true
 	check(layouts.size() > 1, "different seeds give different layouts")
 
 
@@ -34,9 +34,9 @@ func test_catalog_is_sorted() -> void:
 func test_every_lane_gets_turrets() -> void:
 	const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 	for lanes in [1, 2, 3, 4]:
-		for seed in 6:
+		for layout_seed in 6:
 			for act in 4:
-				var layout := BraidGenerator.act_layout(seed * 4243 + 11, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
+				var layout := BraidGenerator.act_layout(layout_seed * 4243 + 11, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
 				var seg_index := 0
 				for seg: Dictionary in layout["segments"]:
 					var per_lane := {}
@@ -57,16 +57,16 @@ func test_every_lane_gets_turrets() -> void:
 							or n > 0
 						check(n <= want_max and (n >= want_min or not room),
 							"%d lanes, seed %d, act %d, chapter %d, lane %d: %d turrets"
-							% [lanes, seed, act + 1, seg_index + 1, lane + 1, n])
+							% [lanes, layout_seed, act + 1, seg_index + 1, lane + 1, n])
 					seg_index += 1
 
 
 func test_windows_all_along() -> void:
 	const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 	for lanes in [2, 3, 4]:
-		for seed in 6:
+		for layout_seed in 6:
 			for act in 4:
-				var layout := BraidGenerator.act_layout(seed * 977 + 5, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
+				var layout := BraidGenerator.act_layout(layout_seed * 977 + 5, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
 				for seg: Dictionary in layout["segments"]:
 					for slot: Dictionary in seg["slots"]:
 						# (Openers alternate whole windows and plain wall.)
@@ -79,6 +79,6 @@ func test_windows_all_along() -> void:
 							if seam == "junction":
 								continue
 							check(seam == "window", "%d lanes, seed %d: a window in every wall"
-								% [lanes, seed])
+								% [lanes, layout_seed])
 							check(slot.get("window_half", {}).has(pair),
-								"%d lanes, seed %d: a window over half the slot" % [lanes, seed])
+								"%d lanes, seed %d: a window over half the slot" % [lanes, layout_seed])

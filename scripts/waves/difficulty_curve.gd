@@ -51,8 +51,8 @@ static func apply(wave_set: WaveSet) -> void:
 	if wave_set == null or wave_set.waves.size() != TARGETS.size():
 		return
 	var scaling := wave_set.get_player_scaling()
-	var reference := mix_health_per_second(wave_set.waves[0], scaling)
-	if reference <= 0.0:
+	var base_mix := mix_health_per_second(wave_set.waves[0], scaling)
+	if base_mix <= 0.0:
 		return
 	var previous := 1.0
 	for i in wave_set.waves.size():
@@ -65,7 +65,7 @@ static func apply(wave_set: WaveSet) -> void:
 		else:
 			var mix := mix_health_per_second(wave, scaling)
 			if mix > 0.0:
-				mult = TARGETS[i] * reference / mix
+				mult = TARGETS[i] * base_mix / mix
 		wave.enemy_health_multiplier = snappedf(mult, 0.01)
 		previous = mult
 

@@ -333,7 +333,7 @@ func _build_menu_page() -> Control:
 	var title := Label.new()
 	title.text = "MENU" if squads_game else "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 128)
+	UiFonts.apply(title, 128)
 	title.add_theme_color_override("font_color", ACCENT)
 	vbox.add_child(title)
 
@@ -432,7 +432,7 @@ func _build_confirm() -> Control:
 	var heading := Label.new()
 	heading.text = _confirm_question()
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 96)
+	UiFonts.apply(heading, 96)
 	heading.add_theme_color_override("font_color", ACCENT)
 	vbox.add_child(heading)
 

@@ -51,7 +51,7 @@ const REROLL_BASE_COST := 8
 
 const LIST := [
 	# --- Upgrades: small single-stat boosts ---------------------------------
-	{"id": "extra_heart", "name": "Extra Heart", "cost": 25, "effects": {"lives": 1}},
+	{"id": "extra_heart", "name": "Extra Heart", "cost": 20, "effects": {"lives": 1}},
 	{"id": "heavy_rounds", "name": "Heavy Rounds", "cost": 7, "effects": {"ranged_damage": 10}},
 	{"id": "light_boots", "name": "Light Boots", "cost": 6, "effects": {"speed": 10}},
 	{"id": "quick_trigger", "name": "Quick Trigger", "cost": 7, "effects": {"fire_rate": 10}},

@@ -172,6 +172,10 @@ var steering := Callable()
 ## = where it was before the move), to undo a move that shoved it through a
 ## wall or out of the level. Unset (the arena game): nothing.
 var confine := Callable()
+## Siege mode (scripts/siege/siege_targeting.gd): picks what to go after
+## (the crystal, a defense, a player) as func(enemy) -> Node2D, after decoys.
+## Unset: objectives, then the nearest player.
+var target_picker := Callable()
 ## Braid mode (only while `steering` is set): seconds left of steering more
 ## carefully round walls, set whenever it's found to be stuck (pushing on but
 ## hardly moving: see _track_stuck), and how many times in a row that's been.
@@ -790,6 +794,8 @@ func _pick_target() -> Node2D:
 				nearest = decoy
 	if nearest:
 		return nearest
+	if target_picker.is_valid():
+		return target_picker.call(self)
 	var goal := _objective_target()
 	return goal if goal else _nearest_player()
 

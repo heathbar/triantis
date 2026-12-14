@@ -23,6 +23,7 @@ const ENEMIES := [
 	{"id": "splitter", "name": "Splitter", "scene": "res://scenenodethings/enemies/splitter.tscn"},
 	{"id": "shooter", "name": "Shooter", "scene": "res://scenenodethings/enemies/shooter.tscn"},
 	{"id": "sprayer", "name": "Sprayer", "scene": "res://scenenodethings/enemies/sprayer.tscn"},
+	{"id": "grenadier", "name": "Grenadier", "scene": "res://scenenodethings/enemies/grenadier.tscn"},
 ]
 
 ## Rough toughness of one enemy of each type (about its health), used to swap
@@ -30,7 +31,7 @@ const ENEMIES := [
 const THREAT := {
 	"grunt": 10.0, "runner": 6.0, "swarmling": 2.0, "brute": 80.0,
 	"charger": 25.0, "bomber": 12.0, "splitter": 35.0, "shooter": 18.0,
-	"sprayer": 20.0,
+	"sprayer": 20.0, "grenadier": 22.0,
 }
 
 ## A wave never gets more than this many times its usual number of enemies

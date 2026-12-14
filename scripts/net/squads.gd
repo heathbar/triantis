@@ -61,7 +61,7 @@ signal mode_message(from_squad: int, data: Array)
 const GAME_ID := "triantis-squads"
 ## Games only see and join hosts with the same version. Bump it whenever the
 ## messages change, or anything both sides must agree on (like MAP_OVERLAP).
-const PROTOCOL_VERSION := 19
+const PROTOCOL_VERSION := 21
 const DISCOVERY_PORT := 47800
 const GAME_PORT := 47801
 const CONNECT_FAILED := "Couldn't connect to that game."
@@ -387,12 +387,12 @@ func parse_address(text: String) -> Dictionary:
 ## The IP address of `host` (an IP address already, or a hostname to look
 ## up), or "" if it can't be found. A coroutine (await it): the lookup runs
 ## in the background so the game doesn't freeze on a slow DNS server.
-func resolve_host(host: String) -> String:
-	if host.is_valid_ip_address():
-		return host
+func resolve_host(address: String) -> String:
+	if address.is_valid_ip_address():
+		return address
 	# Prefer IPv4: port forwarding on home routers is almost always IPv4.
 	for type: IP.Type in [IP.TYPE_IPV4, IP.TYPE_ANY]:
-		var id := IP.resolve_hostname_queue_item(host, type)
+		var id := IP.resolve_hostname_queue_item(address, type)
 		if id == IP.RESOLVER_INVALID_ID:
 			continue
 		while IP.get_resolve_item_status(id) == IP.RESOLVER_STATUS_WAITING:

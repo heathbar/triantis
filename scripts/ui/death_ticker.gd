@@ -59,6 +59,7 @@ func _ready() -> void:
 
 ## One of our players went down: shown here and in every other squad's game.
 func player_down(player: Node) -> void:
+	@warning_ignore("static_called_on_instance")
 	var who := Global.player_label(player.player_index, player.player_name)
 	_add_death(Squads.my_squad(), who, player.color)
 	Squads.send_mode_message(-1, ["ko", who, player.color])
@@ -67,6 +68,7 @@ func player_down(player: Node) -> void:
 ## One of our players was revived by `by` (a name, maybe another squad's
 ## player): shown here and in every other squad's game.
 func player_up(player: Node, by: String) -> void:
+	@warning_ignore("static_called_on_instance")
 	var who := Global.player_label(player.player_index, player.player_name)
 	_add_up(Squads.my_squad(), who, player.color, by)
 	Squads.send_mode_message(-1, ["up", who, player.color, by])

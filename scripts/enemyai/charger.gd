@@ -313,9 +313,9 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(wash, LANE_LOCKED_COLOR if locked else LANE_COLOR)
 	# Chevrons, scrolling from the charger out to the end of the lane.
-	var speed := CHEVRON_LOCKED_SPEED if locked else CHEVRON_SPEED
+	var chevron_speed := CHEVRON_LOCKED_SPEED if locked else CHEVRON_SPEED
 	var size := Vector2(CHEVRON.get_size())
-	var x := fposmod(_blink * speed, CHEVRON_GAP)
+	var x := fposmod(_blink * chevron_speed, CHEVRON_GAP)
 	while x < length:
 		var fade := clampf(minf(x, length - x) / CHEVRON_FADE, 0.0, 1.0)
 		if fade > 0.0:

@@ -57,7 +57,7 @@ func build(panel_style: StyleBox, accent := Color(0.45, 0.95, 0.45)) -> void:
 	var heading := Label.new()
 	heading.text = "Controls"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 120)
+	UiFonts.apply(heading, 120)
 	heading.add_theme_color_override("font_color", accent)
 	vbox.add_child(heading)
 
@@ -77,10 +77,10 @@ func open() -> void:
 
 
 func _build_diagram() -> Control:
-	var scale := DIAGRAM_WIDTH / CROP.size.x
+	var diagram_scale := DIAGRAM_WIDTH / CROP.size.x
 	var offset := Vector2((AREA_WIDTH - DIAGRAM_WIDTH) / 2.0, 0.0)
 	var area := Control.new()
-	area.custom_minimum_size = Vector2(AREA_WIDTH, CROP.size.y * scale)
+	area.custom_minimum_size = Vector2(AREA_WIDTH, CROP.size.y * diagram_scale)
 	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var image := AtlasTexture.new()
@@ -93,12 +93,12 @@ func _build_diagram() -> Control:
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_SCALE
 	picture.position = offset
-	picture.size = CROP.size * scale
+	picture.size = CROP.size * diagram_scale
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	area.add_child(picture)
 
 	for callout in CALLOUTS:
-		var at: Vector2 = offset + (callout["at"] - CROP.position) * scale
+		var at: Vector2 = offset + (callout["at"] - CROP.position) * diagram_scale
 		var label := Label.new()
 		label.text = callout["text"]
 		label.add_theme_font_size_override("font_size", FONT_SIZE)

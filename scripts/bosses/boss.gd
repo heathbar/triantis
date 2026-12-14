@@ -38,6 +38,10 @@ const BOSSES := {
 		"epithet": "It never looks away first", "color": Color(1.0, 0.82, 0.3),
 		"script": "res://scripts/bosses/lighthouse.gd",
 		"summary": "Its front can't be hurt. Get behind it while the light is on."},
+	"mole": {"id": "mole", "name": "The Great Mole",
+		"epithet": "It's right beneath you", "color": Color(0.85, 0.6, 0.34),
+		"script": "res://scripts/bosses/mole.gd",
+		"summary": "Step away when the ground cracks. Hit it while it's dazed."},
 	"fruit_bowl": {"id": "fruit_bowl", "name": "The Fruit Bowl",
 		"epithet": "Part of a balanced diet", "color": Color(0.36, 0.52, 0.95),
 		"script": "res://scripts/bosses/fruit_bowl.gd",
@@ -49,7 +53,7 @@ const BOSSES := {
 	"crusher": {"id": "crusher", "name": "The Crusher",
 		"epithet": "Never touches the brakes", "color": Color(0.8, 0.34, 0.95),
 		"script": "res://scripts/bosses/crusher.gd",
-		"summary": "Dodge its charges. Make it hit a wall, then let it have it."},
+		"summary": "Chase it down. When it hides in its garage, blow up a propane tank."},
 }
 
 ## Boss health grows by this much of its base for every player beyond the
@@ -160,6 +164,8 @@ func _keep_players_out() -> void:
 		if body.oval != Vector2.ZERO:
 			reach = body.oval + Vector2.ONE * PLAYER_HALF
 		for player in living_players():
+			if player.has_method("is_tossed") and player.is_tossed():
+				continue  # In the air (the Vault throws players about): left to land.
 			# Measured with the oval squashed round (reach 1).
 			var away: Vector2 = (player.global_position - centre) / reach
 			if away.length_squared() >= 1.0:

@@ -58,7 +58,7 @@ func build(panel_style: StyleBox, max_waves: int) -> void:
 	var heading := Label.new()
 	heading.text = "Custom Game"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 120)
+	UiFonts.apply(heading, 120)
 	heading.add_theme_color_override("font_color", ACCENT)
 	vbox.add_child(heading)
 

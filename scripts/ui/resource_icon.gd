@@ -1,29 +1,34 @@
 extends Control
-## The resource symbol: a dark blue dot with a white rim, the same as the
-## pickups in the world (scripts/resource_pickup.gd). COLOR is also the
-## colour resource numbers are written in.
+## The resource symbol: assets/misc/resource.png (an 8 x 8 pixel blue dot
+## with a white rim), the same art as the pickups in the world
+## (scripts/resource_pickup.gd). COLOR is the colour resource numbers are
+## written in (the dot's blue).
 
 const COLOR := Color(0.08, 0.3, 0.8)
-const STROKE_COLOR := Color.WHITE
+const TEXTURE := preload("res://assets/misc/resource.png")
 
-## Diameter of the dot, not counting the rim.
-var diameter := 30.0
-var stroke := 4.0
+## Width of the icon in UI pixels, snapped to a whole multiple of the art's
+## size so its pixels stay square and even.
+var icon_size := 40.0
 
 
+## `dot_diameter`: roughly how big the icon should be (it is snapped up or
+## down to a multiple of the art's 8 pixels, and never smaller than 8 x 2).
 func _init(dot_diameter: float = 30.0) -> void:
-	diameter = dot_diameter
-	stroke = maxf(roundf(dot_diameter * 0.13), 2.0)
+	# The old drawn dot added a white rim around this diameter.
+	var wanted := dot_diameter + maxf(roundf(dot_diameter * 0.13), 2.0) * 2.0
+	var art := float(TEXTURE.get_width())
+	icon_size = maxf(roundf(wanted / art), 2.0) * art
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	custom_minimum_size = Vector2.ONE * (diameter + stroke * 2.0)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	custom_minimum_size = Vector2.ONE * icon_size
 
 
 func _draw() -> void:
-	draw_dot(self, size / 2.0, diameter / 2.0, stroke)
+	draw_texture_rect(TEXTURE, Rect2((size - Vector2.ONE * icon_size) / 2.0, Vector2.ONE * icon_size), false)
 
 
-## A resource dot of `radius` (plus a `stroke`-wide white rim) at `center`.
-static func draw_dot(canvas: CanvasItem, center: Vector2, radius: float, rim: float) -> void:
-	canvas.draw_circle(center, radius + rim, STROKE_COLOR)
-	canvas.draw_circle(center, radius, COLOR)
+## The resource art, `diameter` pixels across, centred on `center`.
+static func draw_dot(canvas: CanvasItem, center: Vector2, diameter: float) -> void:
+	canvas.draw_texture_rect(TEXTURE, Rect2(center - Vector2.ONE * diameter / 2.0, Vector2.ONE * diameter), false)
