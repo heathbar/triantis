@@ -1,0 +1,31 @@
+#!/bin/sh
+# Writes scripts/build_info.gd (not in git) with the commit that's checked
+# out, for the game's version number (scripts/version.gd): "a3f9c2e", or
+# "a3f9c2e-dirty" when files git tracks have uncommitted changes.
+#
+# Run by the other hooks here after every commit, checkout, merge and rebase.
+# Turn them on once per clone with:
+#   git config core.hooksPath githooks
+# Safe to run by hand too.
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+commit=$(git -C "$root" rev-parse --short HEAD 2>/dev/null) || exit 0
+if [ -n "$(git -C "$root" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+	commit="$commit-dirty"
+fi
+
+file="$root/scripts/build_info.gd"
+new=$(cat <<GD
+extends RefCounted
+## Written by githooks/write-build-info (or the export plugin); not in git,
+## don't edit. See scripts/version.gd.
+
+const COMMIT := "$commit"
+GD
+)
+# Leave the file alone when nothing changed, so the editor doesn't reload it.
+if [ -f "$file" ] && [ "$(cat "$file")" = "$new" ]; then
+	exit 0
+fi
+printf '%s\n' "$new" > "$file"
+exit 0

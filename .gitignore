@@ -9,3 +9,7 @@
 # Braid dock lane preview (addons/braid_tools), rebuilt on demand
 /levels/braid/_preview.tscn
 .DS_Store
+
+# The commit the game was built from, written by githooks/write-build-info
+/scripts/build_info.gd
+/scripts/build_info.gd.uid

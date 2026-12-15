@@ -175,7 +175,7 @@ const CLASSES := {
 		},
 	},
 	# Sandbox class for testing: only offered from the editor (see
-	# Global.sandbox_enabled), and its loadout is set by hand on its own
+	# Global.sandbox_enabled), and its loadout is set by hand on its owngit
 	# screen (scripts/ui/sandbox_editor.gd, Global.custom_loadout). These
 	# are just the defaults that screen starts from.
 	"custom": {

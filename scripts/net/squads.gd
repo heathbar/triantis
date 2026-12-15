@@ -58,9 +58,12 @@ signal objective_state(wave: int, data: Dictionary)
 ## what it is.
 signal mode_message(from_squad: int, data: Array)
 
+const Version := preload("res://scripts/version.gd")
+
 const GAME_ID := "triantis-squads"
 ## Games only see and join hosts with the same version. Bump it whenever the
 ## messages change, or anything both sides must agree on (like MAP_OVERLAP).
+## It's also the middle number of the game's version (scripts/version.gd).
 const PROTOCOL_VERSION := 21
 const DISCOVERY_PORT := 47800
 const GAME_PORT := 47801
@@ -295,7 +298,7 @@ func _register(player_name: String, version: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	var reason := ""
 	if version != PROTOCOL_VERSION:
-		reason = "That host is running a different version of the game."
+		reason = "That host is running a different version of the game (v%s)." % Version.full()
 	elif _started:
 		reason = "That game has already started."
 	var squad := _free_squad()

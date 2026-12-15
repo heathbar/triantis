@@ -25,6 +25,7 @@ extends CanvasLayer
 const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const ControlsMenu := preload("res://scripts/ui/controls_menu.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
+const Version := preload("res://scripts/version.gd")
 const MENU_THEME := preload("res://data/ui/menu_theme.tres")
 ## The tabs are granite slabs like the buttons (sunlit + gold rim when open).
 const SlabStyle := preload("res://scripts/ui/slab_style.gd")
@@ -265,6 +266,11 @@ func _build() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(center)
+
+	# The game's version (scripts/version.gd) in the bottom-right corner.
+	var version := Version.make_label()
+	_root.add_child(version)
+	Version.place_label(version)
 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 40)

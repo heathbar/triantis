@@ -71,6 +71,7 @@ const ControlsMenu := preload("res://scripts/ui/controls_menu.gd")
 ## Controller diagram with what each button does, built in code.
 var controls_menu: ControlsMenu
 const TutorialMenu := preload("res://scripts/ui/tutorial_menu.gd")
+const Version := preload("res://scripts/version.gd")
 ## The how-to-play slide show, built in code; its main menu button is a copy
 ## of Controls (_add_tutorial_button).
 var tutorial_menu: TutorialMenu
@@ -132,6 +133,7 @@ func _ready() -> void:
 	arena_button.pressed.connect(_open_mode_menu)
 	play_back_button.pressed.connect(_close_play_menu)
 	_add_siege_button()
+	_add_version_label()
 
 	custom_menu = CustomGameMenu.new()
 	custom_menu.name = "CustomMenu"
@@ -644,6 +646,14 @@ func _on_session_ended(reason: String) -> void:
 
 ## "Tutorial" on the main menu, just above Controls: a copy of the Controls
 ## button, made here so the scene file stays as it is.
+## The game's version (scripts/version.gd) in the bottom-right corner, over
+## the strip so it stays put while the menus pan.
+func _add_version_label() -> void:
+	var label := Version.make_label()
+	add_child(label)
+	Version.place_label(label)
+
+
 func _add_tutorial_button() -> void:
 	tutorial_button = controls_button.duplicate(Node.DUPLICATE_GROUPS) as Button
 	tutorial_button.unique_name_in_owner = false
