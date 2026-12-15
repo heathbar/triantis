@@ -70,6 +70,11 @@ var custom_menu: CustomGameMenu
 const ControlsMenu := preload("res://scripts/ui/controls_menu.gd")
 ## Controller diagram with what each button does, built in code.
 var controls_menu: ControlsMenu
+const TutorialMenu := preload("res://scripts/ui/tutorial_menu.gd")
+## The how-to-play slide show, built in code; its main menu button is a copy
+## of Controls (_add_tutorial_button).
+var tutorial_menu: TutorialMenu
+var tutorial_button: Button
 
 ## Session id of the host we're connecting to, or "" while just browsing.
 ## ADDRESS_JOIN while connecting to (or looking up) a typed address.
@@ -144,8 +149,15 @@ func _ready() -> void:
 	controls_menu.closed.connect(_close_controls)
 	strip.add_child(controls_menu)
 
+	_add_tutorial_button()
+	tutorial_menu = TutorialMenu.new()
+	tutorial_menu.name = "TutorialMenu"
+	tutorial_menu.build(mode_menu.get_node("Panel").get_theme_stylebox("panel"), ACCENT)
+	tutorial_menu.closed.connect(_close_tutorial)
+	strip.add_child(tutorial_menu)
+
 	_pages = [main_menu, settings_menu, squads_menu, join_menu, host_menu, play_menu,
-		mode_menu, custom_menu, controls_menu]
+		mode_menu, custom_menu, controls_menu, tutorial_menu]
 	for page in _pages:
 		# Placed by _layout(), not stretched over the screen.
 		page.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -184,6 +196,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_settings()
 		elif current == controls_menu:
 			_close_controls()
+		elif current == tutorial_menu:
+			_close_tutorial()
 		elif current == custom_menu:
 			_close_custom_menu()
 		elif current == mode_menu:
@@ -226,6 +240,8 @@ func _default_focus() -> Control:
 		return volume_slider
 	if current == controls_menu:
 		return controls_menu.back_button
+	if current == tutorial_menu:
+		return tutorial_menu.next_button
 	if current == custom_menu:
 		return custom_menu.continue_button
 	if current == mode_menu:
@@ -622,6 +638,32 @@ func _on_session_ended(reason: String) -> void:
 			join_status.text += " Check the address, and that the host has forwarded UDP port %d." % Squads.GAME_PORT
 	else:
 		_return_to_squads_menu(reason)
+
+
+# --- Tutorial ---------------------------------------------------------------
+
+## "Tutorial" on the main menu, just above Controls: a copy of the Controls
+## button, made here so the scene file stays as it is.
+func _add_tutorial_button() -> void:
+	tutorial_button = controls_button.duplicate(Node.DUPLICATE_GROUPS) as Button
+	tutorial_button.unique_name_in_owner = false
+	tutorial_button.name = "TutorialButton"
+	tutorial_button.text = "Tutorial"
+	var box := controls_button.get_parent()
+	box.add_child(tutorial_button)
+	box.move_child(tutorial_button, controls_button.get_index())
+	tutorial_button.pressed.connect(_open_tutorial)
+
+
+func _open_tutorial() -> void:
+	_push(tutorial_menu)
+	tutorial_menu.open()
+
+
+func _close_tutorial() -> void:
+	tutorial_menu.close()
+	_pop()
+	tutorial_button.grab_focus()
 
 
 # --- Controls ---------------------------------------------------------------

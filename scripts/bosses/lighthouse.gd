@@ -46,14 +46,19 @@ extends Boss
 ## beam hits harder.
 ##
 ## Stage two, "the lamp breaks loose": at STAGE_TWO_AT of its health the
-## lamp cracks free. For BREAK_TIME it reels (no attacks or turning, hit
-## anywhere for VENT_MULT), then the beam never goes out and stops following
-## the shield: it sweeps round the whole room on its own (clockwise first,
-## SWEEP_SPEED, faster enraged), flickering for REVERSE_TELL before it
-## reverses every REVERSE_EVERY seconds. Its light is always on now, so the
-## shield always turns at LIT_TURN, still towards the biggest threat. The
-## shell volleys become a trickle: one shell at its target every
-## SHELL_TRICKLE seconds. Vents carry on as before (the beam stops for them).
+## lamp cracks free and its mirror breaks. For BREAK_TIME it reels (no
+## attacks or turning, hit anywhere for VENT_MULT). Then the broken mirror
+## throws SPLIT_BEAMS beams, evenly round it, no longer following the
+## shield, in rounds of SPLIT_ROUND seconds: SPLIT_TELL of red warning lines
+## (the first round's over the end of the break), SPLIT_ON of beams
+## flickering where the lines were, without moving, then SPLIT_OFF dark
+## while the lamp turns a random SPLIT_TURN_MIN..SPLIT_TURN_MAX either way
+## for the next round. The turns come from the round number
+## (split_turn), so every squad sees the same ones with nothing extra sent.
+## The shield always turns at LIT_TURN now, still towards the biggest
+## threat. The shell volleys become a trickle: one shell at its target every
+## SHELL_TRICKLE seconds. Vents carry on as before (no rounds start while it
+## vents).
 ##
 ## Defeated, it sinks (SINK_TIME, which the wave waits out): it shudders
 ## and steams for SINK_SHAKE, goes down into the sea over SINK_FALL (every
@@ -138,15 +143,22 @@ const SHELL_LINGER := ExplosionArt.DURATION
 ## Stage two (see the top).
 const STAGE_TWO_AT := 0.5
 const BREAK_TIME := 3.0
-## The loose beam's sweep: outrunnable by any class circling outside the
-## logs (~110 px out a 100-speed player goes round at ~52°/s, the slowest
-## classes ~42°/s), but further out it gets harder.
-const SWEEP_SPEED := deg_to_rad(18.0)
-const ENRAGED_SWEEP := deg_to_rad(27.0)
-## A full turn at SWEEP_SPEED (20 s) between reversals, so every sweep
-## crosses the whole room (no spot it never reaches).
-const REVERSE_EVERY := TAU / SWEEP_SPEED
-const REVERSE_TELL := 0.8
+## The broken mirror's beams, evenly round it (120° apart), and their
+## rounds (seconds): warning lines (0.8 before, cut 35% 2026-12-14), beams
+## on, dark while it turns. A 100-speed player steps clear of a line
+## (BEAM_HALF_WIDTH + PLAYER_HALF either side) in under a quarter second.
+const SPLIT_BEAMS := 3
+const SPLIT_TELL := 0.52
+const SPLIT_ON := 1.0
+const SPLIT_OFF := 0.6
+const SPLIT_ROUND := SPLIT_TELL + SPLIT_ON + SPLIT_OFF
+## How far it turns between rounds, either way. With three beams the
+## pattern repeats every 120°, so this keeps every new line at least
+## SPLIT_TURN_MIN from the last round's.
+const SPLIT_TURN_MIN := deg_to_rad(25.0)
+const SPLIT_TURN_MAX := deg_to_rad(95.0)
+## How fast the beams flicker while on (flickers a second).
+const SPLIT_FLICKER := 14.0
 const SHELL_TRICKLE := 2.2
 const ENRAGED_SHELL_TRICKLE := 1.5
 
@@ -261,7 +273,11 @@ func _layer(z: int, painter: Callable) -> Node2D:
 # --- Phases (from the wave clock, the same in every squad's copy) ---------------
 
 func is_venting() -> bool:
-	return elapsed >= FIRST_VENT and fmod(elapsed - FIRST_VENT, VENT_EVERY) < VENT_LENGTH
+	return venting_at(elapsed)
+
+
+static func venting_at(t: float) -> bool:
+	return t >= FIRST_VENT and fmod(t - FIRST_VENT, VENT_EVERY) < VENT_LENGTH
 
 
 func _cycle_length() -> float:
@@ -288,7 +304,8 @@ func is_charging() -> bool:
 
 func is_firing() -> bool:
 	if stage_two_at >= 0.0:
-		return in_stage_two() and not is_venting() and not is_defeated()
+		return in_stage_two() and _split_live() and _split_phase() >= SPLIT_TELL \
+			and _split_phase() < SPLIT_TELL + SPLIT_ON
 	var t := _cycle_time()
 	return t >= CHARGE and t < CHARGE + FIRE and not is_venting() and not is_defeated()
 
@@ -303,29 +320,94 @@ func in_stage_two() -> bool:
 	return stage_two_at >= 0.0 and elapsed >= stage_two_at + BREAK_TIME
 
 
-## Seconds into stage two's sweep (0 before it).
+## Seconds into stage two (0 before it).
 func _sweep_time() -> float:
 	return maxf(elapsed - stage_two_at - BREAK_TIME, 0.0) if stage_two_at >= 0.0 else 0.0
 
 
-## Stage two: +1 sweeping clockwise (the way it starts), -1 back.
-func sweep_direction() -> float:
-	return 1.0 if floori(_sweep_time() / REVERSE_EVERY) % 2 == 0 else -1.0
+## When the broken mirror's first round starts (its warning lines, over the
+## end of the break).
+func _split_start() -> float:
+	return stage_two_at + BREAK_TIME - SPLIT_TELL
 
 
-## Stage two: it's about to reverse (the beam flickers).
-func is_reversing_soon() -> bool:
-	return in_stage_two() and fmod(_sweep_time(), REVERSE_EVERY) >= REVERSE_EVERY - REVERSE_TELL
+## Which round of beams it's on (-1 before the first).
+func split_round() -> int:
+	if stage_two_at < 0.0 or elapsed < _split_start():
+		return -1
+	return floori((elapsed - _split_start()) / SPLIT_ROUND)
 
 
-## Where the beam points: the facing, or the loose lamp's own angle.
+## Seconds into this round.
+func _split_phase() -> float:
+	return fmod(elapsed - _split_start(), SPLIT_ROUND) if split_round() >= 0 else -1.0
+
+
+## This round goes ahead: not dead, and no vent over its warning or now.
+func _split_live() -> bool:
+	var n := split_round()
+	if n < 0 or is_defeated() or is_venting():
+		return false
+	var start := _split_start() + n * SPLIT_ROUND
+	return not venting_at(start) and not venting_at(start + SPLIT_TELL)
+
+
+## Stage two: the red warning lines where this round's beams will be.
+func is_split_warning() -> bool:
+	return _split_live() and _split_phase() < SPLIT_TELL
+
+
+## How far it turns before round `n` (radians, either way): the same on
+## every machine, from the round number alone.
+static func split_turn(n: int) -> float:
+	var h := n * 73856093 + 19349663
+	h = (h ^ (h >> 13)) * 1274126177
+	h = h ^ (h >> 16)
+	var k := float(h & 0xffff) / 65535.0
+	var size := lerpf(SPLIT_TURN_MIN, SPLIT_TURN_MAX, k)
+	return size if (h >> 17) & 1 == 0 else -size
+
+
+## The last round split_angle worked out, and its angle (-1: none yet).
+var _split_cache_round := -1
+var _split_cache_angle := 0.0
+
+
+## Round `n`'s first beam: where the lamp broke, plus every turn since.
+func split_angle(n: int) -> float:
+	if n <= 0:
+		return beam_angle
+	var from := 0
+	var a := beam_angle
+	if _split_cache_round >= 0 and _split_cache_round <= n:
+		from = _split_cache_round
+		a = _split_cache_angle
+	for r in range(from + 1, n + 1):
+		a = wrapf(a + split_turn(r), -PI, PI)
+	_split_cache_round = n
+	_split_cache_angle = a
+	return a
+
+
+## Where the beam points: the facing, or (once the lamp's loose) this
+## round's first beam.
 func beam_dir() -> Vector2:
-	return Vector2.from_angle(beam_angle) if stage_two_at >= 0.0 else facing()
+	return Vector2.from_angle(split_angle(split_round())) if stage_two_at >= 0.0 else facing()
 
 
-## Its light is on: the warning line or the beam.
+## Every beam: the one along beam_dir, or once the mirror's broken,
+## SPLIT_BEAMS evenly round from it.
+func beam_dirs() -> Array[Vector2]:
+	var dirs: Array[Vector2] = [beam_dir()]
+	if stage_two_at >= 0.0:
+		for i in range(1, SPLIT_BEAMS):
+			dirs.append(dirs[0].rotated(i * TAU / SPLIT_BEAMS))
+	return dirs
+
+
+## Its light is on: a warning line or the beam.
 func is_lit() -> bool:
-	return is_charging() or is_firing()
+	return is_charging() or is_firing() or is_split_warning()
 
 
 func facing() -> Vector2:
@@ -342,16 +424,13 @@ func boss_tick(delta: float) -> void:
 		_host_think(delta)
 	if not is_venting() and not is_defeated() and not is_breaking():
 		var mult := slow_mult * (ENRAGED_TURN if is_enraged() else 1.0)
-		if is_lit():
+		if is_lit() or in_stage_two():
 			_spin = 0.0
 			angle = rotate_toward(angle, goal, TURN_SPEED * LIT_TURN * mult * delta)
 		else:
 			angle = hunt(maxf(TURN_SPEED * DARK_TURN, lock_rate) * mult * delta)
 	else:
 		_spin = 0.0
-	if is_firing() and in_stage_two():
-		var sweep := ENRAGED_SWEEP if is_enraged() else SWEEP_SPEED
-		beam_angle = wrapf(beam_angle + sweep_direction() * sweep * delta, -PI, PI)
 	if is_firing():
 		var damage := ENRAGED_BEAM_DAMAGE if is_enraged() else BEAM_DAMAGE
 		hurt_players(_in_beam, damage)
@@ -370,10 +449,11 @@ func boss_tick(delta: float) -> void:
 
 func _in_beam(pos: Vector2) -> bool:
 	var to := pos - body.global_position
-	var dir := beam_dir()
-	var along := to.dot(dir)
-	return along > 0.0 and along < BEAM_LENGTH \
-		and absf(to.cross(dir)) < BEAM_HALF_WIDTH + PLAYER_HALF
+	for dir in beam_dirs():
+		var along := to.dot(dir)
+		if along > 0.0 and along < BEAM_LENGTH and absf(to.cross(dir)) < BEAM_HALF_WIDTH + PLAYER_HALF:
+			return true
+	return false
 
 
 ## While dark: its facing after turning up to `step` radians towards its
@@ -569,6 +649,7 @@ func apply_damage(_part: int, amount: int, _squad: int) -> void:
 func _break_lamp() -> void:
 	stage_two_at = elapsed
 	beam_angle = angle
+	_split_cache_round = -1
 	_last_volley = -1
 
 
@@ -606,8 +687,11 @@ func apply_boss_state(state: Dictionary) -> void:
 	lock_rate = float(state.get("lock", 0.0))
 	_spin = float(state.get("spin", _spin))
 	if state.has("s2"):
+		var beam := float(state.get("beam", beam_angle))
+		if beam != beam_angle:
+			_split_cache_round = -1
 		stage_two_at = float(state["s2"])
-		beam_angle = float(state.get("beam", beam_angle))
+		beam_angle = beam
 	_slow_left = 0.3 if slow_mult < 1.0 else 0.0
 	if sharks and state.get("sk") is Array:
 		sharks.apply(state["sk"])
@@ -646,22 +730,26 @@ func _draw() -> void:
 	if body == null or is_defeated():
 		return
 	var from := body.global_position
-	var dir := beam_dir()
-	var side := dir.orthogonal()
-	if is_charging():
+	# Warning lines: before the beam, and where the broken mirror's beams
+	# are about to come on.
+	var warn := is_charging() or is_split_warning()
+	if warn:
 		var flicker := 0.35 + 0.35 * sin(elapsed * 40.0)
-		draw_line(from + dir * RADIUS, from + dir * BEAM_LENGTH, Color(1.0, 0.3, 0.2, flicker), 1.0)
+		for dir in beam_dirs():
+			draw_line(from + dir * RADIUS, from + dir * BEAM_LENGTH, Color(1.0, 0.3, 0.2, flicker), 1.0)
 	elif is_firing():
 		var w := BEAM_HALF_WIDTH * (1.0 + 0.08 * sin(elapsed * 30.0))
 		var a := 1.0
-		if is_reversing_soon():
-			# About to swing back: the loose lamp sputters.
-			a = 0.35 + 0.65 * absf(sin(elapsed * 22.0))
-		var pts := PackedVector2Array([
-			from + dir * RADIUS * 0.6 + side * w * 0.6, from + dir * BEAM_LENGTH + side * w * 1.6,
-			from + dir * BEAM_LENGTH - side * w * 1.6, from + dir * RADIUS * 0.6 - side * w * 0.6])
-		draw_colored_polygon(pts, Color(LIGHT, 0.35 * a))
-		draw_line(from + dir * RADIUS * 0.6, from + dir * BEAM_LENGTH, Color(1, 1, 0.9, 0.85 * a), w * 0.6)
+		if in_stage_two():
+			# The broken mirror's beams flicker.
+			a = 0.4 + 0.6 * absf(sin(elapsed * SPLIT_FLICKER * PI))
+		for dir in beam_dirs():
+			var side := dir.orthogonal()
+			var pts := PackedVector2Array([
+				from + dir * RADIUS * 0.6 + side * w * 0.6, from + dir * BEAM_LENGTH + side * w * 1.6,
+				from + dir * BEAM_LENGTH - side * w * 1.6, from + dir * RADIUS * 0.6 - side * w * 0.6])
+			draw_colored_polygon(pts, Color(LIGHT, 0.35 * a))
+			draw_line(from + dir * RADIUS * 0.6, from + dir * BEAM_LENGTH, Color(1, 1, 0.9, 0.85 * a), w * 0.6)
 
 
 ## The wave waits for it to sink.

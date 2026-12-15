@@ -24,6 +24,9 @@ const CARD_BG := Color(0.08, 0.11, 0.08, 0.95)
 ## Set before adding to the tree.
 var framed := true
 var show_header := true
+## The labels' font; null for the size's default (UiFonts.for_size). The shop
+## uses bold.
+var font: Font = null
 
 var _built := false
 var _header: Label
@@ -167,17 +170,17 @@ func _build() -> void:
 	vbox.add_child(_equipment_label)
 	# Wide enough for the longest weapon name in the game, so the card is the
 	# same width whatever the player holds.
-	var font := _gun_label.get_theme_font("font")
+	var label_font := _gun_label.get_theme_font("font")
 	var font_size := _gun_label.get_theme_font_size("font_size")
 	var widest := 0.0
 	for gun in Guns.LIST:
-		widest = maxf(widest, font.get_string_size("Gun:  " + Guns.display_name(gun, Guns.MAX_LEVEL),
+		widest = maxf(widest, label_font.get_string_size("Gun:  " + Guns.display_name(gun, Guns.MAX_LEVEL),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
 	for weapon in Melee.LIST:
-		widest = maxf(widest, font.get_string_size("Melee:  " + Melee.display_name(weapon, Melee.MAX_LEVEL),
+		widest = maxf(widest, label_font.get_string_size("Melee:  " + Melee.display_name(weapon, Melee.MAX_LEVEL),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
 	for equipment in Equipment.LIST:
-		widest = maxf(widest, font.get_string_size("Equip:  " + equipment["name"],
+		widest = maxf(widest, label_font.get_string_size("Equip:  " + equipment["name"],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
 	gun_row[0].custom_minimum_size.x = ceilf(widest)
 
@@ -203,6 +206,8 @@ func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiFonts.apply(label, font_size)
+	if font:
+		label.add_theme_font_override("font", font)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)

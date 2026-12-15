@@ -78,8 +78,10 @@ func open(players: Array[Node], rng_seed: int, title := "CLASS MODS") -> void:
 	columns.add_theme_constant_override("separation", 40)
 	vbox.add_child(columns)
 	# Controller icons only (ButtonPrompts): no keyboard text.
-	vbox.add_child(ButtonPrompts.label("{UP}{DOWN} choose      {A} select      {X} inspect      {B} back",
-		MUTED, 40, 6))
+	var hint := ButtonPrompts.label("{UP}{DOWN} choose      {A} select      {X} inspect      {B} back",
+		MUTED, 40, 6)
+	hint.add_theme_font_override("normal_font", UiFonts.BOLD)
+	vbox.add_child(hint)
 
 	var ordered := players.duplicate()
 	ordered.sort_custom(func(a: Node, b: Node) -> bool: return a.player_index < b.player_index)
@@ -182,6 +184,7 @@ func _build_column(seat: Dictionary, parent: Control) -> void:
 	seat["ready_button"] = ready_button
 	# Shown only while inspecting (nothing under READY UP).
 	var status := ButtonPrompts.label("{B} back to the cards", MUTED, 40, 6)
+	status.add_theme_font_override("normal_font", UiFonts.BOLD)
 	status.visible = false
 	col.add_child(status)
 	seat["status"] = status
@@ -416,6 +419,7 @@ func _label(text: String, color: Color, font_size: int, outline: int, center := 
 		label.custom_minimum_size = Vector2(width, 0)
 	label.text = text
 	UiFonts.apply(label, font_size)
+	label.add_theme_font_override("font", UiFonts.BOLD)  # bold reads better, like the shop
 	label.add_theme_color_override("font_color", color)
 	if outline > 0:
 		label.add_theme_color_override("font_outline_color", Color.BLACK)

@@ -6,7 +6,7 @@ extends Control
 ##   A / Enter / Space  - join, then confirm character
 ##   Left / Right       - change character (D-pad, left stick or arrow keys;
 ##                        the bumpers / Q / E too). Sets the class and colour.
-##   Up / Down          - change skin (scripts/player/player_skins.gd); purely
+##   Up / Down, LT / RT - change skin (scripts/player/player_skins.gd); purely
 ##                        cosmetic, any class can wear any skin
 ##   B / Escape         - un-ready, then leave; with nobody joined, back to title
 ##   Start              - same as A; once everyone is ready, A / Start begins
@@ -25,7 +25,7 @@ extends Control
 ##
 ## The mouse drives the keyboard player: click an empty slot to join it, click
 ## the arrows beside the name (or scroll) to change character, click the art
-## to change skin, click the player name to enter one, click the rest of the slot to confirm / begin, right-click it to un-ready / leave. The Back button
+## (or the LT / RT icons beside it) to change skin, click the player name to enter one, click the rest of the slot to confirm / begin, right-click it to un-ready / leave. The Back button
 ## does what Escape does.
 ##
 ## A Boss Test (set up from the custom game screen, scripts/waves/boss_test.gd)
@@ -212,6 +212,8 @@ func _input(event: InputEvent) -> void:
 		return
 	var press := menu_input.read(event)
 	if press.is_empty():
+		press = menu_input.read_trigger(event)
+	if press.is_empty():
 		return
 	var intent: String = press["intent"]
 	var idx := _slot_of(press["device"])
@@ -231,6 +233,12 @@ func _input(event: InputEvent) -> void:
 		intent = "left"
 	elif intent == "next_tab":
 		intent = "right"
+	# The triggers page through the skins too (while naming they went to
+	# _handle_name_entry above, which ignores them).
+	elif intent == "prev_trigger":
+		intent = "up"
+	elif intent == "next_trigger":
+		intent = "down"
 	if intent not in ["accept", "back", "left", "right", "up", "down"]:
 		return
 	get_viewport().set_input_as_handled()
@@ -589,6 +597,10 @@ func _name_click_intent(i: int) -> String:
 	var mouse := get_global_mouse_position()
 	if views[i]["square"].get_global_rect().has_point(mouse):
 		return "down"
+	if views[i]["lt"].get_global_rect().has_point(mouse):
+		return "up"
+	if views[i]["rt"].get_global_rect().has_point(mouse):
+		return "down"
 	if views[i]["lb"].get_global_rect().has_point(mouse):
 		return "left"
 	if views[i]["rb"].get_global_rect().has_point(mouse):
@@ -808,8 +820,17 @@ func _build_slot_view(i: int) -> Dictionary:
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	blurb.custom_minimum_size.y = 84  # room for two lines, so panels don't jump
 
+	# The player art between the trigger icons (which change skin).
+	var art_row := HBoxContainer.new()
+	art_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	art_row.add_theme_constant_override("separation", 24)
+	vbox.add_child(art_row)
+	var lt := ButtonPrompts.label("{LT}", TAB_MUTED, 52)
+	art_row.add_child(lt)
 	var center := CenterContainer.new()
-	vbox.add_child(center)
+	art_row.add_child(center)
+	var rt := ButtonPrompts.label("{RT}", TAB_MUTED, 52)
+	art_row.add_child(rt)
 	# The player art, palette-swapped to the character's colour.
 	var square := TextureRect.new()
 	square.custom_minimum_size = Vector2(200, 200)
@@ -820,7 +841,7 @@ func _build_slot_view(i: int) -> Dictionary:
 	# Pixel art: keep its pixels crisp (the screen otherwise filters smoothly).
 	square.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	center.add_child(square)
-	# Which skin is showing; Up / Down change it.
+	# Which skin is showing; Up / Down and LT / RT change it.
 	var skin_label := _label(vbox, "", 30)
 	skin_label.modulate = Color(1, 1, 1, 0.6)
 
@@ -881,6 +902,7 @@ func _build_slot_view(i: int) -> Dictionary:
 		keys.append({"panel": key_panel, "style": key_style, "label": key_label})
 
 	var status := ButtonPrompts.label("", Color.WHITE, 56, 10)
+	status.add_theme_font_override("normal_font", UiFonts.BOLD)
 	status.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
 	vbox.add_child(status)
 	# Clicks anywhere on the slot reach the panel (see _on_slot_mouse).
@@ -890,7 +912,7 @@ func _build_slot_view(i: int) -> Dictionary:
 		"style": style,
 		"tag": tag_label, "keyboard": keyboard, "keys": keys,
 		"square": square, "skin": skin_label, "name": name_label, "class_tab": class_tab,
-		"class_style": class_style, "lb": lb, "rb": rb, "blurb": blurb, "gun": gun_label, "status": status,
+		"class_style": class_style, "lb": lb, "rb": rb, "lt": lt, "rt": rt, "blurb": blurb, "gun": gun_label, "status": status,
 		"stats": stats, "bars": bars, "values": values,
 	}
 
@@ -944,6 +966,7 @@ func _label(parent: Node, text: String, font_size: int) -> Label:
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiFonts.apply(label, font_size)
+	label.add_theme_font_override("font", UiFonts.BOLD)  # bold reads better, like the shop
 	# The theme's outline is sized for big menu text.
 	if font_size < 48:
 		label.add_theme_constant_override("outline_size", 6)
@@ -982,6 +1005,8 @@ func _refresh() -> void:
 			v["class_style"].bg_color = Color.TRANSPARENT
 			v["lb"].hide()
 			v["rb"].hide()
+			v["lt"].hide()
+			v["rt"].hide()
 			v["blurb"].text = " "
 			v["gun"].text = " \n \n "
 			v["stats"].modulate.a = 0.0
@@ -1031,9 +1056,11 @@ func _refresh() -> void:
 		_refresh_name(i)
 		_tint_preview(v["square"], character["color"], 0.4 if locked else 1.0)
 		v["square"].texture = PlayerSkins.cropped_texture(s["skin"])
-		var skin_name: String = PlayerSkins.get_skin(s["skin"])["name"]
-		v["skin"].text = skin_name if s["ready"] or PlayerSkins.count() < 2 \
-			else "^  %s  v" % skin_name
+		v["skin"].text = PlayerSkins.get_skin(s["skin"])["name"]
+		# The triggers change skin until the player's ready (or naming).
+		var skins: bool = picking and PlayerSkins.count() > 1
+		v["lt"].visible = skins
+		v["rt"].visible = skins
 		if s["editing"]:
 			ButtonPrompts.set_text(v["status"], "{Y} done")
 			v["status"].modulate = Color.WHITE
@@ -1067,7 +1094,7 @@ func _refresh() -> void:
 	elif _joined_count() == 0:
 		hint = "Press {A} to join     {B} back"
 	else:
-		hint = "{LB}{RB} class     {UP}{DOWN} skin     {Y} name     {A} confirm     {B} back"
+		hint = "{LB}{RB} class     {LT}{RT} skin     {Y} name     {A} confirm     {B} back"
 	if _editing_count() > 0:
 		hint = "Name:  {A} type     {B} delete     {Y} done"
 	if Squads.is_active():

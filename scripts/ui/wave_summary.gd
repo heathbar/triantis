@@ -324,7 +324,9 @@ func _build_frame(title: String, title_color: Color, subtitle: String, separatio
 
 ## Reserve the prompt's space now so the layout doesn't jump when it appears.
 func _add_prompt(parent: Node, prompt: String) -> void:
-	_prompt = _clickable(ButtonPrompts.label(prompt, TEXT_COLOR, 64, 12), _continue)
+	var prompt_label := ButtonPrompts.label(prompt, TEXT_COLOR, 64, 12)
+	prompt_label.add_theme_font_override("normal_font", UiFonts.BOLD)
+	_prompt = _clickable(prompt_label, _continue)
 	_prompt.modulate.a = 0.0
 	parent.add_child(_prompt)
 
@@ -509,6 +511,7 @@ func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiFonts.apply(label, font_size)
+	label.add_theme_font_override("font", UiFonts.BOLD)  # bold reads better, like the shop
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)

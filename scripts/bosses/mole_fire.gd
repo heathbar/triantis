@@ -30,6 +30,12 @@ extends Node2D
 ## cells, with nothing sent but the start time and the Mole's health. Smothering comes from the Mole's eruptions and clods, which every
 ## copy plays out; pinecone fires are each squad's own (so are its enemies).
 ##
+## Floor beyond the grid (in Campaign, the room's lane mouths and the lanes
+## behind them) is ash from the moment the fire starts, as if the fire came
+## in from there, and burns like caught ground (asked 2026-12-13: green
+## meadow showed past the ash). It's drawn at OUTSIDE_Z, over the floor and
+## its decals but under walls, their shadows and the shop.
+##
 ## Drawn from the meadow's wildfire art (assets/meadow/environment/tide-*,
 ## the Campaign tide's fire, scripts/braid/tide_looks/fire_look.gd): burnt
 ## ground with glowing embers, a heat glow on the grass ahead of every edge
@@ -85,6 +91,11 @@ const JITTER := 5.0
 const REBUILD_EVERY := 0.12
 ## The fire dies down over this long once the Mole is dead.
 const DIE_TIME := 1.5
+## The ash beyond the grid: its z (over BraidDecal.FLOOR_Z, under
+## BraidBlock.SHADOW_Z), and the tiles it's drawn in (px: short spans keep
+## its texture coordinates small).
+const OUTSIDE_Z := -1108
+const OUTSIDE_TILE := 256.0
 
 ## The look's art and numbers (as fire_look.gd's).
 const FLAME_FRAMES := 8
@@ -134,6 +145,11 @@ var _burning_runs: Array[PackedVector2Array] = []
 var _scorched_runs: Array[PackedVector2Array] = []
 var _fronts: Array = []
 var _rebuild_in := 0.0
+## Floor beyond the grid that's ash once the fire starts (our coordinates),
+## the same cut into OUTSIDE_TILE tiles, and what draws it.
+var outside: Array[Rect2] = []
+var _outside_tiles: Array[Rect2] = []
+var _outer: Node2D
 
 
 ## Lays the grid over `rect` (our coordinates) and works out the order the
@@ -162,6 +178,59 @@ func setup(rect: Rect2, seed: int) -> void:
 						least = minf(least, _order[ny * cols + nx])
 			_clear[y * cols + x] = least
 	_load_art()
+
+
+## The floor round the grid (our coordinates; any overlap with the grid is
+## cut away): ash once the fire starts.
+func set_outside(floor_rects: Array[Rect2]) -> void:
+	outside.clear()
+	_outside_tiles.clear()
+	var grid := Rect2(origin, Vector2(cols, rows) * CELL)
+	for r in floor_rects:
+		for piece in _cut(r, grid):
+			outside.append(piece)
+			var x := piece.position.x
+			while x < piece.end.x:
+				var y := piece.position.y
+				while y < piece.end.y:
+					_outside_tiles.append(Rect2(x, y, minf(OUTSIDE_TILE, piece.end.x - x),
+						minf(OUTSIDE_TILE, piece.end.y - y)))
+					y += OUTSIDE_TILE
+				x += OUTSIDE_TILE
+	if _outer == null and not outside.is_empty():
+		_outer = Node2D.new()
+		_outer.name = "Outside"
+		_outer.z_as_relative = false
+		_outer.z_index = OUTSIDE_Z
+		_outer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		_outer.draw.connect(_draw_outside)
+		add_child(_outer)
+
+
+## The parts of `r` outside `hole` (up to four rects).
+static func _cut(r: Rect2, hole: Rect2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if not r.intersects(hole):
+		if r.has_area():
+			out.append(r)
+		return out
+	var mid := r.intersection(hole)
+	for piece in [
+		Rect2(r.position.x, r.position.y, r.size.x, mid.position.y - r.position.y),
+		Rect2(r.position.x, mid.end.y, r.size.x, r.end.y - mid.end.y),
+		Rect2(r.position.x, mid.position.y, mid.position.x - r.position.x, mid.size.y),
+		Rect2(mid.end.x, mid.position.y, r.end.x - mid.end.x, mid.size.y)]:
+		if piece.size.x > 0.0 and piece.size.y > 0.0:
+			out.append(piece)
+	return out
+
+
+## Whether `pos` is on the floor beyond the grid.
+func _outside_at(pos: Vector2) -> bool:
+	for r in outside:
+		if r.has_point(pos):
+			return true
+	return false
 
 
 ## The order the cells of a cols x rows grid catch in, from `seed` (row by
@@ -377,10 +446,13 @@ func _burning(i: int) -> bool:
 	return _order[i] < level or now < _spot[i]
 
 
-## Whether the ground at `pos` (our coordinates) is on fire.
+## Whether the ground at `pos` (our coordinates) is on fire (the floor
+## beyond the grid is, while the fire burns).
 func burning_at(pos: Vector2) -> bool:
 	var i := _cell_at(pos)
-	return i >= 0 and _burning(i)
+	if i < 0:
+		return is_started() and out_at < 0.0 and _outside_at(pos)
+	return _burning(i)
 
 
 ## Earth smothers the fire `radius` round `at` (our coordinates).
@@ -551,6 +623,8 @@ func _process(delta: float) -> void:
 		_rebuild_in = REBUILD_EVERY
 		_rebuild()
 	queue_redraw()
+	if _outer:
+		_outer.queue_redraw()
 
 
 ## A grid corner, nudged (the same on every copy; corners on the grid's
@@ -626,14 +700,80 @@ func _rebuild() -> void:
 				line.append(_corner(x, cy))
 			_fronts.append([line, Vector2.RIGHT if a else Vector2.LEFT, 70001 + x * 131 + y])
 			y = y1 + 1
+	_edge_fronts(state)
+
+
+## Fronts along the grid's own edge, where the burning floor beyond it
+## meets a cell that isn't burning.
+func _edge_fronts(state: PackedByteArray) -> void:
+	if outside.is_empty():
+		return
+	for side in 4:
+		var out_dir: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT][side]
+		var across := side < 2  # (runs along x)
+		var count := cols if across else rows
+		var i := 0
+		while i < count:
+			if not _edge_hot(state, i, side):
+				i += 1
+				continue
+			var i1 := i
+			while i1 + 1 < count and _edge_hot(state, i1 + 1, side):
+				i1 += 1
+			var line := PackedVector2Array()
+			for k in range(i, i1 + 2):
+				match side:
+					0: line.append(_corner(k, 0))
+					1: line.append(_corner(k, rows))
+					2: line.append(_corner(0, k))
+					_: line.append(_corner(cols, k))
+			_fronts.append([line, -out_dir, 200001 + side * 9973 + i])
+			i = i1 + 1
+
+
+## Whether the `i`th cell along grid edge `side` (0 top, 1 bottom, 2 left,
+## 3 right) isn't burning but the floor just beyond it is.
+func _edge_hot(state: PackedByteArray, i: int, side: int) -> bool:
+	var cell := Vector2i(i, 0 if side == 0 else rows - 1) if side < 2 \
+		else Vector2i(0 if side == 2 else cols - 1, i)
+	if state[cell.y * cols + cell.x] == 1:
+		return false
+	var out_dir: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT][side]
+	return _outside_at(origin + (Vector2(cell) + Vector2(0.5, 0.5) + out_dir) * CELL)
+
+
+## 1 while it burns, down to 0 as it dies.
+func _fade() -> float:
+	return clampf(1.0 - (now - out_at) / DIE_TIME, 0.0, 1.0) if out_at >= 0.0 else 1.0
+
+
+## How bright ember layer `i` glows now (before fading).
+static func _ember_glow(i: int, time: float) -> float:
+	return clampf(0.55 + 0.35 * sin(time * EMBER_PULSE + i * PI) + 0.1 * sin(time * 7.3 + i), 0.0, 1.0)
+
+
+## The ash on the floor beyond the grid (drawn by _outer).
+func _draw_outside() -> void:
+	if not is_started() or _ash == null:
+		return
+	var fade := _fade()
+	var time := now - started_at
+	for tile in _outside_tiles:
+		var poly := PackedVector2Array([tile.position, Vector2(tile.end.x, tile.position.y),
+			tile.end, Vector2(tile.position.x, tile.end.y)])
+		if fade <= 0.0:
+			_outer.draw_colored_polygon(poly, SCORCHED, FireLook.world_uvs(poly, _ash), _ash)
+			continue
+		_outer.draw_colored_polygon(poly, Color(1, 1, 1, 0.94), FireLook.world_uvs(poly, _ash), _ash)
+		for i in _embers.size():
+			_outer.draw_colored_polygon(poly, Color(1, 1, 1, _ember_glow(i, time) * fade),
+				FireLook.world_uvs(poly, _embers[i]), _embers[i])
 
 
 func _draw() -> void:
 	if not is_started() or _ash == null:
 		return
-	var fade := 1.0
-	if out_at >= 0.0:
-		fade = clampf(1.0 - (now - out_at) / DIE_TIME, 0.0, 1.0)
+	var fade := _fade()
 	var time := now - started_at
 	_look.begin(time, 0.0)
 	for poly in _scorched_runs:
@@ -645,8 +785,7 @@ func _draw() -> void:
 	for poly in _burning_runs:
 		_look.textured(poly, _ash, Color(1, 1, 1, 0.94))
 		for i in _embers.size():
-			var pulse := 0.55 + 0.35 * sin(time * EMBER_PULSE + i * PI) + 0.1 * sin(time * 7.3 + i)
-			_look.textured(poly, _embers[i], Color(1, 1, 1, clampf(pulse, 0.0, 1.0) * fade))
+			_look.textured(poly, _embers[i], Color(1, 1, 1, _ember_glow(i, time) * fade))
 	var flames: Array[Vector4] = []
 	var anchors: Array = []
 	for f: Array in _fronts:

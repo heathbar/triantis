@@ -115,14 +115,14 @@ const CLASSES := {
 		},
 	},
 	"scout": {
-		"gun": "solid_smg",
+		"gun": "scrap_smg",
 		"melee": "scrap_chainsaw",
 		"equipment": "invisibility_cloak",
 		"name": "Scout",
 		"description": "Very fast, easily hurt",
 		"attributes": {
-			"lives": 3, "range": 0, "speed": 70, "harvesting": 30,
-			"ranged_damage": 0, "fire_rate": 10, "melee_damage": -10, "knockback": 0, "engineering": 20, "armor": -30,
+			"lives": 3, "range": 0, "speed": 35, "harvesting": 20,
+			"ranged_damage": 5, "fire_rate": 10, "melee_damage": -10, "knockback": 0, "engineering": 0, "armor": -30,
 		},
 	},
 	"medic": {
@@ -168,9 +168,10 @@ const CLASSES := {
 		"equipment": "adrenaline_shot",
 		"name": "Duelist",
 		"description": "Quick blade, thin skin",
+		"perks": {"melee_reach_bonus": 8.0},
 		"attributes": {
-			"lives": 2, "range": 20, "speed": 30, "harvesting": -20,
-			"ranged_damage": -30, "fire_rate": 25, "melee_damage": 35, "knockback": 0, "engineering": -20, "armor": 30,
+			"lives": 3, "range": 10, "speed": 20, "harvesting": -20,
+			"ranged_damage": -30, "fire_rate": 0, "melee_damage": 35, "knockback": 0, "engineering": -20, "armor": 30,
 		},
 	},
 	# Sandbox class for testing: only offered from the editor (see

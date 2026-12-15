@@ -55,6 +55,12 @@ func test_turns_slower_lit_than_dark() -> void:
 	_free(lh)
 
 
+func test_one_beam_before_the_mirror_breaks() -> void:
+	var lh := _tower()
+	check_eq(lh.beam_dirs().size(), 1, "stage one: one beam")
+	_free(lh)
+
+
 func test_lamp_breaks_loose_at_half_health() -> void:
 	var lh := _tower()
 	lh.max_hp = 1000
@@ -70,28 +76,59 @@ func test_lamp_breaks_loose_at_half_health() -> void:
 	check_eq(lh.side_multiplier(Vector2.from_angle(1.0) * 100.0), 0.0, "shield still up")
 	check_eq(lh.hit_multiplier(lh.body, Vector2.from_angle(1.0) * 100.0), Lighthouse.VENT_MULT,
 		"while reeling the front can be hit")
-	# Past the break (and clear of any vent).
-	lh.elapsed = 30.0 + Lighthouse.BREAK_TIME + 0.5
-	if lh.is_venting():
-		lh.elapsed += Lighthouse.VENT_LENGTH
-	check(lh.in_stage_two() and lh.is_firing() and lh.is_lit(), "the beam stays on")
-	check(not lh.is_charging(), "no warning line in stage two")
+	# Just past the break (clear of vents): the first round's beams.
+	lh.elapsed = 30.0 + Lighthouse.BREAK_TIME + 0.2
+	check(lh.in_stage_two() and lh.is_firing() and lh.is_lit(), "the beams come on")
+	check(not lh.is_charging(), "no stage-one warning line in stage two")
 	_free(lh)
 
 
-func test_loose_beam_sweeps_then_reverses() -> void:
+func test_broken_mirror_rounds() -> void:
 	var lh := _tower()
-	lh.stage_two_at = 10.0
+	lh.stage_two_at = 50.0  # Clear of vents (44 - 48.5, 68 - 72.5).
 	lh.beam_angle = 2.0
-	lh.elapsed = 10.0 + Lighthouse.BREAK_TIME + 1.0
-	check_eq(lh.sweep_direction(), 1.0, "starts clockwise")
-	check(not lh.is_reversing_soon(), "no flicker early on")
-	check_near(lh.beam_dir().angle(), 2.0, "beam follows the lamp, not the facing")
-	lh.elapsed = 10.0 + Lighthouse.BREAK_TIME + Lighthouse.REVERSE_EVERY - 0.2
-	check(lh.is_reversing_soon(), "flickers before reversing")
-	lh.elapsed += 0.4
-	check_eq(lh.sweep_direction(), -1.0, "then sweeps back")
-	check(Lighthouse.ENRAGED_SWEEP > Lighthouse.SWEEP_SPEED, "faster enraged")
+	var start := 50.0 + Lighthouse.BREAK_TIME - Lighthouse.SPLIT_TELL
+	lh.elapsed = start - 0.05
+	check(not lh.is_split_warning(), "reeling: no warning yet")
+	lh.elapsed = start + 0.05
+	check(lh.is_breaking() and lh.is_split_warning(), "warning lines over the end of the break")
+	check(not lh.is_firing(), "not burning yet")
+	check(Lighthouse.SPLIT_TELL < 0.8 * 0.7, "warning ~35% shorter than before")
+	var dirs: Array[Vector2] = lh.beam_dirs()
+	check_eq(dirs.size(), Lighthouse.SPLIT_BEAMS, "the broken mirror: three beams")
+	for i in dirs.size():
+		check_near(absf(angle_difference(dirs[i].angle(), 2.0 + i * TAU / 3.0)), 0.0, "beam %d evenly round" % i)
+	lh.elapsed = start + Lighthouse.SPLIT_TELL + 0.05
+	check(lh.is_firing() and not lh.is_split_warning(), "then the beams")
+	check_near(lh.beam_dir().angle(), 2.0, "where the lines were")
+	lh.elapsed = start + Lighthouse.SPLIT_TELL + Lighthouse.SPLIT_ON - 0.05
+	check(lh.is_firing(), "on for SPLIT_ON")
+	check_near(lh.beam_dir().angle(), 2.0, "without moving")
+	lh.elapsed = start + Lighthouse.SPLIT_TELL + Lighthouse.SPLIT_ON + 0.05
+	check(not lh.is_firing() and not lh.is_split_warning(), "then dark")
+	lh.elapsed = start + Lighthouse.SPLIT_ROUND + 0.05
+	check(lh.is_split_warning(), "the next round's warning")
+	var turn := absf(angle_difference(2.0, lh.beam_dir().angle()))
+	check(turn >= Lighthouse.SPLIT_TURN_MIN - 0.001 and turn <= Lighthouse.SPLIT_TURN_MAX + 0.001,
+		"turned to somewhere new")
+	# The turns are random, both ways, and the same every time.
+	var left := 0
+	for n in range(1, 41):
+		var t := Lighthouse.split_turn(n)
+		check(absf(t) >= Lighthouse.SPLIT_TURN_MIN - 0.001 and absf(t) <= Lighthouse.SPLIT_TURN_MAX + 0.001,
+			"turn %d in range" % n)
+		check_eq(t, Lighthouse.split_turn(n), "turn %d the same again" % n)
+		if t < 0.0:
+			left += 1
+	check(left > 8 and left < 32, "both ways")
+	# Worked out from scratch or step by step, the same.
+	lh.elapsed = start + 7 * Lighthouse.SPLIT_ROUND + 0.1
+	var stepped: float = lh.beam_dir().angle()
+	lh._split_cache_round = -1
+	check_near(lh.beam_dir().angle(), stepped, "same angle from scratch")
+	# A vent over a round's warning skips it.
+	lh.elapsed = 68.0 + 0.1
+	check(not lh.is_split_warning() and not lh.is_firing(), "nothing while it vents")
 	_free(lh)
 
 

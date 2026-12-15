@@ -348,6 +348,7 @@ func set_wave_time(seconds_left: float, can_warn := true) -> void:
 func _outlined_label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	var label := _label(text, color)
 	UiFonts.apply(label, font_size)
+	label.add_theme_font_override("font", UiFonts.BOLD)  # reads better over the world
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

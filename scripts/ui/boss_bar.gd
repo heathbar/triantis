@@ -29,7 +29,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if not is_instance_valid(boss):
 		return
-	var font := get_theme_default_font()
+	var font := UiFonts.BOLD  # reads better over the world
 	var left := (size.x - WIDTH) / 2.0
 	var color: Color = boss.info.get("color", Color.WHITE)
 	_text(UiFonts.BOLD, Vector2(left, TITLE_SIZE * 0.85), WIDTH, String(boss.info.get("name", "")).to_upper(),

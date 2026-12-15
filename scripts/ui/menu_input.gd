@@ -13,6 +13,10 @@ extends RefCounted
 ## REPEAT_INTERVAL. Screens get the repeats by calling held_repeats(delta)
 ## every frame (it checks the direction is still held each time, so a missed
 ## release can't leave it repeating).
+##
+## The triggers aren't menu intents (most screens have no use for them); a
+## screen that wants them calls read_trigger(event) as well, which gives
+## "prev_trigger" (LT) / "next_trigger" (RT), once per pull.
 
 const STICK_PRESS := 0.6
 const STICK_RELEASE := 0.3
@@ -36,6 +40,8 @@ const INTENTS := [
 
 ## Last left-stick direction (-1, 0, 1) per [device, axis], for edge detection.
 var _stick := {}
+## Whether each trigger is pulled, per [device, axis], for edge detection.
+var _trigger := {}
 ## device -> {"intent": "up" | "down", "wait": seconds to the next repeat}.
 var _held := {}
 
@@ -118,12 +124,35 @@ func _read_stick(event: InputEvent) -> Dictionary:
 	return {}
 
 
+## A trigger pull, as {"device", "intent": "prev_trigger" (LT) /
+## "next_trigger" (RT)} (once per pull), or {}.
+func read_trigger(event: InputEvent) -> Dictionary:
+	if not (event is InputEventJoypadMotion) \
+			or event.axis not in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		return {}
+	var key := [event.device, event.axis]
+	var was: bool = _trigger.get(key, false)
+	var pulled := was
+	if event.axis_value >= STICK_PRESS:
+		pulled = true
+	elif event.axis_value < STICK_RELEASE:
+		pulled = false
+	_trigger[key] = pulled
+	if not pulled or was:
+		return {}
+	return _result(event.device,
+		"prev_trigger" if event.axis == JOY_AXIS_TRIGGER_LEFT else "next_trigger")
+
+
 ## Drop remembered stick state for a disconnected controller.
 func forget(device: int) -> void:
 	_held.erase(device)
 	for key in _stick.keys():
 		if key[0] == device:
 			_stick.erase(key)
+	for key in _trigger.keys():
+		if key[0] == device:
+			_trigger.erase(key)
 
 
 func _result(device: int, intent: String) -> Dictionary:

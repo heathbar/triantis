@@ -33,6 +33,11 @@ extends CanvasLayer
 ##
 ## Emits `all_ready` once every player is ready (or time runs out), then
 ## removes itself.
+##
+## Looks like a market chalkboard (scripts/ui/chalk_style.gd): each column a
+## slate board in a pine frame, chalk rules under the rows, a chalk box round
+## the chosen row, prices on chalked-in tags. Text is Pixel Operator Bold
+## (FONT), which reads better at these sizes than the regular cut.
 
 signal all_ready
 
@@ -48,14 +53,31 @@ const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
 const ActTheme := preload("res://scripts/act_theme.gd")
 const FitToScreen := preload("res://scripts/ui/fit_to_screen.gd")
-## Darkens the act's floor behind the shop.
-const BACKGROUND_DIM := Color(0, 0, 0, 0.75)
+const ChalkStyle := preload("res://scripts/ui/chalk_style.gd")
+## Darkens the act's floor behind the shop (dark enough that the boards
+## stand out sharply from it).
+const BACKGROUND_DIM := Color(0, 0, 0, 0.85)
+## Every bit of the shop's text (the SHOP title is bold anyway).
+const FONT := UiFonts.BOLD
 
-const RESOURCE_COLOR := ResourceIcon.COLOR
+## Resource numbers on the board (the header's count, the re-roll cost):
+## lighter than the resource icon's deep blue (ResourceIcon.COLOR), which
+## hardly showed on the dark slate.
+const RESOURCE_COLOR := Color(0.45, 0.68, 1.0)
+## Prices, written on chalked-in tags: dark, to read on the chalk.
+const PRICE_COLOR := Color(0.05, 0.22, 0.66)
+const PRICE_TOO_EXPENSIVE := Color(0.62, 0.06, 0.05)
+## SOLD and MAX on a tag.
+const PRICE_MUTED := Color(0.3, 0.3, 0.28)
+## The SHOP title, on its plank sign: chalk white.
+const TITLE_COLOR := Color(0.96, 0.95, 0.88)
+const TITLE_OUTLINE := Color(0.1, 0.13, 0.12)
+## Rows, tabs and MODS cards of the old flat look: other screens' READY UP
+## buttons (make_ready_row) and the tutorial's shop mock-up still use them.
 const ROW_BG := Color(0.12, 0.15, 0.12)
 const ROW_SELECTED_BG := Color(0.22, 0.3, 0.22)
 const BORDER_IDLE := Color(0.35, 0.4, 0.35)
-const MUTED := Color(0.55, 0.55, 0.55)
+const MUTED := Color(0.75, 0.75, 0.75)
 ## A row's name text (and READY UP's).
 const ROW_FONT_SIZE := 44
 const ROW_OUTLINE := 6
@@ -162,7 +184,14 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 	vbox.add_theme_constant_override("separation", 20)
 	center.add_child(vbox)
 
-	vbox.add_child(_label("SHOP", Color(0.45, 0.95, 0.45), 120, 20))
+	# The title on a plank sign.
+	var sign_board := PanelContainer.new()
+	sign_board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sign_board.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.PLAQUE, 80, 18))
+	var title := _label("SHOP", TITLE_COLOR, 120, 20)
+	title.add_theme_color_override("font_outline_color", TITLE_OUTLINE)
+	sign_board.add_child(title)
+	vbox.add_child(sign_board)
 	var next := "Next: FINAL WAVE" if next_wave_index == total_waves - 1 \
 		else "Next: Wave %d / %d" % [next_wave_index + 1, total_waves]
 	if not next_heading.is_empty():
@@ -174,6 +203,7 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 	_timer_label = _label("", TIMER_COLOR, 60, 10)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_timer_label)
+	_timer_label.add_theme_stylebox_override("normal", ChalkStyle.make(ChalkStyle.Piece.STRIP, 40, 14))
 	_timer_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 48)
 	_timer_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_show_time()
@@ -220,6 +250,9 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		player.gift_received.connect(_show_gift.bind(seat))
 
 	_hint = ButtonPrompts.label(HINT, Color(0.75, 0.75, 0.75), 44, 8)
+	_hint.add_theme_font_override("normal_font", FONT)
+	_hint.add_theme_stylebox_override("normal", ChalkStyle.make(ChalkStyle.Piece.STRIP, 40, 14))
+	_hint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vbox.add_child(_hint)
 
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
@@ -552,12 +585,8 @@ func _make_clickable(control: Control) -> void:
 func _build_column(seat: Dictionary, parent: Node) -> void:
 	var player: Node = seat["player"]
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.11, 0.08, 0.95)
-	style.set_border_width_all(8)
-	style.border_color = BORDER_IDLE
-	style.set_corner_radius_all(24)
-	style.set_content_margin_all(32)
+	# The player's board: slate in a pine frame, rimmed in their colour.
+	var style := ChalkStyle.make(ChalkStyle.Piece.PANEL, 56, 52)
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(640, 0)
@@ -597,12 +626,8 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	var tab_count := TAB_NAMES.size() if not ClassMod.picks(player).is_empty() \
 		else Tab.MODS
 	for tab_name in TAB_NAMES.slice(0, tab_count):
-		var tab_style := StyleBoxFlat.new()
-		tab_style.set_corner_radius_all(10)
-		tab_style.content_margin_left = 28
-		tab_style.content_margin_right = 28
-		tab_style.content_margin_top = 4
-		tab_style.content_margin_bottom = 4
+		# A chalk-drawn box; the active tab's chalked in (_refresh_seat).
+		var tab_style := ChalkStyle.make(ChalkStyle.Piece.TAB, 28, 4)
 		var tab_panel := PanelContainer.new()
 		tab_panel.add_theme_stylebox_override("panel", tab_style)
 		tab_panel.add_child(_label(tab_name, Color.WHITE, 40, 6))
@@ -645,7 +670,9 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	reroll.add_theme_constant_override("separation", 10)
 	shop_page.add_child(reroll)
 	var reroll_text := "Re-roll" if player.device == Global.KEYBOARD else "{Y} Re-roll"
-	reroll.add_child(ButtonPrompts.label(reroll_text, MUTED, 36, 6))
+	var reroll_label := ButtonPrompts.label(reroll_text, MUTED, 36, 6)
+	reroll_label.add_theme_font_override("normal_font", FONT)
+	reroll.add_child(reroll_label)
 	reroll.add_child(ResourceIcon.new(26.0))
 	var reroll_cost := _label("", RESOURCE_COLOR, 36, 6)
 	reroll.add_child(reroll_cost)
@@ -659,7 +686,8 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	description.scroll_active = false
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	description.add_theme_font_size_override("normal_font_size", 38)
-	description.add_theme_color_override("default_color", Color(0.85, 0.85, 0.85))
+	description.add_theme_font_override("normal_font", FONT)
+	description.add_theme_color_override("default_color", MUTED)
 	shop_page.add_child(description)
 	# READY sits under the pages, so every tab has it.
 	shop_page.remove_child(rows[-1])
@@ -669,6 +697,7 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	var stats := PlayerStats.new()
 	stats.framed = false
 	stats.show_header = false
+	stats.font = FONT
 	stats_page.add_child(stats)
 
 	if player.device == Global.KEYBOARD:
@@ -704,10 +733,7 @@ func _build_mods_page(seat: Dictionary, page: VBoxContainer) -> void:
 	for a in ClassMod.actives(player):
 		var card := {"slot": a["slot"], "branch": a["branch"], "level": a["level"]}
 		var gun: bool = a["slot"] == "gun"
-		var style := StyleBoxFlat.new()
-		style.bg_color = ROW_BG
-		style.set_corner_radius_all(12)
-		style.set_content_margin_all(MOD_CARD_MARGIN)
+		var style := ChalkStyle.make(ChalkStyle.Piece.ROW, MOD_CARD_MARGIN, MOD_CARD_MARGIN)
 		var panel := PanelContainer.new()
 		panel.add_theme_stylebox_override("panel", style)
 		page.add_child(panel)
@@ -725,7 +751,8 @@ func _build_mods_page(seat: Dictionary, page: VBoxContainer) -> void:
 		text.scroll_active = false
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_theme_font_size_override("normal_font_size", 34)
-		text.add_theme_color_override("default_color", Color(0.85, 0.85, 0.85))
+		text.add_theme_font_override("normal_font", FONT)
+		text.add_theme_color_override("default_color", MUTED)
 		text.text = ClassMod.card_text(card)
 		inner.add_child(text)
 		seat["mod_texts"].append(text)
@@ -752,8 +779,9 @@ func _size_mod_texts(seat: Dictionary, width: float) -> void:
 		measure.queue_free()
 
 
-## A shop row's box (unselected). Shared with other screens' READY UP
-## buttons (make_ready_row) so they look identical.
+## A row's box in the shop's old flat look (unselected). Other screens' READY
+## UP buttons (make_ready_row) use it; the shop's own rows (_build_row) and
+## the tutorial's mock-up of them are chalk.
 static func row_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = ROW_BG
@@ -767,8 +795,8 @@ static func row_style() -> StyleBoxFlat:
 	return style
 
 
-## A READY UP button exactly like the shop's, for other screens (the Class
-## Mod picker): returns [row, label]. Restyle it with style_ready_row().
+## A READY UP button in the shop's old flat look, for other screens (the
+## Class Mod picker): returns [row, label]. Restyle it with style_ready_row().
 static func make_ready_row() -> Array:
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", row_style())
@@ -782,8 +810,8 @@ static func make_ready_row() -> Array:
 	return [row, label]
 
 
-## Styles a READY UP row the way the shop does: highlighted (player-colour
-## border) when the cursor is on it, "READY!" in the player's colour once ready.
+## Styles a make_ready_row() button: highlighted (player-colour border) when
+## the cursor is on it, "READY!" in the player's colour once ready.
 static func style_ready_row(row: PanelContainer, label: Label, selected: bool, is_ready: bool,
 		color: Color) -> void:
 	label.text = "READY!" if is_ready else "READY UP"
@@ -793,10 +821,11 @@ static func style_ready_row(row: PanelContainer, label: Label, selected: bool, i
 	style.border_color = color if selected else ROW_BG
 
 
-## Returns [panel, name_label, tag_label, cost_label].
+## A row: its name, a tag (BANKED, LV), the price on a chalked-in tag; a
+## chalk rule under it. Returns [panel, name_label, tag_label, cost_label].
 func _build_row(parent: Node) -> Array:
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", row_style())
+	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ROW, 20, 8))
 	parent.add_child(row)
 
 	var hbox := HBoxContainer.new()
@@ -810,9 +839,14 @@ func _build_row(parent: Node) -> Array:
 	hbox.add_child(name_label)
 	var tag_label := _label("", BANK_COLOR, 28, 4)
 	hbox.add_child(tag_label)
-	var cost_label := _label("", RESOURCE_COLOR, 44, 6)
+	var cost_label := _label("", PRICE_COLOR, 44, 0)
 	cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cost_label.custom_minimum_size.x = 70
+	# The tag: the hole and string take the left margin.
+	var price_tag := ChalkStyle.make(ChalkStyle.Piece.TAG, 0, 0)
+	price_tag.content_margin_left = 44
+	price_tag.content_margin_right = 14
+	cost_label.add_theme_stylebox_override("normal", price_tag)
 	hbox.add_child(cost_label)
 	return [row, name_label, tag_label, cost_label]
 
@@ -839,14 +873,16 @@ func _refresh_seat(seat: Dictionary) -> void:
 	var player: Node = seat["player"]
 	var is_ready: bool = seat["ready"]
 	seat["resources"].text = str(player.resources)
-	seat["style"].border_color = player.color if is_ready else BORDER_IDLE.lerp(player.color, 0.4)
+	seat["style"].rim_color = player.color if is_ready else BORDER_IDLE.lerp(player.color, 0.4)
 
 	for t in seat["tab_labels"].size():
 		var tab_panel: PanelContainer = seat["tab_labels"][t]
 		var active: bool = t == seat["tab"]
-		var tab_style: StyleBoxFlat = tab_panel.get_theme_stylebox("panel")
-		tab_style.bg_color = player.color.darkened(0.45) if active else ROW_BG
-		tab_panel.modulate = Color.WHITE if active else Color(1, 1, 1, 0.55)
+		var tab_style: StyleBox = tab_panel.get_theme_stylebox("panel")
+		tab_style.lit = active
+		tab_style.tint = player.color if active else Color.WHITE
+		# Dimmed, not see-through: solid reads sharper on the slate.
+		tab_panel.modulate = Color.WHITE if active else Color(0.6, 0.6, 0.6)
 	seat["shop_page"].visible = seat["tab"] == Tab.SHOP
 	seat["stats_page"].visible = seat["tab"] == Tab.STATS
 	seat["mods_page"].visible = seat["tab"] == Tab.MODS
@@ -965,12 +1001,12 @@ func _refresh_shop_page(seat: Dictionary) -> void:
 		tag_label.text = "BANKED" if seat["banked"][slot] else ""
 		if sold:
 			cost_label.text = "SOLD"
-			_set_label_color(cost_label, MUTED)
+			_set_label_color(cost_label, PRICE_MUTED)
 		else:
 			var price_waves: int = seat["price_waves"][slot]
 			cost_label.text = str(Items.price(item, price_waves, player))
 			_set_label_color(cost_label,
-				RESOURCE_COLOR if Items.can_buy(player, item, price_waves) else TOO_EXPENSIVE)
+				PRICE_COLOR if Items.can_buy(player, item, price_waves) else PRICE_TOO_EXPENSIVE)
 
 	_refresh_tune_row(seat)
 	_refresh_melee_tune_row(seat)
@@ -979,22 +1015,21 @@ func _refresh_shop_page(seat: Dictionary) -> void:
 	seat["reroll_cost"].text = str(reroll_cost)
 	_set_label_color(seat["reroll_cost"],
 		RESOURCE_COLOR if player.resources >= reroll_cost else TOO_EXPENSIVE)
-	seat["reroll"].modulate.a = 0.4 if is_ready else 1.0
+	seat["reroll"].modulate = Color(0.45, 0.45, 0.45) if is_ready else Color.WHITE
 
 	var ready_label: Label = seat["names"][_ready_row(seat)]
 	ready_label.text = "READY!" if is_ready else "READY UP"
 	ready_label.add_theme_color_override("font_color", player.color if is_ready else Color.WHITE)
 
 	for i in seat["rows"].size():
-		var style: StyleBoxFlat = seat["rows"][i].get_theme_stylebox("panel")
+		var style: StyleBox = seat["rows"][i].get_theme_stylebox("panel")
 		var selected: bool = not is_ready and (i == seat["cursor"]
 			if seat["tab"] == Tab.SHOP else i == _ready_row(seat))
 		var banked: bool = i < seat["offer"].size() and seat["banked"][i]
-		style.bg_color = ROW_SELECTED_BG if selected else ROW_BG
 		if selected:
-			style.border_color = player.color
+			style.rim_color = player.color
 		else:
-			style.border_color = BANK_COLOR.darkened(0.3) if banked else ROW_BG
+			style.rim_color = BANK_COLOR.darkened(0.3) if banked else Color(1, 1, 1, 0)
 
 	var cursor: int = seat["cursor"]
 	var description: RichTextLabel = seat["description"]
@@ -1055,11 +1090,11 @@ func _show_tune_row(seat: Dictionary, slot: int, what: String, offer: Dictionary
 	_set_label_color(tag_label, TUNE_COLOR)
 	if offer["kind"] == "max":
 		cost_label.text = "MAX"
-		_set_label_color(cost_label, MUTED)
+		_set_label_color(cost_label, PRICE_MUTED)
 	else:
 		cost_label.text = str(offer["cost"])
 		_set_label_color(cost_label,
-			RESOURCE_COLOR if player.resources >= offer["cost"] else TOO_EXPENSIVE)
+			PRICE_COLOR if player.resources >= offer["cost"] else PRICE_TOO_EXPENSIVE)
 
 
 ## What the UPGRADE KIT row would do to the player's gun, stats beside the
@@ -1266,6 +1301,7 @@ func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiFonts.apply(label, font_size)
+	label.add_theme_font_override("font", FONT)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)

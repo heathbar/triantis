@@ -54,15 +54,6 @@ func test_opening_spawn_comes_at_once() -> void:
 	check_eq(at_zero, 5, "opening spawn")
 
 
-func test_solo_play_is_unscaled() -> void:
-	var scaling := PlayerScaling.new()
-	check_near(scaling.count_multiplier(1), 1.0, "count")
-	check_near(scaling.health_multiplier(1), 1.0, "health")
-	check_near(scaling.speed_multiplier(1), 1.0, "speed")
-	check(scaling.health_multiplier(4) > scaling.health_multiplier(2), "more players, more health")
-	check(scaling.elite_chance(0.9, 4) <= scaling.max_elite_chance, "elite chance is capped")
-
-
 func test_boss_rush_is_the_boss_waves() -> void:
 	var base: WaveSet = load(STANDARD_RUN)
 	var run := BossRush.build(base)

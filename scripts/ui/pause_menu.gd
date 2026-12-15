@@ -400,6 +400,7 @@ func _build_stats_page() -> Control:
 	ordered.sort_custom(func(a: Node, b: Node) -> bool: return a.player_index < b.player_index)
 	for player in ordered:
 		var card := PlayerStats.new()
+		card.font = UiFonts.BOLD  # as on the shop's STATS page
 		row.add_child(card)
 		_cards.append([player, card])
 	vbox.add_child(ButtonPrompts.label("{B} Resume", MUTED, 56, 10))

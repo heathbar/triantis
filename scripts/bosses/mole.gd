@@ -286,6 +286,7 @@ func boss_begin() -> void:
 	fire.z_index = -1
 	var rect := fire_area()
 	fire.setup(rect, hash([Global.run_seed, wave_index, "mole fire"]))
+	fire.set_outside(outer_floor())
 	add_child(fire)
 	add_to_group("grenade_landings")
 
@@ -302,6 +303,13 @@ func fire_area() -> Rect2:
 				all = all.merge(squad_map_shared(squad))
 			bounds = Rect2(to_local_pos(all.position), all.size)
 	return bounds
+
+
+## Floor beyond the fire's area that can be seen (our coordinates): ash
+## once the fire starts. None in the arena (the camera stops at the map's
+## edge).
+func outer_floor() -> Array[Rect2]:
+	return []
 
 
 ## Where its holes can be: the fire's area, less ARENA_INSET.

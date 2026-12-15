@@ -13,11 +13,11 @@ Every stat except Hearts is on a −100 to +100 scale, where 0 is average. Heart
 | Sniper | 3 | -20 | 0 | -10 | +40 | +30 | -60 | +10 | +10 | 0 | **0** |
 | Engineer | 4 | +15 | -15 | 0 | 0 | 0 | -20 | -10 | +20 | +40 | **+30** |
 | Breacher | 5 | +20 | +15 | 0 | 0 | 0 | -10 | +5 | -15 | -25 | **-10** |
-| Scout | 3 | -30 | +70 | +10 | 0 | 0 | -10 | 0 | +30 | +20 | **+90** |
+| Scout | 3 | -30 | +50 | +15 | 0 | +5 | -10 | 0 | +30 | 0 | **+60** |
 | Medic | 4 | +10 | +10 | 0 | 0 | 0 | -35 | 0 | +10 | +20 | **+15** |
 | Gunner | 3 | +10 | -10 | 0 | 0 | 0 | 0 | +10 | -25 | -30 | **-45** |
 | Tank | 6 | +40 | -20 | 0 | -15 | 0 | +15 | +20 | -20 | 0 | **+20** |
-| Duelist | 2 | +30 | +30 | +25 | +20 | -30 | +35 | 0 | -20 | -20 | **+70** |
+| Duelist | 3 | +30 | +20 | 0 | +10 | -30 | +35 | 0 | -20 | -20 | **+25** |
 
 The sandbox-only Custom class is left out: all its stats start at 0 with 4 hearts, and its screen sets them by hand.
 

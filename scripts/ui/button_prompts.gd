@@ -1,6 +1,7 @@
 extends RefCounted
 ## Controller button icons (res://assets/ui/controls/) inside menu text.
-## Write {A}, {B}, {X}, {Y}, {LB}, {RB}, {LT}, {LEFT}, {RIGHT}, {UP} or {DOWN} (D-pad) in a prompt and show it with label() /
+## Write {A}, {B}, {X}, {Y}, {LB}, {RB}, {LT}, {RT}, {LS} / {RS} (left / right
+## stick), {LEFT}, {RIGHT}, {UP} or {DOWN} (D-pad) in a prompt and show it with label() /
 ## set_text() (or put bbcode() into any RichTextLabel): each token becomes
 ## that button's icon, sized to the text. Other text is shown as-is.
 ##
@@ -14,6 +15,9 @@ const ICONS := {
 	"LB": "res://assets/ui/controls/Left_Bumper.svg",
 	"RB": "res://assets/ui/controls/Right_Bumper.svg",
 	"LT": "res://assets/ui/controls/Left_Trigger.svg",
+	"RT": "res://assets/ui/controls/Right_Trigger.svg",
+	"LS": "res://assets/ui/controls/Left_Stick.svg",
+	"RS": "res://assets/ui/controls/Right_Stick.svg",
 	"LEFT": "res://assets/ui/controls/DPad_Left.svg",
 	"RIGHT": "res://assets/ui/controls/DPad_Right.svg",
 	"UP": "res://assets/ui/controls/DPad_Up.svg",

@@ -126,6 +126,7 @@ func _add_line(parts: Array) -> void:
 		var label := Label.new()
 		label.text = part[0]
 		label.add_theme_font_size_override("font_size", FONT_SIZE)
+		label.add_theme_font_override("font", UiFonts.BOLD)  # reads better over the world
 		label.add_theme_color_override("font_color", part[1])
 		label.add_theme_color_override("font_outline_color", Color.BLACK)
 		label.add_theme_constant_override("outline_size", OUTLINE)

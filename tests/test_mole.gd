@@ -119,6 +119,27 @@ func test_the_mole_is_kept_out_of_the_fire() -> void:
 	fire.free()
 
 
+func test_the_floor_beyond_the_fire_is_burning_ash() -> void:
+	var fire := MoleFire.new()
+	fire.setup(Rect2(100, 0, 640, 360), 7)
+	# A lane mouth to the left, overlapping the grid a little; a wall's worth of
+	# floor above it.
+	var floor_rects: Array[Rect2] = [Rect2(0, 0, 150, 360), Rect2(100, -60, 640, 60)]
+	fire.set_outside(floor_rects)
+	for r in fire.outside:
+		check(not r.intersects(Rect2(100, 0, 640, 360)), "the grid is cut out of it")
+	var mouth := Vector2(50, 180)
+	check(not fire.burning_at(mouth), "not before the fire starts")
+	fire.start(0.0)
+	fire.now = 1.0
+	check(fire.burning_at(mouth) and fire.burning_at(Vector2(300, -30)), "burning once it has")
+	check(not fire.burning_at(Vector2(50, 400)), "off the floor isn't")
+	check(not fire.clear_at(mouth), "the Mole can't go there")
+	fire.put_out(2.0)
+	check(not fire.burning_at(mouth), "out with the rest")
+	fire.free()
+
+
 func test_earth_puts_it_out_for_a_while() -> void:
 	var fire := MoleFire.new()
 	fire.setup(Rect2(0, 0, 640, 360), 7)

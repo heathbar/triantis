@@ -170,6 +170,7 @@ func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	UiFonts.apply(label, font_size)
+	label.add_theme_font_override("font", UiFonts.BOLD)  # reads better over the world
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)
