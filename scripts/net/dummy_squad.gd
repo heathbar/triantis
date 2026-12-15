@@ -10,8 +10,9 @@ extends Node
 ## these as a child of Global, which:
 ##   - joins the game on this computer, and quits when the session ends
 ##     (the host leaves or stops),
-##   - joins one player on character select and readies up (pressing A on
-##     DEVICE, a controller that isn't there),
+##   - signs in a guest called PLAYER_NAME on DEVICE (a controller that
+##     isn't there), so it's joined on character select, and readies up there
+##     (pressing A on DEVICE),
 ## and the game does the rest for a dummy:
 ##   - the player (Player.dummy) stands still, can't be hurt, and walls and
 ##     enemies don't stop it, so the Campaign's tide pushes it along its lane
@@ -80,7 +81,8 @@ static func launch() -> int:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # the shop and summaries pause the game
-	Global.player_names[DEVICE] = PLAYER_NAME
+	# Signed in as a guest, so character select has it joined already.
+	Global.profiles.sign_in_guest(0, DEVICE, PLAYER_NAME)
 	Squads.session_ended.connect(_on_session_ended)
 	get_window().title = "Dummy squad"
 

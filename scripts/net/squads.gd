@@ -201,26 +201,22 @@ func all_squads_ready() -> bool:
 	return true
 
 
-## The name this game gives the host for its roster entry. Deliberately not
-## the computer's user name, which shouldn't go out on the LAN unasked.
+## The name this game gives the host for its roster entry: player 1's
+## profile name. Never the computer's user name, which shouldn't go out on
+## the LAN unasked.
 func local_name() -> String:
-	return "Player"
+	var slot := Global.profiles.player_one()
+	return Global.profiles.player_name(slot) if slot != -1 else "Player"
 
 
 # --- Hosting ----------------------------------------------------------------
 
-## Default game name, used until the host types their own (which is saved).
-func default_game_name() -> String:
-	return "Squads game"
+## The name joiners see in their list: "{player 1's profile name}'s Game".
+func hosted_game_name() -> String:
+	return "%s's Game" % local_name()
 
 
-## Trim a game name to something sensible to show in the join list.
-func clean_game_name(text: String) -> String:
-	text = text.strip_edges().left(MAX_NAME_LENGTH).strip_edges()
-	return text if not text.is_empty() else default_game_name()
-
-
-func host(name_for_game: String, mode_for_game: String, custom := {}) -> Error:
+func host(mode_for_game: String, custom := {}) -> Error:
 	if not is_supported():
 		return ERR_UNAVAILABLE
 	leave()
@@ -232,7 +228,7 @@ func host(name_for_game: String, mode_for_game: String, custom := {}) -> Error:
 	mode = Mode.HOST
 	_started = false
 	_session_id = "%x%x" % [Time.get_ticks_usec(), randi()]
-	game_name = clean_game_name(name_for_game)
+	game_name = hosted_game_name()
 	game_mode = mode_for_game
 	custom_settings = custom.duplicate(true)
 	roster = {1: _entry(0, local_name())}

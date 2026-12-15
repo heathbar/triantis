@@ -164,11 +164,6 @@ func _setup() -> void:
 			for i in 6:
 				_spawn_enemy(Vector2(200 + i * 28, BOTTOM_LANE.get_center().y + (i % 2) * 14 - 7),
 					"grunt", 99, 10.0, BOTTOM_LANE)
-		"parade":
-			var ids := ["soldier", "scavenger", "sniper", "engineer", "brawler", "scout",
-				"medic", "gunner", "tank", "duelist"]
-			for i in ids.size():
-				_add_player(ids[i], i, Vector2(-30 - i * 34, 80))
 
 
 func _process(delta: float) -> void:
@@ -186,7 +181,6 @@ func _process(delta: float) -> void:
 		"tide": _step_tide(delta)
 		"windows": _step_windows(delta)
 		"airstrike": _step_airstrike(delta)
-		"parade": _step_parade(delta)
 	_step_shots(delta)
 	_step_dots(delta)
 	for list in [_puffs, _pops]:
@@ -412,15 +406,6 @@ func _step_airstrike(delta: float) -> void:
 	if _t > 6.0:
 		p["node"].position = (pad + Vector2((_t - 6.0) * 30.0, 0)).round()
 		_aim(p, 0.0)
-
-
-## Every class walking past.
-func _step_parade(_delta: float) -> void:
-	for i in _players.size():
-		var p := _players[i]
-		var x := fmod(_t * 32.0 + i * 38.0, SIZE.x + 60.0) - 30.0
-		p["node"].position = Vector2(x, 76 + 18.0 * sin(_t * 1.5 + i * 0.9)).round()
-		_aim(p, 0.25 * cos(_t * 1.5 + i * 0.9))
 
 
 # --- Shared pieces ----------------------------------------------------------------

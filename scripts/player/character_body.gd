@@ -137,8 +137,10 @@ const HOT_GUN_COLOR := Color(1.0, 0.35, 0.25)
 ## tree; null when the player is used outside a game.
 var game: GameBase
 var player_index := 0
-## Name typed on character select ("" if none). See display_name().
+## The player's profile name ("" if none). See display_name().
 var player_name := ""
+## Their profile (Global.profiles), "" for a guest or NPC.
+var profile_id := ""
 var device := Global.KEYBOARD
 var color := Color.WHITE
 ## The look picked on character select (index into scripts/player/player_skins.gd).

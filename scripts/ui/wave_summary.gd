@@ -45,7 +45,7 @@ const COLUMNS := ["", "Kills", "Deaths", "Points", "Resources", "Hearts"]
 const FINAL_COLUMNS := ["Player", "Kills", "Deaths", "Resources", "Score"]
 ## Fixed column widths on the end-of-run table, so the numbers don't shift
 ## while they count and every squad's page lines up.
-## The Player column fits a full-length name (Global.MAX_NAME_LENGTH).
+## The Player column fits a full-length name (ProfileService.MAX_NAME_LENGTH).
 const FINAL_COLUMN_WIDTHS := [640, 220, 220, 320, 320]
 ## End-of-run page area height (fits the stats cards), so flipping between
 ## pages never moves the title.

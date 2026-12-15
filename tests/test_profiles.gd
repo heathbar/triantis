@@ -1,0 +1,279 @@
+extends "res://tests/test_case.gd"
+## Player profiles and sign-in (scripts/profiles/): the profile service, the
+## title screen's player bar (only player 1 drives the menus) and character
+## select joining signed-in players. Each test works on its own profiles file
+## and puts the real session back afterwards.
+
+const ProfileService := preload("res://scripts/profiles/profile_service.gd")
+const TEST_PATH := "user://test_profiles.cfg"
+const TITLE_SCENE := preload("res://scenenodethings/title_screen.tscn")
+const CHARACTER_SELECT_SCENE := preload("res://scenenodethings/character_select.tscn")
+const ProfilePicker := preload("res://scripts/profiles/profile_picker.gd")
+const ReconnectPrompt := preload("res://scripts/profiles/reconnect_prompt.gd")
+
+
+## Stands in for a Player in the reconnect prompt's test.
+class FakePlayer extends Node:
+	var bot: Node = null
+	var player_index := 0
+	var device := 0
+
+## The real session and file, kept while any of these tests is in the tree.
+## (The runner frees each test at the end of a frame, which can be in the
+## middle of the next one: only the last one out puts things back.)
+static var _saved_session: Array[Dictionary] = []
+static var _saved_path := ""
+static var _alive := 0
+
+
+func _enter_tree() -> void:
+	var profiles := Global.profiles
+	if _alive == 0:
+		_saved_session = profiles.session.duplicate(true)
+		_saved_path = profiles.save_path
+	_alive += 1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+	profiles.save_path = TEST_PATH
+	profiles.load_profiles()
+	for i in profiles.session.size():
+		profiles.session[i] = {}
+
+
+func _exit_tree() -> void:
+	_alive -= 1
+	if _alive > 0:
+		return
+	var profiles := Global.profiles
+	profiles.player_one_menus = false
+	profiles.menu_gate = Callable()
+	profiles.save_path = _saved_path
+	profiles.load_profiles()
+	for i in profiles.session.size():
+		profiles.session[i] = _saved_session[i]
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+
+
+func test_local_profiles_keep_their_data() -> void:
+	var profiles := Global.profiles
+	check_eq(profiles.name_problem("   "), "Type a name first", "blank names refused")
+	var sam := profiles.create_local_profile("  Sam  ")
+	check(sam != "", "made Sam")
+	check_eq(profiles.profile_name(sam), "Sam", "name tidied")
+	check(profiles.create_local_profile("sam") == "", "same name (any case) refused")
+	var long_id := profiles.create_local_profile("Bartholomew the Great")
+	check(long_id != "", "long names made")
+	check_eq(profiles.profile_name(long_id), "Bartholomew", "cut to the max length (and tidied)")
+	profiles.set_value(sam, "last_class", "sniper")
+	profiles.load_profiles()  # (from the file)
+	check_eq(str(profiles.get_value(sam, "last_class", "")), "sniper", "kept in the file")
+	check(profiles.rename_profile(sam, "Samwise"), "renamed")
+	check_eq(profiles.profile_name(sam), "Samwise", "new name")
+	check_eq(profiles.get_value("", "last_class", "none"), "none", "guests keep nothing")
+	check(profiles.delete_profile(sam), "deleted")
+	check(not profiles.has_profile(sam), "gone")
+
+
+func test_sign_in_and_out() -> void:
+	var profiles := Global.profiles
+	var sam := profiles.create_local_profile("Sam")
+	var kit := profiles.create_local_profile("Kit")
+	check_eq(profiles.player_one(), -1, "nobody signed in yet")
+	check(profiles.sign_in(1, 3, sam), "Sam on controller 3, slot 2")
+	check_eq(profiles.player_one(), 1, "the lowest slot is player 1")
+	check_eq(profiles.menu_device(), 3, "player 1's controller drives the menus")
+	check(not profiles.sign_in(2, 4, sam), "a profile signs in once")
+	check(not profiles.delete_profile(sam), "can't delete a signed-in profile")
+	check(profiles.sign_in(0, Global.KEYBOARD, kit), "Kit on the keyboard, slot 1")
+	check_eq(profiles.player_one(), 0, "Kit's player 1 now")
+	check(profiles.sign_in_guest(2, 5), "a guest")
+	check(profiles.sign_in_guest(3, 6), "another guest")
+	check_eq(profiles.player_name(2), "Guest", "first guest's name")
+	check_eq(profiles.player_name(3), "Guest 2", "second guest's name")
+	check(profiles.sign_in_guest(3, 3), "controller 3 again, as a guest")
+	check_eq(profiles.slot_of_profile(sam), -1, "one sign-in per controller: Sam's signed out")
+	profiles.sign_out(0)
+	check_eq(profiles.player_one(), 2, "next one up is player 1")
+	check(profiles.rename_profile(kit, "Kitty"), "rename while signed out")
+
+
+func test_disconnected_controller_waits_and_can_be_taken_over() -> void:
+	var profiles := Global.profiles
+	var sam := profiles.create_local_profile("Sam")
+	profiles.sign_in(0, 2, sam)
+	profiles._on_joy_connection_changed(2, false)
+	check(profiles.is_signed_in(sam), "still signed in")
+	check_eq(profiles.waiting_slot(), 0, "waiting for a controller")
+	profiles._on_joy_connection_changed(2, true)
+	check_eq(profiles.waiting_slot(), -1, "back")
+	profiles._on_joy_connection_changed(2, false)
+	profiles.reassign(0, 7)
+	check_eq(profiles.session[0]["device"], 7, "taken over by controller 7")
+	check(profiles.session[0]["connected"], "connected again")
+
+
+func test_campaign_unlock_goes_to_the_first_profile() -> void:
+	var profiles := Global.profiles
+	profiles.adopt_legacy("campaign_cleared", true)
+	var first := profiles.create_local_profile("First")
+	var second := profiles.create_local_profile("Second")
+	check(profiles.get_value(first, "campaign_cleared", false), "first profile inherits it")
+	check(not profiles.get_value(second, "campaign_cleared", false), "only the first")
+	profiles.adopt_legacy("campaign_cleared", true)
+	var third := profiles.create_local_profile("Third")
+	check(not profiles.get_value(third, "campaign_cleared", false), "given once")
+	profiles.sign_in(0, 0, second)
+	check(not profiles.anyone_has("campaign_cleared"), "Second hasn't cleared it")
+	profiles.sign_in(1, 1, first)
+	check(profiles.anyone_has("campaign_cleared"), "First has")
+	Global.players = [{"slot": 0, "profile": second}, {"slot": 1, "profile": ""}]
+	Global.mark_campaign_cleared()
+	check(profiles.get_value(second, "campaign_cleared", false), "winning the Campaign unlocks it")
+	Global.players = []
+
+
+func test_new_profile_typed_on_the_picker() -> void:
+	var profiles := Global.profiles
+	var picker := ProfilePicker.new()
+	add_child(picker)
+	picker.open(0, 4)
+	picker.press("accept")  # + New profile (the first row, with none made yet)
+	check(picker.is_typing(), "the keyboard's up")
+	picker.press("accept")  # A
+	picker.press("right")
+	picker.press("accept")  # b (lower case after the first letter)
+	picker.press("reroll")  # Y: done
+	check_eq(profiles.player_name(0), "Ab", "made Ab and signed in")
+	check_eq(profiles.session[0]["kind"], ProfileService.KIND_LOCAL, "a local profile")
+	# The same name again is refused, and the keyboard stays up.
+	picker.open(1, 5)
+	picker.press("accept")
+	for key in ["accept", "right", "accept", "reroll"]:
+		picker.press(key)
+	check(picker.is_typing(), "still typing")
+	check(not profiles.is_signed_in_slot(1), "not signed in")
+	picker.press("back")  # deletes the b
+	picker.press("back")  # deletes the A
+	picker.press("back")  # nothing left: back to the list
+	check(not picker.is_typing(), "back to the list")
+	picker.queue_free()
+
+
+func test_only_player_one_drives_the_title_menus() -> void:
+	var profiles := Global.profiles
+	# (A frame for the earlier tests' nodes to go, and the profile gate to
+	# move in front of this one.)
+	await get_tree().process_frame
+	var title := TITLE_SCENE.instantiate()
+	add_child(title)
+	await get_tree().process_frame
+	check(title.player_bar.waiting_to_start(), "nobody signed in: press A to start")
+	check(not title.new_local_game_button.visible, "no menu buttons yet")
+	check(title.start_prompt.visible, "start prompt shown")
+	# Controller 0 presses A: its profile picker opens.
+	_press(0, JOY_BUTTON_A)
+	check(not title.player_bar.waiting_to_start(), "choosing a profile")
+	check(not title.new_local_game_button.visible, "still no menu buttons while choosing")
+	# Down to "Play as guest" (after "+ New profile"), A.
+	_press(0, JOY_BUTTON_DPAD_DOWN)
+	_press(0, JOY_BUTTON_A)
+	check_eq(profiles.menu_device(), 0, "controller 0 is player 1")
+	check_eq(profiles.player_name(0), "Guest", "as a guest")
+	check(title.new_local_game_button.visible, "menu buttons back")
+	# (Containers lay the shown buttons out over the next frames; focus can't
+	# move between them till then.)
+	for i in 3:
+		await get_tree().process_frame
+	var focus := get_viewport().gui_get_focus_owner()
+	check(focus == title.new_local_game_button, "first button focused")
+	# Controller 1 can't move the menu...
+	_press(1, JOY_BUTTON_DPAD_DOWN)
+	check(get_viewport().gui_get_focus_owner() == focus, "player 2's D-pad doesn't move the menu")
+	# ...but player 1 can.
+	_press(0, JOY_BUTTON_DPAD_DOWN)
+	check(get_viewport().gui_get_focus_owner() != focus, "player 1's D-pad does")
+	# Controller 1 joins with A: a picker in the next card; B backs out.
+	_press(1, JOY_BUTTON_A)
+	check(title.player_bar._picking_slot(1) == 1, "controller 1 choosing in card 2")
+	_press(1, JOY_BUTTON_B)
+	check_eq(title.player_bar._picking_slot(1), -1, "backed out")
+	check(not profiles.is_signed_in_slot(1), "not signed in")
+	# Player 1 signs out (Y, then up from "+ New profile" wraps round to the
+	# last row, Sign out): back to "press A".
+	_press(0, JOY_BUTTON_Y)
+	_press(0, JOY_BUTTON_DPAD_UP)
+	_press(0, JOY_BUTTON_A)
+	check_eq(profiles.player_one(), -1, "signed out")
+	check(title.player_bar.waiting_to_start(), "press A to start again")
+	title.queue_free()
+
+
+func test_character_select_joins_signed_in_players() -> void:
+	var profiles := Global.profiles
+	var sam := profiles.create_local_profile("Sam")
+	profiles.set_value(sam, "last_class", "sniper")
+	profiles.set_value(sam, "last_skin", 1)
+	profiles.sign_in(1, 0, sam)
+	await get_tree().process_frame  # (the earlier tests' nodes go)
+	var select := CHARACTER_SELECT_SCENE.instantiate()
+	add_child(select)
+	check(select.slots[0].is_empty(), "nobody in slot 1")
+	check(not select.slots[1].is_empty(), "Sam joined in slot 2")
+	check_eq(Global.CHARACTERS[select.slots[1]["character"]]["class"], "sniper", "as the class Sam last played")
+	check_eq(select.slots[1]["skin"], 1, "and skin")
+	check_eq(select._slot_name(1), "Sam", "with Sam's name")
+	# Controller 2 isn't signed in: A opens the picker in a free card.
+	_press(2, JOY_BUTTON_A)
+	check(select.slots[0].get("picking", false), "choosing a profile in card 1")
+	check_eq(profiles.free_slot(), 0, "not signed in yet")
+	_press(2, JOY_BUTTON_DPAD_DOWN)  # + New profile -> Play as guest
+	_press(2, JOY_BUTTON_A)
+	check(not select.slots[0]["picking"], "chosen")
+	check(profiles.is_guest(0), "signed in as a guest")
+	# Sam's controller disconnects: the card waits instead of emptying.
+	select._on_joy_connection_changed(0, false)
+	profiles._on_joy_connection_changed(0, false)
+	check(not select.slots[1].is_empty(), "Sam's card stays")
+	check(not select._connected(1), "waiting for the controller")
+	# Controller 3 takes Sam over.
+	_press(3, JOY_BUTTON_A)
+	check_eq(select.slots[1]["device"], 3, "controller 3 is Sam now")
+	check(select._connected(1), "connected")
+	select.queue_free()
+	# Finish loading the game scene it started in the background, so quitting
+	# mid-load doesn't spill errors.
+	ResourceLoader.load_threaded_get(Global.game_scene())
+
+
+func test_game_stops_for_a_disconnected_controller() -> void:
+	var profiles := Global.profiles
+	var sam := profiles.create_local_profile("Sam")
+	profiles.sign_in(0, 3, sam)
+	var player := FakePlayer.new()
+	player.player_index = 0
+	player.device = 3
+	add_child(player)
+	var prompt := ReconnectPrompt.new()
+	prompt.players = [player]
+	add_child(prompt)
+	check(not prompt._root.visible, "nothing to say yet")
+	profiles._on_joy_connection_changed(3, false)
+	check(prompt._root.visible, "asks for the controller")
+	check(get_tree().paused, "game paused")
+	_press(3, JOY_BUTTON_A)  # (not connected: ignored)
+	_press(6, JOY_BUTTON_A)  # another controller takes over
+	check_eq(player.device, 6, "the player's on controller 6 now")
+	check_eq(profiles.session[0]["device"], 6, "and so is the sign-in")
+	check(not prompt._root.visible, "gone")
+	check(not get_tree().paused, "game going again")
+	get_tree().paused = false
+	prompt.queue_free()
+	player.queue_free()
+
+
+func _press(device: int, button: JoyButton) -> void:
+	for down in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.device = device
+		event.button_index = button
+		event.pressed = down
+		get_viewport().push_input(event)

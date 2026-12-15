@@ -43,9 +43,10 @@ func _process(delta: float) -> void:
 	get_viewport().push_input(event)
 
 
-## Up or down held on any controller's D-pad or left stick.
+## Up or down held on a controller's D-pad or left stick: any controller's,
+## or only player 1's on the title screen (ProfileService.menu_joypads).
 func _held_dir() -> int:
-	for device in Input.get_connected_joypads():
+	for device: int in Global.profiles.menu_joypads():
 		if Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_UP):
 			return -1
 		if Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_DOWN):

@@ -17,6 +17,7 @@ extends Node2D
 const PLAYER_SCENE := preload("res://scenenodethings/player.tscn")
 const PlayerBot := preload("res://scripts/player/player_bot.gd")
 const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
+const ReconnectPrompt := preload("res://scripts/profiles/reconnect_prompt.gd")
 const PlayerStats := preload("res://scripts/ui/player_stats.gd")
 const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
 const HighScores := preload("res://scripts/high_scores.gd")
@@ -266,6 +267,7 @@ func _spawn_players(bounds: Rect2) -> void:
 		player.move_bounds = bounds
 		player.player_index = p["slot"]
 		player.player_name = p.get("name", "")
+		player.profile_id = p.get("profile", "")
 		player.device = p["device"]
 		player.dummy = Global.dummy_squad
 		if p.get("bot", false):
@@ -349,14 +351,19 @@ func _on_equipment_used(deployed: Node) -> void:
 		link.share_equipment(deployed)
 
 
-## Adds the pause menu, with every player's stats card. Call once the players
-## are spawned.
+## Adds the pause menu, with every player's stats card, and the "controller
+## disconnected" stop (scripts/profiles/reconnect_prompt.gd). Call once the
+## players are spawned.
 func _add_pause_menu(boss_test := false) -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.squads_game = squads_game
 	pause_menu.boss_test = boss_test
 	pause_menu.players = all_players
 	add_child(pause_menu)
+	var reconnect := ReconnectPrompt.new()
+	reconnect.squads_game = squads_game
+	reconnect.players = all_players
+	add_child(reconnect)
 
 
 ## Running the scene straight from the editor: the keyboard and every
@@ -614,6 +621,7 @@ func _record_high_scores() -> Dictionary:
 			continue
 		entries.append({
 			"name": player.display_name(),
+			"profile": player.profile_id,
 			"points": player.points,
 			"class": player.class_id,
 			"skin": player.skin,

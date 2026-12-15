@@ -15,9 +15,15 @@ var _ran := false
 
 
 func _process(_delta: float) -> bool:
-	if _ran:
-		return false
-	_ran = true
+	if not _ran:
+		_ran = true
+		# Not awaited: a test that waits (await process_frame) would make this
+		# function return early with something truthy, which ends the run.
+		_run_all()
+	return false
+
+
+func _run_all() -> void:
 	var only := OS.get_cmdline_user_args()
 	var failed := 0
 	var passed := 0
@@ -49,4 +55,3 @@ func _process(_delta: float) -> bool:
 			test.queue_free()
 	print("%d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
-	return false

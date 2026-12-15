@@ -11,15 +11,9 @@ extends Control
 @onready var settings_menu: Control = %SettingsMenu
 @onready var squads_menu: Control = %SquadsMenu
 @onready var join_menu: Control = %JoinMenu
-@onready var host_menu: Control = %HostMenu
-@onready var game_name_edit: LineEdit = %GameNameEdit
-@onready var host_status: Label = %HostStatus
-@onready var start_hosting_button: Button = %StartHostingButton
-@onready var host_back_button: Button = %HostBackButton
 @onready var new_local_game_button: Button = %NewLocalGameButton
 @onready var new_squads_game_button: Button = %NewSquadsGameButton
 @onready var settings_button: Button = %SettingsButton
-@onready var controls_button: Button = %ControlsButton
 @onready var quit_button: Button = %QuitButton
 @onready var volume_slider: HSlider = %VolumeSlider
 @onready var volume_value: Label = %VolumeValue
@@ -67,13 +61,25 @@ const MenuDecals := preload("res://scripts/ui/menu_decals.gd")
 const BossTestMenu := preload("res://scripts/ui/boss_test_menu.gd")
 ## Custom game setup (number of waves, enemies, objectives), built in code.
 var custom_menu: CustomGameMenu
-const ControlsMenu := preload("res://scripts/ui/controls_menu.gd")
-## Controller diagram with what each button does, built in code.
-var controls_menu: ControlsMenu
 const TutorialMenu := preload("res://scripts/ui/tutorial_menu.gd")
 const Version := preload("res://scripts/version.gd")
+const PlayerBar := preload("res://scripts/profiles/player_bar.gd")
+const ProfileManager := preload("res://scripts/profiles/profile_manager.gd")
+const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
+const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
+## Who's signed in, across the top (scripts/profiles/player_bar.gd). Only
+## player 1 drives these menus; the bar takes everyone else's input.
+var player_bar: PlayerBar
+## "Press A to start", in place of the main menu's buttons while nobody's
+## signed in.
+var start_prompt: RichTextLabel
+## The main menu's buttons, and whether each is shown once someone's signed
+## in (some never are: Exit on the web...).
+var _menu_buttons := {}
+## Settings > Profiles: rename and delete local profiles.
+var profiles_button: Button
 ## The how-to-play slide show, built in code; its main menu button is a copy
-## of Controls (_add_tutorial_button).
+## of Settings (_add_tutorial_button).
 var tutorial_menu: TutorialMenu
 var tutorial_button: Button
 
@@ -112,10 +118,6 @@ func _ready() -> void:
 	fullscreen_check.toggled.connect(_on_fullscreen_toggled)
 	back_button.pressed.connect(_close_settings)
 	host_button.pressed.connect(_open_play_menu.bind(ModeFor.HOST))
-	start_hosting_button.pressed.connect(_start_hosting)
-	game_name_edit.text_submitted.connect(func(_text): _start_hosting())
-	game_name_edit.max_length = Squads.MAX_NAME_LENGTH
-	host_back_button.pressed.connect(_close_host_menu)
 	join_button.pressed.connect(_open_join_menu)
 	squads_back_button.pressed.connect(_close_squads_menu)
 	join_back_button.pressed.connect(_close_join_menu)
@@ -133,6 +135,7 @@ func _ready() -> void:
 	arena_button.pressed.connect(_open_mode_menu)
 	play_back_button.pressed.connect(_close_play_menu)
 	_add_siege_button()
+	_add_profiles_button()
 	_add_version_label()
 
 	custom_menu = CustomGameMenu.new()
@@ -144,13 +147,6 @@ func _ready() -> void:
 	custom_menu.boss_test_requested.connect(_open_boss_test_menu)
 	strip.add_child(custom_menu)
 
-	controls_button.pressed.connect(_open_controls)
-	controls_menu = ControlsMenu.new()
-	controls_menu.name = "ControlsMenu"
-	controls_menu.build(mode_menu.get_node("Panel").get_theme_stylebox("panel"), ACCENT)
-	controls_menu.closed.connect(_close_controls)
-	strip.add_child(controls_menu)
-
 	_add_tutorial_button()
 	tutorial_menu = TutorialMenu.new()
 	tutorial_menu.name = "TutorialMenu"
@@ -158,8 +154,8 @@ func _ready() -> void:
 	tutorial_menu.closed.connect(_close_tutorial)
 	strip.add_child(tutorial_menu)
 
-	_pages = [main_menu, settings_menu, squads_menu, join_menu, host_menu, play_menu,
-		mode_menu, custom_menu, controls_menu, tutorial_menu]
+	_pages = [main_menu, settings_menu, squads_menu, join_menu, play_menu,
+		mode_menu, custom_menu, tutorial_menu]
 	for page in _pages:
 		# Placed by _layout(), not stretched over the screen.
 		page.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -178,16 +174,23 @@ func _ready() -> void:
 	# which browsers don't allow (see Squads.is_supported()).
 	quit_button.visible = not OS.has_feature("web")
 	new_squads_game_button.visible = Squads.is_supported()
+	_add_player_bar()
 
 	# Back from a squads game that ended (host left, etc.): say why.
-	if not Squads.notice.is_empty():
+	if not Squads.notice.is_empty() and not player_bar.waiting_to_start():
 		_reset_to([main_menu, squads_menu])
 		_set_squads_status(Squads.notice)
 		Squads.notice = ""
 		host_button.grab_focus()
 	else:
+		Squads.notice = ""
 		_reset_to([main_menu])
-		new_local_game_button.grab_focus()
+		_apply_start_prompt()
+
+
+func _exit_tree() -> void:
+	Global.profiles.player_one_menus = false
+	Global.profiles.menu_gate = Callable()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -196,8 +199,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var current := _current()
 		if current == settings_menu:
 			_close_settings()
-		elif current == controls_menu:
-			_close_controls()
 		elif current == tutorial_menu:
 			_close_tutorial()
 		elif current == custom_menu:
@@ -208,8 +209,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_play_menu()
 		elif current == join_menu:
 			_close_join_menu()
-		elif current == host_menu:
-			_close_host_menu()
 		elif current == squads_menu:
 			_close_squads_menu()
 		else:
@@ -219,7 +218,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# If focus was lost (e.g. mouse clicked the background), let a controller or
 	# keyboard press re-focus the menu so A / Enter keeps working.
-	if get_viewport().gui_get_focus_owner() == null:
+	if get_viewport().gui_get_focus_owner() == null and _default_focus() != null:
 		for action in ["ui_accept", "ui_up", "ui_down", "ui_left", "ui_right"]:
 			if event.is_action_pressed(action):
 				_default_focus().grab_focus()
@@ -238,10 +237,10 @@ func _focus_on_hover(control: Control) -> void:
 
 func _default_focus() -> Control:
 	var current := _current()
+	if _menus_locked():
+		return null
 	if current == settings_menu:
 		return volume_slider
-	if current == controls_menu:
-		return controls_menu.back_button
 	if current == tutorial_menu:
 		return tutorial_menu.next_button
 	if current == custom_menu:
@@ -257,8 +256,6 @@ func _default_focus() -> Control:
 		return campaign_button
 	if current == join_menu:
 		return host_list.get_child(0) if host_list.get_child_count() > 0 else address_edit
-	if current == host_menu:
-		return game_name_edit
 	if current == squads_menu:
 		return host_button
 	return new_local_game_button
@@ -413,7 +410,7 @@ func _close_mode_menu() -> void:
 func _choose_mode(mode: String) -> void:
 	Global.game_mode = mode
 	if _mode_for == ModeFor.HOST:
-		_open_host_menu()
+		_start_hosting()
 	else:
 		Global.go_to_character_select()
 
@@ -478,34 +475,13 @@ func _close_squads_menu() -> void:
 	new_squads_game_button.grab_focus()
 
 
-func _open_host_menu() -> void:
-	game_name_edit.text = Global.squads_game_name if not Global.squads_game_name.is_empty() \
-		else Squads.default_game_name()
-	host_status.hide()
-	_push(host_menu)
-	# Start typing straight away; Enter hosts, Down reaches the buttons.
-	game_name_edit.grab_focus()
-	game_name_edit.select_all()
-	game_name_edit.edit()
-
-
-func _close_host_menu() -> void:
-	# Back to the play or arena menu, or the custom settings just chosen.
-	_pop()
-	_default_focus().grab_focus()
-
-
+## Host straight away. Joiners see the game as "{player 1's profile}'s Game".
 func _start_hosting() -> void:
-	var game_name := Squads.clean_game_name(game_name_edit.text)
 	var custom := Global.custom_settings if Global.game_mode == Global.MODE_CUSTOM else {}
-	var err := Squads.host(game_name, Global.game_mode, custom)
+	var err := Squads.host(Global.game_mode, custom)
 	if err != OK:
-		host_status.text = "Couldn't host a game (%s). Is another game already hosting on this computer?" % error_string(err)
-		host_status.show()
-		start_hosting_button.grab_focus()
+		_return_to_squads_menu("Couldn't host a game (%s). Is another game already hosting on this computer?" % error_string(err))
 		return
-	Global.squads_game_name = game_name
-	Global.save_settings()
 	Global.go_to_character_select()
 
 
@@ -642,10 +618,93 @@ func _on_session_ended(reason: String) -> void:
 		_return_to_squads_menu(reason)
 
 
+# --- Players and profiles -----------------------------------------------------
+
+## The player bar over the menus (it stays put while they pan), taking every
+## input event first so only player 1 drives the menus.
+func _add_player_bar() -> void:
+	player_bar = PlayerBar.new()
+	player_bar.name = "PlayerBar"
+	add_child(player_bar)
+	player_bar.player_one_changed.connect(_on_player_one_changed)
+	Global.profiles.player_one_menus = true
+	Global.profiles.menu_gate = player_bar.gate
+	# "Press A to start", where the buttons go.
+	var box := new_local_game_button.get_parent()
+	for child in box.get_children():
+		if child is Button:
+			_menu_buttons[child] = child.visible
+	start_prompt = ButtonPrompts.label("Press {A} to start", Color(1, 0.94, 0.8), 72, 10)
+	start_prompt.add_theme_font_override("normal_font", UiFonts.BOLD)
+	StonePanelStyle.back_hint(start_prompt, 60, 24)
+	box.add_child(start_prompt)
+	box.move_child(start_prompt, new_local_game_button.get_index())
+
+
+## True until player 1 has signed in: no menus to drive yet.
+func _menus_locked() -> bool:
+	return player_bar.waiting_to_start() or Global.profiles.player_one() == -1
+
+
+## Nobody's signed in: the main menu just asks someone to press A (and the
+## player bar waits for it; then for them to choose a profile). Otherwise its
+## buttons are back, focused.
+func _apply_start_prompt() -> void:
+	var waiting := _menus_locked()
+	start_prompt.visible = waiting
+	ButtonPrompts.set_text(start_prompt, "Press {A} to start" if player_bar.waiting_to_start()
+		else "Choose a profile")
+	for button: Button in _menu_buttons:
+		button.visible = _menu_buttons[button] and not waiting
+	if waiting:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus:
+			focus.release_focus()
+	elif get_viewport().gui_get_focus_owner() == null:
+		_default_focus().grab_focus()
+
+
+func _on_player_one_changed() -> void:
+	if _menus_locked():
+		# Everyone signed out: back to the start.
+		if join_menu in _stack:
+			_join_attempt += 1
+			Squads.leave()
+			_connecting_to = ""
+		if tutorial_menu in _stack:
+			tutorial_menu.close()
+		for child in get_children():
+			if child.get_script() in [BossTestMenu, ProfileManager]:
+				child.queue_free()
+		if _stack.size() > 1:
+			_reset_to([main_menu])
+	_apply_start_prompt()
+
+
+## "Profiles" on the settings page, above Back: a copy of the Back button,
+## made here so the scene file stays as it is.
+func _add_profiles_button() -> void:
+	profiles_button = back_button.duplicate(Node.DUPLICATE_GROUPS) as Button
+	profiles_button.unique_name_in_owner = false
+	profiles_button.name = "ProfilesButton"
+	profiles_button.text = "Profiles"
+	var box := back_button.get_parent()
+	box.add_child(profiles_button)
+	box.move_child(profiles_button, back_button.get_index())
+	profiles_button.pressed.connect(_open_profile_manager)
+
+
+## Rename and delete local profiles, over the settings page.
+func _open_profile_manager() -> void:
+	var manager := ProfileManager.new()
+	manager.closed.connect(func() -> void:
+		if is_instance_valid(profiles_button):
+			profiles_button.grab_focus())
+	add_child(manager)
+
+
 # --- Tutorial ---------------------------------------------------------------
 
-## "Tutorial" on the main menu, just above Controls: a copy of the Controls
-## button, made here so the scene file stays as it is.
 ## The game's version (scripts/version.gd) in the bottom-right corner, over
 ## the strip so it stays put while the menus pan.
 func _add_version_label() -> void:
@@ -654,14 +713,16 @@ func _add_version_label() -> void:
 	Version.place_label(label)
 
 
+## "Tutorial" on the main menu, just above Settings: a copy of the Settings
+## button, made here so the scene file stays as it is.
 func _add_tutorial_button() -> void:
-	tutorial_button = controls_button.duplicate(Node.DUPLICATE_GROUPS) as Button
+	tutorial_button = settings_button.duplicate(Node.DUPLICATE_GROUPS) as Button
 	tutorial_button.unique_name_in_owner = false
 	tutorial_button.name = "TutorialButton"
 	tutorial_button.text = "Tutorial"
-	var box := controls_button.get_parent()
+	var box := settings_button.get_parent()
 	box.add_child(tutorial_button)
-	box.move_child(tutorial_button, controls_button.get_index())
+	box.move_child(tutorial_button, settings_button.get_index())
 	tutorial_button.pressed.connect(_open_tutorial)
 
 
@@ -674,18 +735,6 @@ func _close_tutorial() -> void:
 	tutorial_menu.close()
 	_pop()
 	tutorial_button.grab_focus()
-
-
-# --- Controls ---------------------------------------------------------------
-
-func _open_controls() -> void:
-	_push(controls_menu)
-	controls_menu.open()
-
-
-func _close_controls() -> void:
-	_pop()
-	controls_button.grab_focus()
 
 
 # --- Settings ---------------------------------------------------------------

@@ -72,13 +72,6 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "New Squads Game"
 
-[node name="ControlsButton" type="Button" parent="Strip/MainMenu/VBox" unique_id=221015837]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(960, 140)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Controls"
-
 [node name="SettingsButton" type="Button" parent="Strip/MainMenu/VBox" unique_id=1262018688]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(960, 140)
@@ -318,66 +311,6 @@ layout_mode = 2
 text = "Join"
 
 [node name="JoinBackButton" type="Button" parent="Strip/JoinMenu/Panel/VBox" unique_id=1520702275]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(600, 140)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Back"
-
-[node name="HostMenu" type="CenterContainer" parent="Strip" unique_id=1118103664]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-
-[node name="Panel" type="PanelContainer" parent="Strip/HostMenu" unique_id=1513648250]
-custom_minimum_size = Vector2(1400, 0)
-layout_mode = 2
-
-[node name="VBox" type="VBoxContainer" parent="Strip/HostMenu/Panel" unique_id=1437743897]
-layout_mode = 2
-theme_override_constants/separation = 48
-
-[node name="Heading" type="Label" parent="Strip/HostMenu/Panel/VBox" unique_id=2095642978]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
-theme_override_fonts/font = ExtResource("9_bold")
-theme_override_font_sizes/font_size = 120
-text = "Host a Squads Game"
-horizontal_alignment = 1
-
-[node name="NameLabel" type="Label" parent="Strip/HostMenu/Panel/VBox" unique_id=823845855]
-layout_mode = 2
-theme_override_font_sizes/font_size = 56
-text = "Game name (shown to players on your network)"
-horizontal_alignment = 1
-
-[node name="GameNameEdit" type="LineEdit" parent="Strip/HostMenu/Panel/VBox" unique_id=586300810]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(1100, 140)
-layout_mode = 2
-size_flags_horizontal = 4
-theme_override_font_sizes/font_size = 64
-max_length = 32
-select_all_on_focus = true
-
-[node name="HostStatus" type="Label" parent="Strip/HostMenu/Panel/VBox" unique_id=1231964042]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(1200, 0)
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.6, 0.5, 1)
-theme_override_font_sizes/font_size = 48
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="StartHostingButton" type="Button" parent="Strip/HostMenu/Panel/VBox" unique_id=1967614771]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(800, 140)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Host Game"
-
-[node name="HostBackButton" type="Button" parent="Strip/HostMenu/Panel/VBox" unique_id=362879963]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(600, 140)
 layout_mode = 2

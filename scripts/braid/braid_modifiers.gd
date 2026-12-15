@@ -2,8 +2,9 @@ extends RefCounted
 ## Campaign modifiers: optional rules that make a Campaign (Braid) run harder
 ## for a higher score, picked on the modifiers page
 ## (scripts/ui/modifiers_menu.gd) after character select. The page only
-## shows once this machine has won the Campaign (Global.campaign_cleared),
-## or while Global.sandbox_enabled() (testing). None are on by default.
+## shows once a signed-in player's profile has won the Campaign
+## (Global.mark_campaign_cleared), or while Global.sandbox_enabled()
+## (testing). None are on by default.
 ##
 ## The picks are Global.campaign_modifiers (kept for the session, not saved);
 ## in a Squads game the host's picks go to everyone as the game starts
@@ -104,4 +105,4 @@ static func names(ids: Array) -> String:
 
 ## Whether character select shows the modifiers page before a Campaign run.
 static func page_unlocked() -> bool:
-	return Global.campaign_cleared or Global.sandbox_enabled()
+	return Global.profiles.anyone_has("campaign_cleared") or Global.sandbox_enabled()

@@ -27,7 +27,7 @@ const ROW_FONT := 72
 const SKIN_SIZE := Vector2(84, 84)
 const COLUMNS := ["#", "", "Player", "Class", "Points", ""]
 ## Fixed widths so the table doesn't change shape with its contents. The
-## Player column fits a full-length name (Global.MAX_NAME_LENGTH).
+## Player column fits a full-length name (ProfileService.MAX_NAME_LENGTH).
 const COLUMN_WIDTHS := [110, 84, 600, 340, 280, 160]
 
 ## True: only B / Escape continues. Set before show_table().

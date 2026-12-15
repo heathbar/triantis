@@ -48,46 +48,42 @@ const CARD_TIME := 1.6
 ## "shop_tools" / "mods"), and lines of text ({A} etc. become button icons).
 var _slides := [
 	{"title": "Pick a Class", "picture": "classes", "lines": [
-		"On character select {LB}{RB} picks your class and {UP}{DOWN} your skin (just a look).",
+		"On character select {LB}{RB} picks your class and {LT}{RT} your skin.",
 		"Your class's gun and melee weapon stay with you all run: the shop upgrades them but never swaps them. Equipment and stats can change: buy new equipment and stat items to cover weak spots."]},
 	{"title": "Move", "picture": "move", "lines": [
-		"{LS} moves you (W A S D on the keyboard).",
+		"{LS} moves you.",
 		"Touching an enemy costs half a heart, and big enemies take a whole one. Keep moving and keep your distance."]},
 	{"title": "Shoot and Swing", "picture": "shoot", "lines": [
-		"Push {RS} the way you want to shoot: you keep firing while you hold it (keyboard: hold the left mouse button to fire at the pointer).",
-		"{RT} swings your melee weapon (Space or right mouse) at enemies that get close. You can't shoot while you swing."]},
+		"Push {RS} the direction you want to shoot: you keep firing while you hold it.",
+		"{RT} swings your melee weapon at enemies that get close. You can't shoot while you swing."]},
 	{"title": "Collect Resources", "picture": "resources", "lines": [
 		"Enemies drop blue resources. Get near them and they fly to you; spend them in the shop.",
 		"Harvesting makes your pull reach further. Your squad mates often get a copy of what you pick up."]},
 	{"title": "Equipment", "picture": "equipment", "lines": [
-		"{LT} uses your equipment (F on the keyboard): a turret, a mine, a shield, a healing bubble...",
+		"{LT} uses your equipment: a turret, a mine, a shield, a healing bubble...",
 		"Then it recharges. The disc by your hearts fills up clockwise, and the wrench comes back when it's ready.",
-		"Engineering makes equipment recharge faster, last longer and hit harder."]},
+		"Engineering upgrades make equipment recharge faster, last longer and hit harder."]},
 	{"title": "The Shop: Upgrade Your Weapons", "picture": "shop_kits", "lines": [
 		"Between waves everyone shops at once, each with their own controller. {A} buys.",
 		"Enemies get tougher every wave, so keep buying Upgrade Kits. A fully upgraded weapon is promoted to the next tier: Scrap, Solid, Legit, Legendary, Mythic."]},
 	{"title": "The Shop: Re-roll, Bank, Stats", "picture": "shop_tools", "lines": [
-		"{Y} re-rolls the items for new ones (the price doubles each time, that wave). {X} banks an item to keep it for the next shop.",
+		"{Y} re-rolls the items for new ones. {X} banks an item to keep it for the next shop.",
 		"{LB}{RB} opens your STATS tab. Pick READY UP (or press Start) when you're done: the shop closes after %d seconds anyway." % int(Shop.SHOP_TIME)]},
 	{"title": "Revive Fallen Teammates", "picture": "revive", "lines": [
-		"Stand over a knocked-out player and hold {X} (E on the keyboard) until the ring fills: they're back with one full heart.",
-		"It works on other squads' players too, but not through walls or windows. If your whole squad goes down, the run is over (in a Squads game, until the wave ends)."]},
+		"Stand over a knocked-out player and hold {X} until the ring fills: they're back with one full heart.",
+		"It works on other squads' players too, but not through walls or windows."]},
 	{"title": "The Tide", "picture": "tide", "lines": [
 		"In the Campaign your squad fights its way along a lane while the tide rolls in behind you.",
 		"It hurts for as long as you touch it, and it swallows the enemies and resources it reaches. Keep moving forward."]},
 	{"title": "Windows and Turrets", "picture": "windows", "lines": [
-		"Lanes run side by side, and the walls between them have windows. Shots fly through the glass, so you can help the squad next door.",
+		"Lanes run side by side, and the walls between them have windows. Shots fly through the fences, so you can help the squad next door.",
 		"Gun ports hold turrets: {X} gets on, {RS} aims across the next lane, {X} or {B} gets off. They never run out of ammo."]},
 	{"title": "Airstrike Pads", "picture": "airstrike", "lines": [
-		"Stand on the glowing pad beside a window and hold {X}: an airstrike carpets the lane on the other side.",
+		"Stand on the glowing pad beside a wall and hold {X}: an airstrike carpets the lane on the other side.",
 		"Then the pad needs %d seconds to recharge." % int(BraidTuning.FAVOUR_RECHARGE)]},
 	{"title": "Bosses and Class Mods", "picture": "mods", "lines": [
-		"A boss comes every 5th wave in the Arena, and at the end of every act in the Campaign. Crowned elites hit for a whole heart.",
+		"A boss comes every 5th wave in the Arena, and at the end of every act in the Campaign.",
 		"After each boss, pick a Class Mod card. It changes how your weapon works, and picking a branch again takes it up to stage 3. {X} shows a card's stages."]},
-	{"title": "Good to Know", "picture": "parade", "lines": [
-		"Start pauses the game; the pause menu's STATS page shows everyone's stats.",
-		"Arena: survive each wave until the clock runs out. Every 4th wave has an objective, explained when it comes up.",
-		"Controls, on the title screen, shows every button. Good luck!"]},
 ]
 
 var back_button: Button

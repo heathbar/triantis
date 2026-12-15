@@ -59,6 +59,7 @@ const SFX_BUS := &"SFX"
 
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const DummySquad := preload("res://scripts/net/dummy_squad.gd")
+const ProfileService := preload("res://scripts/profiles/profile_service.gd")
 
 ## Device id used for the keyboard player (joypad ids are always >= 0).
 const KEYBOARD := -1
@@ -110,18 +111,17 @@ const MODE_SIEGE := "siege"
 
 ## Players chosen on the character select screen.
 ## Each entry: {"slot": int (0-3), "device": int, "character": int,
-## "skin": int, "name": String ("" = none)}
+## "skin": int, "name": String (their profile's; "" = none), "profile":
+## String (profile id, "" for a guest or NPC: see `profiles`), "bot": bool}
 var players: Array[Dictionary] = []
 ## The players of the last game started (as `players`), so character select
-## can put them back where they were (same slot, controller, class, skin and
-## name) when it next opens. This session only.
+## can put them back where they were (a guest's class and skin, the NPCs)
+## when it next opens. This session only.
 var last_lineup: Array[Dictionary] = []
 
-## Longest player name the character select lets anyone type.
-const MAX_NAME_LENGTH := 12
-## Names typed on character select, by device, so a player who rejoins (or
-## comes back after a run) keeps theirs. This session only.
-var player_names := {}
+## Player profiles and who's signed in on which controller
+## (scripts/profiles/profile_service.gd).
+var profiles: ProfileService
 
 
 ## What score screens call a player: their name, or "P1".."P4" without one.
@@ -141,9 +141,6 @@ var custom_settings := {}
 var boss_test := {}
 ## Picks each wave's objective in objective mode; every squad uses the host's.
 var run_seed := 0
-## The Campaign has been won on this machine (saved): unlocks the Campaign
-## modifiers page (scripts/braid/braid_modifiers.gd).
-var campaign_cleared := false
 ## Campaign modifiers (BraidModifiers ids) picked on the modifiers page for
 ## the next local or hosted Campaign run. This session only; none at launch.
 var campaign_modifiers: Array = []
@@ -154,7 +151,6 @@ var dummy_squad := false
 # Settings (persisted to user://settings.cfg)
 var master_volume : float = 1.0   # 0.0 - 1.0
 var fullscreen : bool = false
-var squads_game_name : String = ""   # last name used when hosting a squads game
 var squads_last_address : String = ""  # last address typed into "Join by address"
 ## Show the animated how-to before each objective wave.
 var show_objective_tutorials : bool = true
@@ -169,6 +165,10 @@ var _music: AudioStreamPlayer
 
 
 func _ready() -> void:
+	# First: the menus (menu_repeat below) ask it who's player 1.
+	profiles = ProfileService.new()
+	profiles.name = "Profiles"
+	add_child(profiles)
 	_apply_base_resolution()
 	_setup_controller_ui_input()
 	# Held D-pad / stick up and down repeat in focus-navigated menus.
@@ -474,14 +474,12 @@ func save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("video", "fullscreen", fullscreen)
-	config.set_value("squads", "game_name", squads_game_name)
 	config.set_value("squads", "last_address", squads_last_address)
 	config.set_value("gameplay", "objective_tutorials", show_objective_tutorials)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "sfx_volume", sfx_volume)
 	if not custom_loadout.is_empty():
 		config.set_value("sandbox", "loadout", custom_loadout)
-	config.set_value("progress", "campaign_cleared", campaign_cleared)
 	config.save(SETTINGS_PATH)
 
 
@@ -491,7 +489,6 @@ func load_settings() -> void:
 		return
 	master_volume = clampf(config.get_value("audio", "master_volume", master_volume), 0.0, 1.0)
 	fullscreen = config.get_value("video", "fullscreen", fullscreen)
-	squads_game_name = str(config.get_value("squads", "game_name", squads_game_name))
 	squads_last_address = str(config.get_value("squads", "last_address", squads_last_address))
 	show_objective_tutorials = bool(config.get_value("gameplay", "objective_tutorials",
 		show_objective_tutorials))
@@ -499,7 +496,8 @@ func load_settings() -> void:
 	var music_default := music_volume if bool(config.get_value("audio", "music", true)) else 0.0
 	music_volume = clampf(float(config.get_value("audio", "music_volume", music_default)), 0.0, 1.0)
 	sfx_volume = clampf(float(config.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
-	campaign_cleared = bool(config.get_value("progress", "campaign_cleared", campaign_cleared))
+	# From before profiles: the first profile made inherits it.
+	profiles.adopt_legacy("campaign_cleared", bool(config.get_value("progress", "campaign_cleared", false)))
 	var loadout: Variant = config.get_value("sandbox", "loadout", {})
 	if loadout is Dictionary:
 		custom_loadout = loadout
@@ -586,12 +584,11 @@ func current_modifiers() -> Array:
 	return Squads.modifiers if Squads.is_active() else campaign_modifiers
 
 
-## The Campaign was just won: remember it (unlocks the modifiers page).
+## The Campaign was just won: every profile that played it remembers
+## (unlocks the modifiers page: BraidModifiers.page_unlocked). Guests don't.
 func mark_campaign_cleared() -> void:
-	if campaign_cleared:
-		return
-	campaign_cleared = true
-	save_settings()
+	for p in players:
+		profiles.set_value(str(p.get("profile", "")), "campaign_cleared", true)
 
 
 ## The custom game settings in play: the host's in a squads game.

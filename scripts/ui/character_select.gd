@@ -10,22 +10,23 @@ extends Control
 ##                        cosmetic, any class can wear any skin
 ##   B / Escape         - un-ready, then leave; with nobody joined, back to title
 ##   Start              - same as A; once everyone is ready, A / Start begins
-##   Y / R              - enter a name (up to Global.MAX_NAME_LENGTH), shown
-##                        on the score screens instead of "P1".."P4"
+##   Y / R              - switch profile or sign out (the profile picker)
 ##
-## Naming opens an on-screen keyboard in that player's slot:
-##   D-pad / stick - move, A - type the key, B / X - delete (B with nothing
-##   left closes it), Y / Start - done. The keyboard player can just type
-##   (Backspace deletes, Enter / Escape is done) or click the keys.
-## Names are remembered per device for the session (Global.player_names).
-## The last game's players come back joined when this screen opens (each in
-## the same slot on the same controller, with their class, skin and name;
-## not ready), as long as their controller is still connected
-## (Global.last_lineup).
+## Players are who they signed in as (Global.profiles: on the title screen,
+## or here): each card shows their profile's name, and score screens use it.
+## Everyone signed in is already joined when this screen opens, in their own
+## slot (player 1 in the first...), with the class and skin they last played
+## (the profile remembers; not ready). Leaving a card doesn't sign anyone out:
+## A joins them again.
+## A controller that isn't signed in joins with A: its card shows the profile
+## picker (scripts/profiles/profile_picker.gd) until they choose. A card whose
+## controller disconnects waits for it (or for A on any controller that isn't
+## signed in, which takes that player over).
 ##
 ## The mouse drives the keyboard player: click an empty slot to join it, click
 ## the arrows beside the name (or scroll) to change character, click the art
-## (or the LT / RT icons beside it) to change skin, click the player name to enter one, click the rest of the slot to confirm / begin, right-click it to un-ready / leave. The Back button
+## (or the LT / RT icons beside it) to change skin, click the rest of the slot
+## to confirm / begin, right-click it to un-ready / leave. The Back button
 ## does what Escape does.
 ##
 ## A Boss Test (set up from the custom game screen, scripts/waves/boss_test.gd)
@@ -66,6 +67,7 @@ const PlayerBot := preload("res://scripts/player/player_bot.gd")
 const ModifiersMenu := preload("res://scripts/ui/modifiers_menu.gd")
 const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
+const ProfilePicker := preload("res://scripts/profiles/profile_picker.gd")
 ## After starting a dummy squad, its button waits this long (seconds) for it
 ## to join before another can be added.
 const DUMMY_JOIN_WAIT := 4.0
@@ -82,29 +84,15 @@ const CARD_MARGIN := 56.0
 const SLOT_WIDTH := 660.0
 const SQUAD_WIDTH := 564.0
 const RIM_IDLE_ALPHA := 0.45
-## The name keyboard's key edges.
-const BORDER_IDLE := Color(0.08, 0.09, 0.09)
 ## Text outline, and the empty part of the attribute bars.
 const OUTLINE_COLOR := Color(0.2, 0.11, 0.04)
 const TRACK_COLOR := Color(0.11, 0.12, 0.12)
 const POSITIVE_COLOR := AttributeBar.POSITIVE_COLOR
 const NEGATIVE_COLOR := AttributeBar.NEGATIVE_COLOR
-## The on-screen name keyboard, NAME_KEY_COLUMNS keys a row. Single
-## characters type themselves; the rest are the special keys below.
-const NAME_KEYS := [
-	"A", "B", "C", "D", "E", "F", "G", "H",
-	"I", "J", "K", "L", "M", "N", "O", "P",
-	"Q", "R", "S", "T", "U", "V", "W", "X",
-	"Y", "Z", "0", "1", "2", "3", "4", "5",
-	"6", "7", "8", "9", "space", "case", "del", "done",
-]
-const NAME_KEY_COLUMNS := 8
-const NAME_KEY_TEXT := {"space": "Spc", "case": "abc", "del": "Del", "done": "OK"}
 ## The bumper icons either side of the class tab (wave_summary.gd's TAB_MUTED).
 const TAB_MUTED := Color(0.55, 0.55, 0.55)
-const NAME_KEY_COLOR := Color(0.2, 0.21, 0.21)
-## Besides letters and digits, what the keyboard player may type.
-const NAME_EXTRA_CHARS := " -_.'!"
+## A card waiting for its controller to come back.
+const WARN_COLOR := Color(1, 0.5, 0.4)
 
 
 @onready var background: TextureRect = %Background
@@ -114,9 +102,11 @@ const NAME_EXTRA_CHARS := " -_.'!"
 @onready var hint_label: RichTextLabel = %Hint
 
 ## One entry per slot: {} when empty, else {"device", "character", "skin",
-## "ready", "name", "editing", "key", "upper"}. "skin" indexes
-## PlayerSkins.SKINS. While "editing" the name, "key" is the highlighted
-## NAME_KEYS index and "upper" whether letters type in capitals.
+## "ready", "bot", "picking"}. "skin" indexes PlayerSkins.SKINS. "picking":
+## the card's showing the profile picker (a controller that isn't signed in
+## yet; it signs in to Global.profiles slot of the same number). An NPC
+## ("bot") also has a "name". A slot's index is its player's
+## Global.profiles slot.
 var slots: Array[Dictionary] = []
 ## Node references for each slot's UI.
 var views: Array[Dictionary] = []
@@ -147,8 +137,10 @@ func _ready() -> void:
 		slots.append({})
 		views.append(_build_slot_view(i))
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	Global.profiles.session_changed.connect(_on_session_changed)
 	if Squads.is_active():
 		_setup_squads()
+	_join_signed_in()
 	_restore_lineup()
 	_build_back_button()
 	if Global.sandbox_enabled():
@@ -158,26 +150,76 @@ func _ready() -> void:
 	Global.preload_game_scene()
 
 
-## Rejoins the last game's players (Global.last_lineup), not ready yet.
-func _restore_lineup() -> void:
-	var pads := Input.get_connected_joypads()
+## Everyone signed in (Global.profiles) joins, in their own slot, not ready.
+func _join_signed_in() -> void:
+	for i in slots.size():
+		if Global.profiles.is_signed_in_slot(i):
+			_join_as_signed_in(i)
+
+
+## Joins the player signed in in profile slot `i` into card `i`, as the
+## class and skin they last played (Global.last_lineup for a guest).
+func _join_as_signed_in(i: int) -> void:
+	var entry: Dictionary = Global.profiles.session[i]
+	var character := -1
+	var skin := 0
 	for p: Dictionary in Global.last_lineup:
-		var device := int(p.get("device", Global.KEYBOARD))
+		if int(p.get("slot", -1)) == i and str(p.get("profile", "")) == entry["id"] \
+				and not p.get("bot", false):
+			character = int(p.get("character", -1))
+			skin = int(p.get("skin", 0))
+	if character == -1 and entry["id"] != "":
+		character = _character_of_class(str(Global.profiles.get_value(entry["id"], "last_class", "")))
+		skin = int(Global.profiles.get_value(entry["id"], "last_skin", 0))
+	if character < 0 or character >= Global.CHARACTERS.size() or not _is_offered(character) \
+			or _is_locked(character, i):
+		character = _free_character()
+	slots[i] = {"device": entry["device"], "character": character,
+		"skin": posmod(skin, PlayerSkins.count()), "ready": false, "bot": false, "picking": false}
+
+
+## The CHARACTERS index of class `class_id`, or -1.
+func _character_of_class(class_id: String) -> int:
+	for c in Global.CHARACTERS.size():
+		if Global.CHARACTERS[c]["class"] == class_id:
+			return c
+	return -1
+
+
+## True if a card other than `except_idx` shows `character`.
+func _is_shown(character: int, except_idx: int) -> bool:
+	for i in slots.size():
+		if i != except_idx and not slots[i].is_empty() and slots[i]["character"] == character:
+			return true
+	return false
+
+
+## A character nobody's showing (else any offered one).
+func _free_character() -> int:
+	for c in Global.CHARACTERS.size():
+		if not _is_shown(c, -1) and _is_offered(c):
+			return c
+	return 0
+
+
+## Puts the last game's NPCs back (Global.last_lineup), ready.
+func _restore_lineup() -> void:
+	if not Global.sandbox_enabled():
+		return
+	for p: Dictionary in Global.last_lineup:
+		if not p.get("bot", false):
+			continue
 		var slot := int(p.get("slot", -1))
 		var character := int(p.get("character", 0))
-		if slot < 0 or slot >= slots.size() or not slots[slot].is_empty() or _slot_of(device) != -1:
-			continue
-		var bot: bool = p.get("bot", false)
-		if bot and not Global.sandbox_enabled():
-			continue
-		if device != Global.KEYBOARD and device not in pads and not bot:
+		if slot < 0 or slot >= slots.size() or not slots[slot].is_empty() \
+				or Global.profiles.is_signed_in_slot(slot):
 			continue
 		if character < 0 or character >= Global.CHARACTERS.size() or not _is_offered(character):
 			continue
-		var player_name := str(p.get("name", Global.player_names.get(device, "")))
-		slots[slot] = {"device": device, "character": character,
-			"skin": posmod(int(p.get("skin", 0)), PlayerSkins.count()), "ready": bot,
-			"name": player_name, "editing": false, "key": 0, "upper": true, "bot": bot}
+		slots[slot] = {"device": int(p.get("device", PlayerBot.device_for(slot))),
+			"character": character, "skin": posmod(int(p.get("skin", 0)), PlayerSkins.count()),
+			"ready": true, "name": str(p.get("name", "NPC %d" % (slot + 1))), "bot": true,
+			"picking": false}
 
 
 ## Tile the grass over the whole screen at its in-game pixel size.
@@ -203,12 +245,12 @@ func _input(event: InputEvent) -> void:
 	# while it's open.
 	if sandbox_editor or modifiers_menu:
 		return
-	# The keyboard player typing a name gets every key.
+	# The keyboard player typing a new profile's name gets every key.
 	var kb := _slot_of(Global.KEYBOARD)
-	if kb != -1 and slots[kb]["editing"] and event is InputEventKey:
+	if kb != -1 and slots[kb]["picking"] and event is InputEventKey \
+			and views[kb]["picker"].is_typing():
 		get_viewport().set_input_as_handled()
-		if event.pressed:
-			_type_key(kb, event)
+		views[kb]["picker"].type_key(event)
 		return
 	var press := menu_input.read(event)
 	if press.is_empty():
@@ -217,14 +259,14 @@ func _input(event: InputEvent) -> void:
 		return
 	var intent: String = press["intent"]
 	var idx := _slot_of(press["device"])
-	if idx != -1 and slots[idx]["editing"]:
+	if idx != -1 and slots[idx]["picking"]:
 		get_viewport().set_input_as_handled()
-		_handle_name_entry(idx, intent)
+		views[idx]["picker"].press(intent)
 		return
 	if intent == "reroll":
 		if idx != -1:
 			get_viewport().set_input_as_handled()
-			_start_name_entry(idx)
+			_open_picker(idx, true)
 		return
 	if intent == "start":
 		intent = "accept"
@@ -247,8 +289,8 @@ func _input(event: InputEvent) -> void:
 
 func _handle(device: int, intent: String) -> void:
 	var idx := _slot_of(device)
-	if idx != -1 and slots[idx]["editing"]:
-		_handle_name_entry(idx, intent)
+	if idx != -1 and slots[idx]["picking"]:
+		views[idx]["picker"].press(intent)
 		return
 
 	if idx == -1:
@@ -263,6 +305,8 @@ func _handle(device: int, intent: String) -> void:
 		return
 
 	var slot := slots[idx]
+	if not _connected(idx):
+		return  # (waiting for its controller)
 	match intent:
 		"left", "right":
 			if not slot["ready"]:
@@ -293,124 +337,96 @@ func _handle(device: int, intent: String) -> void:
 	_refresh()
 
 
-## Joins `device` into `preferred_slot` if it's free, else the first free slot.
-func _join(device: int, preferred_slot := -1) -> void:
-	var free_slot := -1
-	if preferred_slot >= 0 and slots[preferred_slot].is_empty():
-		free_slot = preferred_slot
-	for i in slots.size():
-		if free_slot == -1 and slots[i].is_empty():
-			free_slot = i
-			break
-	if free_slot == -1:
+## A press of A from `device`, which has no card: back into its own card if
+## it's signed in; taking over a player whose controller disconnected; else
+## a new card, choosing a profile.
+func _join(device: int) -> void:
+	var profiles := Global.profiles
+	var signed_in := profiles.slot_of_device(device)
+	if signed_in != -1:
+		if not slots[signed_in].is_empty() and slots[signed_in]["bot"]:
+			slots[signed_in] = {}  # (an NPC makes way)
+		if slots[signed_in].is_empty():
+			_join_as_signed_in(signed_in)
 		return
-	# Prefer a character nobody else is showing; fall back to any unlocked one.
+	var waiting := profiles.waiting_slot()
+	if waiting != -1:
+		profiles.reassign(waiting, device)
+		return
 	var taken := []
-	for s in slots:
-		if not s.is_empty():
-			taken.append(s["character"])
-	var character := 0
-	for c in Global.CHARACTERS.size():
-		if c not in taken and _is_offered(c):
-			character = c
-			break
-	slots[free_slot] = {"device": device, "character": character, "skin": 0, "ready": false,
-		"name": Global.player_names.get(device, ""), "editing": false, "key": 0, "upper": true}
-
-
-# --- Name entry ---------------------------------------------------------------
-
-func _start_name_entry(idx: int) -> void:
-	var slot := slots[idx]
-	slot["editing"] = true
-	slot["key"] = 0
-	slot["upper"] = _wants_capital(slot["name"])
-	_refresh()
-
-
-## Capitals for the first letter of each word; lower case after.
-static func _wants_capital(text: String) -> bool:
-	return text == "" or text.ends_with(" ")
-
-
-func _finish_name_entry(idx: int) -> void:
-	var slot := slots[idx]
-	slot["name"] = (slot["name"] as String).strip_edges()
-	slot["editing"] = false
-	Global.player_names[slot["device"]] = slot["name"]
-	_refresh()
-
-
-func _handle_name_entry(idx: int, intent: String) -> void:
-	var slot := slots[idx]
-	var key: int = slot["key"]
-	var rows := ceili(float(NAME_KEYS.size()) / NAME_KEY_COLUMNS)
-	var col := key % NAME_KEY_COLUMNS
-	var row := floori(float(key) / NAME_KEY_COLUMNS)
-	match intent:
-		"left", "right":
-			col = posmod(col + (-1 if intent == "left" else 1), NAME_KEY_COLUMNS)
-		"up", "down":
-			row = posmod(row + (-1 if intent == "up" else 1), rows)
-		"accept":
-			_press_name_key(idx, NAME_KEYS[key])
-			return
-		"back":
-			if slot["name"] == "":
-				_finish_name_entry(idx)
-				return
-			_press_name_key(idx, "del")
-			return
-		"bank":
-			_press_name_key(idx, "del")
-			return
-		"reroll", "start":
-			_finish_name_entry(idx)
-			return
-		_:
-			return
-	slot["key"] = row * NAME_KEY_COLUMNS + col
-	_refresh()
-
-
-func _press_name_key(idx: int, key: String) -> void:
-	var slot := slots[idx]
-	var text: String = slot["name"]
-	match key:
-		"done":
-			_finish_name_entry(idx)
-			return
-		"case":
-			slot["upper"] = not slot["upper"]
-		"del":
-			text = text.left(-1)
-			slot["upper"] = _wants_capital(text)
-		_:
-			var c := " " if key == "space" else (key if slot["upper"] else key.to_lower())
-			if text.length() < Global.MAX_NAME_LENGTH and not (c == " " and _wants_capital(text)):
-				text += c
-				slot["upper"] = _wants_capital(text)
-	slot["name"] = text
-	_refresh()
-
-
-## The keyboard player typing their name on the real keyboard.
-func _type_key(idx: int, event: InputEventKey) -> void:
-	match event.keycode:
-		KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE:
-			if not event.echo:
-				_finish_name_entry(idx)
-			return
-		KEY_BACKSPACE:
-			_press_name_key(idx, "del")
-			return
-	var c := char(event.unicode) if event.unicode > 0 else ""
-	if c == "" or not (c.is_valid_identifier() or c.is_valid_int() or c in NAME_EXTRA_CHARS):
+	for i in slots.size():
+		if not slots[i].is_empty():
+			taken.append(i)
+	var free := profiles.free_slot(-1, taken)
+	if free == -1:
 		return
-	var text: String = slots[idx]["name"]
-	if text.length() < Global.MAX_NAME_LENGTH and not (c == " " and _wants_capital(text)):
-		slots[idx]["name"] = text + c
-		_refresh()
+	slots[free] = {"device": device, "character": _free_character(), "skin": 0,
+		"ready": false, "bot": false, "picking": false}
+	_open_picker(free, false)
+
+
+# --- Profiles -----------------------------------------------------------------
+
+## Shows card `idx`'s profile picker (in place of its stats). `switching`:
+## the player's signed in already.
+func _open_picker(idx: int, switching: bool) -> void:
+	var slot := slots[idx]
+	if slot["bot"] or slot["ready"]:
+		return
+	slot["picking"] = true
+	var picker: ProfilePicker = views[idx]["picker"]
+	picker.accent = Global.CHARACTERS[slot["character"]]["color"].lerp(Color.WHITE, 0.35)
+	picker.open(idx, slot["device"], switching)
+	_refresh()
+
+
+func _on_picker_finished(_changed: bool, idx: int) -> void:
+	var slot := slots[idx]
+	if slot.is_empty():
+		return
+	slot["picking"] = false
+	if not Global.profiles.is_signed_in_slot(idx):
+		slots[idx] = {}  # (backed out, or signed out)
+	elif Global.profiles.profile_id(idx) != "":
+		# Their profile's class and skin.
+		var device: int = slot["device"]
+		slots[idx] = {}
+		_join_as_signed_in(idx)
+		slots[idx]["device"] = device
+	_refresh()
+
+
+## Keeps the cards in step with who's signed in: a player signed out (the
+## picker, or from outside the game) leaves; one taken over by another
+## controller moves to it.
+func _on_session_changed() -> void:
+	var profiles := Global.profiles
+	for i in slots.size():
+		var s := slots[i]
+		if s.is_empty() or s["bot"] or s["picking"]:
+			continue
+		if not profiles.is_signed_in_slot(i):
+			slots[i] = {}
+		else:
+			s["device"] = profiles.session[i]["device"]
+	_refresh()
+
+
+## False while card `idx`'s controller is disconnected.
+func _connected(idx: int) -> bool:
+	var s := slots[idx]
+	if s.is_empty() or s["bot"] or not Global.profiles.is_signed_in_slot(idx):
+		return true
+	return Global.profiles.session[idx]["connected"]
+
+
+## What card `idx`'s player is called: their profile's name ("P1".. when
+## there isn't one).
+func _slot_name(idx: int) -> String:
+	var s := slots[idx]
+	if not s.is_empty() and s["bot"]:
+		return str(s.get("name", ""))
+	return Global.profiles.player_name(idx)
 
 
 func _cycle(idx: int, dir: int) -> void:
@@ -487,7 +503,7 @@ func _all_ready() -> bool:
 	if _joined_count() == 0:
 		return false
 	for s in slots:
-		if not s.is_empty() and (not s["ready"] or s["editing"]):
+		if not s.is_empty() and (not s["ready"] or s["picking"]):
 			return false
 	return true
 
@@ -496,9 +512,15 @@ func _start_game() -> void:
 	var chosen: Array[Dictionary] = []
 	for i in slots.size():
 		var s := slots[i]
-		if not s.is_empty():
-			chosen.append({"slot": i, "device": s["device"], "character": s["character"],
-				"skin": s["skin"], "name": s["name"], "bot": s.get("bot", false)})
+		if s.is_empty():
+			continue
+		var bot: bool = s["bot"]
+		var profile := "" if bot else Global.profiles.profile_id(i)
+		chosen.append({"slot": i, "device": s["device"], "character": s["character"],
+			"skin": s["skin"], "name": _slot_name(i), "profile": profile, "bot": bot})
+		# Next time they'll start as this class and skin.
+		Global.profiles.set_value(profile, "last_class", Global.CHARACTERS[s["character"]]["class"])
+		Global.profiles.set_value(profile, "last_skin", s["skin"])
 	Global.start_game(chosen)
 
 
@@ -531,13 +553,18 @@ func _on_modifiers_finished(confirmed: bool) -> void:
 	_refresh()
 
 
+## A controller that disconnects keeps its card (waiting for it to come back,
+## not ready), unless it was still choosing a profile.
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	if connected:
 		return
 	menu_input.forget(device)
 	var idx := _slot_of(device)
-	if idx != -1:
-		slots[idx] = {}
+	if idx != -1 and not slots[idx]["bot"]:
+		if slots[idx]["picking"] or not Global.profiles.is_signed_in_slot(idx):
+			slots[idx] = {}
+		else:
+			slots[idx]["ready"] = false
 		if idx == sandbox_slot and sandbox_editor:
 			sandbox_editor.queue_free()
 			sandbox_editor = null
@@ -556,32 +583,25 @@ func _on_slot_mouse(event: InputEvent, i: int) -> void:
 		return
 	var kb := Global.KEYBOARD
 	var own := _slot_of(kb)
+	var picking: bool = own == i and slots[i]["picking"]
 	match event.button_index:
 		MOUSE_BUTTON_LEFT:
 			if own == -1:
 				if slots[i].is_empty():
-					_join(kb, i)
+					_join(kb)
 					_refresh()
-			elif own == i and slots[i]["editing"]:
-				var key := _name_key_at(i, get_global_mouse_position())
-				if key != -1:
-					slots[i]["key"] = key
-					_press_name_key(i, NAME_KEYS[key])
+			elif picking:
+				views[i]["picker"].click(get_global_mouse_position())
 			elif own == i:
-				if views[i]["tag"].get_global_rect().has_point(get_global_mouse_position()):
-					_start_name_entry(i)
-				else:
-					_handle(kb, _name_click_intent(i))
+				_handle(kb, _name_click_intent(i))
 		MOUSE_BUTTON_RIGHT:
-			if own == i and slots[i]["editing"]:
-				_finish_name_entry(i)
-			elif own == i:
+			if own == i:
 				_handle(kb, "back")
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_LEFT:
-			if own == i and not slots[i]["editing"]:
+			if own == i and not picking:
 				_handle(kb, "left")
 		MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_RIGHT:
-			if own == i and not slots[i]["editing"]:
+			if own == i and not picking:
 				_handle(kb, "right")
 		_:
 			return
@@ -612,15 +632,6 @@ func _name_click_intent(i: int) -> String:
 		if mouse.x > rect.end.x - rect.size.x / 3.0:
 			return "right"
 	return "accept"
-
-
-## The NAME_KEYS index of slot `i`'s on-screen key under `point`, or -1.
-func _name_key_at(i: int, point: Vector2) -> int:
-	var keys: Array = views[i]["keys"]
-	for k in keys.size():
-		if keys[k]["panel"].get_global_rect().has_point(point):
-			return k
-	return -1
 
 
 func _ignore_mouse(node: Node) -> void:
@@ -682,7 +693,8 @@ func _build_npc_button() -> void:
 
 func _add_npc() -> void:
 	for i in slots.size():
-		if not slots[i].is_empty():
+		# (Not a signed-in player's slot: they may come back to it.)
+		if not slots[i].is_empty() or Global.profiles.is_signed_in_slot(i):
 			continue
 		var device := PlayerBot.device_for(i)
 		# Start just before the first character nobody's showing.
@@ -696,7 +708,7 @@ func _add_npc() -> void:
 				first = c
 				break
 		slots[i] = {"device": device, "character": first - 1, "skin": 0, "ready": false,
-			"name": "NPC %d" % (i + 1), "editing": false, "key": 0, "upper": true, "bot": true}
+			"name": "NPC %d" % (i + 1), "bot": true, "picking": false}
 		_cycle_npc(i, 1)
 		break
 	_refresh()
@@ -756,7 +768,8 @@ func _process(delta: float) -> void:
 	else:
 		for press in menu_input.held_repeats(delta):
 			var idx := _slot_of(press["device"])
-			if press["device"] == Global.KEYBOARD and idx != -1 and slots[idx]["editing"]:
+			if press["device"] == Global.KEYBOARD and idx != -1 and slots[idx]["picking"] \
+					and views[idx]["picker"].is_typing():
 				continue
 			_handle(press["device"], press["intent"])
 	if _dummy_wait > 0.0:
@@ -879,27 +892,13 @@ func _build_slot_view(i: int) -> Dictionary:
 		value_label.custom_minimum_size.x = 76
 		values.append(value_label)
 
-	# The on-screen keyboard for typing a name, in place of the stats.
-	var keyboard := GridContainer.new()
-	keyboard.columns = NAME_KEY_COLUMNS
-	keyboard.add_theme_constant_override("h_separation", 6)
-	keyboard.add_theme_constant_override("v_separation", 6)
-	keyboard.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	keyboard.hide()
-	vbox.add_child(keyboard)
-	var keys: Array = []
-	for key: String in NAME_KEYS:
-		var key_style := StyleBoxFlat.new()
-		key_style.bg_color = NAME_KEY_COLOR
-		key_style.set_border_width_all(4)
-		key_style.set_corner_radius_all(8)
-		var key_panel := PanelContainer.new()
-		key_panel.custom_minimum_size = Vector2(62, 54)
-		key_panel.add_theme_stylebox_override("panel", key_style)
-		keyboard.add_child(key_panel)
-		var key_label := _label(key_panel, NAME_KEY_TEXT.get(key, key), 30)
-		key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		keys.append({"panel": key_panel, "style": key_style, "label": key_label})
+	# The profile picker, for a controller that isn't signed in yet (or a
+	# player switching), in place of the stats.
+	var picker := ProfilePicker.new()
+	picker.max_rows = 4
+	picker.finished.connect(_on_picker_finished.bind(i))
+	picker.hide()
+	vbox.add_child(picker)
 
 	var status := ButtonPrompts.label("", Color.WHITE, 56, 10)
 	status.add_theme_font_override("normal_font", UiFonts.BOLD)
@@ -910,7 +909,7 @@ func _build_slot_view(i: int) -> Dictionary:
 
 	return {
 		"style": style,
-		"tag": tag_label, "keyboard": keyboard, "keys": keys,
+		"tag": tag_label, "picker": picker,
 		"square": square, "skin": skin_label, "name": name_label, "class_tab": class_tab,
 		"class_style": class_style, "lb": lb, "rb": rb, "lt": lt, "rt": rt, "blurb": blurb, "gun": gun_label, "status": status,
 		"stats": stats, "bars": bars, "values": values,
@@ -999,7 +998,7 @@ func _refresh() -> void:
 			v["square"].texture = PlayerSkins.cropped_texture(0)
 			v["skin"].text = " "
 			v["tag"].text = " "
-			v["keyboard"].hide()
+			v["picker"].hide()
 			v["stats"].show()
 			v["name"].text = " "
 			v["class_style"].bg_color = Color.TRANSPARENT
@@ -1025,8 +1024,10 @@ func _refresh() -> void:
 		v["style"].tint = Color.WHITE
 		v["name"].text = class_data["name"]
 		v["class_style"].bg_color = Color(character["color"].darkened(0.45), 0.5 if locked else 1.0)
-		# The bumpers change class until the player's ready (or naming).
-		var picking: bool = not s["ready"] and not s["editing"]
+		# The bumpers change class until the player's ready (or while they
+		# choose a profile, or wait for their controller).
+		var connected := _connected(i)
+		var picking: bool = not s["ready"] and not s["picking"] and connected
 		v["lb"].visible = picking
 		v["rb"].visible = picking
 		v["blurb"].text = class_data["description"]
@@ -1057,14 +1058,18 @@ func _refresh() -> void:
 		_tint_preview(v["square"], character["color"], 0.4 if locked else 1.0)
 		v["square"].texture = PlayerSkins.cropped_texture(s["skin"])
 		v["skin"].text = PlayerSkins.get_skin(s["skin"])["name"]
-		# The triggers change skin until the player's ready (or naming).
+		# The triggers change skin until the player's ready (or choosing).
 		var skins: bool = picking and PlayerSkins.count() > 1
 		v["lt"].visible = skins
 		v["rt"].visible = skins
-		if s["editing"]:
-			ButtonPrompts.set_text(v["status"], "{Y} done")
+		if s["picking"]:
+			v["status"].text = " "
 			v["status"].modulate = Color.WHITE
 			v["style"].rim_color = Color(character["color"], RIM_IDLE_ALPHA)
+		elif not connected:
+			ButtonPrompts.set_text(v["status"], "Reconnect, or {A} on a controller")
+			v["status"].modulate = WARN_COLOR
+			v["style"].rim_color = Color(WARN_COLOR, RIM_IDLE_ALPHA)
 		elif s.get("bot", false):
 			v["status"].text = "NPC READY"
 			v["status"].modulate = character["color"]
@@ -1094,9 +1099,9 @@ func _refresh() -> void:
 	elif _joined_count() == 0:
 		hint = "Press {A} to join     {B} back"
 	else:
-		hint = "{LB}{RB} class     {LT}{RT} skin     {Y} name     {A} confirm     {B} back"
-	if _editing_count() > 0:
-		hint = "Name:  {A} type     {B} delete     {Y} done"
+		hint = "{LB}{RB} class     {LT}{RT} skin     {Y} profile     {A} confirm     {B} back"
+	if _picking_count() > 0 and not _all_ready():
+		hint = "Choosing a profile:  {UP}{DOWN} choose     {A} pick     {B} back"
 	if Squads.is_active():
 		hint = "%s mode     %s" % [_mode_name(), hint]
 	ButtonPrompts.set_text(hint_label, hint)
@@ -1107,43 +1112,31 @@ func _begin_word() -> String:
 	return "pick modifiers" if _wants_modifiers() else "begin"
 
 
-func _editing_count() -> int:
+func _picking_count() -> int:
 	var n := 0
 	for s in slots:
-		if not s.is_empty() and s["editing"]:
+		if not s.is_empty() and s["picking"]:
 			n += 1
 	return n
 
 
-## Slot `i`'s name line, and its on-screen keyboard while typing one.
+## Slot `i`'s name line (their profile's name), and its profile picker while
+## they choose one.
 func _refresh_name(i: int) -> void:
 	var s := slots[i]
 	var v := views[i]
 	var character: Dictionary = Global.CHARACTERS[s["character"]]
-	var text: String = s["name"]
-	var editing: bool = s["editing"]
-	v["keyboard"].visible = editing
-	v["stats"].visible = not editing
-	v["tag"].modulate = Color.WHITE if text != "" or editing else Color(1, 1, 1, 0.55)
+	var picking: bool = s["picking"]
+	v["picker"].visible = picking
+	v["stats"].visible = not picking
+	var text := _slot_name(i)
+	v["tag"].modulate = Color.WHITE if text != "" else Color(1, 1, 1, 0.55)
 	v["tag"].add_theme_color_override("font_color", character["color"].lerp(Color.WHITE, 0.35))
-	if editing:
-		var cursor := "_" if text.length() < Global.MAX_NAME_LENGTH else ""
-		v["tag"].text = "%s%s  (%d/%d)" % [text, cursor, text.length(), Global.MAX_NAME_LENGTH]
+	if picking and text == "":
+		v["tag"].text = "P%d" % (i + 1)
 	else:
 		@warning_ignore("static_called_on_instance")
 		v["tag"].text = Global.player_label(i, text)
-	if not editing:
-		return
-	for k in NAME_KEYS.size():
-		var key: String = NAME_KEYS[k]
-		var view: Dictionary = v["keys"][k]
-		var selected: bool = k == s["key"]
-		view["style"].bg_color = NAME_KEY_COLOR.lerp(character["color"], 0.55) if selected else NAME_KEY_COLOR
-		view["style"].border_color = Color.WHITE if selected else BORDER_IDLE
-		if key.length() == 1 and key.is_valid_identifier():
-			view["label"].text = key if s["upper"] else key.to_lower()
-		elif key == "case":
-			view["label"].text = "abc" if s["upper"] else "ABC"
 
 
 ## Recolours a slot's character preview; `brightness` below 1 dims all of it.

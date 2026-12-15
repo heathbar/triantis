@@ -5,7 +5,8 @@ extends RefCounted
 ## score (after the resource cash-in). Shown by
 ## scripts/ui/high_score_screen.gd after the end-of-run scoreboard.
 ##
-## Entry: {"id": String (unique), "name": String, "points": int,
+## Entry: {"id": String (unique), "name": String, "profile": String (the
+## player's profile id, "" for a guest: Global.profiles), "points": int,
 ## "class": String (class id, scripts/character_classes.gd), "skin": int
 ## (scripts/player/player_skins.gd), "color": Color, "time": int (unix)}.
 
