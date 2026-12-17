@@ -123,6 +123,10 @@ var forward_hit := Callable()
 ## seconds) for its owner's game to apply as well; it shows them at once
 ## itself, and then for as long as its owner's reports (mirror_status) say.
 var forward_status := Callable()
+## Mirror only: called with a shove (Vector2, as apply_knockback takes) one of
+## our players gave it outside a hit (a Class Mod's pull or throw), for its
+## owner to apply. Set before it enters the tree.
+var forward_shove := Callable()
 ## Mirror: its owner's net_status().
 var _mirror_status := 0
 ## Mirror: kind -> [mult, _status_clock it runs to], as last passed on.
@@ -442,7 +446,13 @@ func take_remote_damage(amount: int, squad: int, slot: int,
 
 ## Shoves the enemy `knockback.length()` pixels (divided by mass) along it.
 func apply_knockback(knockback: Vector2) -> void:
-	if knockback == Vector2.ZERO or is_mirror:
+	if knockback == Vector2.ZERO:
+		return
+	if is_mirror:
+		# Its owner moves it: a shove outside a hit goes there (a hit's
+		# knockback already went with the hit: take_damage).
+		if forward_shove.is_valid():
+			forward_shove.call(knockback)
 		return
 	_knockback_velocity += knockback / maxf(mass, 0.01) * KNOCKBACK_DECAY
 

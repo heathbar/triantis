@@ -25,6 +25,25 @@ extends Node
 ## hits and kills) is synced squad to squad by scripts/net/squad_link.gd; this
 ## only carries its messages. Joiners reach each other through the host, which
 ## relays for them.
+##
+## Squads and teams. In code a "squad" number is one game: one screen and its
+## local players, the unit the network talks to (its roster entry, who owns
+## which enemies, players keyed by squad and slot). Games are put in *teams*,
+## and a team is what players see as a squad: Alpha, Bravo, Charlie or Delta
+## (SQUAD_NAMES / SQUAD_COLORS are by team: team_name, team_color). In the
+## arena every game is its own team, numbered as its squad. In a Campaign
+## several games can share a team, which then plays one lane together: up to
+## MAX_TEAM_PLAYERS players in all, a screen's players never split up. The
+## team's lane host (lane_host_of: its lowest squad number, so the host if
+## it's in it) spawns and owns all the lane's enemies; its team mates' games
+## spawn none and fight mirrors of them (scripts/braid/braid_link.gd). Each
+## game still owns and moves its own players.
+##
+## In the lobby (character select) player 1 of each game picks its team
+## (request_team). The host keeps the teams numbered from Alpha with no gaps
+## (_compact), puts a new game in a team of its own, and when a team grows
+## past MAX_TEAM_PLAYERS (someone joins on one of its screens) moves the game
+## that came into that team last out to a team of its own (_rebalance).
 
 signal hosts_changed                 ## The discovered-host list changed (browsing).
 signal joined                        ## This joiner was accepted and given a squad.
@@ -41,7 +60,7 @@ signal returned_to_lobby             ## Host ended the game: back to character s
 ## Another squad's end-of-run results (see send_final_results).
 signal final_results(squad: int, results: Dictionary)
 ## World sync (see scripts/net/squad_link.gd for what these carry).
-signal remote_players(squad: int, players: Array, shots: Array)
+signal remote_players(squad: int, players: Array, shots: Array, events: Array)
 signal remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 	positions: PackedVector2Array, kinds: PackedByteArray, states: PackedByteArray,
 	healths: PackedInt32Array, statuses: PackedByteArray)
@@ -64,12 +83,15 @@ const GAME_ID := "triantis-squads"
 ## Games only see and join hosts with the same version. Bump it whenever the
 ## messages change, or anything both sides must agree on (like MAP_OVERLAP).
 ## It's also the middle number of the game's version (scripts/version.gd).
-const PROTOCOL_VERSION := 21
+const PROTOCOL_VERSION := 22
 const DISCOVERY_PORT := 47800
 const GAME_PORT := 47801
 const CONNECT_FAILED := "Couldn't connect to that game."
 const MAX_SQUADS := 4
+## Most players in one team (all its games' together): one screen's worth.
+const MAX_TEAM_PLAYERS := 4
 
+## By team (team_name / team_color), not by game.
 const SQUAD_NAMES := ["Alpha", "Bravo", "Charlie", "Delta"]
 const SQUAD_COLORS := [
 	Color(0.95, 0.35, 0.3),
@@ -92,7 +114,10 @@ const CONNECT_TIMEOUT := 10.0 ## Give up on an unanswered join after this long (
 enum Mode { NONE, HOST, CLIENT }
 
 var mode := Mode.NONE
-## peer id -> {"squad": int, "name": String, "joined": int, "ready": int}
+## peer id -> {"squad": int, "team": int, "since": int, "name": String,
+## "joined": int, "ready": int, "players": Array}. "since" orders who came
+## into their team last (_rebalance); "players" is [name, character index,
+## ready] for each of the game's joined players, for the lobby's squad boxes.
 var roster := {}
 ## Discovered hosts, keyed by session id:
 ## {"ip", "port", "name", "squads", "open": bool, "seen": msec}
@@ -122,6 +147,8 @@ var _discovery: PacketPeerUDP     ## Host: answers queries. Joiner: sends them.
 var _browsing := false
 var _query_timer := 0.0
 var _join_attempt := 0           ## Bumped per join() so a stale timeout is ignored.
+## Host: bumped each time a game is put in a team (roster "since").
+var _team_seq := 0
 
 
 func _ready() -> void:
@@ -201,6 +228,174 @@ func all_squads_ready() -> bool:
 	return true
 
 
+# --- Teams ------------------------------------------------------------------
+
+## Whether games may share a team in this session's mode: Campaign only (an
+## arena squad's map has room for one game).
+func sharing_allowed() -> bool:
+	return game_mode == Global.MODE_BRAID
+
+
+## The team `squad` (a game) is in, or -1 if no game is that squad.
+func team_of(squad: int) -> int:
+	var e := squad_entry(squad)
+	return int(e.get("team", squad)) if not e.is_empty() else -1
+
+
+## Our game's team (0 alone, or not in a session yet).
+func my_team() -> int:
+	return maxi(team_of(my_squad()), 0) if is_active() else 0
+
+
+## Every team with a game in it, in order.
+func teams_present() -> Array:
+	var teams := []
+	for id in roster:
+		var t := int(roster[id].get("team", roster[id]["squad"]))
+		if t not in teams:
+			teams.append(t)
+	teams.sort()
+	return teams
+
+
+## The games (squad numbers) in team `team`, in order.
+func team_members(team: int) -> Array:
+	var out := []
+	for id in roster:
+		if int(roster[id].get("team", roster[id]["squad"])) == team:
+			out.append(roster[id]["squad"])
+	out.sort()
+	return out
+
+
+## The other games in our team.
+func team_mates() -> Array:
+	var me := my_squad()
+	return team_members(my_team()).filter(func(s: int) -> bool: return s != me)
+
+
+## The game that runs team `team`'s lane (spawns and owns its enemies): its
+## lowest squad number, so the host if it's in it. -1 if the team's empty.
+func lane_host_of(team: int) -> int:
+	var members := team_members(team)
+	return members[0] if not members.is_empty() else -1
+
+
+## True if our game runs our team's lane (always, alone or in the arena).
+func is_lane_host() -> bool:
+	if not is_active():
+		return true
+	return lane_host_of(my_team()) == my_squad()
+
+
+## How many players team `team` has, in all its games (as character select
+## reported them).
+func team_player_count(team: int) -> int:
+	var n := 0
+	for id in roster:
+		if int(roster[id].get("team", roster[id]["squad"])) == team:
+			n += int(roster[id].get("joined", 0))
+	return n
+
+
+static func team_name(team: int) -> String:
+	return SQUAD_NAMES[team] if team >= 0 and team < SQUAD_NAMES.size() else "?"
+
+
+static func team_color(team: int) -> Color:
+	return SQUAD_COLORS[team] if team >= 0 and team < SQUAD_COLORS.size() else Color.WHITE
+
+
+## Whether our game could move to team `team` now (character select): it's
+## a Campaign lobby, `team` isn't ours, and there's room for our players.
+## `team` == teams_present().size() is a new team of our own, which only
+## makes sense while we share one.
+func can_move_to(team: int) -> bool:
+	return _move_allowed(roster.get(multiplayer.get_unique_id(), {}), team)
+
+
+## Player 1 asked to move our game to team `team` (see can_move_to). The host
+## decides; the roster comes back with the result.
+func request_team(team: int) -> void:
+	if not is_active() or _started:
+		return
+	if is_host():
+		_move_game(1, team)
+	else:
+		_team_request.rpc_id(1, team)
+
+
+@rpc("any_peer", "reliable")
+func _team_request(team: int) -> void:
+	if is_host():
+		_move_game(multiplayer.get_remote_sender_id(), team)
+
+
+func _move_allowed(e: Dictionary, team: int) -> bool:
+	if e.is_empty() or _started or not sharing_allowed():
+		return false
+	var now := int(e.get("team", e["squad"]))
+	var teams := teams_present()
+	if team == now or team < 0 or team > teams.size() or team >= MAX_SQUADS:
+		return false
+	if team == teams.size():
+		return team_members(now).size() > 1  # (alone already: nothing changes)
+	return team_player_count(team) + int(e.get("joined", 0)) <= MAX_TEAM_PLAYERS
+
+
+## Host: moves game `id` (a peer) to team `team` if it may go there.
+func _move_game(id: int, team: int) -> void:
+	var e: Dictionary = roster.get(id, {})
+	if not _move_allowed(e, team):
+		return
+	e["team"] = team
+	e["since"] = _next_team_seq()
+	_compact()
+	_push_roster()
+
+
+func _next_team_seq() -> int:
+	_team_seq += 1
+	return _team_seq
+
+
+## Host, in the lobby: renumbers the teams from Alpha with no gaps, keeping
+## their order (a team emptied by a move or a game leaving closes up). In the
+## arena a game's team is always its squad.
+func _compact() -> void:
+	if not sharing_allowed():
+		for id in roster:
+			roster[id]["team"] = roster[id]["squad"]
+		return
+	if _started:
+		return  # (a run's lanes were set when it started)
+	var teams := teams_present()
+	for id in roster:
+		roster[id]["team"] = teams.find(int(roster[id].get("team", roster[id]["squad"])))
+
+
+## Host, in the lobby: any team now over MAX_TEAM_PLAYERS (a player joined on
+## one of its screens) loses the game that came into it last, to a team of
+## its own, until it fits. Returns true if anything moved.
+func _rebalance() -> bool:
+	if not sharing_allowed() or _started:
+		return false
+	var moved := false
+	for team in teams_present():
+		while team_player_count(team) > MAX_TEAM_PLAYERS and team_members(team).size() > 1:
+			var last := -1
+			for id in roster:
+				var e: Dictionary = roster[id]
+				if int(e["team"]) == team and (last == -1 or int(e["since"]) > int(roster[last]["since"])):
+					last = id
+			roster[last]["team"] = teams_present().size()
+			roster[last]["since"] = _next_team_seq()
+			moved = true
+	if moved:
+		_compact()
+	return moved
+
+
 ## The name this game gives the host for its roster entry: player 1's
 ## profile name. Never the computer's user name, which shouldn't go out on
 ## the LAN unasked.
@@ -231,6 +426,7 @@ func host(mode_for_game: String, custom := {}) -> Error:
 	game_name = hosted_game_name()
 	game_mode = mode_for_game
 	custom_settings = custom.duplicate(true)
+	_team_seq = 0
 	roster = {1: _entry(0, local_name())}
 
 	_discovery = PacketPeerUDP.new()
@@ -281,6 +477,7 @@ func _on_peer_disconnected(id: int) -> void:
 		# squads still here.
 		_ready_for_wave.erase(id)
 		_down.erase(id)
+		_compact()  # (in the lobby, a team it leaves empty closes up)
 		_push_roster()
 		# The squad that left may have been the last one everyone was waiting on.
 		_check_wave_begin()
@@ -303,18 +500,22 @@ func _register(player_name: String, version: int) -> void:
 	if not reason.is_empty():
 		_rejected.rpc_id(id, reason)
 		return
-	roster[id] = _entry(squad, player_name)
+	# A new game gets a team of its own (the next free one).
+	var team := teams_present().size() if sharing_allowed() else squad
+	roster[id] = _entry(squad, player_name, team)
 	_push_roster()
 
 
 @rpc("any_peer", "reliable")
-func _status(joined_count: int, ready_count: int) -> void:
+func _status(joined_count: int, ready_count: int, players: Array) -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if roster.has(id):
-		roster[id]["joined"] = joined_count
+		roster[id]["joined"] = clampi(joined_count, 0, MAX_TEAM_PLAYERS)
 		roster[id]["ready"] = ready_count
+		roster[id]["players"] = players.slice(0, MAX_TEAM_PLAYERS)
+		_rebalance()
 		_push_roster()
 
 
@@ -500,17 +701,22 @@ func _sync_roster(new_roster: Dictionary, mode_of_game: String, custom: Dictiona
 
 # --- Shared -----------------------------------------------------------------
 
-## Report this squad's local player counts (from character select).
-func set_local_status(joined_count: int, ready_count: int) -> void:
+## Report this squad's local players (from character select): how many have
+## joined and are ready, and `players` ([name, character index, ready] each)
+## for the squad boxes.
+func set_local_status(joined_count: int, ready_count: int, players: Array = []) -> void:
 	var me: Dictionary = roster.get(multiplayer.get_unique_id(), {})
-	if me.is_empty() or (me["joined"] == joined_count and me["ready"] == ready_count):
+	if me.is_empty() or (me["joined"] == joined_count and me["ready"] == ready_count \
+			and me.get("players", []) == players):
 		return
 	me["joined"] = joined_count
 	me["ready"] = ready_count
+	me["players"] = players
 	if is_host():
+		_rebalance()
 		_push_roster()
 	else:
-		_status.rpc_id(1, joined_count, ready_count)
+		_status.rpc_id(1, joined_count, ready_count, players)
 		roster_changed.emit()
 
 
@@ -652,9 +858,12 @@ func _to_lobby() -> void:
 	if is_host():
 		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).refuse_new_connections = false
 		# Everyone picks players again; character select reports the new counts.
+		# (Teams stay as they were, closed up if a game left mid-run.)
 		for id in roster:
 			roster[id]["joined"] = 0
 			roster[id]["ready"] = 0
+			roster[id]["players"] = []
+		_compact()
 		_push_roster()
 	returned_to_lobby.emit()
 
@@ -675,17 +884,18 @@ func _net_final_results(results: Dictionary) -> void:
 
 # --- World sync (scripts/net/squad_link.gd) ------------------------------------
 
-## Our players' states (and shots fired since last time), to everyone.
-func send_players(players: Array, shots: Array) -> void:
+## Our players' states (and shots fired, and `events`: other things they did
+## for the others to show, since last time), to everyone.
+func send_players(players: Array, shots: Array, events: Array) -> void:
 	if in_game() and roster.size() > 1:
-		_net_players.rpc(players, shots)
+		_net_players.rpc(players, shots, events)
 
 
 @rpc("any_peer", "unreliable_ordered")
-func _net_players(players: Array, shots: Array) -> void:
+func _net_players(players: Array, shots: Array, events: Array) -> void:
 	var squad := _sender_squad()
 	if squad >= 0:
-		remote_players.emit(squad, players, shots)
+		remote_players.emit(squad, players, shots, events)
 
 
 ## Our enemies near `to_squad`'s map, to that squad. `healths` is each one's
@@ -827,8 +1037,9 @@ func _end(reason: String) -> void:
 		session_ended.emit(reason)
 
 
-func _entry(squad: int, player_name: String) -> Dictionary:
-	return {"squad": squad, "name": player_name, "joined": 0, "ready": 0}
+func _entry(squad: int, player_name: String, team := 0) -> Dictionary:
+	return {"squad": squad, "team": team, "since": _next_team_seq(), "name": player_name,
+		"joined": 0, "ready": 0, "players": []}
 
 
 func _process(delta: float) -> void:

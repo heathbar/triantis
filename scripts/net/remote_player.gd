@@ -8,6 +8,7 @@ extends Node2D
 const PLAYER_SCENE := preload("res://scenenodethings/player.tscn")
 const DeathMarker := preload("res://scripts/death_marker.gd")
 const NetFollow := preload("res://scripts/net/net_follow.gd")
+const MeleeSwing := preload("res://scripts/melee_swing.gd")
 
 ## Drawn this far past our map's edge, so it slides out of view instead of
 ## vanishing while still partly on the grass.
@@ -18,6 +19,17 @@ var map_bounds := Rect2()
 ## When we last heard about this player (squad_link.gd's clock), so the link
 ## can drop players it stops hearing about.
 var heard_at := 0.0
+## As their game last said (for a team mate's HUD panel and the campfire):
+## their name, look, and hearts (half hearts).
+var player_name := ""
+var color := Color.WHITE
+var skin := 0
+var health := 0
+var max_health := 0
+## Their art (PlayerSprite), for effects that copy it (ModArt.dash).
+var sprite: Sprite2D:
+	get:
+		return _sprite
 
 var _body: ColorRect
 var _sprite: Sprite2D
@@ -44,11 +56,65 @@ func _init() -> void:
 	_body.pivot_offset = -_body.position
 
 
-func setup(color: Color, skin: int) -> void:
-	_color = color
-	_body.color = color
-	_sprite.armor_color = color
-	_sprite.skin = skin
+func setup(armor: Color, skin_index: int) -> void:
+	_color = armor
+	color = armor
+	skin = skin_index
+	_body.color = armor
+	_sprite.armor_color = armor
+	_sprite.skin = skin_index
+
+
+## Their hearts (half hearts), as their game last said.
+func set_health(now: int, most: int) -> void:
+	health = now
+	max_health = most
+
+
+## They were hurt: they flash, as our own players do.
+func flash_hurt() -> void:
+	_sprite.flash(Player.FLASH_COLOR, Player.FLASH_HOLD, Player.FLASH_FADE)
+
+
+## Their gun's firing sound (once per trigger pull).
+func play_shot() -> void:
+	_gun.play_shot()
+
+
+## They swung their melee weapon: the same swing, just for show (it hits
+## nothing here; their own game settles what it hit). `swing` is
+## [angle, reach, inner, arc, interval, speed, weapon type, clockwise,
+## bayonet], as Player.swing_started's swing said (see braid_link.gd): reach
+## and inner already allow for a bayonet's gun.
+## `sound`: whoosh too.
+func show_swing(swing: Array, sound: bool) -> void:
+	if swing.size() < 9 or not _alive:
+		return
+	var node := MeleeSwing.new()
+	node.cosmetic = true
+	node.rotation = float(swing[0])
+	node.reach = float(swing[1])
+	node.inner = float(swing[2])
+	node.arc = float(swing[3])
+	node.interval = maxf(float(swing[4]), 0.01)
+	node.speed = maxf(float(swing[5]), 0.01)
+	node.weapon_type = str(swing[6])
+	node.clockwise = bool(swing[7])
+	node.attacker = self
+	if bool(swing[8]):
+		node.gun = _gun.texture
+	add_child(node)
+	if sound:
+		_whoosh(node.interval)
+
+
+## A whoosh like the swinger hears (a quick or slow one).
+func _whoosh(interval: float) -> void:
+	var sounds: Array[AudioStream] = Player.QUICK_SWING_SOUNDS if interval < Player.QUICK_SWING_INTERVAL \
+		else Player.SLOW_SWING_SOUNDS
+	if sounds.is_empty():
+		return
+	Global.play_sfx(sounds.pick_random(), Player.SWING_VOLUME)
 
 
 ## The latest state from the player's own game (position in our coordinates).

@@ -50,6 +50,16 @@ extends GameBase
 ## and is back at the next checkpoint with everyone. It's game over only when
 ## every squad is down at once. Alone (one squad), a wipe ends the run.
 ##
+## Lane squads (Squads "teams", picked on character select): several games
+## can share a lane, their players one squad. Everything above that says
+## "squad" means the lane squad: lanes, seals, lights and colours go by team.
+## Only the team's lane host (Squads.is_lane_host: its lowest-numbered game)
+## spawns and owns the lane's enemies; its team-mates' games keep the same
+## schedule but just show those enemies (braid_link.gd mirrors). Every game
+## plays its own players: the camera, spread limit, spawn points, flow field
+## and enemy counts take in the team-mates too (as BraidRemotePlayers), and
+## the team is only out once every game in it is down (_update_team_out).
+##
 ## Strip test (the Braid dock in the editor, addons/braid_tools/): the editor
 ## writes DEBUG_FILE and runs this scene, which then plays one strip over and
 ## over (or one seed, optionally from a later act), restarting itself when
@@ -153,14 +163,21 @@ var acts := BraidTuning.ACTS
 var boss: Node2D
 ## Its enemies (a stretched copy of a standard-run wave: _segment_wave).
 var segment_wave: WaveDefinition
-## Squads game: which squad we are (0 alone).
+## Squads game: which squad (game) we are (0 alone), and which lane squad
+## (Squads team) our game plays in.
 var my_squad := 0
-## Squads in lane order at the start (lane k starts with squad lane_order[k]),
-## and the lane ours started in. Each act the lanes rotate (act_lane).
+var my_team := 0
+## Lane squads (teams) in lane order at the start (lane k starts with team
+## lane_order[k]), and the lane ours started in. Each act the lanes rotate
+## (act_lane).
 var lane_order: Array = [0]
 var start_lane := 0
-## Our squad is wiped out until the next checkpoint (squads game).
+## Our lane squad is wiped out (every game in it) until the next checkpoint
+## (squads game).
 var squad_out := false
+## Squads game: our own players are all down (team-mates may still be up:
+## the camera follows them).
+var _local_down := false
 ## Spectating while out: the squad we're watching.
 var _watching := -1
 ## The run's seed, and the strip test going on ({} = none: see DEBUG_FILE).
@@ -212,9 +229,9 @@ func _ready() -> void:
 	squads_game = Squads.in_game()
 	if squads_game:
 		my_squad = Squads.my_squad()
-		lane_order = Squads.squads_present()
-		lane_order.sort()
-		start_lane = maxi(lane_order.find(my_squad), 0)
+		my_team = Squads.my_team()
+		lane_order = Squads.teams_present()
+		start_lane = maxi(lane_order.find(my_team), 0)
 
 	# Strip tests only come from the Braid dock, in the editor.
 	_debug = _read_debug_file() if OS.has_feature("editor") and not squads_game else {}
@@ -331,7 +348,7 @@ func _build_act(a: int) -> void:
 		layout = BraidGenerator.act_layout(run_seed, a, BraidTuning.SEGMENTS_PER_ACT, lane_order.size())
 	for problem in level.build(layout, acts > 1 or _debug.is_empty()):
 		push_warning("Braid level (act %d): %s" % [a + 1, problem])
-	level.add_seals(act_lane(), _squad_color(my_squad))
+	level.add_seals(act_lane(), _squad_color(my_team))
 	level.set_shop_squads(lane_order, lane_order.map(_squad_color))
 	for plate in level.favours:
 		plate.triggered.connect(_on_favour)
@@ -363,8 +380,8 @@ func my_lane() -> int:
 	return level.lane_at(act_lane(), _squad_s())
 
 
-## The squad in lane `lane` at x (-1 if none).
-func squad_in_lane(lane: int, x: float) -> int:
+## The lane squad (team) in lane `lane` at x (-1 if none).
+func team_in_lane(lane: int, x: float) -> int:
 	for k in lane_order.size():
 		if level.lane_at(posmod(k + act, lane_order.size()), x) == lane:
 			return lane_order[k]
@@ -383,8 +400,25 @@ func chase_rects() -> Array[Rect2]:
 	return out
 
 
-func _squad_color(squad: int) -> Color:
-	return Squads.SQUAD_COLORS[squad] if squad >= 0 and squad < Squads.SQUAD_COLORS.size() else Color.WHITE
+## Lane squad (team) `team`'s colour.
+func _squad_color(team: int) -> Color:
+	return Squads.team_color(team)
+
+
+## True if our game spawns our lane's enemies: alone, or as its lane host.
+func _runs_lane() -> bool:
+	return not squads_game or Squads.is_lane_host()
+
+
+## Players in our lane squad (every game's in our team), for enemy counts.
+func _lane_player_count() -> int:
+	if not squads_game:
+		return all_players.size()
+	return maxi(Squads.team_player_count(my_team), all_players.size())
+
+
+func _enemy_scaling_count() -> int:
+	return _lane_player_count()
 
 
 # --- Segments ----------------------------------------------------------------------
@@ -393,6 +427,7 @@ func _start_segment(i: int) -> void:
 	segment = i
 	state = State.RUNNING
 	squad_out = false
+	_local_down = false
 	_watching = -1
 	_plate_state = BraidShopBuilding.Light.WAITING
 	_lights = {}
@@ -406,7 +441,7 @@ func _start_segment(i: int) -> void:
 	var stop := level.gate_x(i) - BraidTuning.TIDE_GATE_STOP
 	tide.reset(_tide_start, stop)
 	segment_wave = _segment_wave(_difficulty_act() * BraidTuning.SEGMENTS_PER_ACT + i, level.tide_time(_tide_start, stop))
-	_schedule = segment_wave.build_spawn_schedule(all_players.size(), player_scaling)
+	_schedule = segment_wave.build_spawn_schedule(_lane_player_count(), player_scaling)
 	_next_spawn = 0
 	_clock = 0.0
 	_flow_timer = 0.0
@@ -450,7 +485,7 @@ func _start_boss() -> void:
 	tide.visible = false
 	Global.play_theme_music(ActTheme.current, true)
 	segment_wave = _boss_wave(act)
-	_schedule = segment_wave.build_spawn_schedule(all_players.size(), player_scaling)
+	_schedule = segment_wave.build_spawn_schedule(_lane_player_count(), player_scaling)
 	_next_spawn = 0
 	_clock = 0.0
 	_flow_timer = 0.0
@@ -573,11 +608,17 @@ func _physics_process(delta: float) -> void:
 			_start_calm = 0.0
 	# (Held spawns come out together once the calm ends: the opening burst,
 	# just as the squad heads into the first real strip.)
+	_update_team_out()
+	_follow_as_dummy(delta)
 	if not squad_out and _unlock_timer < 0.0 and _start_calm <= 0.0:
 		while _next_spawn < _schedule.size() and _schedule[_next_spawn]["time"] <= _clock:
 			var entry: Dictionary = _schedule[_next_spawn]
 			_next_spawn += 1
-			_spawn_group(entry["group"], entry["elite"], entry["count"])
+			# A shared lane's enemies are its lane host's (the rest of the
+			# team sees them as mirrors); the schedule still runs here, so
+			# another game can take over if the lane host leaves.
+			if _runs_lane():
+				_spawn_group(entry["group"], entry["elite"], entry["count"])
 	if boss:
 		_boss_tick()
 		return
@@ -609,15 +650,18 @@ func _end_segment() -> void:
 	_reach_checkpoint()
 
 
-## Our squad's checkpoint light: OUT if we're down, ON_PLATE while any of
-## our standing players is on the plate in the lane we'll be in there.
+## Our game's checkpoint light: OUT if our players are down, ON_PLATE while
+## any of our standing players is on the plate in the lane we'll be in there.
+## (The host lights each lane squad from its games': _send_lights.)
 func _squad_plate_state() -> int:
-	if squad_out:
+	if squad_out or _local_down:
 		return BraidShopBuilding.Light.OUT
 	# A dummy squad (scripts/net/dummy_squad.gd) stands still: it never holds
-	# up the shop.
+	# up the shop. Sharing a lane, it counts as down instead, so it doesn't
+	# light its team's plate either.
 	if Global.dummy_squad:
-		return BraidShopBuilding.Light.ON_PLATE
+		return BraidShopBuilding.Light.OUT if not Squads.team_mates().is_empty() \
+			else BraidShopBuilding.Light.ON_PLATE
 	var gate := level.gate_x(segment)
 	var plate := level.plate_rect(segment, level.lane_at(act_lane(), gate)).grow(PLATE_REACH)
 	for p: Node2D in _living_players():
@@ -633,7 +677,7 @@ func _check_plate() -> void:
 	if here != _plate_state:
 		_plate_state = here
 		if not squads_game:
-			_show_lights({my_squad: here})
+			_show_lights({my_team: here})
 		elif Squads.is_host():
 			_on_squad_plate(my_squad, round_index(), here)
 		else:
@@ -648,14 +692,22 @@ func _on_squad_plate(squad: int, index: int, here: int) -> void:
 	_send_lights()
 
 
-## Host: every squad's light this round, to everyone (when it changes).
+## Host: every lane squad's light this round, to everyone (when it changes):
+## on its plate if any of its games is, out if all of them are, else waiting.
 func _send_lights() -> void:
 	if state != State.RUNNING or boss or _unlock_timer >= 0.0:
 		return
 	var lights := {}
-	for squad in Squads.squads_present():
-		var said: Array = _squad_plates.get(squad, [-1, 0])
-		lights[squad] = said[1] if said[0] == round_index() else BraidShopBuilding.Light.WAITING
+	for team in Squads.teams_present():
+		var any_on := false
+		var all_out := true
+		for squad in Squads.team_members(team):
+			var said: Array = _squad_plates.get(squad, [-1, 0])
+			var light: int = said[1] if said[0] == round_index() else BraidShopBuilding.Light.WAITING
+			any_on = any_on or light == BraidShopBuilding.Light.ON_PLATE
+			all_out = all_out and light == BraidShopBuilding.Light.OUT
+		lights[team] = BraidShopBuilding.Light.ON_PLATE if any_on \
+			else (BraidShopBuilding.Light.OUT if all_out else BraidShopBuilding.Light.WAITING)
 	if lights == _lights:
 		return
 	Squads.send_mode_message(-1, ["lights", round_index(), lights])
@@ -688,7 +740,7 @@ func _show_lights(lights: Dictionary) -> void:
 func _boss_tick() -> void:
 	if _next_spawn >= _schedule.size():
 		var offset := _clock + 3.0
-		_schedule = segment_wave.build_spawn_schedule(all_players.size(), player_scaling)
+		_schedule = segment_wave.build_spawn_schedule(_lane_player_count(), player_scaling)
 		for entry in _schedule:
 			entry["time"] += offset
 		_next_spawn = 0
@@ -768,25 +820,30 @@ func _process(delta: float) -> void:
 
 
 func _update_hud() -> void:
+	if link:
+		hud.sync_teammates(_sorted_teammates(), all_players.map(func(p: Node) -> int: return p.player_index))
 	if boss:
 		hud.set_wave_time(_clock, false)
 		return
 	hud.set_wave_time(tide.time_left())
 	var others := []
 	if link:
-		var positions: Dictionary = link.squad_positions()
-		for squad in positions:
-			others.append({"x": level.progress(positions[squad]["pos"]), "color": _squad_color(squad),
-				"alive": positions[squad]["alive"]})
+		var positions: Dictionary = link.team_positions()
+		for team in positions:
+			others.append({"x": level.progress(positions[team]["pos"]), "color": _squad_color(team),
+				"alive": positions[team]["alive"]})
+		# Team-mates, one dot each like ours.
+		for mate: Node2D in link.teammates():
+			others.append({"x": level.progress(mate.global_position), "color": mate.color,
+				"alive": mate.is_alive(), "player": true})
 	braid_hud.update_bar(tide.front, all_players, others, level.progress)
 
 
-## The flow field our enemies follow, from our living players, over the
-## stretch from the tide to a way ahead of the squad.
+## The flow field our enemies follow, from our lane squad's living players
+## (team-mates too), over the stretch from the tide to a way ahead of the
+## squad.
 func _update_flow() -> void:
-	var sources: Array = []
-	for p: Node2D in _living_players():
-		sources.append(p.global_position)
+	var sources: Array = _living_team_points()
 	if sources.is_empty():
 		return
 	var squad := _squad_s()
@@ -797,13 +854,13 @@ func _update_flow() -> void:
 
 
 ## Given to every enemy as its `steering` (chasesplayer.gd): around walls
-## toward our players, straight at anything else (decoys, other squads'
-## players in a junction).
+## toward our lane squad's players (team-mates too), straight at anything
+## else (decoys, other squads' players in a junction).
 ## An enemy that's been stuck (chasesplayer.gd's unstick_left) looks further
 ## down the field for a way its body fits (BraidGrid.waypoint_ahead), and if it
 ## keeps getting stuck (against other enemies, say) it edges sideways too.
 func _steer(enemy: Node2D, target: Node2D) -> Vector2:
-	if not target.is_in_group("players"):
+	if not (target.is_in_group("players") or target.get("teammate") == true):
 		return enemy.global_position.direction_to(target.global_position)
 	if enemy.unstick_left <= 0.0:
 		return level.grid.steer(enemy.global_position, target.global_position)
@@ -828,27 +885,53 @@ func _living_players() -> Array[Node]:
 	return all_players.filter(func(p: Node) -> bool: return not p.is_dead())
 
 
-## Average y of our living players (or of all of them, if none are).
+## Where our lane squad's living players are: ours and our team-mates'.
+func _living_team_points() -> Array:
+	var out := []
+	for p: Node2D in _living_players():
+		out.append(p.global_position)
+	if link:
+		for mate: Node2D in link.living_teammates():
+			out.append(mate.global_position)
+	return out
+
+
+## _living_team_points, or if nobody's up, where all of ours are.
+func _team_points() -> Array:
+	var out := _living_team_points()
+	if out.is_empty():
+		for p: Node2D in all_players:
+			out.append(p.global_position)
+	return out
+
+
+## Average y of our lane squad's living players (or of all ours, if none are).
 func _squad_y() -> float:
-	var nodes := _living_players()
-	if nodes.is_empty():
-		nodes = all_players
+	var points := _team_points()
 	var sum := 0.0
-	for n: Node2D in nodes:
-		sum += n.global_position.y
-	return sum / maxf(nodes.size(), 1.0)
+	for at: Vector2 in points:
+		sum += at.y
+	return sum / maxf(points.size(), 1.0)
 
 
-## Average progress along their lanes (BraidLevel.progress) of our living
-## players (or of all of them, if none are).
+## Average progress along their lanes (BraidLevel.progress) of our lane
+## squad's living players (or of all ours, if none are).
 func _squad_s() -> float:
-	var nodes := _living_players()
-	if nodes.is_empty():
-		nodes = all_players
+	var points := _team_points()
 	var sum := 0.0
-	for n: Node2D in nodes:
-		sum += level.progress(n.global_position)
-	return sum / maxf(nodes.size(), 1.0)
+	for at: Vector2 in points:
+		sum += level.progress(at)
+	return sum / maxf(points.size(), 1.0)
+
+
+## Our living team-mates (squads game): our players stay on screen with them
+## too (character_body.gd _stay_on_screen).
+func spread_anchors() -> Array:
+	var out := []
+	if link and state == State.RUNNING:
+		for mate: Node2D in link.living_teammates():
+			out.append(mate.global_position)
+	return out
 
 
 ## Progress at the edge of the screen behind (`side` -1) or ahead (+1): the
@@ -899,13 +982,15 @@ func _reach_checkpoint() -> void:
 	for player in all_players:
 		player.add_points(boss_points)
 	var rows := _summary_rows()
-	var was_out := squad_out
+	var was_out := squad_out or _local_down
+	var was_squad_out := squad_out
 	for player in all_players:
 		player.add_resources(bonus)
 		if segment_wave.bonus_hearts > 0:
 			player.change_attribute("lives", segment_wave.bonus_hearts)
 		player.restore_all_lives()  # also revives knocked-out players
 	squad_out = false
+	_local_down = false
 
 	var last_round := act == acts - 1 and segment == _last_segment_of_act()
 	if last_round:
@@ -933,7 +1018,8 @@ func _reach_checkpoint() -> void:
 			"Press {B} to continue to the shop", segment_wave.bonus_hearts)
 	elif was_out:
 		summary.show_summary("CHECKPOINT %d / %d" % [segment + 1, n], Color(1.0, 0.6, 0.3),
-			"Your squad fell, but the others made it. You're back in!", rows, bonus,
+			"Your squad fell, but the others made it. You're back in!" if was_squad_out \
+				else "You fell, but your squad made it. You're back in!", rows, bonus,
 			"Press {B} to continue to the shop", segment_wave.bonus_hearts)
 	else:
 		summary.show_summary("CHECKPOINT %d / %d" % [segment + 1, n], Color(0.45, 0.95, 0.45),
@@ -1073,36 +1159,86 @@ func _remove_own_enemies() -> void:
 
 
 func _on_player_died(_hit_position: Vector2) -> void:
-	if state != State.RUNNING or squad_out or not _living_players().is_empty():
+	if state != State.RUNNING or _local_down or not _living_players().is_empty():
 		return
 	if not squads_game:
 		_game_over("Fell in %s  (seed %d)" % [_where(), run_seed])
 		return
-	# Out until the next checkpoint. Our enemies stay (they'd all vanish at
-	# once otherwise, mid-junction): they only go after other squads' players
-	# where they always could (junction rooms, the boss room), and the tide
-	# still swallows them. No more spawn for us.
-	squad_out = true
-	hud.show_notice("Squad down! Back %s.  Left / Right: watch another squad" % [
-		"after the boss" if is_boss_round() else "at the next checkpoint"])
-	_tell_squad_out()
+	# Our players are out until the next checkpoint (or a revive); the host
+	# ends the run if every game is (Squads.all_squads_down). With team-mates
+	# still up, the lane squad goes on and the camera follows them.
+	_local_down = true
 	Squads.report_squad_down(round_index())
+	_update_team_out()
+	_show_down_notice()
 
 
-## Another squad revived one of ours while we were out: back in. Spawns
-## pick up from now (the ones missed while out never come).
-func _squad_back_in() -> void:
-	if not squad_out or state != State.RUNNING:
+## Squads game, every physics frame: our lane squad is out once our players
+## and all our team-mates are down, and back in as soon as any is up again.
+## Out, our enemies stay (they'd all vanish at once otherwise, mid-junction):
+## they only go after other squads' players where they always could
+## (junction rooms, the boss room), and the tide still swallows them. No
+## more spawn for us; back in, spawns pick up from then (the ones missed
+## never come). The lane host tells everyone (the death ticker).
+func _update_team_out() -> void:
+	if not squads_game or state != State.RUNNING:
 		return
-	squad_out = false
+	var out: bool = _local_down and (link == null or link.living_teammates().is_empty())
+	if out == squad_out:
+		return
+	squad_out = out
 	_watching = -1
-	hud.hide_notice()
-	while _next_spawn < _schedule.size() and _schedule[_next_spawn]["time"] <= _clock:
-		_next_spawn += 1
+	if out:
+		if Squads.is_lane_host():
+			_tell_squad_out()
+	else:
+		while _next_spawn < _schedule.size() and _schedule[_next_spawn]["time"] <= _clock:
+			_next_spawn += 1
+	_show_down_notice()
+
+
+## The notice for our players being down (or none, if they're up).
+func _show_down_notice() -> void:
+	var back := "after the boss" if is_boss_round() else "at the next checkpoint"
+	if squad_out:
+		hud.show_notice("Squad down! Back %s.  Left / Right: watch another squad" % back)
+	elif _local_down:
+		hud.show_notice("Down! Back %s, or when someone revives you" % back)
+	else:
+		hud.hide_notice()
+
+
+## Someone revived one of ours while ours were all down: we're in again
+## (and so is our lane squad, if it was out).
+func _squad_back_in() -> void:
+	if not _local_down or state != State.RUNNING:
+		return
+	_local_down = false
 	Squads.report_squad_up(round_index())
+	_update_team_out()
+	_show_down_notice()
 
 
-## Squads game, while out: Left / Right pick which squad to watch.
+## Squads game: a dummy (dummy_squad.gd) sharing a lane keeps up with its
+## team-mates (it walks through walls), so it never holds them back on
+## screen.
+func _follow_as_dummy(delta: float) -> void:
+	if not Global.dummy_squad or link == null:
+		return
+	var mates: Array = link.living_teammates()
+	if mates.is_empty():
+		return
+	var centre := Vector2.ZERO
+	for mate: Node2D in mates:
+		centre += mate.global_position
+	centre /= mates.size()
+	for p: Node2D in all_players:
+		var to: Vector2 = centre + Vector2(-20.0, 12.0 * p.player_index)
+		if p.global_position.distance_to(to) > 24.0:
+			p.global_position = p.global_position.move_toward(to, 260.0 * delta)
+
+
+## Squads game, while out: Left / Right pick which lane squad to watch.
 func _read_spectate_input() -> void:
 	var dir := 0
 	if Input.is_action_just_pressed("ui_left"):
@@ -1111,7 +1247,7 @@ func _read_spectate_input() -> void:
 		dir = 1
 	var others: Array = []
 	if link:
-		others = link.squad_positions().keys()
+		others = link.team_positions().keys()
 	others.sort()
 	if others.is_empty():
 		_watching = -1
@@ -1230,6 +1366,8 @@ func _spawn_group(group: WaveEnemyGroup, elite: bool, count: int) -> void:
 			if door:
 				var rows := ceili(float(count) / BraidTuning.DOOR_ROW)
 				door.open(_door_warning(), (rows - 1) * BraidTuning.DOOR_ROW_TIME)
+				if link:
+					link.send_door(door, _door_warning(), (rows - 1) * BraidTuning.DOOR_ROW_TIME)
 				var seg := round_index()
 				# The points, not the door: the level (and its doors) may be
 				# gone by then (a new act).
@@ -1378,7 +1516,7 @@ func _behind_spawn_point() -> Vector2:
 
 
 ## A door into our lane that's on screen or just ahead, not too close to any
-## of our players, and not already opening (null if none).
+## of our lane squad's players, and not already opening (null if none).
 func _pick_door() -> Node:
 	# (Counting how far the tide comes on while the door flashes.)
 	var from_x := maxf(_view_edge(-1), tide.front + BraidTuning.DOOR_TIDE_MARGIN
@@ -1386,14 +1524,20 @@ func _pick_door() -> Node:
 	var to_x := minf(_view_edge(1) + BraidTuning.DOOR_AHEAD,
 		level.gate_x(segment) - BraidTuning.SPAWN_GATE_MARGIN)
 	var min_d := BraidTuning.DOOR_MIN_PLAYER_DISTANCE
+	var people: Array = []
+	for player: Node2D in all_players:
+		people.append(player.global_position)
+	if link:
+		for mate: Node2D in link.teammates():
+			people.append(mate.global_position)
 	var choices: Array[Node] = []
 	for lane in [level.lane_at(act_lane(), from_x), level.lane_at(act_lane(), to_x)]:
 		for door: Node2D in level.doors_between(lane, from_x, to_x):
 			if door in choices or door.is_busy() or level.lane_at(act_lane(), door.s) != door.lane:
 				continue
 			var near := false
-			for player: Node2D in all_players:
-				if player.global_position.distance_squared_to(door.exit_point()) < min_d * min_d:
+			for at: Vector2 in people:
+				if at.distance_squared_to(door.exit_point()) < min_d * min_d:
 					near = true
 					break
 			if not near:
@@ -1442,7 +1586,8 @@ func _tide_spawn_x() -> float:
 ## Spawns an enemy mid-segment (a splitter's pieces). See game.gd.
 func spawn_enemy_at(scene: PackedScene, at: Vector2, elite := false,
 		knockback := Vector2.ZERO) -> Enemy:
-	if not is_inside_tree() or state != State.RUNNING or segment_wave == null or squad_out:
+	if not is_inside_tree() or state != State.RUNNING or segment_wave == null or squad_out \
+			or not _runs_lane():
 		return null
 	# (Pieces pushed out of a wall can land on the same cell centre: not stacked.)
 	at = level.nearest_open(at) + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(1.0, SPAWN_JITTER)
@@ -1602,15 +1747,47 @@ func _modifiers_note() -> String:
 
 ## Puts every player (knocked out or not) at x `x`, in formation across the
 ## middle of whichever lane our squad is in there, and the camera straight
-## there.
+## there. Sharing a lane, the games' players take their places in one
+## formation (_team_slot).
 func _place_players(x: float) -> void:
 	var lane := level.lane_at(act_lane(), x)
 	var at := level.lane_point(lane, x)
-	for player in all_players:
-		var offset: Vector2 = SPAWN_OFFSETS[player.player_index] if all_players.size() > 1 else Vector2.ZERO
+	var together := _lane_player_count() > 1
+	for i in all_players.size():
+		var player := all_players[i]
+		var offset: Vector2 = SPAWN_OFFSETS[_team_slot(i)] if together else Vector2.ZERO
 		player.global_position = level.nearest_open(at + offset)
 		player.velocity = Vector2.ZERO
 	_update_camera(1.0)
+
+
+## Our players round the waiting campfire, then our team-mates (by game,
+## then slot).
+func _campfire_figures() -> Array[Node]:
+	var out := super()
+	out.append_array(_sorted_teammates())
+	return out
+
+
+## Our team-mates (BraidRemotePlayers), by game, then slot.
+func _sorted_teammates() -> Array:
+	if link == null:
+		return []
+	var mates: Array = link.teammates()
+	mates.sort_custom(func(a: Node, b: Node) -> bool:
+		return a.squad * 16 + a.slot < b.squad * 16 + b.slot)
+	return mates
+
+
+## Where our player `i` (in all_players) stands in the lane squad's
+## formation: after the players of team-mates' games numbered below ours.
+func _team_slot(i: int) -> int:
+	var before := 0
+	if squads_game:
+		for squad in Squads.team_mates():
+			if squad < my_squad:
+				before += int(Squads.squad_entry(squad).get("joined", 0))
+	return clampi(before + i, 0, SPAWN_OFFSETS.size() - 1)
 
 
 ## Follows the squad along its lane (round corners too), centred across it.
@@ -1620,7 +1797,8 @@ func _place_players(x: float) -> void:
 ## Through a vertical slice it zooms out a little (VERTICAL_ZOOM) and looks
 ## VERTICAL_CAMERA_LEAD ahead. In the convergence room it zooms out and
 ## follows the squad up and down. Whatever the place, it always shows every
-## living player in our squad (BraidTuning.SCREEN_MARGIN in from the edges):
+## living player in our lane squad, team-mates too (BraidTuning.SCREEN_MARGIN
+## in from the edges):
 ## it moves off its target, and won't zoom in, as far as that takes. While our
 ## squad is out, it follows the squad we're watching.
 func _update_camera(weight: float) -> void:
@@ -1629,7 +1807,7 @@ func _update_camera(weight: float) -> void:
 	var watched := false
 	var squad_y := _squad_y()
 	if squad_out and link:
-		var positions: Dictionary = link.squad_positions()
+		var positions: Dictionary = link.team_positions()
 		if positions.has(_watching):
 			watched = true
 			var watched_pos: Vector2 = positions[_watching]["pos"]
@@ -1677,16 +1855,16 @@ func _update_camera(weight: float) -> void:
 		zoom = BraidTuning.ROOM_ZOOM
 		target.y = squad_y
 
-	# Our living players, as a box grown by the margin: the camera must show
-	# all of it. (None when watching another squad.)
+	# Our lane squad's living players, as a box grown by the margin: the
+	# camera must show all of it. (None when watching another squad.)
 	var frame := Rect2()
 	var framing := false
 	if not watched:
-		for p: Node2D in _living_players():
+		for at: Vector2 in _living_team_points():
 			if framing:
-				frame = frame.expand(p.global_position)
+				frame = frame.expand(at)
 			else:
-				frame = Rect2(p.global_position, Vector2.ZERO)
+				frame = Rect2(at, Vector2.ZERO)
 				framing = true
 		frame = frame.grow(BraidTuning.SCREEN_MARGIN)
 
@@ -1712,12 +1890,12 @@ func _anyone_mounted() -> bool:
 	return false
 
 
-## The middle of our living players.
+## The middle of our lane squad's living players.
 func _squad_centre() -> Vector2:
 	var sum := Vector2.ZERO
-	var living := _living_players()
-	for p: Node2D in living:
-		sum += p.global_position
+	var living := _living_team_points()
+	for at: Vector2 in living:
+		sum += at
 	return sum / maxf(living.size(), 1)
 
 
@@ -1796,4 +1974,3 @@ func _debug_layout(strip: String) -> Dictionary:
 			length += info["length"]
 		segments.append(names)
 	return BraidGenerator.single_lane(segments)
-

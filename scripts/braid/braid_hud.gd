@@ -130,7 +130,9 @@ func update_bar(tide_x: float, players: Array[Node], squads: Array, progress := 
 	_bar.tide_x = tide_x
 	_bar.dots.clear()
 	for s in squads:
-		_bar.dots.append({"x": s["x"], "color": s["color"], "dead": not s["alive"], "squad": true})
+		# ("player": a team-mate from another game, drawn like ours.)
+		_bar.dots.append({"x": s["x"], "color": s["color"], "dead": not s["alive"],
+			"squad": not s.get("player", false)})
 	for p: Node2D in players:
 		var x: float = progress.call(p.global_position) if progress.is_valid() else p.global_position.x
 		_bar.dots.append({"x": x, "color": p.color, "dead": p.is_dead()})

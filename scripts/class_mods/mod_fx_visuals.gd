@@ -1,8 +1,10 @@
 extends Node2D
 ## Short-lived effect pictures for Class Mods: a ring (a burst),
 ## a line (a chain jump). Each fades out and frees itself. Use the static
-## helpers: ModFxVisuals.ring(parent, at, radius, colour), .line(...).
+## helpers: ModFxVisuals.ring(parent, at, radius, colour), .line(...), and
+## .blast(...) for a Class Mod burst's explosion.
 
+const Blast := preload("res://scripts/equipment/blast.gd")
 const LIFE := 0.25
 
 var kind := "ring"
@@ -11,8 +13,25 @@ var to := Vector2.ZERO
 var color := Color.WHITE
 var _t := 0.0
 
+## Campaign Squads: while set, called for every Class Mod effect made, so
+## braid_link.gd can show our players' effects in the other games:
+## ("ring", [at, radius, colour]), ("line", [a, b, colour]), ("blast", [at,
+## radius]), and from class_mod_fx.gd ("spike", [shooter, at, secs, slow,
+## cap]) and ("hazard", [a, b, radius, secs, colour]).
+static var echo := Callable()
+
+
+## A Class Mod burst's explosion at `at` in `world` (Blast: just the
+## picture, and a small one's sound; the damage is dealt separately).
+static func blast(world: Node2D, at: Vector2, r: float) -> void:
+	if echo.is_valid():
+		echo.call("blast", [at, r])
+	Blast.spawn(world, at, r)
+
 
 static func ring(parent: Node, at: Vector2, r: float, c: Color) -> void:
+	if echo.is_valid():
+		echo.call("ring", [at, r, c])
 	var fx: Variant = load("res://scripts/class_mods/mod_fx_visuals.gd").new()
 	fx.kind = "ring"
 	fx.radius = r
@@ -22,6 +41,8 @@ static func ring(parent: Node, at: Vector2, r: float, c: Color) -> void:
 
 
 static func line(parent: Node, a: Vector2, b: Vector2, c: Color) -> void:
+	if echo.is_valid():
+		echo.call("line", [a, b, c])
 	var fx: Variant = load("res://scripts/class_mods/mod_fx_visuals.gd").new()
 	fx.kind = "line"
 	fx.to = b - a

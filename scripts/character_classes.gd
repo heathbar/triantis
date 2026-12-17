@@ -59,7 +59,7 @@ const CLASSES := {
 	"soldier": {
 		"gun": "scrap_assault_rifle",
 		"melee": "scrap_knife",
-		"equipment": "corrosive_goo",
+		"equipment": "air_strike",
 		"name": "Soldier",
 		"description": "Steady all-rounder",
 		"attributes": {

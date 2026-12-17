@@ -1167,6 +1167,8 @@ func add_spike(shooter: Node, at: Vector2, secs: float, damage: int) -> void:
 	game.add_child(spike)
 	list.append(spike)
 	_spikes[shooter.get_instance_id()] = list
+	if Visuals.echo.is_valid():
+		Visuals.echo.call("spike", [shooter, at, secs, spike.slow, cap])
 
 
 ## A burning line (from `a` to `b`), `radius` wide,
@@ -1186,6 +1188,8 @@ func add_hazard(a: Vector2, b: Vector2, radius: float, secs: float, damage: int,
 	game.add_child(h)
 	_hazards = _hazards.filter(func(x) -> bool: return is_instance_valid(x))
 	_hazards.append(h)
+	if Visuals.echo.is_valid():
+		Visuals.echo.call("hazard", [a, b, radius, secs, color])
 
 
 ## Underbarrel III: `count` small bursts scattered round `at`, one after another.
@@ -1197,7 +1201,7 @@ func bomblets(at: Vector2, count: int, damage: int, source: Node) -> void:
 			if not game.is_wave_running():
 				return
 			_area(spot, 14.0, damage, source if is_instance_valid(source) else null)
-			Blast.spawn(game, spot, 14.0))
+			Visuals.blast(game, spot, 14.0))
 
 
 ## A Triage or Stim shot moving from -> to: heals, boosts or revives the
@@ -1378,7 +1382,7 @@ class Dot extends Node2D:
 			fx.heal_nearest(at)
 		if explode > 0.0:
 			fx.call_deferred("_area", at, explode, maxi(roundi(dps * 3.0), 1), src)
-			Blast.spawn(fx.game, at, explode)
+			Visuals.blast(fx.game, at, explode)
 
 	func _draw() -> void:
 		# assets/class_mods/dot_<kind>-N.png over the host, upright, sized
@@ -1406,6 +1410,9 @@ class Spike extends Node2D:
 	## x speed for enemies on it (1 = no slow).
 	var slow := 1.0
 	var source: Node
+	## Another game's trap, shown here (braid_link.gd): it hurts nothing
+	## (its own game's does, through our enemies' mirrors there).
+	var cosmetic := false
 	var _tick := 0.0
 	var _age := 0.0
 
@@ -1419,7 +1426,7 @@ class Spike extends Node2D:
 		if _age < 0.2 or left < 0.4:
 			queue_redraw()
 		_tick -= delta
-		if _tick <= 0.0:
+		if _tick <= 0.0 and not cosmetic:
 			_tick = SPIKE_TICK
 			for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 				if e is BossBody or not e.has_method("take_damage"):
@@ -1456,6 +1463,8 @@ class Hazard extends Node2D:
 	var damage := 1
 	var source: Node
 	var color := Color.WHITE
+	## Another game's line, shown here (braid_link.gd): it hurts nothing.
+	var cosmetic := false
 	var _life := 3.0
 	var _tick := 0.0
 
@@ -1466,7 +1475,7 @@ class Hazard extends Node2D:
 	func _physics_process(delta: float) -> void:
 		left -= delta
 		_tick -= delta
-		if _tick <= 0.0:
+		if _tick <= 0.0 and not cosmetic:
 			_tick = TICK
 			var a := global_position
 			var b := global_position + to

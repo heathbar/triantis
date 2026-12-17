@@ -8,7 +8,15 @@ extends Node2D
 ##
 ## Players: every squad sends its players to everyone, and each game shows the
 ## others' as BraidRemotePlayers (seen through windows, met in junctions). Their
-## shots are copied over just for show.
+## shots, melee swings, dashes and Class Mod effects are copied over just for
+## show (each game settles what its own players hit).
+##
+## Lane squads (Squads "teams"): games whose players share a lane. The lane
+## host (Squads.lane_host_of) spawns and owns every enemy in the lane, the
+## others only show them (mirrors, below); everyone owns their own players.
+## Team-mates' players are chased everywhere (not just in junctions), and
+## their gunshots and swings are heard. braid_game.gd frames them with the
+## camera, counts them for spawning, the lights and who's out.
 ##
 ## Views: every squad also sends the part of the world its camera shows. We
 ## only send a squad the enemies of ours that are in (or near) its view, and it
@@ -40,6 +48,11 @@ const BraidRemotePlayer := preload("res://scripts/braid/braid_remote_player.gd")
 const BraidFavour := preload("res://scripts/braid/braid_favour.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 const Guns := preload("res://scripts/guns.gd")
+const ModShot := preload("res://scripts/class_mods/mod_shot.gd")
+const Visuals := preload("res://scripts/class_mods/mod_fx_visuals.gd")
+const ModArt := preload("res://scripts/class_mods/mod_art.gd")
+const ClassModFxScript := preload("res://scripts/class_mods/class_mod_fx.gd")
+const Blast := preload("res://scripts/equipment/blast.gd")
 
 ## Seconds between updates sent to the other squads.
 const SEND_INTERVAL := 0.05
@@ -62,6 +75,13 @@ const STALE_TIME := 0.5
 ## enemy_died). Several updates long, so a lost packet or a slow frame on its
 ## owner's side doesn't make it blink out and back in.
 const MIRROR_LINGER := 0.4
+## Most events (swings, effects, modded shots) sent in one update: the rest
+## of a huge burst are dropped (they're only for show), keeping each update
+## inside a packet or two.
+const MAX_EVENTS := 40
+## Spike traps and burning lines (which last a while) are shown this far
+## outside our view too, so walking up to one finds it there.
+const LINGER_MARGIN := 320.0
 
 ## The game scene (scripts/braid/braid_game.gd).
 var game: Node2D
@@ -88,6 +108,20 @@ var _remote_players := {}
 ## Squad -> the world rect its camera shows (from its last "view" message).
 var _views := {}
 var _pending_shots := []
+## What our players did since the last update, for the others to show:
+## [kind, ...] (see _replay_events).
+var _pending_events := []
+## True while showing another game's events, so the echo hooks (ModShot,
+## Visuals, ModArt) don't send them back out as ours.
+var _replaying := false
+## The physics frame of the last shot reported, and the players who fired in
+## it: a gunshot sound goes with a player's first shot of a frame (one per
+## trigger pull, however many pellets).
+var _shot_frame := -1
+var _shot_slots := {}
+## Other games' spike-trap copies by (squad << 4) | slot, oldest first: each
+## player has a cap there, and their oldest trap goes, here too.
+var _spike_copies := {}
 var _send_timer := 0.0
 var _clock := 0.0
 var _equipment: EquipmentShare
@@ -135,6 +169,17 @@ func _ready() -> void:
 	_equipment.to_local = _same_place
 	_equipment.can_see = _in_view
 	add_child(_equipment)
+	for player in game.all_players:
+		player.swing_started.connect(_on_swing.bind(player))
+	ModShot.echo = _on_mod_shot
+	Visuals.echo = _on_visual
+	ModArt.echo = _on_art
+
+
+func _exit_tree() -> void:
+	ModShot.echo = Callable()
+	Visuals.echo = Callable()
+	ModArt.echo = Callable()
 
 
 ## One of our players used their equipment (game_base.gd): what it put down
@@ -168,11 +213,31 @@ func _physics_process(delta: float) -> void:
 # --- Players ------------------------------------------------------------------
 
 ## One of our players fired (connected to each player's shot_fired), or a
-## mounted turret did (`gun_id` names the gun it looks like).
+## mounted turret did (`gun_id` names the gun it looks like). A shot a Class
+## Mod swapped for its own (already out of "projectiles") isn't sent: the
+## mod's shot is (_on_mod_shot).
 func report_shot(shot: Node, gun_id := "") -> void:
+	if not shot.is_in_group("projectiles"):
+		return
+	var slot := -1
 	if gun_id.is_empty() and is_instance_valid(shot.shooter):
 		gun_id = shot.shooter.gun_id
-	_pending_shots.append([shot.global_position, shot.direction, shot.lifetime, gun_id])
+		slot = shot.shooter.player_index
+	_pending_shots.append([shot.global_position, shot.direction, shot.lifetime, gun_id, slot,
+		_first_shot_of_frame(slot)])
+
+
+## True for player `slot`'s first shot this physics frame (-1, a turret:
+## never: its sound stays in its own game).
+func _first_shot_of_frame(slot: int) -> bool:
+	var frame := Engine.get_physics_frames()
+	if frame != _shot_frame:
+		_shot_frame = frame
+		_shot_slots.clear()
+	if slot < 0 or _shot_slots.has(slot):
+		return false
+	_shot_slots[slot] = true
+	return true
 
 
 func _send_players() -> void:
@@ -180,14 +245,58 @@ func _send_players() -> void:
 	for player in game.all_players:
 		states.append([player.player_index, player.global_position,
 			player.body.rotation, player.color, not player.is_dead(), player.skin,
-			player.gun_id])
-	Squads.send_players(states, _pending_shots)
+			player.gun_id, player.health, player.max_health, player.display_name()])
+	Squads.send_players(states, _pending_shots, _pending_events)
 	_pending_shots = []
+	_pending_events = []
 
 
-func _on_remote_players(squad: int, states: Array, shots: Array) -> void:
+func _add_event(event: Array) -> void:
+	if not _replaying and _pending_events.size() < MAX_EVENTS and game.is_wave_running():
+		_pending_events.append(event)
+
+
+func _is_ours(node: Variant) -> bool:
+	return node != null and is_instance_valid(node) and node in game.all_players
+
+
+## One of our players swung (Player.swing_started): the others see the same
+## swing (remote_player.gd show_swing).
+func _on_swing(swing: Node, player: Node) -> void:
+	_add_event(["swing", player.player_index, [swing.rotation, swing.reach, swing.inner,
+		swing.arc, swing.interval, swing.speed, swing.weapon_type, swing.clockwise,
+		swing.gun != null]])
+
+
+## A Class Mod shot just came out (ModShot.echo): one of our players', sent.
+func _on_mod_shot(shot: Node) -> void:
+	if _is_ours(shot.shooter):
+		_add_event(["shot", shot.global_position, shot.direction, shot.lifetime, shot.speed,
+			shot.size, shot.tint, shot.wave_art, shot.is_shard])
+
+
+## A Class Mod effect (Visuals.echo: a ring, line, blast, spike trap or
+## burning line), sent. (Only our players' Class Mods make them.)
+func _on_visual(kind: String, args: Array) -> void:
+	if kind == "spike":
+		if _is_ours(args[0]):
+			_add_event(["spike", args[0].player_index] + args.slice(1))
+	else:
+		_add_event([kind] + args)
+
+
+## A Class Mod animation (ModArt.echo), sent: a dash only if it's one of ours.
+func _on_art(kind: String, args: Array) -> void:
+	if kind == "play":
+		_add_event(["art"] + args)
+	elif kind == "dash" and _is_ours(args[0]):
+		_add_event(["dash", args[0].player_index, args[1], args[2]])
+
+
+func _on_remote_players(squad: int, states: Array, shots: Array, events: Array) -> void:
 	if squad == my_squad or squad < 0 or squad >= Squads.MAX_SQUADS:
 		return
+	var mate := Squads.team_of(squad) == Squads.my_team()
 	for state in states:
 		if not (state is Array and state.size() >= 5):
 			continue
@@ -195,6 +304,8 @@ func _on_remote_players(squad: int, states: Array, shots: Array) -> void:
 		var proxy: Variant = _remote_players.get(key)
 		if proxy == null or not is_instance_valid(proxy):
 			proxy = BraidRemotePlayer.new()
+			proxy.squad = squad
+			proxy.slot = int(state[0])
 			proxy.chase_rects = game.chase_rects()
 			proxy.setup(state[3], int(state[5]) if state.size() >= 6 else 0)
 			proxy.apply(state[1], state[2], state[4], _gun_of(state))
@@ -202,11 +313,102 @@ func _on_remote_players(squad: int, states: Array, shots: Array) -> void:
 			_remote_players[key] = proxy
 		else:
 			proxy.apply(state[1], state[2], state[4], _gun_of(state))
+		proxy.teammate = mate
+		if state.size() >= 10:
+			var now := int(state[7])
+			if now < proxy.health and proxy.is_alive():
+				proxy.flash_hurt()
+			proxy.set_health(now, int(state[8]))
+			proxy.player_name = str(state[9])
 		proxy.heard_at = _clock
 	var view: Rect2 = game.view_rect().grow(VIEW_MARGIN)
 	for shot in shots:
-		if shot is Array and shot.size() >= 3 and view.has_point(shot[0]):
-			_show_shot(shot[0], shot[1], shot[2], str(shot[3]) if shot.size() >= 4 else "")
+		if not (shot is Array and shot.size() >= 3 and shot[0] is Vector2 and view.has_point(shot[0])):
+			continue
+		_show_shot(shot[0], shot[1], shot[2], str(shot[3]) if shot.size() >= 4 else "")
+		# Team-mates' gunshots are heard (once a trigger pull).
+		if mate and shot.size() >= 6 and bool(shot[5]):
+			var shooter := remote_player((squad << 4) | int(shot[4]))
+			if shooter:
+				shooter.play_shot()
+	if game.is_wave_running():
+		_replay_events(squad, events, mate, view)
+
+
+## Another game's players' events (_add_event), shown if they're in `view`:
+## swings (heard too, from team-mates), dashes, Class Mod rings, lines,
+## animations, shots and blasts; spike traps and burning lines if they're
+## near it (LINGER_MARGIN). Just for show: their own game deals the damage.
+func _replay_events(squad: int, events: Array, mate: bool, view: Rect2) -> void:
+	var linger := view.grow(LINGER_MARGIN)
+	_replaying = true
+	for e in events:
+		if not (e is Array and e.size() >= 2):
+			continue
+		match str(e[0]):
+			"swing":
+				var proxy := remote_player((squad << 4) | int(e[1]))
+				if proxy and e.size() >= 3 and e[2] is Array and view.has_point(proxy.position):
+					proxy.show_swing(e[2], mate)
+			"dash":
+				var proxy := remote_player((squad << 4) | int(e[1]))
+				if proxy and e.size() >= 4 and e[2] is Vector2 and e[3] is Vector2 \
+						and (view.has_point(e[2]) or view.has_point(e[3])):
+					ModArt.dash(self, proxy, e[2], e[3])
+			"ring":
+				if e.size() >= 4 and e[1] is Vector2 and e[3] is Color and view.has_point(e[1]):
+					Visuals.ring(self, e[1], float(e[2]), e[3])
+			"line":
+				if e.size() >= 4 and e[1] is Vector2 and e[2] is Vector2 and e[3] is Color \
+						and (view.has_point(e[1]) or view.has_point(e[2])):
+					Visuals.line(self, e[1], e[2], e[3])
+			"art":
+				if e.size() >= 6 and e[2] is Vector2 and view.has_point(e[2]):
+					ModArt.play(self, str(e[1]), e[2], float(e[3]), float(e[4]), bool(e[5]))
+			"shot":
+				if e.size() >= 9 and e[1] is Vector2 and e[2] is Vector2 and e[5] is Vector2 \
+						and e[6] is Color and view.has_point(e[1]):
+					_show_mod_shot(e)
+			"blast":
+				if e.size() >= 3 and e[1] is Vector2 and view.has_point(e[1]):
+					Blast.spawn(self, e[1], float(e[2]))
+			"spike":
+				if e.size() >= 6 and e[2] is Vector2 and linger.has_point(e[2]):
+					_show_spike((squad << 4) | int(e[1]), e[2], float(e[3]), float(e[4]), int(e[5]))
+			"hazard":
+				if e.size() >= 6 and e[1] is Vector2 and e[2] is Vector2 and e[5] is Color \
+						and (linger.has_point(e[1]) or linger.has_point(e[2])):
+					_show_hazard(e[1], e[2], float(e[3]), float(e[4]), e[5])
+	_replaying = false
+
+
+## Another game's player `key` left a spike trap ("spike" event): a copy
+## that hurts nothing, keeping to their cap (their oldest goes).
+func _show_spike(key: int, at: Vector2, secs: float, slow: float, cap: int) -> void:
+	var list: Array = _spike_copies.get(key, []).filter(func(s: Variant) -> bool: return is_instance_valid(s))
+	while list.size() >= maxi(cap, 1):
+		list.pop_front().queue_free()
+	var spike: Node2D = ClassModFxScript.Spike.new()
+	spike.cosmetic = true
+	spike.left = secs
+	spike.slow = slow
+	spike.position = at
+	add_child(spike)  # (in "deployables": cleared with the field)
+	list.append(spike)
+	_spike_copies[key] = list
+
+
+## Another game's burning line ("hazard" event): a copy that hurts nothing.
+func _show_hazard(a: Vector2, b: Vector2, radius: float, secs: float, color: Color) -> void:
+	var line: Node2D = ClassModFxScript.Hazard.new()
+	line.cosmetic = true
+	line.position = a
+	line.to = b - a
+	line.radius = radius
+	line.left = secs
+	line.color = color
+	line.add_to_group("deployables")  # Cleared with the field.
+	add_child(line)
 
 
 ## The gun id in a remote player's state ("" from an older build).
@@ -228,25 +430,60 @@ func _show_shot(origin: Vector2, direction: Vector2, lifetime: float, gun_id: St
 	add_child(shot)
 
 
-## Where each other squad is: {squad: {"pos": average position of its
+## Another game's Class Mod shot ("shot" event), just for show: it flies
+## straight to its range, through everything.
+func _show_mod_shot(e: Array) -> void:
+	var shot := ModShot.new()
+	shot.cosmetic = true
+	shot.cosmetic_bounds = game.level.bounds
+	shot.position = e[1]
+	shot.direction = e[2]
+	shot.lifetime = float(e[3])
+	shot.speed = float(e[4])
+	shot.size = e[5]
+	shot.tint = e[6]
+	shot.wave_art = str(e[7])
+	shot.is_shard = bool(e[8])
+	add_child(shot)
+
+
+## Our team-mates: the other games' players in our lane squad (Squads team).
+func teammates() -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	for key in _remote_players:
+		var proxy: Variant = _remote_players[key]
+		if is_instance_valid(proxy) and proxy.teammate:
+			out.append(proxy)
+	return out
+
+
+## Our team-mates who are up.
+func living_teammates() -> Array[Node2D]:
+	return teammates().filter(func(p: Node2D) -> bool: return p.is_alive())
+
+
+## Where each other lane squad is: {team: {"pos": average position of its
 ## players, "x": its x, "alive": any standing}} (for the HUD and spectating:
-## BraidLevel.progress(pos) is how far along it is).
-func squad_positions() -> Dictionary:
+## BraidLevel.progress(pos) is how far along it is). Not our own team.
+func team_positions() -> Dictionary:
 	var sums := {}
+	var mine := Squads.my_team()
 	for key in _remote_players:
 		var proxy: Variant = _remote_players[key]
 		if not is_instance_valid(proxy):
 			continue
-		var squad: int = key >> 4
-		var s: Dictionary = sums.get(squad, {"sum": Vector2.ZERO, "n": 0, "alive": false})
+		var team := Squads.team_of(key >> 4)
+		if team < 0 or team == mine:
+			continue
+		var s: Dictionary = sums.get(team, {"sum": Vector2.ZERO, "n": 0, "alive": false})
 		s["sum"] += proxy.position
 		s["n"] += 1
 		s["alive"] = s["alive"] or proxy.is_alive()
-		sums[squad] = s
+		sums[team] = s
 	var out := {}
-	for squad in sums:
-		var s: Dictionary = sums[squad]
-		out[squad] = {"pos": s["sum"] / float(s["n"]), "x": s["sum"].x / float(s["n"]), "alive": s["alive"]}
+	for team in sums:
+		var s: Dictionary = sums[team]
+		out[team] = {"pos": s["sum"] / float(s["n"]), "x": s["sum"].x / float(s["n"]), "alive": s["alive"]}
 	return out
 
 
@@ -343,6 +580,7 @@ func _make_mirror(owner_squad: int, id: int, kind: int, at: Vector2) -> Node:
 	mirror.is_mirror = true
 	mirror.forward_hit = _on_mirror_hit.bind(owner_squad, id)
 	mirror.forward_status = _on_mirror_status.bind(owner_squad, id)
+	mirror.forward_shove = _on_mirror_shove.bind(owner_squad, id)
 	var wave: WaveDefinition = game.segment_wave
 	if wave:
 		mirror.apply_modifiers(wave.enemy_health_multiplier, wave.enemy_speed_multiplier)
@@ -375,6 +613,12 @@ func _on_mirror_hit(amount: int, source: Node, knockback: Vector2,
 func _on_mirror_status(kind: String, mult: float, seconds: float,
 		owner_squad: int, id: int) -> void:
 	Squads.send_mode_message(owner_squad, ["enemy_status", id, kind, mult, seconds])
+
+
+## One of our players shoved a mirror (a Class Mod's pull or throw): its
+## owner moves it (Enemy.forward_shove).
+func _on_mirror_shove(knockback: Vector2, owner_squad: int, id: int) -> void:
+	Squads.send_mode_message(owner_squad, ["enemy_shove", id, knockback])
 
 
 ## Another squad's player froze, slowed or put to sleep one of our enemies.
@@ -536,6 +780,7 @@ func clear_wave() -> void:
 	_mirrors_heard.clear()
 	_owned.clear()
 	_clear_pickup_mirrors()
+	_spike_copies.clear()
 
 
 # --- Favours --------------------------------------------------------------------
@@ -543,12 +788,26 @@ func clear_wave() -> void:
 ## Our player `slot` called an airstrike from `plate`: bomb whoever's across
 ## the window (we only see it; their game hurts their enemies, and credits
 ## us with the kills).
+## Every game in the lane squad there is told (its lane host's game hurts the
+## enemies; the others just see the bombs).
 func send_favour(plate: Node2D, slot: int) -> void:
 	var rect: Rect2 = plate.crush_rect()
 	BraidFavour.show_crush(self, rect)
-	var target: int = game.squad_in_lane(plate.target_lane, plate.s)
-	if target >= 0 and target != my_squad:
-		Squads.send_mode_message(target, ["favour", rect.position, rect.size, slot])
+	var target: int = game.team_in_lane(plate.target_lane, plate.s)
+	if target < 0 or target == Squads.my_team():
+		return
+	for squad in Squads.team_members(target):
+		Squads.send_mode_message(squad, ["favour", rect.position, rect.size, slot])
+
+
+## Lane host: a door into our lane started opening (BraidDoor.open): our
+## team-mates' games open it too, for show (the enemies are ours).
+func send_door(door: Node, warning: float, extra: float) -> void:
+	var index: int = game.level.doors.find(door)
+	if index < 0:
+		return
+	for squad in Squads.team_mates():
+		Squads.send_mode_message(squad, ["door", game.round_index(), index, warning, extra])
 
 
 func _on_mode_message(squad: int, data: Array) -> void:
@@ -581,6 +840,18 @@ func _on_mode_message(squad: int, data: Array) -> void:
 				game.receive_heal(int(data[1]), int(data[2]))
 		"enemy_status":
 			_apply_enemy_status(data)
+		"enemy_shove":
+			if data.size() >= 3 and data[2] is Vector2 and game.is_wave_running():
+				var enemy: Variant = _owned.get(int(data[1]))
+				if enemy != null and is_instance_valid(enemy) and not enemy.is_dead():
+					enemy.apply_knockback(data[2])
+		"door":
+			# Our lane host opened a door into our lane.
+			if data.size() >= 5 and int(data[1]) == game.round_index() and game.is_wave_running():
+				var doors: Array = game.level.doors
+				var index := int(data[2])
+				if index >= 0 and index < doors.size() and not doors[index].is_busy():
+					doors[index].open(float(data[3]), float(data[4]))
 		"drops":
 			if data.size() >= 2 and data[1] is Array:
 				_on_remote_drops(squad, data[1])

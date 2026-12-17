@@ -39,6 +39,7 @@ extends "res://scripts/projectile.gd"
 
 const Blast := preload("res://scripts/equipment/blast.gd")
 const ModArt := preload("res://scripts/class_mods/mod_art.gd")
+const Visuals := preload("res://scripts/class_mods/mod_fx_visuals.gd")
 
 ## The Class Mod effects node (for spikes, heals, hit effects and messages
 ## to other squads). Set before adding.
@@ -99,6 +100,12 @@ var tint := Color.WHITE
 ## of this instead. Empty = no edges.
 var edge_bounds := Rect2()
 
+## Campaign Squads: while set, called with each shot as it's added (not
+## cosmetic copies), so braid_link.gd can show our players' modded shots in
+## their team-mates' games. Those copies are `cosmetic` (projectile.gd): they
+## fly straight and stop at their range, hitting nothing.
+static var echo := Callable()
+
 ## Seek / homing reach, and how fast homing turns (radians a second).
 const SEEK_RANGE := 200.0
 const HOMING_RANGE := 140.0
@@ -114,9 +121,17 @@ var allies_passed := {}
 func _ready() -> void:
 	super()
 	_start = global_position
+	if not cosmetic and echo.is_valid():
+		echo.call(self)
 
 
 func _physics_process(delta: float) -> void:
+	if cosmetic:
+		global_position += direction * speed * delta
+		_age += delta
+		if _age >= lifetime or (cosmetic_bounds.has_area() and not cosmetic_bounds.has_point(global_position)):
+			queue_free()
+		return
 	if homing:
 		_steer_home(delta)
 	var from := global_position
@@ -223,7 +238,7 @@ func _land(enemy: Node) -> int:
 		enemy.apply_slow(slow_mult, slow_secs)
 	if blast_radius > 0.0:
 		_area_damage(global_position, blast_radius, roundi(damage * 0.5), enemy)
-		Blast.spawn(get_parent(), global_position, blast_radius)
+		Visuals.blast(get_parent(), global_position, blast_radius)
 	if toxin_secs > 0.0 and fx:
 		fx.poison(enemy, maxf(damage * toxin_dps, 1.0), toxin_secs, toxin_spread, shooter, toxin_heals)
 	return left
@@ -320,7 +335,7 @@ func _stop() -> void:
 			Color(1.0, 0.55, 0.2))
 	if burst_radius > 0.0:
 		_area_damage(global_position, burst_radius, roundi(damage * burst_mult))
-		Blast.spawn(get_parent(), global_position, burst_radius)
+		Visuals.blast(get_parent(), global_position, burst_radius)
 		if bomblets > 0:
 			fx.bomblets(global_position, bomblets, maxi(roundi(damage * 0.6), 1), shooter)
 

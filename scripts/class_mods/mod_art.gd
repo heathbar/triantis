@@ -22,6 +22,12 @@ const DASH_GHOSTS := 3
 const DASH_TINT := Color(0.75, 0.95, 1.0)
 
 static var _cache := {}
+## Campaign Squads: while set, called with ("play", [name, at, frame_time,
+## angle, flip]) or ("dash", [player, from, to]) for each animation started,
+## so braid_link.gd can show our players' Class Mod art in their team-mates'
+## games. (A dash's own dust isn't sent: the dash brings it.)
+static var echo := Callable()
+static var _in_dash := false
 
 
 ## Every frame of animation `name` (e.g. "dot_burn"), loaded once.
@@ -61,6 +67,8 @@ static func play(parent: Node, name: String, at: Vector2, frame_time := 0.06, an
 		flip := false) -> void:
 	if frames(name).is_empty() or not is_instance_valid(parent):
 		return
+	if echo.is_valid() and not _in_dash:
+		echo.call("play", [name, at, frame_time, angle, flip])
 	var fx := OneShot.new()
 	fx.anim = name
 	fx.frame_time = frame_time
@@ -76,6 +84,8 @@ static func play(parent: Node, name: String, at: Vector2, frame_time := 0.06, an
 static func dash(parent: Node, player: Node2D, from: Vector2, to: Vector2) -> void:
 	if not is_instance_valid(parent) or from.distance_to(to) < 4.0:
 		return
+	if echo.is_valid():
+		echo.call("dash", [player, from, to])
 	var trail := DashTrail.new()
 	trail.position = from
 	trail.to = to - from
@@ -85,7 +95,9 @@ static func dash(parent: Node, player: Node2D, from: Vector2, to: Vector2) -> vo
 		for k in DASH_GHOSTS:
 			trail.add_ghost(sprite, from.lerp(to, float(k) / DASH_GHOSTS) - from, float(k) / DASH_GHOSTS,
 				sprite.get("armor_color") if sprite.get("armor_color") is Color else Color.WHITE)
+	_in_dash = true
 	play(parent, "dash_dust", from, 0.06, 0.0, (to - from).x < 0.0)
+	_in_dash = false
 
 
 ## A one-off animation that frees itself after its last frame.

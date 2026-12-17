@@ -7,6 +7,9 @@ extends CanvasLayer
 ## Also shows the current wave and its time remaining at the top centre, and
 ## in objective mode the wave's objective and how it's going underneath, or
 ## on a boss wave the boss's health (scripts/ui/boss_bar.gd).
+## Sharing a Campaign lane, team-mates on other screens get a smaller panel
+## (name and hearts) in the corners our own players don't use
+## (sync_teammates).
 
 
 	
@@ -353,6 +356,65 @@ func _outlined_label(text: String, color: Color, font_size: int, outline: int) -
 	label.add_theme_constant_override("outline_size", outline)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label
+
+
+## Team-mate (BraidRemotePlayer) -> [panel, hearts, name label, corner].
+var _mate_panels := {}
+
+
+## Keeps a panel for each of `mates` (team-mates' BraidRemotePlayers, in
+## order) in the corners `used_slots` (our players' slots) leave free, and
+## up to date with their names and hearts. Call it every frame or so.
+func sync_teammates(mates: Array, used_slots: Array) -> void:
+	for mate in _mate_panels.keys():
+		if not is_instance_valid(mate) or mate not in mates:
+			_mate_panels[mate][0].queue_free()
+			_mate_panels.erase(mate)
+	var free := [0, 1, 2, 3].filter(func(s: int) -> bool: return s not in used_slots)
+	for k in mini(mates.size(), free.size()):
+		var mate: Node = mates[k]
+		var entry: Array = _mate_panels.get(mate, [])
+		if entry.is_empty():
+			entry = _make_mate_panel(mate.color)
+			_mate_panels[mate] = entry
+		if entry[3] != free[k]:
+			entry[3] = free[k]
+			_place_in_corner(entry[0], free[k])
+		var hearts: Control = entry[1]
+		var most := maxi(int(mate.max_health), 2)
+		if hearts.max_health != most:
+			hearts.max_health = most
+		if hearts.health != int(mate.health):
+			hearts.health = int(mate.health)
+		var label: Label = entry[2]
+		if label.text != str(mate.player_name):
+			label.text = str(mate.player_name)
+		entry[0].modulate = Color.WHITE if mate.is_alive() else Color(1, 1, 1, 0.45)
+
+
+func _make_mate_panel(color: Color) -> Array:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0.5)
+	style.set_border_width_all(4)
+	style.border_color = color
+	style.set_corner_radius_all(16)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	panel.add_child(row)
+	var label := _label("", color)
+	row.add_child(label)
+	var hearts := Hearts.new()
+	hearts.heart_size = HEART_SIZE * 0.8
+	row.add_child(hearts)
+	return [panel, hearts, label, -1]
 
 
 func _place_in_corner(panel: Control, slot: int) -> void:

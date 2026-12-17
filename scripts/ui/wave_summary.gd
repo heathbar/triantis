@@ -70,6 +70,10 @@ enum Page { SCOREBOARD, STATS }
 ## One per squad (just one outside a squads game), ours first:
 ## {"squad": int, "name": String, "color": Color, "results": Dictionary}.
 ## `results` is {} until that squad's arrive (see game.gd _cash_in_resources).
+## A Campaign squad (team) of several games is one page: "squads" lists its
+## games and "have" those whose results are in (merged into `results`, each
+## game's slots moved up by its squad number times Global.MAX_PLAYERS so
+## they stay apart: see merge_results).
 var _squads: Array[Dictionary] = []
 ## Every page in order: [squad index into _squads, Page], two per squad.
 var _pages: Array = []
@@ -222,14 +226,41 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 	_accept_input()
 
 
-## Squads game: `squad`'s end-of-run results arrived.
+## Squads game: `squad`'s end-of-run results arrived (its team's page gets
+## them, with any of its team mates' already in).
 func add_results(squad: int, results: Dictionary) -> void:
 	for i in _squads.size():
-		if _squads[i]["squad"] == squad and _squads[i]["results"].is_empty():
-			_sort_results(results)
-			_squads[i]["results"] = results
-			if _pages[_page][0] == i and is_inside_tree():
-				_show_page(_page)
+		var page: Dictionary = _squads[i]
+		var members: Array = page.get("squads", [page["squad"]])
+		if squad not in members:
+			continue
+		var have: Array = page.get("have", [])
+		if squad in have or (not page.has("squads") and not page["results"].is_empty()):
+			return
+		have.append(squad)
+		page["have"] = have
+		page["results"] = merge_results(page["results"], results, squad) if page.has("squads") \
+			else results
+		_sort_results(page["results"])
+		if _pages[_page][0] == i and is_inside_tree():
+			_show_page(_page)
+		return
+
+
+## `into` (one team's results so far, {} for none) with game `squad`'s
+## `results` added: their rows and stats cards, slots moved up by
+## squad * Global.MAX_PLAYERS (a slot only orders rows and cards here).
+static func merge_results(into: Dictionary, results: Dictionary, squad: int) -> Dictionary:
+	var out := into.duplicate(true)
+	for key in ["players", "stats"]:
+		var rows: Array = out.get(key, [])
+		for row: Variant in results.get(key, []):
+			if row is Dictionary:
+				var copy: Dictionary = row.duplicate(true)
+				copy["slot"] = int(copy.get("slot", 0)) + squad * Global.MAX_PLAYERS
+				rows.append(copy)
+		out[key] = rows
+	return out
 
 
 func _input(event: InputEvent) -> void:

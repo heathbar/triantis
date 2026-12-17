@@ -30,11 +30,17 @@ extends Node
 ## At the end of a run it waits on the final scores like any joiner until the
 ## host returns everyone to character select, then readies up again.
 ##
+## Started with TEAMMATE_ARG too ("+ Dummy teammate", a Campaign), it moves
+## into the host's squad on character select once there's room (sharing the
+## host's lane, Squads.request_team), instead of playing a lane of its own.
+##
 ## TRIANTIS_DUMMY_HEADLESS=1 (in the host's environment) starts dummies with
 ## no window at all.
 
 ## On the dummy's command line (after "--").
 const ARG := "--dummy-squad"
+## Also there for a dummy that joins the host's squad.
+const TEAMMATE_ARG := "--dummy-teammate"
 const HEADLESS_ENV := "TRIANTIS_DUMMY_HEADLESS"
 ## The dummy player's device: a controller id no real one gets.
 const DEVICE := 90
@@ -58,8 +64,14 @@ static func requested() -> bool:
 	return ARG in OS.get_cmdline_user_args()
 
 
-## Starts a dummy. Returns its process id, or -1.
-static func launch() -> int:
+## True if this dummy should join the host's squad.
+static func wants_host_team() -> bool:
+	return TEAMMATE_ARG in OS.get_cmdline_user_args()
+
+
+## Starts a dummy (`teammate`: one that joins the host's squad). Returns its
+## process id, or -1.
+static func launch(teammate := false) -> int:
 	var args := PackedStringArray()
 	# From the editor the executable is Godot itself: point it at the project.
 	if OS.has_feature("editor"):
@@ -75,6 +87,8 @@ static func launch() -> int:
 		args.append_array(["--windowed", "--resolution", "%dx%d" % [WINDOW_SIZE.x, WINDOW_SIZE.y],
 			"--position", "%d,%d" % [at.x, at.y]])
 	args.append_array(["--", ARG])
+	if teammate:
+		args.append(TEAMMATE_ARG)
 	_launched += 1
 	return OS.create_process(OS.get_executable_path(), args)
 
@@ -117,6 +131,10 @@ func _process(delta: float) -> void:
 	if _press_timer > 0.0:
 		return
 	_press_timer = PRESS_EVERY
+	# Into the host's squad (once there's room for us).
+	if wants_host_team() and Squads.my_team() != Squads.team_of(0):
+		if Squads.can_move_to(Squads.team_of(0)):
+			Squads.request_team(Squads.team_of(0))
 	for slot: Dictionary in scene.slots:
 		if not slot.is_empty() and slot["device"] == DEVICE and slot["ready"]:
 			return

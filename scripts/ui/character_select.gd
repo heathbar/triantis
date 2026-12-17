@@ -41,10 +41,18 @@ extends Control
 ## Squads game only the host gets it.
 ##
 ## In a Squads game (see scripts/net/squads.gd) this screen picks the players
-## for this instance's squad. The squads in the session are shown across the
-## top; the host (always Alpha) starts once every squad is ready. While
-## Global.sandbox_enabled() the host also gets a "+ Dummy squad" button, for
-## testing alone (scripts/net/dummy_squad.gd).
+## for this game (this screen), and which squad (team) they play in: the four
+## squad boxes, Alpha to Delta, under the player cards list everyone in each.
+## A new game starts in a squad of its own. In a Campaign, player 1 presses
+## {X} (or clicks a box) to move this screen's players into the next squad
+## with room for them, or out to a squad of their own (Squads.request_team);
+## squads that share play one lane together. A squad that fills up past
+## Squads.MAX_TEAM_PLAYERS as players join loses the screen that came in
+## last, to a squad of its own. Anyone whose squad changes (a screen comes
+## or goes, or they move) is un-readied, to look again. The host starts once
+## every screen is ready. While Global.sandbox_enabled() the host also gets
+## "+ Dummy squad" (and, in a Campaign, "+ Dummy teammate", which joins the
+## host's squad) buttons, for testing alone (scripts/net/dummy_squad.gd).
 ##
 ## While Global.sandbox_enabled() there's also a "+ NPC player" button: it
 ## fills the next free slot with an NPC teammate (scripts/player/player_bot.gd),
@@ -85,7 +93,9 @@ const EMPTY_TINT := Color(0.75, 0.75, 0.75)
 ## contents keep their room (four slots + gaps still fit the 2880 layout).
 const CARD_MARGIN := 56.0
 const SLOT_WIDTH := 660.0
-const SQUAD_WIDTH := 564.0
+const SQUAD_WIDTH := 660.0
+## A squad box's inner margin (thinner than a card's: the boxes are short).
+const SQUAD_MARGIN := 40.0
 const RIM_IDLE_ALPHA := 0.45
 ## Text outline, and the empty part of the attribute bars.
 const OUTLINE_COLOR := Color(0.2, 0.11, 0.04)
@@ -113,8 +123,11 @@ const WARN_COLOR := Color(1, 0.5, 0.4)
 var slots: Array[Dictionary] = []
 ## Node references for each slot's UI.
 var views: Array[Dictionary] = []
-## Squads game only: node references for each squad's roster chip.
+## Squads game only: node references for each squad (team) box.
 var squad_views: Array[Dictionary] = []
+## Squads game: the other games in our team as last seen (null before the
+## first look): when they change, our players un-ready.
+var _last_mates: Variant = null
 var menu_input := MenuInput.new()
 ## The sandbox character's loadout screen while it's open (else null), and
 ## the slot it was opened for.
@@ -123,8 +136,10 @@ var sandbox_slot := -1
 ## The Campaign modifiers page while it's open (else null).
 var modifiers_menu: Control
 ## Hosting with the sandbox on: the "+ Dummy squad" button (else null), and
-## seconds left waiting for the last one started to join.
+## seconds left waiting for the last one started to join. In a Campaign, the
+## "+ Dummy teammate" button too.
 var dummy_button: Button
+var dummy_mate_button: Button
 var _dummy_wait := 0.0
 var _squads_before_dummy := 0
 ## With the sandbox on: the "+ NPC player" button (else null).
@@ -234,9 +249,11 @@ func _fit_background() -> void:
 
 
 func _setup_squads() -> void:
-	# The squads bar replaces the heading to save vertical space.
+	# The squad boxes replace the heading to save vertical space, and go under
+	# the player cards.
 	heading_label.hide()
 	squads_bar.show()
+	squads_bar.get_parent().move_child(squads_bar, slots_box.get_index())
 	for i in Squads.MAX_SQUADS:
 		squad_views.append(_build_squad_view(i))
 	Squads.roster_changed.connect(_refresh)
@@ -286,6 +303,13 @@ func _input(event: InputEvent) -> void:
 		intent = "up"
 	elif intent == "next_trigger":
 		intent = "down"
+	if intent == "bank":
+		# X: player 1 moves this screen to another squad (a Campaign lobby).
+		if press["device"] == Global.profiles.menu_device() and Squads.sharing_allowed() \
+				and Squads.is_active():
+			get_viewport().set_input_as_handled()
+			_move_to_next_squad()
+		return
 	if intent not in ["accept", "back", "left", "right", "up", "down"]:
 		return
 	get_viewport().set_input_as_handled()
@@ -721,8 +745,25 @@ func _build_dummy_button() -> void:
 	# (Under the "+ NPC player" button.)
 	dummy_button.offset_top = 160
 	dummy_button.offset_bottom = 260
-	dummy_button.pressed.connect(_add_dummy_squad)
+	dummy_button.pressed.connect(_add_dummy_squad.bind(false))
 	add_child(dummy_button)
+	if not Squads.sharing_allowed():
+		return
+	# A Campaign: one that joins our squad (shares our lane), under that.
+	dummy_mate_button = Button.new()
+	dummy_mate_button.text = "+ Dummy teammate"
+	dummy_mate_button.tooltip_text = "Testing: start another copy of the game that joins the host's squad (sharing its lane) with one idle player."
+	dummy_mate_button.focus_mode = Control.FOCUS_NONE
+	dummy_mate_button.add_theme_font_size_override("font_size", 48)
+	dummy_mate_button.custom_minimum_size = Vector2(480, 100)
+	dummy_mate_button.anchor_left = 1.0
+	dummy_mate_button.anchor_right = 1.0
+	dummy_mate_button.offset_left = -520
+	dummy_mate_button.offset_right = -40
+	dummy_mate_button.offset_top = 280
+	dummy_mate_button.offset_bottom = 380
+	dummy_mate_button.pressed.connect(_add_dummy_squad.bind(true))
+	add_child(dummy_mate_button)
 
 
 ## Testing: fills the next free slot with an NPC teammate
@@ -794,9 +835,9 @@ func _on_npc_mouse(event: InputEventMouseButton, i: int) -> void:
 	_refresh()
 
 
-func _add_dummy_squad() -> void:
-	if DummySquad.launch() == -1:
-		dummy_button.text = "Couldn't start one"
+func _add_dummy_squad(teammate: bool) -> void:
+	if DummySquad.launch(teammate) == -1:
+		(dummy_mate_button if teammate else dummy_button).text = "Couldn't start one"
 		return
 	_dummy_wait = DUMMY_JOIN_WAIT
 	_squads_before_dummy = Squads.roster.size()
@@ -811,6 +852,11 @@ func _refresh_dummy_button() -> void:
 	var full := Squads.roster.size() >= Squads.MAX_SQUADS
 	dummy_button.disabled = full or _dummy_wait > 0.0
 	dummy_button.text = "Joining..." if _dummy_wait > 0.0 and not full else "+ Dummy squad"
+	if dummy_mate_button:
+		# (Room in the host's squad for one more.)
+		var room := Squads.team_player_count(Squads.my_team()) < Squads.MAX_TEAM_PLAYERS
+		dummy_mate_button.disabled = full or _dummy_wait > 0.0 or not room
+		dummy_mate_button.text = "Joining..." if _dummy_wait > 0.0 and not full else "+ Dummy teammate"
 
 
 func _process(delta: float) -> void:
@@ -969,44 +1015,147 @@ func _build_slot_view(i: int) -> Dictionary:
 	}
 
 
-func _build_squad_view(squad: int) -> Dictionary:
-	var color: Color = Squads.SQUAD_COLORS[squad]
-	var style := _board_style(CARD_MARGIN)
-	# Our own squad's card is tinted with its colour so it stands out.
-	if squad == Squads.my_squad():
-		style.tint = Color.WHITE.lerp(color, 0.3)
+## Squad (team) `team`'s box: its name, a line per player in it (whichever
+## screen they're on), and how ready it is.
+func _build_squad_view(team: int) -> Dictionary:
+	var color := Squads.team_color(team)
+	var style := _board_style(SQUAD_MARGIN)
 	style.rim_color = color
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(SQUAD_WIDTH, 0)
 	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.gui_input.connect(_on_squad_mouse.bind(team))
 	squads_bar.add_child(panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", 4)
 	panel.add_child(vbox)
-	var title := _label(vbox, Squads.SQUAD_NAMES[squad], 56)
+	var title := _label(vbox, Squads.team_name(team), 56)
 	title.add_theme_color_override("font_color", color)
-	var status := _label(vbox, "", 36)
-	return {"panel": panel, "status": status}
+	# One line per player (a squad has at most MAX_TEAM_PLAYERS), always there
+	# so the boxes don't change height.
+	var lines: Array[Label] = []
+	for i in Squads.MAX_TEAM_PLAYERS:
+		var line := _label(vbox, " ", 36)
+		lines.append(line)
+	var status := ButtonPrompts.label("", Color.WHITE, 36, 6)
+	status.add_theme_font_override("normal_font", UiFonts.BOLD)
+	status.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
+	vbox.add_child(status)
+	_ignore_mouse(vbox)
+	return {"panel": panel, "style": style, "lines": lines, "status": status}
+
+
+## What this screen's players are, for the other screens' squad boxes:
+## [name, character index, ready] each.
+func _local_players() -> Array:
+	var out := []
+	for i in slots.size():
+		var s := slots[i]
+		if s.is_empty():
+			continue
+		var player_name := _slot_name(i)
+		if player_name == "":
+			player_name = "P%d" % (i + 1)
+		out.append([player_name, int(s["character"]), bool(s["ready"]) and not s["picking"]])
+	return out
 
 
 func _refresh_squads() -> void:
-	Squads.set_local_status(_joined_count(), _ready_count())
-	for squad in squad_views.size():
-		var v := squad_views[squad]
-		var e := Squads.squad_entry(squad)
-		if e.is_empty():
-			v["panel"].modulate.a = 0.35
-			v["status"].text = "Open"
+	Squads.set_local_status(_joined_count(), _ready_count(), _local_players())
+	_check_squad_changed()
+	var mine := Squads.my_team()
+	var sharing := Squads.sharing_allowed()
+	for team in squad_views.size():
+		var v := squad_views[team]
+		var color := Squads.team_color(team)
+		var members := Squads.team_members(team)
+		# Our own squad's box is tinted with its colour so it stands out.
+		v["style"].tint = Color.WHITE.lerp(color, 0.3) if team == mine else Color.WHITE
+		var lines: Array = v["lines"]
+		for line: Label in lines:
+			line.text = " "
+			line.remove_theme_color_override("font_color")
+		var can_move := sharing and Squads.can_move_to(team)
+		if members.is_empty():
+			v["panel"].modulate.a = 1.0 if can_move else 0.35
+			if can_move:
+				ButtonPrompts.set_text(v["status"], "{X} new squad")
+			else:
+				v["status"].text = "Open"
+			v["status"].modulate = Color(1, 1, 1, 0.7)
 			continue
 		v["panel"].modulate.a = 1.0
-		if e["joined"] == 0:
-			v["status"].text = "Choosing players"
-		elif e["ready"] == e["joined"]:
-			v["status"].text = "READY (%d)" % e["joined"]
-		else:
-			v["status"].text = "%d/%d ready" % [e["ready"], e["joined"]]
+		var n := 0
+		var joined := 0
+		var ready := 0
+		for squad: int in members:
+			var e := Squads.squad_entry(squad)
+			joined += int(e.get("joined", 0))
+			ready += int(e.get("ready", 0))
+			var players: Array = e.get("players", [])
+			if players.is_empty() and n < lines.size():
+				# A screen whose players haven't joined yet.
+				lines[n].text = "%s  (choosing)" % str(e.get("name", "?"))
+				lines[n].add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
+				n += 1
+			for p: Variant in players:
+				if n >= lines.size() or not (p is Array and p.size() >= 3):
+					continue
+				var character := clampi(int(p[1]), 0, Global.CHARACTERS.size() - 1)
+				var c: Dictionary = Global.CHARACTERS[character]
+				var class_name_text: String = CharacterClasses.get_class_data(c["class"])["name"]
+				lines[n].text = "%s  %s" % [str(p[0]), class_name_text]
+				# Ready: bright; still choosing: faded.
+				lines[n].add_theme_color_override("font_color",
+					Color(c["color"].lerp(Color.WHITE, 0.35), 1.0 if p[2] else 0.55))
+				n += 1
+		var status := "%d / %d" % [joined, Squads.MAX_TEAM_PLAYERS] if sharing else "%d" % joined
+		if joined > 0 and ready == joined:
+			status = "READY  " + status
+		if can_move:
+			status += "     {X} join"
+		ButtonPrompts.set_text(v["status"], status)
+		v["status"].modulate = color.lerp(Color.WHITE, 0.4) if joined > 0 and ready == joined \
+			else Color(1, 1, 1, 0.8)
+
+
+## Squads game: if the other screens in our squad changed (one came, went,
+## or we moved), everyone here looks again: not ready.
+func _check_squad_changed() -> void:
+	var mates := Squads.team_mates()
+	var changed: bool = _last_mates != null and _last_mates != mates
+	_last_mates = mates
+	if not changed:
+		return
+	var any := false
+	for s in slots:
+		if not s.is_empty() and not s["bot"] and s["ready"]:
+			s["ready"] = false
+			any = true
+	if any:
+		Squads.set_local_status(_joined_count(), _ready_count(), _local_players())
+
+
+## X (player 1): this screen's players move to the next squad after ours that
+## has room for them (round to a squad of our own, if we share one).
+func _move_to_next_squad() -> void:
+	var mine := Squads.my_team()
+	for k in range(1, Squads.MAX_SQUADS + 1):
+		var team := posmod(mine + k, Squads.MAX_SQUADS)
+		if Squads.can_move_to(team):
+			Squads.request_team(team)
+			return
+
+
+## A click on a squad box moves this screen's players there, if they can go.
+func _on_squad_mouse(event: InputEvent, team: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Squads.can_move_to(team):
+			Squads.request_team(team)
+		accept_event()
 
 
 func _mode_name() -> String:
@@ -1140,7 +1289,7 @@ func _refresh() -> void:
 	var hint := ""
 	if _all_ready() and Squads.is_active():
 		if not Squads.is_host():
-			hint = "Ready! Waiting for Alpha squad (the host) to start     {Y} un-ready"
+			hint = "Ready! Waiting for the host to start     {Y} un-ready"
 		elif Squads.all_squads_ready():
 			hint = "All squads are ready! Press {A} or Start to %s" % _begin_word()
 		else:
@@ -1156,8 +1305,17 @@ func _refresh() -> void:
 	if _picking_count() > 0 and not _all_ready():
 		hint = "Choosing a profile:  {UP}{DOWN} choose     {A} pick     {B} back"
 	if Squads.is_active():
-		hint = "%s mode     %s" % [_mode_name(), hint]
+		var move := "     {X} change squad" if Squads.sharing_allowed() and _can_move_anywhere() else ""
+		hint = "%s mode     %s%s" % [_mode_name(), hint, move]
 	ButtonPrompts.set_text(hint_label, hint)
+
+
+## Squads game: true if this screen's players could move to some other squad.
+func _can_move_anywhere() -> bool:
+	for team in Squads.MAX_SQUADS:
+		if Squads.can_move_to(team):
+			return true
+	return false
 
 
 ## "pick modifiers" when beginning opens the modifiers page, else "begin".

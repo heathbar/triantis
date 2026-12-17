@@ -203,11 +203,11 @@ func _send_players() -> void:
 		states.append([player.player_index, _to_shared(player.global_position),
 			player.body.rotation, player.color, not player.is_dead(), player.skin,
 			player.gun_id])
-	Squads.send_players(states, _pending_shots)
+	Squads.send_players(states, _pending_shots, [])
 	_pending_shots = []
 
 
-func _on_remote_players(squad: int, states: Array, shots: Array) -> void:
+func _on_remote_players(squad: int, states: Array, shots: Array, _events: Array) -> void:
 	if squad == my_squad or squad < 0 or squad >= Squads.MAX_SQUADS:
 		return
 	for state in states:
@@ -348,6 +348,7 @@ func _make_mirror(owner_squad: int, id: int, kind: int, at: Vector2) -> Node:
 	mirror.is_mirror = true
 	mirror.forward_hit = _on_mirror_hit.bind(owner_squad, id)
 	mirror.forward_status = _on_mirror_status.bind(owner_squad, id)
+	mirror.forward_shove = _on_mirror_shove.bind(owner_squad, id)
 	# Only matters for what it does to our side when it dies (a bomber's blast).
 	var wave: WaveDefinition = game.director.wave
 	if wave:
@@ -387,11 +388,23 @@ func _on_mirror_status(kind: String, mult: float, seconds: float,
 	Squads.send_mode_message(owner_squad, ["enemy_status", id, kind, mult, seconds])
 
 
+## One of our players shoved a mirror (a Class Mod's pull or throw): its owner
+## moves it (Enemy.forward_shove).
+func _on_mirror_shove(knockback: Vector2, owner_squad: int, id: int) -> void:
+	Squads.send_mode_message(owner_squad, ["enemy_shove", id, knockback])
+
+
 func _on_mode_message(squad: int, data: Array) -> void:
 	if data.is_empty() or squad == my_squad:
 		return
-	if str(data[0]) == "enemy_status":
-		_apply_enemy_status(data)
+	match str(data[0]):
+		"enemy_status":
+			_apply_enemy_status(data)
+		"enemy_shove":
+			if data.size() >= 3 and data[2] is Vector2 and game.is_wave_running():
+				var enemy: Variant = _owned.get(int(data[1]))
+				if enemy != null and is_instance_valid(enemy) and not enemy.is_dead():
+					enemy.apply_knockback(data[2])
 
 
 ## Another squad's player froze, slowed or put to sleep one of our enemies.

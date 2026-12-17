@@ -112,7 +112,14 @@ func show_waiting_campfire(text: String) -> void:
 		return
 	_campfire = CampfireWait.new()
 	add_child(_campfire)
-	_campfire.open(all_players, text)
+	_campfire.open(_campfire_figures(), text)
+
+
+## Who stands round the waiting campfire: our players, in order.
+func _campfire_figures() -> Array[Node]:
+	var out: Array[Node] = all_players.filter(func(p: Node) -> bool: return is_instance_valid(p))
+	out.sort_custom(func(a: Node, b: Node) -> bool: return a.player_index < b.player_index)
+	return out
 
 
 func hide_waiting_campfire() -> void:
@@ -158,6 +165,13 @@ func is_wave_running() -> bool:
 ## (character_body.gd _stay_on_screen).
 func max_player_spread() -> Vector2:
 	return view_size()
+
+
+## Other players (positions) ours must stay on screen with, besides each
+## other (character_body.gd _stay_on_screen): a Campaign lane squad's
+## team-mates from other games. None by default.
+func spread_anchors() -> Array:
+	return []
 
 
 ## Spawns an enemy from `scene` at `at` mid-round (a splitter's pieces),
@@ -588,16 +602,28 @@ func _show_final_summary(title: String, title_color: Color, subtitle: String,
 	if squads_game:
 		Squads.send_final_results(results)
 		var mine := Squads.my_squad()
-		var squads := Squads.squads_present()
-		squads.sort_custom(func(a: int, b: int) -> bool:
-			return posmod(a - mine, Squads.MAX_SQUADS) < posmod(b - mine, Squads.MAX_SQUADS))
-		for squad: int in squads:
-			pages.append({
-				"squad": squad,
-				"name": Squads.SQUAD_NAMES[squad],
-				"color": Squads.SQUAD_COLORS[squad],
-				"results": results if squad == mine else _squad_results.get(squad, {}),
-			})
+		var my_team := Squads.my_team()
+		# A page per squad (team), ours first, then the rest in order after it.
+		# A team of several games (a shared Campaign lane) is one page, its
+		# games' results merged as they come in (WaveSummary.add_results).
+		var teams := Squads.teams_present()
+		teams.sort_custom(func(a: int, b: int) -> bool:
+			return posmod(a - my_team, Squads.MAX_SQUADS) < posmod(b - my_team, Squads.MAX_SQUADS))
+		for team: int in teams:
+			var members := Squads.team_members(team)
+			var page := {"squad": members[0], "name": Squads.team_name(team),
+				"color": Squads.team_color(team), "results": {}}
+			if members.size() > 1:
+				page["squads"] = members
+				page["have"] = []
+				for squad: int in members:
+					var got: Dictionary = results if squad == mine else _squad_results.get(squad, {})
+					if not got.is_empty():
+						page["results"] = WaveSummary.merge_results(page["results"], got, squad)
+						page["have"].append(squad)
+			else:
+				page["results"] = results if members[0] == mine else _squad_results.get(members[0], {})
+			pages.append(page)
 	else:
 		pages.append({"squad": -1, "name": "", "color": Color.WHITE, "results": results})
 

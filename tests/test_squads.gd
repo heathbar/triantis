@@ -54,3 +54,55 @@ func test_all_down_goes_by_the_current_wave() -> void:
 	check_eq(down, [5] as Array[int], "every squad down in wave 5")
 	Squads.all_squads_down.disconnect(on_down)
 	Squads.leave()
+
+
+## Campaign lane squads (teams) on character select: an overfull team pushes
+## out the game that came in last, moves can't overfill a team, and a team
+## left empty closes up (no gaps). The arena keeps one game per squad.
+func test_lobby_teams_push_overflow_and_close_gaps() -> void:
+	Squads.mode = Squads.Mode.HOST
+	Squads.game_mode = Global.MODE_BRAID
+	Squads.roster = {1: Squads._entry(0, "Host", 0), 5: Squads._entry(1, "Guest", 0)}
+	Squads.roster[1]["joined"] = 2
+	Squads.roster[5]["joined"] = 2
+	check_eq(Squads.teams_present(), [0], "two games of two share Alpha")
+	check_eq(Squads.team_player_count(0), 4, "four players in Alpha")
+	check(Squads.is_lane_host(), "the host runs Alpha's lane")
+	check_eq(Squads.lane_host_of(0), 0, "lowest game in the team is its lane host")
+
+	# A third player signs in on the guest's screen.
+	Squads.roster[5]["joined"] = 3
+	check(Squads._rebalance(), "an overfull team pushes a game out")
+	check_eq(Squads.team_of(0), 0, "the host (in first) stays in Alpha")
+	check_eq(Squads.team_of(1), 1, "the guest (in last) moves to Bravo")
+	check(not Squads._move_allowed(Squads.roster[1], 1), "the host's two don't fit with Bravo's three")
+	check(not Squads._move_allowed(Squads.roster[5], 2), "a game alone can't start another team")
+
+	# The guest's third player leaves: the host can join Bravo, and the
+	# emptied Alpha closes up (Bravo becomes Alpha).
+	Squads.roster[5]["joined"] = 2
+	check(Squads._move_allowed(Squads.roster[1], 1), "two and two fit")
+	Squads._move_game(1, 1)
+	check_eq(Squads.teams_present(), [0], "no gap left behind")
+	check_eq(Squads.team_members(0), [0, 1], "both games in Alpha")
+
+	# The arena: a team is a squad, and nothing moves.
+	Squads.game_mode = "standard"
+	Squads._compact()
+	check_eq(Squads.teams_present(), [0, 1], "one game per arena squad")
+	check(not Squads._move_allowed(Squads.roster[5], 0), "no sharing in the arena")
+	Squads.leave()
+
+
+func test_team_helpers_by_game() -> void:
+	Squads.mode = Squads.Mode.HOST
+	Squads.game_mode = Global.MODE_BRAID
+	Squads.roster = {1: Squads._entry(0, "Host", 0), 5: Squads._entry(1, "B1", 1),
+		7: Squads._entry(2, "B2", 1)}
+	check_eq(Squads.my_team(), 0, "the host's team")
+	check(Squads.team_mates().is_empty(), "the host plays Alpha alone")
+	check_eq(Squads.team_members(1), [1, 2], "Bravo's games")
+	check_eq(Squads.lane_host_of(1), 1, "Bravo's lane host is its lowest game")
+	check_eq(Squads.team_name(Squads.team_of(2)), "Bravo", "a game goes by its team's name")
+	Squads.game_mode = "standard"
+	Squads.leave()

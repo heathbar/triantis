@@ -22,6 +22,9 @@ signal attributes_changed(attributes: Dictionary)
 signal shot_fired(shot: Node)
 ## The player swung their melee weapon.
 signal melee_swung
+## The swing melee_swung started, once it's set up and swinging (Class Mods
+## included): a Squads game shows it in the other games too.
+signal swing_started(swing: Node)
 ## The player swapped guns (see equip_gun).
 signal gun_changed(gun: Dictionary)
 ## The player swapped melee weapons (see equip_melee).
@@ -834,6 +837,13 @@ func _stay_on_screen(from: Vector2) -> void:
 		else:
 			others = Rect2(other.global_position, Vector2.ZERO)
 			any = true
+	# Team-mates playing on other screens (a shared Campaign lane) too.
+	for at: Vector2 in game.spread_anchors():
+		if any:
+			others = others.expand(at)
+		else:
+			others = Rect2(at, Vector2.ZERO)
+			any = true
 	if not any:
 		return
 	var spread := game.max_player_spread()
@@ -956,6 +966,7 @@ func _try_melee() -> void:
 	swing.knockback = melee_knockback
 	add_child(swing)
 	_active_swing = swing
+	swing_started.emit(swing)
 
 
 ## A random whoosh, quick or slow to match how fast this player swings.

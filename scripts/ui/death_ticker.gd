@@ -109,12 +109,14 @@ func _add_out(squad: int) -> void:
 	_add_line([[_squad_tag(squad), _squad_color(squad)], ["squad is out!", OUT_COLOR]])
 
 
+## A game's squad as players know it: its team's name (games sharing a
+## Campaign lane are one squad).
 static func _squad_tag(squad: int) -> String:
-	return Squads.SQUAD_NAMES[squad].to_upper() if squad >= 0 and squad < Squads.SQUAD_NAMES.size() else "?"
+	return Squads.team_name(Squads.team_of(squad)).to_upper()
 
 
 static func _squad_color(squad: int) -> Color:
-	return Squads.SQUAD_COLORS[squad] if squad >= 0 and squad < Squads.SQUAD_COLORS.size() else Color.WHITE
+	return Squads.team_color(Squads.team_of(squad))
 
 
 ## A new line at the bottom, from [text, colour] parts.

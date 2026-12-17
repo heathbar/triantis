@@ -77,8 +77,9 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## Shows `players` (this squad's, in player order) round the fire, with
-## `text` at the top.
+## Shows `players` (this squad's, in order: anything with a `skin` and a
+## `color`, team-mates' BraidRemotePlayers too) round the fire, with `text`
+## at the top.
 func open(players: Array[Node], text: String) -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -99,8 +100,7 @@ func open(players: Array[Node], text: String) -> void:
 	_glow = _make_glow()
 	_stage.add_child(_glow)
 
-	var ordered := players.filter(func(p: Node) -> bool: return is_instance_valid(p))
-	ordered.sort_custom(func(a: Node, b: Node) -> bool: return a.player_index < b.player_index)
+	var ordered := players.filter(func(p: Node) -> bool: return is_instance_valid(p)).slice(0, 4)
 	# Behind the fire first, so it's drawn over their legs.
 	var behind := ordered.slice(2)
 	for i in behind.size():

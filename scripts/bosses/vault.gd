@@ -2119,7 +2119,12 @@ func bar_note() -> String:
 			note = "Your %s is done: %d more squad%s must do theirs" % [station, left,
 				"" if left == 1 else "s"]
 		else:
-			var names := done_squads.map(func(s: int) -> String: return Squads.SQUAD_NAMES[s])
+			# (By lane squad: games sharing a Campaign lane are one squad.)
+			var names := []
+			for s in done_squads:
+				var team_name := Squads.team_name(Squads.team_of(s))
+				if team_name not in names:
+					names.append(team_name)
 			note = "%s done: do your %s!" % [" & ".join(PackedStringArray(names)), station]
 	if is_enraged():
 		note += "  (ENRAGED)"

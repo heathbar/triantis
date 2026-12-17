@@ -57,6 +57,9 @@ var clockwise := true
 ## Who swings (credited with the hits; knockback pushes away from them), and
 ## what each hit does.
 var attacker: Node2D
+## Just for show (another game's player's swing, scripts/net/remote_player.gd):
+## hits nothing.
+var cosmetic := false
 var damage := 1
 var knockback := 0.0
 ## Optional: func(enemy, damage) -> int, the damage a hit on that enemy does
@@ -183,7 +186,7 @@ func _process(delta: float) -> void:
 ## the slice of the arc between angles `a` and `b` (relative to `rotation`).
 ## Enemies overlapping the player always count.
 func _hit_between(a: float, b: float) -> void:
-	if not is_instance_valid(attacker):
+	if cosmetic or not is_instance_valid(attacker):
 		return
 	var low := minf(a, b)
 	var high := maxf(a, b)
