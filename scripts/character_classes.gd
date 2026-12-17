@@ -95,9 +95,13 @@ const CLASSES := {
 		"equipment": "turret",
 		"name": "Engineer",
 		"description": "Builder and tinkerer",
+		# A melee class since 2026-12-15: the wrench is its main weapon (its
+		# Class Mods are wrench mods), so a little more reach on it (17 px
+		# -> 23 px at Scrap).
+		"perks": {"melee_reach_bonus": 6.0},
 		"attributes": {
-			"lives": 4, "range": 0, "speed": -15, "harvesting": 20,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": -10, "engineering": 40, "armor": 15,
+			"lives": 4, "range": 0, "speed": -5, "harvesting": 10,
+			"ranged_damage": -20, "fire_rate": 0, "melee_damage": 15, "knockback": 0, "engineering": 25, "armor": 15,
 		},
 	},
 	# The shotgun class (id kept as "brawler" so saved line-ups and the
@@ -151,7 +155,7 @@ const CLASSES := {
 		"gun": "scrap_hand_cannon",
 		"melee": "scrap_sledgehammer",
 		"equipment": "barricade",
-		"name": "Tank",
+		"name": "Tank", 
 		"description": "Slow, armoured, many hearts",
 		# A brawler that holds the line in a crowd: longer recovery after
 		# hits, quicker and wider swings (a Sledgehammer swings every 0.9 s

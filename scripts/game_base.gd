@@ -542,6 +542,8 @@ func _pickup_blocked_by() -> int:
 func _on_resource_collected(collector: Node = null) -> void:
 	if all_players.is_empty():
 		return
+	if collector != null and collector in all_players and class_mod_fx:
+		class_mod_fx.on_resource_collected(collector)  # Torque III
 	if collector == null or collector not in all_players:
 		collector = all_players.pick_random()
 	for player in all_players:

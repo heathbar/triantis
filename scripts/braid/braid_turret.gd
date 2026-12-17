@@ -28,15 +28,9 @@ const SOUND_POLYPHONY := 4
 const SEAT_DEPTH := 14.0
 ## Off the seat by more than this (pixels): they've been shoved off.
 const SEAT_SLACK := 4.0
-## The art (assets/misc): the gun, drawn pointing right, turning about
-## GUN_PIVOT (the middle of its housing; its muzzle is BARREL out from there),
-## and the mount that fills the gun port, drawn for a turret facing down (its
-## top on the seat side of the wall).
-const GUN_TEXTURE := preload("res://assets/misc/mounted-turret.png")
-const BASE_TEXTURE := preload("res://assets/misc/mounted-turret-base.png")
-const GUN_PIVOT := Vector2(6.0, 5.5)
-const BARREL := 21.0
-const FLASH := Color(1.0, 0.9, 0.45)
+## The art: a steel deck filling the gun port and a twin heavy machine gun
+## on it, drawn aimed where it's swung (the barrels take turns firing).
+const MountedTurretArt := preload("res://scripts/braid/mounted_turret_art.gd")
 
 ## The lane its seat is in, the lane it fires into, and its progress along
 ## the lanes (BraidLevel.progress).
@@ -55,6 +49,8 @@ var gunner: Node2D = null
 var _angle := 0.0
 var _cooldown := 0.0
 var _flash := 0.0
+## The barrel that fired last (-1 or 1).
+var _side := 1
 ## Per player: X held last frame (a press is held now, not then), and X or
 ## B held last frame (to get off).
 var _was_held := {}
@@ -204,20 +200,13 @@ func _shoot(aim: Vector2) -> void:
 		link.report_shot(shot, "minigun")
 	_sound.play()
 	_flash = 0.05
+	_side = -_side
 
 
 func _draw() -> void:
-	# The mount, in the port (turned from facing down to `facing`).
-	draw_set_transform(Vector2.ZERO, facing.angle() - PI / 2.0)
-	draw_texture(BASE_TEXTURE, -BASE_TEXTURE.get_size() / 2.0)
-	# The gun, turned to its aim; flipped over when it points left, so its
-	# light side stays up.
-	var dir := Vector2.from_angle(_angle)
-	draw_set_transform(Vector2.ZERO, _angle, Vector2(1.0, -1.0 if dir.x < 0.0 else 1.0))
-	draw_texture(GUN_TEXTURE, -GUN_PIVOT)
-	draw_set_transform(Vector2.ZERO)
+	MountedTurretArt.draw(self, Vector2.ZERO, facing, _angle)
 	if _flash > 0.0:
-		draw_circle(dir * (BARREL + 2.0), 3.0, FLASH)
+		MountedTurretArt.draw_flash(self, Vector2.ZERO, _angle, _side)
 	if gunner == null and _near != null:
 		var at := to_local(seat())
 		at += Vector2(0, 24) if facing == Vector2.UP else Vector2(0, -26)

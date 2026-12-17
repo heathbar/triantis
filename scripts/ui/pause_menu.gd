@@ -64,6 +64,7 @@ var _tabs: Array[Control] = []
 var _master_slider: HSlider
 var _music_slider: HSlider
 var _sfx_slider: HSlider
+var _fullscreen_check: CheckButton
 var _controls_button: Button
 ## The tabs and pages, hidden while the controls are shown.
 var _column: Control
@@ -105,6 +106,7 @@ func open(page := Page.MENU) -> void:
 	_master_slider.set_value_no_signal(Global.master_volume * 100.0)
 	_music_slider.set_value_no_signal(Global.music_volume * 100.0)
 	_sfx_slider.set_value_no_signal(Global.sfx_volume * 100.0)
+	_fullscreen_check.set_pressed_no_signal(Global.fullscreen)
 	_location_label.text = location
 	_location_label.visible = location != ""
 	_hide_controls()
@@ -365,6 +367,8 @@ func _build_menu_page() -> Control:
 	_music_slider = _volume_row(vbox, "Music", func(v: float) -> void: Global.music_volume = v)
 	_sfx_slider = _volume_row(vbox, "Effects", func(v: float) -> void: Global.sfx_volume = v)
 
+	_fullscreen_check = _fullscreen_row(vbox)
+
 	_controls_button = _button("Controls")
 	_controls_button.pressed.connect(_open_controls)
 	vbox.add_child(_controls_button)
@@ -524,6 +528,28 @@ func _volume_row(parent: Control, label_text: String, set_volume: Callable) -> H
 		Global.save_settings())
 	row.add_child(slider)
 	return slider
+
+
+## The Fullscreen on/off switch (same setting as the title's Settings page);
+## saved as soon as it's flipped. Greyed out in the editor's Game tab.
+func _fullscreen_row(parent: Control) -> CheckButton:
+	var check := CheckButton.new()
+	check.text = "Fullscreen"
+	check.custom_minimum_size = Vector2(800, 80)
+	check.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	check.set_pressed_no_signal(Global.fullscreen)
+	if not Global.fullscreen_supported():
+		check.disabled = true
+		check.text = "Fullscreen (not in editor Game tab)"
+	check.mouse_entered.connect(func() -> void:
+		if check.is_visible_in_tree() and not check.disabled:
+			check.grab_focus())
+	check.toggled.connect(func(pressed: bool) -> void:
+		Global.fullscreen = pressed
+		Global.apply_settings()
+		Global.save_settings())
+	parent.add_child(check)
+	return check
 
 
 func _open_controls() -> void:

@@ -207,8 +207,12 @@ func _hit_between(a: float, b: float) -> void:
 		_hit[enemy.get_instance_id()] = true
 		var away := to_enemy.normalized() if dist > 0.0 else Vector2.from_angle(global_rotation)
 		var amount := int(damage_for.call(enemy, damage)) if damage_for.is_valid() else damage
+		# (A melee hit, for whatever it sets off: Enemy.melee_striker.)
+		var outer: Node = Enemy.melee_striker
+		Enemy.melee_striker = attacker
 		BossBody.deal(enemy, amount, attacker, away * knockback, centre)
 		hit_enemy.emit(enemy)
+		Enemy.melee_striker = outer
 
 
 ## Where the weapon points `t` (0..1) of the way through the swing, in

@@ -35,7 +35,7 @@ const DURATION := 0.6
 const SIZE := 150.0
 const SMALL_SIZE := 42.0
 ## Blasts this radius (world px) or smaller use the small art and sound:
-## Class Mod grenades, rivet mortars and the like, Cluster Grenade bomblets,
+## Class Mod grenades and the like, Cluster Grenade bomblets,
 ## boss shells and mortars.
 const SMALL_MAX_RADIUS := 36.0
 

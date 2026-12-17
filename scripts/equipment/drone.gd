@@ -35,6 +35,11 @@ func _ghost_tick(delta: float) -> void:
 	super(delta)
 
 
+## Shots start this far out toward its aim, as they always have.
+func _muzzle() -> Vector2:
+	return Vector2.from_angle(_aim) * 14.0
+
+
 func _draw() -> void:
 	var color := owner_color()
 	var range_color := color

@@ -17,8 +17,25 @@ extends Deployable
 ## as well, reviving and healing that squad's players.
 
 const COLOR := Color(0.35, 1.0, 0.55)
-## The first-aid kit in the middle.
-const TEXTURE := preload("res://assets/weapons/equipment/healing.png")
+## The emitter in the middle and the glass cross floating over it (drawn by
+## pixel-art/equipment/equipment_hd.py healing).
+const CORE := preload("res://assets/weapons/equipment/healing_core.png")
+const CROSS := preload("res://assets/weapons/equipment/healing_cross.png")
+## Where the emitter's lens is in its picture, and where the lens sits
+## relative to the bubble's centre (a little low, so the emitter and the
+## cross above it are centred together).
+const LENS_IN_CORE := Vector2(15, 9)
+const LENS_AT := Vector2(0, 3)
+## How far above the lens the cross floats, and how far it bobs (px).
+const CROSS_LIFT := 14.0
+const CROSS_BOB := 1.5
+## Sparkles rising from the lens round the cross: how many at once, how
+## long each lasts (s), how high it rises and how far it strays sideways (px).
+const SPARKS := 4
+const SPARK_LIFE := 1.6
+const SPARK_RISE := 22.0
+const SPARK_SPREAD := 7.0
+const SPARK_COLOR := Color(0.88, 1.0, 0.9)
 
 ## Player -> seconds spent inside without leaving (only while missing hearts).
 var _inside := {}
@@ -95,7 +112,30 @@ func _draw() -> void:
 	var edge := COLOR
 	edge.a = 0.7
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 72, edge, 1.0)
-	# The kit in the middle, and the time left around the edge.
-	draw_centered(TEXTURE)
+	_draw_emitter()
+	# The time left around the edge.
 	draw_time_ring(radius - 3.0, Color(1, 1, 1, 0.6), 1.0)
+
+
+## The emitter, a soft beam of light up from its lens, the cross floating
+## (bobbing and pulsing with the dome) in it, and sparkles rising round it.
+## Positions are whole pixels, so the art stays crisp.
+func _draw_emitter() -> void:
+	draw_texture(CORE, LENS_AT - LENS_IN_CORE)
+	var bob := roundf(sin(_pulse * 2.2) * CROSS_BOB)
+	var cross_at := LENS_AT + Vector2(0, -CROSS_LIFT + bob)
+	var beam := Color(COLOR, 0.4 + 0.08 * sin(_pulse * 3.0))
+	var clear := Color(COLOR, 0.0)
+	draw_polygon(PackedVector2Array([LENS_AT + Vector2(-3, -1), LENS_AT + Vector2(3, -1),
+			cross_at + Vector2(2, 0), cross_at + Vector2(-2, 0)]),
+		PackedColorArray([beam, beam, clear, clear]))
+	for i in SPARKS:
+		var t := fmod(_pulse / SPARK_LIFE + float(i) / SPARKS, 1.0)
+		var lap := floorf(_pulse / SPARK_LIFE + float(i) / SPARKS)
+		var side := sin(lap * 2.39 + i * 1.7) * SPARK_SPREAD
+		var at := (LENS_AT + Vector2(side, -t * SPARK_RISE)).round()
+		var c := Color(SPARK_COLOR, minf(sin(t * PI) * 1.4, 1.0))
+		draw_rect(Rect2(at + Vector2(-1, 0), Vector2(3, 1)), c)
+		draw_rect(Rect2(at + Vector2(0, -1), Vector2(1, 3)), c)
+	draw_centered(CROSS, cross_at, Color(1, 1, 1, 0.9 + 0.1 * sin(_pulse * 3.0)))
 

@@ -38,6 +38,9 @@ signal session_changed
 ## A profile was signed out from outside the game (an Xbox account signed out
 ## of Windows): the player in `slot` carries on as a guest.
 signal profile_lost(slot: int)
+## Player 1 signed out and everyone else moved up a place: old slot -> new
+## slot for each player still signed in. Comes before session_changed.
+signal slots_moved(moves: Dictionary)
 
 const XboxProfiles := preload("res://scripts/profiles/xbox_profiles.gd")
 
@@ -69,6 +72,10 @@ var player_one_menus := false
 ## the rest of the screen. Unset: player 1's input goes on, everyone else's
 ## (but the mouse's) is dropped.
 var menu_gate: Callable
+## Set by the screen showing the player cards: () -> Array of slots it's
+## using for someone not signed in yet (a card choosing a profile, an NPC).
+## Promotion (sign_out()) leaves those where they are.
+var held_slots: Callable
 ## Where to save; tests point it somewhere else.
 var save_path := SAVE_PATH
 
@@ -347,14 +354,45 @@ func sign_in_xbox(slot: int, device: int, account: Dictionary) -> bool:
 	return sign_in(slot, device, id)
 
 
+## Signs out the player in `slot`. When that's player 1, everyone else moves
+## up a place (player 2 becomes player 1...): see slots_moved.
 func sign_out(slot: int) -> void:
 	if not is_signed_in_slot(slot):
 		return
+	var was_player_one := slot == player_one()
 	var id: String = session[slot]["id"]
 	session[slot] = {}
 	if profile_kind(id) == KIND_XBOX:
 		xbox.remove_user(id)
+	if was_player_one:
+		_promote(slot)
 	session_changed.emit()
+
+
+## Moves the players still signed in down into the lowest slots, in order,
+## skipping slots held_slots says are in use (except `leaving`'s).
+func _promote(leaving: int) -> void:
+	var held: Array = held_slots.call() if held_slots.is_valid() else []
+	held.erase(leaving)
+	var free: Array[int] = []
+	for i in session.size():
+		if i not in held:
+			free.append(i)
+	var moves := {}
+	var moved: Array[Dictionary] = []
+	moved.resize(session.size())
+	for i in session.size():
+		if session[i].is_empty():
+			continue
+		var to: int = free.pop_front()
+		moved[to] = session[i]
+		if to != i:
+			moves[i] = to
+	if moves.is_empty():
+		return
+	for i in session.size():
+		session[i] = moved[i]
+	slots_moved.emit(moves)
 
 
 ## Puts `device` in charge of `slot` (another controller taking over one that

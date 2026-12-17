@@ -1,7 +1,7 @@
 extends RefCounted
 ## Art for Class Mod effects (assets/class_mods/, drawn by
 ## pixel-art/class-mod-fx/build.py): the blade of wind and shockwave, the
-## burning line, spike traps, Mortar rivets, poison / fire / bleed on
+## burning line, spike traps, poison / fire / bleed on
 ## enemies, Flak shrapnel and bursts, and dash trails.
 ##
 ## frames() loads and caches an animation; frame_at() picks the frame for a

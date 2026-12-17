@@ -26,10 +26,6 @@ extends "res://scripts/projectile.gd"
 ##            scattering `bomblets` small bursts
 ##   nail     leaves a spike trap where it stops (nail_secs)
 ##   line     leaves a burning line along its whole path (line_secs)
-##   mortar   arcs over walls, hits nothing in flight, and bursts where it
-##            lands (mortar_radius), leaving a puddle for puddle_secs
-##   chain    each hit jumps to chain_jumps more enemies (chain_share
-##            damage); with chain_gadgets, also via its shooter's equipment
 ##   heal     heals our players it passes (and other squads' with
 ##            heal_remote)
 ##   stim     boosts (or revives) our players it passes
@@ -41,7 +37,6 @@ extends "res://scripts/projectile.gd"
 ## Everything else a hit does (shred, burn, overclock...) is the effects
 ## node's on_shot_hit().
 
-const Zap := preload("res://scripts/class_mods/mod_fx_visuals.gd")
 const Blast := preload("res://scripts/equipment/blast.gd")
 const ModArt := preload("res://scripts/class_mods/mod_art.gd")
 
@@ -89,12 +84,6 @@ var burst_mult := 1.0
 var bomblets := 0
 var nail_secs := 0.0
 var line_secs := 0.0
-var mortar_radius := 0.0
-var mortar_damage := 1.0
-var puddle_secs := 0.0
-var chain_jumps := 0
-var chain_share := 0.0
-var chain_gadgets := false
 var heal := false
 var heal_remote := false
 var stim := false
@@ -127,23 +116,11 @@ func _ready() -> void:
 	_start = global_position
 
 
-func is_mortar() -> bool:
-	return mortar_radius > 0.0
-
-
 func _physics_process(delta: float) -> void:
 	if homing:
 		_steer_home(delta)
 	var from := global_position
 	var to := from + direction * speed * delta
-	if is_mortar():
-		global_position = to
-		_age += delta
-		queue_redraw()
-		if _age >= lifetime:
-			_burst_mortar()
-			queue_free()
-		return
 	if (heal or stim) and fx:
 		fx.ally_along(self, from, to)
 	# Every enemy along this frame's path, nearest first, until one stops it.
@@ -213,8 +190,19 @@ static func is_big(enemy: Node) -> bool:
 
 
 ## Hits `enemy` with everything this shot carries. Returns the damage left
-## over if the hit killed it (for overkill), else 0.
+## over if the hit killed it (for overkill), else 0. A melee blade (Wind
+## Cutter, meta "melee") hits as its shooter's melee (Enemy.melee_striker).
 func _hit(enemy: Node) -> int:
+	if not has_meta("melee"):
+		return _land(enemy)
+	var outer: Node = Enemy.melee_striker
+	Enemy.melee_striker = shooter
+	var left := _land(enemy)
+	Enemy.melee_striker = outer
+	return left
+
+
+func _land(enemy: Node) -> int:
 	_hit_ids[enemy.get_instance_id()] = true
 	var amount := damage
 	if big_bonus > 0.0 and is_big(enemy):
@@ -238,8 +226,6 @@ func _hit(enemy: Node) -> int:
 		Blast.spawn(get_parent(), global_position, blast_radius)
 	if toxin_secs > 0.0 and fx:
 		fx.poison(enemy, maxf(damage * toxin_dps, 1.0), toxin_secs, toxin_spread, shooter, toxin_heals)
-	if chain_jumps > 0:
-		_chain(enemy)
 	return left
 
 
@@ -251,35 +237,6 @@ func _area_damage(at: Vector2, radius: float, amount: int, skip: Node = null) ->
 		var reach: float = radius + (e.half_extent() if e.has_method("half_extent") else 8.0)
 		if e.global_position.distance_to(at) <= reach:
 			BossBody.deal(e, maxi(amount, 1), shooter, Vector2.ZERO, at, from_equipment)
-
-
-func _chain(first: Node) -> void:
-	var at: Vector2 = first.global_position
-	var done := {first.get_instance_id(): true}
-	var amount := maxi(roundi(damage * chain_share), 1)
-	for i in chain_jumps:
-		var best := _nearest_enemy(at, 90.0, done)
-		if best == null:
-			break
-		done[best.get_instance_id()] = true
-		Zap.line(get_parent(), at, best.global_position, tint)
-		BossBody.deal(best, amount, shooter, Vector2.ZERO, best.global_position, from_equipment)
-		at = best.global_position
-	if not chain_gadgets:
-		return
-	# Linker III: our shooter's equipment near the first hit zaps too.
-	var origin: Vector2 = first.global_position if is_instance_valid(first) else global_position
-	var used := 0
-	for d: Node2D in get_tree().get_nodes_in_group("deployables"):
-		if used >= 2 or d.get("owner_player") != shooter or d.global_position.distance_to(origin) > 90.0:
-			continue
-		used += 1
-		Zap.line(get_parent(), origin, d.global_position, tint)
-		var target := _nearest_enemy(d.global_position, 90.0, done)
-		if target:
-			done[target.get_instance_id()] = true
-			Zap.line(get_parent(), d.global_position, target.global_position, tint)
-			BossBody.deal(target, amount, shooter, Vector2.ZERO, target.global_position, from_equipment)
 
 
 ## The nearest live enemy within `reach` of `at` not in `skip` (ids), or null.
@@ -391,26 +348,7 @@ func _burst_flak() -> void:
 	ModArt.play(get_parent(), "flak_burst", global_position, 0.05)
 
 
-func _burst_mortar() -> void:
-	_area_damage(global_position, mortar_radius, roundi(damage * mortar_damage))
-	Blast.spawn(get_parent(), global_position, mortar_radius)
-	if puddle_secs > 0.0 and fx:
-		fx.add_hazard(global_position, global_position, mortar_radius * 0.7, puddle_secs,
-			maxi(roundi(damage * 0.2), 1), shooter, Color(0.6, 1.0, 0.2))
-
-
 func _draw() -> void:
-	if is_mortar():
-		# A rivet on a high arc: drawn lifted off its shadow, spinning.
-		var lift := -sin(PI * clampf(_age / lifetime, 0.0, 1.0)) * 26.0
-		draw_rect(Rect2(-size / 2.0, size), Color(0, 0, 0, 0.35))
-		draw_set_transform(Vector2(0, lift).rotated(-rotation), 0.0, Vector2.ONE)
-		var rivet := ModArt.frame_at("rivet", _age, 0.05)
-		if rivet:
-			draw_texture(rivet, -rivet.get_size() / 2.0)
-		else:
-			draw_rect(Rect2(-size / 2.0, size), tint)
-		return
 	if wave_art != "":
 		# Facing along the flight (the node is turned to it), its leading
 		# edge at the front of the shot, scaled to the shot's width.

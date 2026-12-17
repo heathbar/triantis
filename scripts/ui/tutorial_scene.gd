@@ -29,13 +29,8 @@ const WALL := preload("res://assets/meadow/environment/wall-1a.png")
 const WINDOW := preload("res://assets/meadow/environment/window-1.png")
 const CROWN := preload("res://assets/ui/elite_crown.png")
 const WRENCH := preload("res://assets/ui/wrench_32x32.png")
-const TURRET_GUN := preload("res://assets/weapons/equipment/turret.png")
-const TURRET_BASE := preload("res://assets/weapons/equipment/turret-base.png")
-const TURRET_PIVOT := Vector2(9, 6)
-const TURRET_BASE_ANCHOR := Vector2(10, 2)
-const MOUNT_GUN := preload("res://assets/misc/mounted-turret.png")
-const MOUNT_BASE := preload("res://assets/misc/mounted-turret-base.png")
-const MOUNT_PIVOT := Vector2(6.0, 5.5)
+const TurretArt := preload("res://scripts/equipment/turret_art.gd")
+const MountedTurretArt := preload("res://scripts/braid/mounted_turret_art.gd")
 const GRUNT_FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadow/enemies/grunt-1a.png"),
 	preload("res://assets/meadow/enemies/grunt-1b.png"),
@@ -111,6 +106,8 @@ var _turret_clock := 0.0
 ## Windows scene: the mounted gun's aim.
 var _mount_aim := PI / 2.0
 var _mount_flash := 0.0
+## Which barrel fired last (-1 or 1): they take turns.
+var _mount_side := 1
 
 
 func _ready() -> void:
@@ -272,7 +269,7 @@ func _step_equipment(delta: float) -> void:
 				if _turret_clock <= 0.0:
 					_turret_clock = 0.12
 					var dir := Vector2.from_angle(_turret_aim)
-					_fire(_turret_pos + dir * 14.0, dir, 360.0)
+					_fire(_turret_pos + TurretArt.muzzle(_turret_aim), dir, 360.0)
 
 
 ## Reviving: the Medic runs over to the knocked-out Soldier and holds X.
@@ -370,7 +367,8 @@ func _step_windows(delta: float) -> void:
 				_turret_clock = 0.1
 				_mount_flash = 0.05
 				var dir := Vector2.from_angle(_mount_aim)
-				_fire(port + dir * 21.0, dir, 380.0)
+				_mount_side = -_mount_side
+				_fire(port + MountedTurretArt.muzzle(_mount_aim, _mount_side), dir, 380.0)
 	_mount_flash -= delta
 
 
@@ -747,11 +745,7 @@ func _draw_pad() -> void:
 
 
 func _draw_turret() -> void:
-	draw_texture(TURRET_BASE, (_turret_pos - TURRET_BASE_ANCHOR).round())
-	var flip := -1.0 if Vector2.from_angle(_turret_aim).x < 0.0 else 1.0
-	draw_set_transform(_turret_pos.round(), _turret_aim, Vector2(1.0, flip))
-	draw_texture(TURRET_GUN, -TURRET_PIVOT)
-	draw_set_transform(Vector2.ZERO)
+	TurretArt.draw(self, _turret_pos.round(), _turret_aim)
 	# Time left, like the real equipment's ring.
 	BraidPrompt.draw_ring(self, _turret_pos + Vector2(0, 2), 14.0, 1.0 - _turret_age / 4.0,
 		class_color("engineer").lightened(0.3), 1.0)
@@ -760,14 +754,9 @@ func _draw_turret() -> void:
 ## The gun port's turret, in the wall, facing the lane below.
 func _draw_mount(c: CanvasItem) -> void:
 	var port := Vector2(PORT_X, MID_WALL.get_center().y)
-	c.draw_set_transform(port, 0.0)
-	c.draw_texture(MOUNT_BASE, -MOUNT_BASE.get_size() / 2.0)
-	var dir := Vector2.from_angle(_mount_aim)
-	c.draw_set_transform(port, _mount_aim, Vector2(1.0, -1.0 if dir.x < 0.0 else 1.0))
-	c.draw_texture(MOUNT_GUN, -MOUNT_PIVOT)
-	c.draw_set_transform(Vector2.ZERO)
+	MountedTurretArt.draw(c, port, Vector2.DOWN, _mount_aim)
 	if _mount_flash > 0.0:
-		c.draw_circle(port + dir * 23.0, 3.0, Color(1.0, 0.9, 0.45))
+		MountedTurretArt.draw_flash(c, port, _mount_aim, _mount_side)
 
 
 ## The HUD's equipment disc: the wrench when ready, else a dark disc filling

@@ -182,10 +182,13 @@ func _ready() -> void:
 		_set_squads_status(Squads.notice)
 		Squads.notice = ""
 		host_button.grab_focus()
+	elif Global.return_to_menu and not _menus_locked():
+		_return_from_character_select()
 	else:
 		Squads.notice = ""
 		_reset_to([main_menu])
 		_apply_start_prompt()
+	Global.return_to_menu = false
 
 
 func _exit_tree() -> void:
@@ -412,7 +415,37 @@ func _choose_mode(mode: String) -> void:
 	if _mode_for == ModeFor.HOST:
 		_start_hosting()
 	else:
-		Global.go_to_character_select()
+		_to_character_select()
+
+
+## Off to character select, remembering which menu to come back to if player
+## 1 backs out of it (Squads games come back to the Squads menu).
+func _to_character_select() -> void:
+	var pages: Array[String] = []
+	for page in ([main_menu, squads_menu] if Squads.is_active() else _stack):
+		pages.append(page.name)
+	Global.title_back_pages = pages
+	Global.go_to_character_select()
+
+
+## Character select's Back: open the menus it was opened from again.
+func _return_from_character_select() -> void:
+	var pages: Array = [main_menu]
+	for page_name in Global.title_back_pages:
+		for page in _pages:
+			if page.name == page_name and page != main_menu:
+				pages.append(page)
+	_mode_for = ModeFor.LOCAL  # (Squads games come back to the Squads menu)
+	play_heading.text = "Local Game"
+	siege_button.visible = true
+	siege_info.visible = true
+	_reset_to(pages)
+	if custom_menu in pages:
+		custom_menu.open(false)
+	_apply_start_prompt()
+	var focus := _default_focus()
+	if focus:
+		focus.grab_focus()
 
 
 # --- Custom game ----------------------------------------------------------------
@@ -439,7 +472,7 @@ func _open_boss_test_menu() -> void:
 	menu.finished.connect(func(confirmed: bool) -> void:
 		if confirmed:
 			Global.game_mode = Global.MODE_STANDARD
-			Global.go_to_character_select()
+			_to_character_select()
 		else:
 			custom_menu.boss_test_button.grab_focus())
 	add_child(menu)
@@ -482,7 +515,7 @@ func _start_hosting() -> void:
 	if err != OK:
 		_return_to_squads_menu("Couldn't host a game (%s). Is another game already hosting on this computer?" % error_string(err))
 		return
-	Global.go_to_character_select()
+	_to_character_select()
 
 
 func _open_join_menu() -> void:
@@ -600,7 +633,7 @@ func _set_address_row_enabled(enabled: bool) -> void:
 
 
 func _on_joined() -> void:
-	Global.go_to_character_select()
+	_to_character_select()
 
 
 func _on_session_ended(reason: String) -> void:

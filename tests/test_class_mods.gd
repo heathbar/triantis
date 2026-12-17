@@ -210,6 +210,121 @@ func test_pump_action_cuts_the_wait_once_per_volley() -> void:
 	fx.free()
 
 
+func test_engineer_is_a_wrench_class() -> void:
+	check_eq(ClassMod.main_slot("engineer"), "melee", "Engineer mods lean on the wrench")
+	var ids := []
+	for slot in ["melee", "gun"]:
+		for branch in ClassMod.TREES["engineer"][slot]:
+			ids.append("%s:%s" % [slot, branch["id"]])
+	check_eq(ids, ["melee:torque", "melee:ratchet", "melee:overclock", "melee:linker", "gun:nailer"],
+		"Engineer branches")
+
+
+func test_overclock_counts_once_per_swing() -> void:
+	var fx := _fx_with_game()
+	var player := _FakeMelee.new()
+	player.class_mod_picks = {"overclock": 1}
+	player.equipment_cooldown = 5.0
+	fx._st[player] = fx._new_state(player)
+	var swing := Node.new()
+	for i in 3:  # one swing hitting three enemies
+		fx._on_melee_hit(null, player, swing)
+	check_near(player.equipment_cooldown, 4.5, "0.5 s off for the swing, not per enemy")
+	swing.free()
+	player.free()
+	fx.game.free()
+	fx.free()
+
+
+func test_overclock_three_charges_swings_on_equipment_use() -> void:
+	var fx := _fx_with_game()
+	var player := _FakeMelee.new()
+	player.class_mod_picks = {"overclock": 3}
+	fx._st[player] = fx._new_state(player)
+	fx._on_equipment_used(null, player)
+	check_eq(fx._st[player]["charged"], 3, "next 3 swings charged")
+	player.free()
+	fx.game.free()
+	fx.free()
+
+
+func test_ratchet_winds_up_and_down() -> void:
+	var fx := _fx_with_game()
+	var player := _FakeMelee.new()
+	player.class_mod_picks = {"ratchet": 2}
+	var s: Dictionary = fx._new_state(player)
+	fx._st[player] = s
+	var st: Dictionary = ClassMod.mechanics(player)["ratchet"]
+	for i in 8:
+		var swing := Node.new()
+		fx._on_melee_hit(null, player, swing)
+		swing.free()
+	check_eq(s["ratchet"], 6, "stops at +60%")
+	s["landed"] = false
+	s["swing_at"] = fx._time
+	fx._ratchet_wind_down(s, st)
+	check_eq(s["ratchet"], 5, "a miss takes one step off at stage II")
+	s["swing_at"] = fx._time - 10.0
+	s["landed"] = true
+	fx._ratchet_wind_down(s, st)
+	check_eq(s["ratchet"], 0, "idle winds it all the way down")
+	player.free()
+	fx.game.free()
+	fx.free()
+
+
+func test_ratchet_three_rings_and_drops_back() -> void:
+	var fx := _fx_with_game()
+	var player := _FakeMelee.new()
+	player.class_mod_picks = {"ratchet": 3}
+	add_child(fx)
+	fx.add_child(player)
+	var s: Dictionary = fx._new_state(player)
+	fx._st[player] = s
+	for i in 6:
+		var swing := Node.new()
+		fx._on_melee_hit(null, player, swing)
+		swing.free()
+	check_eq(s["ratchet"], 3, "reaching +60% lets out the ring and drops to +30%")
+	fx.game.free()
+	fx.free()
+
+
+func test_linker_wrench_hits_jump_to_nearby_enemies() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var near := _ZapTarget.new()
+	near.position = Vector2(40, 0)
+	var already := _ZapTarget.new()
+	already.position = Vector2(20, 0)
+	var far := _ZapTarget.new()
+	far.position = Vector2(500, 0)
+	for e in [near, already, far]:
+		fx.game.add_child(e)
+	var first := _ZapTarget.new()
+	fx.game.add_child(first)
+	fx._chain(first, 6, 3, {first.get_instance_id(): true, already.get_instance_id(): true}, null, false)
+	check_eq(near.taken, 6, "jumps to the enemy nearby")
+	check_eq(already.taken, 0, "skips what the swing already hit")
+	check_eq(far.taken, 0, "doesn't reach far away")
+	fx.free()
+
+
+func test_torque_three_pickups_cut_the_cooldown() -> void:
+	var fx := _fx_with_game()
+	var player := _FakeMelee.new()
+	player.equipment_cooldown = 1.0
+	fx._st[player] = fx._new_state(player)
+	fx.on_resource_collected(player)
+	check_eq(player.equipment_cooldown, 1.0, "no Torque III, no change")
+	player.class_mod_picks = {"torque": 3}
+	fx.on_resource_collected(player)
+	check_near(player.equipment_cooldown, 0.7, "0.3 s off per pickup")
+	player.free()
+	fx.game.free()
+	fx.free()
+
+
 func _fx_with_game() -> Node:
 	var fx := ClassModFx.new()
 	fx.game = Node2D.new()
@@ -269,3 +384,24 @@ class _FakePlayer:
 
 	func harvest(amount: int) -> void:
 		harvested += amount
+
+
+## Just enough of a Player for the Engineer's wrench mods.
+class _FakeMelee:
+	extends Node2D
+	var class_id := "engineer"
+	var class_mod_picks := {}
+	var equipment_cooldown := 0.0
+	var melee_damage := 10
+
+
+## An enemy that counts the damage it takes (Linker).
+class _ZapTarget:
+	extends Node2D
+	var taken := 0
+
+	func _ready() -> void:
+		add_to_group("enemies")
+
+	func take_damage(amount: int, _source: Node, _knockback: Vector2) -> void:
+		taken += amount

@@ -10,7 +10,6 @@ previews in ./previews/.
                        laid along the line, 4 frames
   burn_flame-<f>       small upright flames stood along the line, 4 frames
   spike_trap-<f>       Nailer's spike trap, 23x23: frames 1-2 pop up, 3 rests
-  rivet-<f>            Mortar rivet in the air, 9x9, 4 spin frames
   dot_<kind>-<f>       poison (toxin) / fire (burn) / bleed on an enemy,
                        20x24 centred on it, 6 frames
   flak_shard-<f>       Flak shrapnel, 5x5, 4 spin frames (facing +x)
@@ -342,30 +341,6 @@ def spike_trap(frame):
     return c.image()
 
 
-# --- Mortar: the rivet in the air ----------------------------------------------------------
-
-def rivet(frame):
-    n = 9
-    c = Canvas(n, n)
-    a = frame * math.pi / 4.0 + 0.3
-    ux, uy = math.cos(a), math.sin(a)
-    dx = c.x - n / 2.0
-    dy = c.y - n / 2.0
-    along = dx * ux + dy * uy        # along the shaft (head at -)
-    perp = -dx * uy + dy * ux
-    shaft = (along > -1.2) & (along < 3.6) & (np.abs(perp) < 1.05)
-    head = (np.hypot(along + 1.4, perp) < 2.6) & (along < -0.6)
-    lit = np.clip(0.5 - (dx + dy) / 7.0, 0, 1)
-    c.paint(shaft, 0.25 + 0.45 * lit + 0.15 * (perp * np.sign(-(ux + uy) + 1e-3) > 0), STEEL)
-    c.paint(head, 0.3 + 0.55 * lit, STEEL)
-    # Glowing hot where it left the gun (the tail).
-    hot = shaft & (along > 2.2)
-    c.paint(hot, 0.55, FIRE)
-    hl = (np.abs(along + 2.0) < 0.6) & (np.abs(perp + 0.8 * np.sign(-ux + uy + 1e-3)) < 0.6)
-    c.paint(hl & head, 1.0, STEEL)
-    return c.image()
-
-
 # --- Damage over time on an enemy -------------------------------------------------------------
 
 DOT_W, DOT_H = 20, 24
@@ -686,7 +661,6 @@ def build():
     for f in range(4):
         save(f"burn_strip-{f + 1}", burn_strip(f))
         save(f"burn_flame-{f + 1}", burn_flame(f))
-        save(f"rivet-{f + 1}", rivet(f))
         save(f"flak_shard-{f + 1}", flak_shard(f))
     for f in range(3):
         save(f"spike_trap-{f + 1}", spike_trap(f))

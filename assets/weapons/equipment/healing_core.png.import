@@ -2,21 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c6dguf1q4tlr8"
-path="res://.godot/imported/rivet-4.png-048530b52136d249b6609722de3dbc82.ctex"
+uid="uid://bnhsp5lqf8p50"
+path="res://.godot/imported/healing_core.png-ec2c47fa8cdc392fdaa3894af25db1cf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/class_mods/rivet-4.png"
-dest_files=["res://.godot/imported/rivet-4.png-048530b52136d249b6609722de3dbc82.ctex"]
+source_file="res://assets/weapons/equipment/healing_core.png"
+dest_files=["res://.godot/imported/healing_core.png-ec2c47fa8cdc392fdaa3894af25db1cf.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -25,6 +26,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

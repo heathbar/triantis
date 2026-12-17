@@ -69,6 +69,8 @@ func _ready() -> void:
 		_views.append(_build_card(row, i))
 	var profiles := Global.profiles
 	profiles.session_changed.connect(_refresh)
+	profiles.slots_moved.connect(_on_slots_moved)
+	profiles.held_slots = _held_slots
 	_splash = profiles.player_one() == -1
 	_refresh()
 
@@ -76,6 +78,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Global.profiles.menu_gate == gate:
 		Global.profiles.menu_gate = Callable()
+	if Global.profiles.held_slots == _held_slots:
+		Global.profiles.held_slots = Callable()
 
 
 ## Nobody's signed in (or choosing a profile to): the title screen should
@@ -198,6 +202,23 @@ func _picking_slot(device: int) -> int:
 		if _views[i]["drop"].visible and _views[i].get("device") == device:
 			return i
 	return -1
+
+
+## Global.profiles.held_slots: cards choosing a profile for someone who
+## isn't signed in yet stay put when player 1 leaves.
+func _held_slots() -> Array:
+	return _picking_slots().filter(func(i: int) -> bool:
+		return not Global.profiles.is_signed_in_slot(i))
+
+
+## Player 1 signed out and the others moved up: anyone who'd opened their
+## own picker (to switch) closes it, as it's on their old card.
+func _on_slots_moved(moves: Dictionary) -> void:
+	for from: int in moves:
+		var v := _views[from]
+		if v["drop"].visible:
+			v["drop"].hide()
+			v["device"] = null
 
 
 func _picking_slots() -> Array:

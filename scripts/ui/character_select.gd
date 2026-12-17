@@ -8,16 +8,19 @@ extends Control
 ##                        the bumpers / Q / E too). Sets the class and colour.
 ##   Up / Down, LT / RT - change skin (scripts/player/player_skins.gd); purely
 ##                        cosmetic, any class can wear any skin
-##   B / Escape         - un-ready, then leave; with nobody joined, back to title
+##   B / Escape         - player 1 only: back to the menu this was opened from
+##                        (nothing for anyone else)
 ##   Start              - same as A; once everyone is ready, A / Start begins
-##   Y / R              - switch profile or sign out (the profile picker)
+##   Y / R              - switch profile or sign out (the profile picker); a
+##                        ready player un-readies doing it
 ##
 ## Players are who they signed in as (Global.profiles: on the title screen,
 ## or here): each card shows their profile's name, and score screens use it.
 ## Everyone signed in is already joined when this screen opens, in their own
 ## slot (player 1 in the first...), with the class and skin they last played
-## (the profile remembers; not ready). Leaving a card doesn't sign anyone out:
-## A joins them again.
+## (the profile remembers; not ready). To drop out, a player signs out ({Y},
+## Sign out); when that's player 1 everyone else moves up a place
+## (ProfileService.sign_out), and with nobody left it's back to the title.
 ## A controller that isn't signed in joins with A: its card shows the profile
 ## picker (scripts/profiles/profile_picker.gd) until they choose. A card whose
 ## controller disconnects waits for it (or for A on any controller that isn't
@@ -26,8 +29,8 @@ extends Control
 ## The mouse drives the keyboard player: click an empty slot to join it, click
 ## the arrows beside the name (or scroll) to change character, click the art
 ## (or the LT / RT icons beside it) to change skin, click the rest of the slot
-## to confirm / begin, right-click it to un-ready / leave. The Back button
-## does what Escape does.
+## to confirm / begin, right-click it to un-ready. The Back button goes back
+## to the menu.
 ##
 ## A Boss Test (set up from the custom game screen, scripts/waves/boss_test.gd)
 ## shows in the heading.
@@ -138,6 +141,8 @@ func _ready() -> void:
 		views.append(_build_slot_view(i))
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	Global.profiles.session_changed.connect(_on_session_changed)
+	Global.profiles.slots_moved.connect(_on_slots_moved)
+	Global.profiles.held_slots = _held_slots
 	if Squads.is_active():
 		_setup_squads()
 	_join_signed_in()
@@ -264,7 +269,7 @@ func _input(event: InputEvent) -> void:
 		views[idx]["picker"].press(intent)
 		return
 	if intent == "reroll":
-		if idx != -1:
+		if idx != -1 and _connected(idx):
 			get_viewport().set_input_as_handled()
 			_open_picker(idx, true)
 		return
@@ -293,14 +298,15 @@ func _handle(device: int, intent: String) -> void:
 		views[idx]["picker"].press(intent)
 		return
 
+	# B: player 1 goes back to the menu; nobody else's B does anything.
+	if intent == "back":
+		if device == Global.profiles.menu_device():
+			_go_back()
+		return
+
 	if idx == -1:
-		match intent:
-			"accept":
-				_join(device)
-			"back":
-				if _joined_count() == 0:
-					Global.go_to_title()
-					return
+		if intent == "accept":
+			_join(device)
 		_refresh()
 		return
 
@@ -329,12 +335,14 @@ func _handle(device: int, intent: String) -> void:
 				if Squads.is_host() and Squads.all_squads_ready():
 					if _open_modifiers() or Squads.start_game():
 						return
-		"back":
-			if slot["ready"]:
-				slot["ready"] = false
-			else:
-				slots[idx] = {}
 	_refresh()
+
+
+## Back to the menu this screen was opened from (the title screen puts it
+## back: Global.return_to_menu).
+func _go_back() -> void:
+	Global.return_to_menu = true
+	Global.go_to_title()
 
 
 ## A press of A from `device`, which has no card: back into its own card if
@@ -371,8 +379,9 @@ func _join(device: int) -> void:
 ## the player's signed in already.
 func _open_picker(idx: int, switching: bool) -> void:
 	var slot := slots[idx]
-	if slot["bot"] or slot["ready"]:
+	if slot["bot"]:
 		return
+	slot["ready"] = false
 	slot["picking"] = true
 	var picker: ProfilePicker = views[idx]["picker"]
 	picker.accent = Global.CHARACTERS[slot["character"]]["color"].lerp(Color.WHITE, 0.35)
@@ -382,11 +391,13 @@ func _open_picker(idx: int, switching: bool) -> void:
 
 func _on_picker_finished(_changed: bool, idx: int) -> void:
 	var slot := slots[idx]
-	if slot.is_empty():
-		return
+	if slot.is_empty() or not slot["picking"]:
+		return  # (player 1 signed out here and someone moved up into it)
 	slot["picking"] = false
 	if not Global.profiles.is_signed_in_slot(idx):
 		slots[idx] = {}  # (backed out, or signed out)
+		if _nobody_left():
+			return
 	elif Global.profiles.profile_id(idx) != "":
 		# Their profile's class and skin.
 		var device: int = slot["device"]
@@ -409,7 +420,48 @@ func _on_session_changed() -> void:
 			slots[i] = {}
 		else:
 			s["device"] = profiles.session[i]["device"]
+	if _nobody_left():
+		return
 	_refresh()
+
+
+## With nobody signed in or choosing a profile (the last player signed out),
+## back to the title. True if so.
+func _nobody_left() -> bool:
+	if Global.profiles.player_one() != -1 or _picking_count() > 0:
+		return false
+	Global.go_to_title.call_deferred()
+	return true
+
+
+## Global.profiles.held_slots: cards for someone not signed in (choosing a
+## profile, or an NPC) stay where they are when player 1 leaves.
+func _held_slots() -> Array:
+	var out := []
+	for i in slots.size():
+		if not slots[i].is_empty() and not Global.profiles.is_signed_in_slot(i):
+			out.append(i)
+	return out
+
+
+## Player 1 signed out and everyone else moved up a place: their cards move
+## with them (anyone mid-switch closes their picker, which was on the old
+## card).
+func _on_slots_moved(moves: Dictionary) -> void:
+	var moved := {}
+	for from: int in moves:
+		var card := slots[from]
+		if not card.is_empty():
+			card["picking"] = false
+			moved[moves[from]] = card
+		slots[from] = {}
+	for to: int in moved:
+		slots[to] = moved[to]
+
+
+func _exit_tree() -> void:
+	if Global.profiles.held_slots == _held_slots:
+		Global.profiles.held_slots = Callable()
 
 
 ## False while card `idx`'s controller is disconnected.
@@ -595,8 +647,9 @@ func _on_slot_mouse(event: InputEvent, i: int) -> void:
 			elif own == i:
 				_handle(kb, _name_click_intent(i))
 		MOUSE_BUTTON_RIGHT:
-			if own == i:
-				_handle(kb, "back")
+			if own == i and not picking:
+				slots[i]["ready"] = false
+				_refresh()
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_LEFT:
 			if own == i and not picking:
 				_handle(kb, "left")
@@ -648,7 +701,7 @@ func _build_back_button() -> void:
 	back.add_theme_font_size_override("font_size", 48)
 	back.custom_minimum_size = Vector2(300, 100)
 	back.position = Vector2(40, 40)
-	back.pressed.connect(func() -> void: _handle(Global.KEYBOARD, "back"))
+	back.pressed.connect(_go_back)
 	add_child(back)
 
 
@@ -1087,19 +1140,19 @@ func _refresh() -> void:
 	var hint := ""
 	if _all_ready() and Squads.is_active():
 		if not Squads.is_host():
-			hint = "Ready! Waiting for Alpha squad (the host) to start     {B} un-ready"
+			hint = "Ready! Waiting for Alpha squad (the host) to start     {Y} un-ready"
 		elif Squads.all_squads_ready():
 			hint = "All squads are ready! Press {A} or Start to %s" % _begin_word()
 		else:
-			hint = "Ready! Waiting for the other squads     {B} un-ready"
+			hint = "Ready! Waiting for the other squads     {Y} un-ready"
 	elif _all_ready():
 		hint = "Everyone's ready! Press {A} or Start to %s" % _begin_word()
 	elif _joined_count() == 0 and Squads.is_active():
-		hint = "Press {A} to join     {B} leave squads game"
+		hint = "Press {A} to join     {B} leave squads game (player 1)"
 	elif _joined_count() == 0:
-		hint = "Press {A} to join     {B} back"
+		hint = "Press {A} to join     {B} back (player 1)"
 	else:
-		hint = "{LB}{RB} class     {LT}{RT} skin     {Y} profile     {A} confirm     {B} back"
+		hint = "{LB}{RB} class     {LT}{RT} skin     {Y} profile / sign out     {A} confirm     {B} back (player 1)"
 	if _picking_count() > 0 and not _all_ready():
 		hint = "Choosing a profile:  {UP}{DOWN} choose     {A} pick     {B} back"
 	if Squads.is_active():

@@ -133,23 +133,53 @@ var _spot := PackedFloat32Array()
 ## Wave seconds now (the Mole keeps it up to date).
 var now := 0.0
 
-## The look (for its drawing helpers) and its art.
+## The look (for its drawing helpers: smoke) and its art. The flame sheets
+## are packed into one texture (_flame_atlas, each sheet's top row in
+## _flame_rows) so all the flames are drawn in one batch.
 var _look: FireLook
 var _ash: Texture2D
 var _flames: Array[Texture2D] = []
+var _flame_atlas: Texture2D
+var _flame_rows := PackedFloat32Array()
 var _smoke: Array[Texture2D] = []
 var _embers: Array[Texture2D] = []
-## What's drawn, rebuilt every REBUILD_EVERY: burning runs and scorched runs
-## (polygons), and fronts [polyline, forward (towards the unburnt grass), key].
-var _burning_runs: Array[PackedVector2Array] = []
-var _scorched_runs: Array[PackedVector2Array] = []
-var _fronts: Array = []
+## The nudged grid corners ((cols + 1) x (rows + 1), row by row; _corner).
+var _corners := PackedVector2Array()
+
+## What's drawn. It's worked out again every REBUILD_EVERY, and only if a
+## cell has changed since (_state): burning and scorched ground (one mesh
+## each), the glow bands along the fronts (one mesh), the flames
+## (Vector4(y, x, sheet, frame offset), back to front), and the spots
+## sparks and smoke rise from ([spot, forward, hash]).
+var _state := PackedByteArray()
+var _burning_mesh := _Mesh.new()
+var _scorched_mesh := _Mesh.new()
+var _band_mesh := _Mesh.new()
+var _flame_list: Array[Vector4] = []
+var _spark_spots: Array = []
+var _smoke_spots: Array = []
 var _rebuild_in := 0.0
+var _fronts_due := false
+## The layers, bottom to top: ground (ash and scorched), one per ember
+## texture (pulsed by fading the node, never redrawn for it), the glow
+## bands, the flames (redrawn FLAME_FPS times a second), and the sparks and
+## smoke (every frame). Only what has changed is redrawn (the fade and
+## flame frame each was last drawn at).
+var _ground_layer: Node2D
+var _ember_layers: Array[Node2D] = []
+var _band_layer: Node2D
+var _flame_layer: Node2D
+var _fx_layer: Node2D
+var _drawn_fade := -1.0
+var _drawn_tick := -1
 ## Floor beyond the grid that's ash once the fire starts (our coordinates),
-## the same cut into OUTSIDE_TILE tiles, and what draws it.
+## the same cut into OUTSIDE_TILE tiles (one mesh), and what draws it (its
+## ash, with a child per ember texture).
 var outside: Array[Rect2] = []
-var _outside_tiles: Array[Rect2] = []
+var _outside_mesh := _Mesh.new()
 var _outer: Node2D
+var _outer_embers: Array[Node2D] = []
+var _outer_fade := -1.0
 
 
 ## Lays the grid over `rect` (our coordinates) and works out the order the
@@ -177,6 +207,10 @@ func setup(rect: Rect2, seed: int) -> void:
 							and Vector2(dx, dy).length() * CELL <= CLEAR_RADIUS:
 						least = minf(least, _order[ny * cols + nx])
 			_clear[y * cols + x] = least
+	_corners.resize((cols + 1) * (rows + 1))
+	for y in rows + 1:
+		for x in cols + 1:
+			_corners[y * (cols + 1) + x] = _nudged_corner(x, y)
 	_load_art()
 
 
@@ -184,7 +218,7 @@ func setup(rect: Rect2, seed: int) -> void:
 ## cut away): ash once the fire starts.
 func set_outside(floor_rects: Array[Rect2]) -> void:
 	outside.clear()
-	_outside_tiles.clear()
+	_outside_mesh = _Mesh.new()
 	var grid := Rect2(origin, Vector2(cols, rows) * CELL)
 	for r in floor_rects:
 		for piece in _cut(r, grid):
@@ -193,8 +227,11 @@ func set_outside(floor_rects: Array[Rect2]) -> void:
 			while x < piece.end.x:
 				var y := piece.position.y
 				while y < piece.end.y:
-					_outside_tiles.append(Rect2(x, y, minf(OUTSIDE_TILE, piece.end.x - x),
-						minf(OUTSIDE_TILE, piece.end.y - y)))
+					var tile := Rect2(x, y, minf(OUTSIDE_TILE, piece.end.x - x),
+						minf(OUTSIDE_TILE, piece.end.y - y))
+					_outside_mesh.strip(
+						PackedVector2Array([tile.position, Vector2(tile.end.x, tile.position.y)]),
+						PackedVector2Array([Vector2(tile.position.x, tile.end.y), tile.end]))
 					y += OUTSIDE_TILE
 				x += OUTSIDE_TILE
 	if _outer == null and not outside.is_empty():
@@ -205,6 +242,13 @@ func set_outside(floor_rects: Array[Rect2]) -> void:
 		_outer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		_outer.draw.connect(_draw_outside)
 		add_child(_outer)
+		for i in _embers.size():
+			var layer := Node2D.new()
+			layer.name = "OutsideEmbers%d" % i
+			layer.draw.connect(_draw_outside_embers.bind(i))
+			_outer.add_child(layer)
+			_outer_embers.append(layer)
+	_outer_fade = -1.0
 
 
 ## The parts of `r` outside `hole` (up to four rects).
@@ -599,10 +643,99 @@ func nearest_clear(pos: Vector2, within: Rect2) -> Vector2:
 
 
 # --- Drawing ------------------------------------------------------------------------
+#
+# Kept cheap for the web build (it fell to 30 fps once the fire came): each
+# layer is one triangle mesh drawn in one call, built only when the cells
+# change, and the per-frame work is just fading layers, the flames' frames
+# (FLAME_FPS) and the sparks and smoke.
+
+## Triangles to draw in one call: strips of quads, each strip its own run
+## (textures are laid on world-aligned from the run's first point, kept near
+## 0 as TideLook.world_uvs does: far-out UVs smear on the mobile renderer).
+class _Mesh:
+	var points := PackedVector2Array()
+	## Per-point colours (only kept if `coloured`; draw_coloured).
+	var coloured := false
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	## Where each run starts in `points`.
+	var runs := PackedInt32Array()
+	var _uvs := {}
+	var _white := PackedColorArray()
+
+	func is_empty() -> bool:
+		return indices.is_empty()
+
+	## Adds the strip between polylines `top` and `bottom` (as many points
+	## each), coloured `top_color` along the top and `bottom_color` along the
+	## bottom.
+	func strip(top: PackedVector2Array, bottom: PackedVector2Array,
+			top_color := Color.WHITE, bottom_color := Color.WHITE) -> void:
+		var base := points.size()
+		var m := top.size()
+		runs.append(base)
+		points.append_array(top)
+		points.append_array(bottom)
+		if coloured:
+			var tints := PackedColorArray()
+			tints.resize(m * 2)
+			tints.fill(top_color)
+			for k in m:
+				tints[m + k] = bottom_color
+			colors.append_array(tints)
+		var at := indices.size()
+		indices.resize(at + (m - 1) * 6)
+		for k in m - 1:
+			var t := base + k
+			var b := base + m + k
+			# Split each quad along whichever diagonal keeps both halves
+			# inside it (corners are nudged, so a quad can be a little bent).
+			var c := top[k]
+			var d := bottom[k + 1] - c
+			var tb := d.cross(top[k + 1] - c) * d.cross(bottom[k] - c) < 0.0
+			indices[at] = t
+			indices[at + 1] = t + 1
+			indices[at + 2] = b + 1 if tb else b
+			indices[at + 3] = t if tb else t + 1
+			indices[at + 4] = b + 1
+			indices[at + 5] = b
+			at += 6
+
+	## UVs laying a texture of `size` on world-aligned.
+	func uvs(size: Vector2) -> PackedVector2Array:
+		if _uvs.has(size):
+			return _uvs[size]
+		var out := PackedVector2Array()
+		out.resize(points.size())
+		for r in runs.size():
+			var from := runs[r]
+			var to := runs[r + 1] if r + 1 < runs.size() else points.size()
+			var at := (points[from] / size).floor() * size
+			for k in range(from, to):
+				out[k] = (points[k] - at) / size
+		_uvs[size] = out
+		return out
+
+	## Draws it on `item` in one call, `texture` tinted `color`.
+	func draw(item: CanvasItem, texture: Texture2D, color: Color) -> void:
+		if indices.is_empty():
+			return
+		if _white.size() != points.size():
+			_white.resize(points.size())
+		_white.fill(color)
+		RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), indices, points,
+			_white, uvs(texture.get_size()), PackedInt32Array(), PackedFloat32Array(),
+			texture.get_rid())
+
+	## Draws it on `item` in one call, untextured, in its own colours.
+	func draw_coloured(item: CanvasItem) -> void:
+		if not indices.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), indices,
+				points, colors)
+
 
 func _load_art() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED  # (the ash tiles; long runs smeared without)
-	_look = FireLook.new(self)
 	var body := ActTheme.theme_environment_options("meadow", "tide-body")
 	_ash = body[0] if not body.is_empty() else null
 	for v in [1, 2]:
@@ -613,23 +746,109 @@ func _load_art() -> void:
 	_smoke.sort_custom(func(a: Texture2D, b: Texture2D) -> bool: return a.get_width() > b.get_width())
 	for tex: Texture2D in ActTheme.theme_environment_options("meadow", "tide-embers"):
 		_embers.append(tex)
+	_pack_flames()
+	_ground_layer = _layer("Ground", _draw_ground)
+	for i in _embers.size():
+		_ember_layers.append(_layer("Embers%d" % i, _draw_embers.bind(i)))
+	_band_layer = _layer("Bands", _draw_bands)
+	_flame_layer = _layer("Flames", _draw_flames)
+	_fx_layer = _layer("Sparks", _draw_fx)
+	_look = FireLook.new(_fx_layer)
+
+
+func _layer(layer_name: String, draw_with: Callable) -> Node2D:
+	var layer := Node2D.new()
+	layer.name = layer_name
+	layer.draw.connect(draw_with)
+	add_child(layer)
+	return layer
+
+
+## Packs the flame sheets one above the other (2 px apart) in one texture.
+func _pack_flames() -> void:
+	if _flames.is_empty():
+		return
+	var images: Array[Image] = []
+	var width := 0
+	var height := 0
+	for tex in _flames:
+		var image := tex.get_image()
+		if image == null:
+			return
+		if image.is_compressed():
+			image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		images.append(image)
+		_flame_rows.append(height)
+		width = maxi(width, image.get_width())
+		height += image.get_height() + 2
+	var atlas := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
+	for k in images.size():
+		atlas.blit_rect(images[k], Rect2i(Vector2i.ZERO, images[k].get_size()),
+			Vector2i(0, int(_flame_rows[k])))
+	_flame_atlas = ImageTexture.create_from_image(atlas)
 
 
 func _process(delta: float) -> void:
 	if not is_started():
 		return
+	# The ground one frame, the fronts the next (halves the longest frame).
 	_rebuild_in -= delta
+	var ground_changed := false
+	var fronts_changed := false
 	if _rebuild_in <= 0.0:
 		_rebuild_in = REBUILD_EVERY
-		_rebuild()
-	queue_redraw()
+		ground_changed = _rebuild_ground()
+		_fronts_due = _fronts_due or ground_changed
+	elif _fronts_due:
+		_fronts_due = false
+		_rebuild_fronts()
+		fronts_changed = true
+	var fade := _fade()
+	var time := now - started_at
+	var live := fade > 0.0
+	if ground_changed or fade != _drawn_fade:
+		_ground_layer.queue_redraw()
+		for layer in _ember_layers:
+			layer.queue_redraw()
+	if fronts_changed or fade != _drawn_fade:
+		_band_layer.queue_redraw()
+	if fronts_changed:
+		_drawn_tick = -1
+	_drawn_fade = fade
+	for i in _ember_layers.size():
+		_ember_layers[i].visible = live
+		_ember_layers[i].self_modulate.a = _ember_glow(i, time) * fade
+	_band_layer.visible = live
+	_band_layer.self_modulate.a = fade
+	_flame_layer.visible = live
+	_flame_layer.self_modulate.a = fade
+	var tick := int(time * FLAME_FPS)
+	if live and tick != _drawn_tick:
+		_drawn_tick = tick
+		_flame_layer.queue_redraw()
+	_fx_layer.visible = live
+	if live:
+		_look.begin(time, 0.0)
+		_fx_layer.queue_redraw()
 	if _outer:
-		_outer.queue_redraw()
+		if fade != _outer_fade:
+			_outer_fade = fade
+			_outer.queue_redraw()
+			for layer in _outer_embers:
+				layer.queue_redraw()
+		for i in _outer_embers.size():
+			_outer_embers[i].visible = live
+			_outer_embers[i].self_modulate.a = _ember_glow(i, time) * fade
 
 
 ## A grid corner, nudged (the same on every copy; corners on the grid's
 ## outside edge stay on it).
 func _corner(x: int, y: int) -> Vector2:
+	return _corners[y * (cols + 1) + x]
+
+
+func _nudged_corner(x: int, y: int) -> Vector2:
 	var h := FireLook.hash_of(x * 7919 + y * 104729 + 17)
 	var j := Vector2(float(h % 1000) / 500.0 - 1.0, float((h >> 10) % 1000) / 500.0 - 1.0) * JITTER
 	if x == 0 or x == cols:
@@ -639,15 +858,26 @@ func _corner(x: int, y: int) -> Vector2:
 	return origin + Vector2(x, y) * CELL + j
 
 
-func _rebuild() -> void:
-	_burning_runs.clear()
-	_scorched_runs.clear()
-	_fronts.clear()
+## Works out the ground again, if any cell has changed (true if so; the
+## fronts are then due).
+func _rebuild_ground() -> bool:
+	var n := cols * rows
 	var state := PackedByteArray()  # 0 grass, 1 burning, 2 scorched
-	state.resize(cols * rows)
-	for i in cols * rows:
-		var scorched := _caught(i) or (_spot[i] > 0.0 and now >= _spot[i])
-		state[i] = 1 if _burning(i) else (2 if scorched else 0)
+	state.resize(n)
+	var lit := out_at < 0.0
+	for i in n:
+		var caught := _order[i] < level
+		var spot := _spot[i]
+		if lit and now >= _douse[i] and (caught or now < spot):
+			state[i] = 1
+		elif caught or (spot > 0.0 and now >= spot):
+			state[i] = 2
+	if state == _state:
+		return false
+	_state = state
+	_burning_mesh = _Mesh.new()
+	_scorched_mesh = _Mesh.new()
+	var stride := cols + 1
 	for y in rows:
 		var x := 0
 		while x < cols:
@@ -658,14 +888,23 @@ func _rebuild() -> void:
 			var x1 := x
 			while x1 + 1 < cols and state[y * cols + x1 + 1] == s:
 				x1 += 1
-			var poly := PackedVector2Array()
-			for cx in range(x, x1 + 2):
-				poly.append(_corner(cx, y))
-			for cx in range(x1 + 1, x - 1, -1):
-				poly.append(_corner(cx, y + 1))
-			(_burning_runs if s == 1 else _scorched_runs).append(poly)
+			(_burning_mesh if s == 1 else _scorched_mesh).strip(
+				_corners.slice(y * stride + x, y * stride + x1 + 2),
+				_corners.slice((y + 1) * stride + x, (y + 1) * stride + x1 + 2))
 			x = x1 + 1
-	# Fronts: edges between a burning cell and one that isn't, in runs.
+	return true
+
+
+## Works out the fronts again from the cells (_state): the glow bands,
+## flames, sparks and smoke.
+func _rebuild_fronts() -> void:
+	var state := _state
+	var stride := cols + 1
+	_band_mesh = _Mesh.new()
+	_band_mesh.coloured = true
+	# Fronts: edges between a burning cell and one that isn't, in runs
+	# [polyline, forward (towards the unburnt grass), key].
+	var fronts := []
 	for y in range(1, rows):
 		var x := 0
 		while x < cols:
@@ -678,10 +917,8 @@ func _rebuild() -> void:
 			while x1 + 1 < cols and (state[(y - 1) * cols + x1 + 1] == 1) == a \
 					and (state[y * cols + x1 + 1] == 1) == b:
 				x1 += 1
-			var line := PackedVector2Array()
-			for cx in range(x, x1 + 2):
-				line.append(_corner(cx, y))
-			_fronts.append([line, Vector2.DOWN if a else Vector2.UP, y * 131 + x])
+			var line := _corners.slice(y * stride + x, y * stride + x1 + 2)
+			fronts.append([line, Vector2.DOWN if a else Vector2.UP, y * 131 + x])
 			x = x1 + 1
 	for x in range(1, cols):
 		var y := 0
@@ -698,14 +935,15 @@ func _rebuild() -> void:
 			var line := PackedVector2Array()
 			for cy in range(y, y1 + 2):
 				line.append(_corner(x, cy))
-			_fronts.append([line, Vector2.RIGHT if a else Vector2.LEFT, 70001 + x * 131 + y])
+			fronts.append([line, Vector2.RIGHT if a else Vector2.LEFT, 70001 + x * 131 + y])
 			y = y1 + 1
-	_edge_fronts(state)
+	_edge_fronts(state, fronts)
+	_place_flames(fronts)
 
 
 ## Fronts along the grid's own edge, where the burning floor beyond it
-## meets a cell that isn't burning.
-func _edge_fronts(state: PackedByteArray) -> void:
+## meets a cell that isn't burning (added to `fronts`).
+func _edge_fronts(state: PackedByteArray, fronts: Array) -> void:
 	if outside.is_empty():
 		return
 	for side in 4:
@@ -727,7 +965,7 @@ func _edge_fronts(state: PackedByteArray) -> void:
 					1: line.append(_corner(k, rows))
 					2: line.append(_corner(0, k))
 					_: line.append(_corner(cols, k))
-			_fronts.append([line, -out_dir, 200001 + side * 9973 + i])
+			fronts.append([line, -out_dir, 200001 + side * 9973 + i])
 			i = i1 + 1
 
 
@@ -742,6 +980,46 @@ func _edge_hot(state: PackedByteArray, i: int, side: int) -> bool:
 	return _outside_at(origin + (Vector2(cell) + Vector2(0.5, 0.5) + out_dir) * CELL)
 
 
+## The glow bands, flames, sparks and smoke along `fronts`.
+func _place_flames(fronts: Array) -> void:
+	_flame_list.clear()
+	_spark_spots.clear()
+	_smoke_spots.clear()
+	for f: Array in fronts:
+		var edge: PackedVector2Array = f[0]
+		var fwd: Vector2 = f[1]
+		var key: int = f[2]
+		_band(edge, fwd * HEAT_DEPTH, HEAT_GLOW)
+		_band(edge, -fwd * SMOULDER_DEPTH, SMOULDER_GLOW)
+		var back := -fwd * (absf(fwd.x) * 6.0 + maxf(0.0, -fwd.y) * 14.0)
+		var j := 0
+		for at: Vector2 in FireLook.along(edge, FLAME_GAP):
+			var h := FireLook.hash_of(key * 4099 + j)
+			var spot := at + back + fwd * (float(h % 5) - 2.0)
+			var sheet := 0 if (h >> 3) % 3 != 0 or _flames.size() < 2 else 1
+			_flame_list.append(Vector4(spot.y, spot.x, sheet, (h >> 6) % FLAME_FRAMES))
+			if (h >> 10) % 100 < 45:
+				var behind := spot - fwd * (10.0 + float((h >> 11) % 6))
+				_flame_list.append(Vector4(behind.y, behind.x, 1 if _flames.size() > 1 else 0,
+					(h >> 14) % FLAME_FRAMES))
+			if (h >> 16) % 3 == 0:
+				_spark_spots.append([spot, fwd, h])
+			if (h >> 20) % 3 == 0:
+				_smoke_spots.append([spot, fwd, h])
+			j += 1
+	_flame_list.sort()
+
+
+## A band from `edge` (colour `color`) fading out to nothing `offset` away
+## from it (as TideLook.band).
+func _band(edge: PackedVector2Array, offset: Vector2, color: Color) -> void:
+	var far := PackedVector2Array()
+	far.resize(edge.size())
+	for i in edge.size():
+		far[i] = edge[i] + offset
+	_band_mesh.strip(edge, far, color, Color(color, 0.0))
+
+
 ## 1 while it burns, down to 0 as it dies.
 func _fade() -> float:
 	return clampf(1.0 - (now - out_at) / DIE_TIME, 0.0, 1.0) if out_at >= 0.0 else 1.0
@@ -752,79 +1030,61 @@ static func _ember_glow(i: int, time: float) -> float:
 	return clampf(0.55 + 0.35 * sin(time * EMBER_PULSE + i * PI) + 0.1 * sin(time * 7.3 + i), 0.0, 1.0)
 
 
-## The ash on the floor beyond the grid (drawn by _outer).
+## The ash on the floor beyond the grid (drawn by _outer; its embers by
+## _outer_embers).
 func _draw_outside() -> void:
 	if not is_started() or _ash == null:
 		return
+	_outside_mesh.draw(_outer, _ash, Color(1, 1, 1, 0.94) if _fade() > 0.0 else SCORCHED)
+
+
+func _draw_outside_embers(i: int) -> void:
+	if is_started() and _ash != null:
+		_outside_mesh.draw(_outer_embers[i], _embers[i], Color.WHITE)
+
+
+func _draw_ground() -> void:
+	if not is_started() or _ash == null:
+		return
 	var fade := _fade()
-	var time := now - started_at
-	for tile in _outside_tiles:
-		var poly := PackedVector2Array([tile.position, Vector2(tile.end.x, tile.position.y),
-			tile.end, Vector2(tile.position.x, tile.end.y)])
-		if fade <= 0.0:
-			_outer.draw_colored_polygon(poly, SCORCHED, FireLook.world_uvs(poly, _ash), _ash)
-			continue
-		_outer.draw_colored_polygon(poly, Color(1, 1, 1, 0.94), FireLook.world_uvs(poly, _ash), _ash)
-		for i in _embers.size():
-			_outer.draw_colored_polygon(poly, Color(1, 1, 1, _ember_glow(i, time) * fade),
-				FireLook.world_uvs(poly, _embers[i]), _embers[i])
+	_scorched_mesh.draw(_ground_layer, _ash, Color(SCORCHED, SCORCHED.a * maxf(fade, 0.55)))
+	_burning_mesh.draw(_ground_layer, _ash, Color(1, 1, 1, 0.94) if fade > 0.0 else SCORCHED)
 
 
-func _draw() -> void:
+func _draw_embers(i: int) -> void:
+	if is_started() and _ash != null:
+		_burning_mesh.draw(_ember_layers[i], _embers[i], Color.WHITE)
+
+
+func _draw_bands() -> void:
+	if is_started() and _ash != null:
+		_band_mesh.draw_coloured(_band_layer)
+
+
+func _draw_flames() -> void:
+	if not is_started() or _ash == null or _flame_atlas == null:
+		return
+	for e in _flame_list:
+		var sheet := int(e.z)
+		var tex := _flames[sheet]
+		var w := float(tex.get_width()) / FLAME_FRAMES
+		var hgt := float(tex.get_height())
+		var frame := (_drawn_tick + int(e.w)) % FLAME_FRAMES
+		_flame_layer.draw_texture_rect_region(_flame_atlas,
+			Rect2(floorf(e.y - w / 2.0), floorf(e.x - hgt + 2.0), w, hgt),
+			Rect2(frame * w, _flame_rows[sheet], w, hgt))
+
+
+## The sparks, then the smoke (each kind together, so they batch).
+func _draw_fx() -> void:
 	if not is_started() or _ash == null:
 		return
 	var fade := _fade()
 	var time := now - started_at
-	_look.begin(time, 0.0)
-	for poly in _scorched_runs:
-		_look.textured(poly, _ash, Color(SCORCHED, SCORCHED.a * maxf(fade, 0.55)))
-	if fade <= 0.0:
-		for poly in _burning_runs:
-			_look.textured(poly, _ash, SCORCHED)
-		return
-	for poly in _burning_runs:
-		_look.textured(poly, _ash, Color(1, 1, 1, 0.94))
-		for i in _embers.size():
-			_look.textured(poly, _embers[i], Color(1, 1, 1, _ember_glow(i, time) * fade))
-	var flames: Array[Vector4] = []
-	var anchors: Array = []
-	for f: Array in _fronts:
-		var edge: PackedVector2Array = f[0]
-		var fwd: Vector2 = f[1]
-		var key: int = f[2]
-		_look.band(edge, fwd * HEAT_DEPTH, Color(HEAT_GLOW, HEAT_GLOW.a * fade))
-		_look.band(edge, -fwd * SMOULDER_DEPTH, Color(SMOULDER_GLOW, SMOULDER_GLOW.a * fade))
-		var back := -fwd * (absf(fwd.x) * 6.0 + maxf(0.0, -fwd.y) * 14.0)
-		var j := 0
-		for at: Vector2 in FireLook.along(edge, FLAME_GAP):
-			var h := FireLook.hash_of(key * 4099 + j)
-			var spot := at + back + fwd * (float(h % 5) - 2.0)
-			var sheet := 0 if (h >> 3) % 3 != 0 or _flames.size() < 2 else 1
-			flames.append(Vector4(spot.y, spot.x, sheet, (h >> 6) % FLAME_FRAMES))
-			if (h >> 10) % 100 < 45:
-				var behind := spot - fwd * (10.0 + float((h >> 11) % 6))
-				flames.append(Vector4(behind.y, behind.x, 1 if _flames.size() > 1 else 0,
-					(h >> 14) % FLAME_FRAMES))
-			anchors.append([spot, fwd, h])
-			j += 1
-	if _flames.is_empty():
-		return
-	flames.sort()
-	var tick := int(time * FLAME_FPS)
-	var tint := Color(1, 1, 1, fade)
-	for e in flames:
-		var tex := _flames[int(e.z)]
-		var w := float(tex.get_width()) / FLAME_FRAMES
-		var hgt := float(tex.get_height())
-		var frame := (tick + int(e.w)) % FLAME_FRAMES
-		draw_texture_rect_region(tex, Rect2(floorf(e.y - w / 2.0), floorf(e.x - hgt + 2.0), w, hgt),
-			Rect2(frame * w, 0.0, w, hgt), tint)
-	for a: Array in anchors:
-		var h: int = a[2]
-		if (h >> 16) % 3 == 0:
-			_spark(a[0], h, time, fade)
-		if (h >> 20) % 3 == 0:
-			_look.rising(_smoke, a[0], a[1], h, SMOKE_LIFE, SMOKE_RISE, SMOKE_ALPHA * fade, 24.0)
+	for a: Array in _spark_spots:
+		_spark(a[0], a[2], time, fade)
+	for a: Array in _smoke_spots:
+		_look.rising(_smoke, a[0], a[1], a[2], SMOKE_LIFE, SMOKE_RISE, SMOKE_ALPHA * fade, 24.0)
 
 
 ## A spark flying up off a flame (as fire_look.gd's).
@@ -836,4 +1096,4 @@ func _spark(at: Vector2, h: int, time: float, fade: float) -> void:
 	var spot := at + Vector2(drift + sin(age * 9.0 + h) * 2.0, -12.0 - age * 70.0)
 	var c := SPARK_HOT.lerp(SPARK_DIM, phase)
 	c.a = (1.0 - phase * phase) * fade
-	draw_rect(Rect2(spot.floor(), Vector2.ONE), c)
+	_fx_layer.draw_rect(Rect2(spot.floor(), Vector2.ONE), c)

@@ -7,6 +7,11 @@ extends Enemy
 ## crowd is a gift. Blowing itself up earns nobody anything; when a player
 ## kills it, they're credited with whatever the blast kills.
 ##
+## Killed by a melee attack (Enemy.melee_striker), its blast spares the
+## player who struck it, and so do any bombers that blast sets off, and
+## theirs. Another squad's bomber (a mirror) we strike in melee spares us
+## too when its owner's game says it died soon after (MIRROR_SPARE_MS).
+##
 ## Drawn as a puffball spore (the meadow's, the default): glowing purple
 ## (bomber-1), flickering between its red frames (bomber-fuse-1a/b) as the
 ## fuse burns, and bursting into a spore cloud (bomber-cloud-1a/b, blown up
@@ -29,6 +34,9 @@ const FUSE_SPEED := 0.45
 const BLAST_KNOCKBACK := 40.0
 ## A player's body counts as reaching this far from their centre.
 const PLAYER_HALF := 12.0
+## A mirror's blast spares the player who last struck it in melee if it
+## dies within this long (ms) of that hit (its owner's game decides when).
+const MIRROR_SPARE_MS := 1500
 ## The default (meadow) art: unlit, the lit fuse's two frames, and its spore
 ## cloud's two frames. A lit fuse swells any look.
 const LOOK := preload("res://assets/meadow/enemies/bomber-1.png")
@@ -59,8 +67,15 @@ const ROCK_PERIOD := 2.4
 ## Damage to each enemy caught in the blast, x the wave's health multiplier.
 @export var enemy_blast_damage := 15
 
+## The player the blast going off right now spares (null if none). Bombers
+## that blast sets off blow up inside it, so they spare the same player.
+static var _spared: Node = null
+
 ## Seconds left on the fuse; < 0 while it isn't lit.
 var _fuse := -1.0
+## A mirror: the player who last struck it in melee, and when (ms).
+var _struck_by: Node = null
+var _struck_at := -MIRROR_SPARE_MS
 var _blink := 0.0
 var _sprite: Sprite2D
 var _sprite_scale := Vector2.ONE
@@ -120,17 +135,42 @@ func _detonate() -> void:
 	_die(null)
 
 
+## A mirror remembers who strikes it in melee (see mirror_died).
+func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) -> void:
+	if is_mirror and source != null and source == Enemy.melee_striker:
+		_struck_by = source
+		_struck_at = Time.get_ticks_msec()
+	super(amount, source, knockback)
+
+
 func _on_death(killer: Node) -> void:
-	_explode(global_position, killer)
+	var spare: Node = null
+	if killer != null and killer == Enemy.melee_striker:
+		spare = killer
+	_explode(global_position, killer, spare)
 
 
 func mirror_died(at: Vector2) -> void:
-	_explode(at, null)
+	var spare: Node = null
+	if is_instance_valid(_struck_by) and Time.get_ticks_msec() - _struck_at <= MIRROR_SPARE_MS:
+		spare = _struck_by
+	_explode(at, null, spare)
 
 
 ## The blast at `center`: hurts our players and our own enemies in it (not
 ## mirrors: each squad's game blows up its own side, see mirror_died).
-func _explode(center: Vector2, killer: Node) -> void:
+## `spare`: a player it leaves unhurt (killed by their melee); a blast set
+## off inside another's spares whoever that one does.
+func _explode(center: Vector2, killer: Node, spare: Node = null) -> void:
+	if _spared != null:
+		spare = _spared
+	var outer := _spared
+	_spared = spare
+	_blast(center, killer, spare)
+	_spared = outer
+
+
+func _blast(center: Vector2, killer: Node, spare: Node) -> void:
 	Global.play_sfx(BLAST_SOUND, BLAST_VOLUME)
 	var enemy_damage := maxi(roundi(enemy_blast_damage * health_scale), 1)
 	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
@@ -144,6 +184,8 @@ func _explode(center: Vector2, killer: Node) -> void:
 				away = Vector2.RIGHT.rotated(randf() * TAU)
 			enemy.take_damage(enemy_damage, killer, away * BLAST_KNOCKBACK)
 	for player: Node2D in get_tree().get_nodes_in_group("players"):
+		if player == spare:
+			continue
 		if player is Player and center.distance_to(player.global_position) - PLAYER_HALF <= blast_radius:
 			player.hurt_by(blast_damage, center)
 	# (Siege mode: defenses, gates and the crystal, scripts/siege/.)

@@ -18,9 +18,6 @@ func _physics_process(delta: float) -> void:
 		# (Other squads' shots, shown just for show, stop at walls too.)
 		if shot.is_queued_for_deletion():
 			continue
-		# A modded Mortar rivet arcs over walls.
-		if shot.has_method("is_mortar") and shot.is_mortar():
-			continue
 		# A modded Shockwave goes through walls into the next lane.
 		if shot.get("through_walls"):
 			continue

@@ -17,15 +17,13 @@ const Projectile := preload("res://scripts/projectile.gd")
 const Blast := preload("res://scripts/equipment/blast.gd")
 const TargetMarker := preload("res://scripts/target_marker.gd")
 const MortarShell := preload("res://scripts/mortar_shell.gd")
-const TURRET_TEXTURE := preload("res://assets/weapons/equipment/turret.png")
-const TURRET_BASE := preload("res://assets/weapons/equipment/turret-base.png")
+const TurretArt := preload("res://scripts/equipment/turret_art.gd")
 const TESLA_TEXTURE := preload("res://assets/weapons/equipment/tesla_coil.png")
 const GOO_TEXTURE := preload("res://assets/weapons/equipment/corrosive.png")
 const WELL_TEXTURE := preload("res://assets/weapons/equipment/gravity_well_core.png")
 const HEAL_TEXTURE := preload("res://assets/weapons/equipment/healing.png")
-const TURRET_PIVOT := Vector2(9, 6)
-const TURRET_BASE_ANCHOR := Vector2(10, 2)
-const TURRET_BARREL := 14.0
+## The gun turret's head turns this far above the middle of its footprint.
+const TURRET_HEAD := Vector2(0, -6)
 const SHOT_SPEED := 420.0
 const BOLT_TIME := 0.15
 ## Sprayers (siege_targeting.gd) turn traps off for this long.
@@ -239,7 +237,7 @@ func _fire_shot() -> void:
 	shot.size = Vector2(4, 2)
 	shot.shooter = _credit()
 	shot.from_equipment = true
-	shot.position = global_position + Vector2(0, -6) + direction * TURRET_BARREL
+	shot.position = global_position + TURRET_HEAD + TurretArt.muzzle(_aim)
 	get_parent().add_child(shot)
 
 
@@ -351,11 +349,7 @@ func _draw() -> void:
 							Vector2(x + 2, s * (half.y - 2)), tip]), Color(0.85, 0.85, 0.8))
 		"gun_turret":
 			draw_rect(Rect2(-half + Vector2(3, 6), size - Vector2(6, 8)), c.darkened(0.5))
-			draw_texture(TURRET_BASE, Vector2(0, 2) - TURRET_BASE_ANCHOR)
-			var flip := -1.0 if Vector2.from_angle(_aim).x < 0.0 else 1.0
-			draw_set_transform(Vector2(0, -6), _aim, Vector2(1.0, flip))
-			draw_texture(TURRET_TEXTURE, -TURRET_PIVOT)
-			draw_set_transform(Vector2.ZERO, 0.0)
+			TurretArt.draw(self, TURRET_HEAD, _aim)
 		"tesla_coil":
 			draw_rect(Rect2(-half + Vector2(3, 6), size - Vector2(6, 8)), c.darkened(0.5))
 			draw_texture(TESLA_TEXTURE, Vector2(-11, half.y - 34))

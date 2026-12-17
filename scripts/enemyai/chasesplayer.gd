@@ -204,6 +204,12 @@ var _flash_tween: Tween
 var _shape_node: CollisionShape2D
 var _shape_looked_up := false
 
+## The player whose melee attack is landing right now, or null: set around
+## melee damage (a swing, and Class Mod melee rings, counters, blades and
+## throws) and put back after, so it nests. A bomber it kills spares them
+## (Bomber._explode).
+static var melee_striker: Node = null
+
 ## Every enemy looks for its targets each physics frame. The groups it reads
 ## are fetched once per physics frame for all of them (see _group).
 static var _group_frame := -1

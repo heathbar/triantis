@@ -6,16 +6,12 @@ extends Deployable
 const Projectile := preload("res://scripts/projectile.gd")
 const PlayerGun := preload("res://scripts/player/player_gun.gd")
 
-## The barrel art points right; it turns about PIVOT (texture pixels), which
-## sits on the turret's position, and is flipped upright when it aims left.
-## Shots start at its tip, BARREL px out from the pivot.
-const TEXTURE := preload("res://assets/weapons/equipment/turret.png")
-const PIVOT := Vector2(9, 6)
-const BARREL := 14.0
-## The base (a stand): static, drawn under the barrel, with the top of its
-## post (BASE_ANCHOR, texture pixels) on the barrel's pivot.
-const BASE_TEXTURE := preload("res://assets/weapons/equipment/turret-base.png")
-const BASE_ANCHOR := Vector2(10, 2)
+## The art: a sentry gun on a tripod, drawn aimed at its target, with its
+## head's pivot on the turret's position. Shots start at its muzzle.
+const TurretArt := preload("res://scripts/equipment/turret_art.gd")
+## A muzzle flash this long (seconds) after each shot.
+const FLASH_TIME := 0.05
+const FLASH := Color(1.0, 0.86, 0.45)
 ## For the time ring round it.
 const SIZE := 22.0
 const SHOT_SPEED := 480.0
@@ -26,6 +22,7 @@ const SOUND_POLYPHONY := 3
 
 var _cooldown := 0.0
 var _aim := 0.0
+var _flash := 0.0
 var _sound: AudioStreamPlayer
 
 
@@ -43,6 +40,7 @@ func _ready() -> void:
 
 func _tick(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	_flash = maxf(_flash - delta, 0.0)
 	var target := _nearest_target()
 	if target:
 		_aim = global_position.direction_to(target.global_position).angle()
@@ -86,9 +84,15 @@ func _fire() -> void:
 	shot.size = Vector2(4, 2)
 	shot.shooter = credit()
 	shot.from_equipment = true
-	shot.position = global_position + direction * BARREL  # before add_child
+	shot.position = global_position + _muzzle()  # before add_child
 	get_parent().add_child(shot)
 	_sound.play()
+	_flash = FLASH_TIME
+
+
+## Where shots start, from the turret's position (the Drone has its own).
+func _muzzle() -> Vector2:
+	return TurretArt.muzzle(_aim)
 
 
 func _draw() -> void:
@@ -97,11 +101,10 @@ func _draw() -> void:
 	var range_color := color
 	range_color.a = 0.15
 	draw_arc(Vector2.ZERO, stats.get("range", 0.0), 0.0, TAU, 64, range_color, 1.0)
-	# The base, then the barrel on top of it, towards its aim.
-	draw_texture(BASE_TEXTURE, -BASE_ANCHOR)
-	var flip := -1.0 if Vector2.from_angle(_aim).x < 0.0 else 1.0
-	draw_set_transform(Vector2.ZERO, _aim, Vector2(1.0, flip))
-	draw_texture(TEXTURE, -PIVOT)
-	draw_set_transform(Vector2.ZERO, 0.0)
+	TurretArt.draw(self, Vector2.ZERO, _aim)
+	if _flash > 0.0:
+		var tip := TurretArt.muzzle(_aim)
+		draw_circle(tip, 2.5, Color(FLASH, 0.8))
+		draw_circle(tip, 1.2, Color.WHITE)
 	draw_time_ring(SIZE / 2.0 + 3.0, color.lightened(0.3))
 	draw_pack_up_hint()

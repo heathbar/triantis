@@ -143,33 +143,46 @@ const TREES := {
 					"reach": 1.1, "kill_drop": 1}]},
 		],
 	},
+	# A wrench brawler (melee main since 2026-12-15): Torque and Overclock
+	# tie the wrench to whatever equipment is held, Linker's lightning moved
+	# from the rivets to the wrench, and Nailer stayed on the rivet gun.
 	"engineer": {
-		"main": "gun",
+		"main": "melee",
+		"melee": [
+			{"id": "torque", "name": "Torque", "mechanic": "spin", "stages": [
+				{"text": "The wrench swings all the way round.", "reach": 1.0},
+				{"text": "The wrench swings all the way round and reaches 40% further.", "reach": 1.4},
+				{"text": "The wrench swings all the way round and reaches 40% further, and each resource you pick up takes 0.3 s off your equipment's cooldown.",
+					"reach": 1.4, "pickup_cd": 0.3}]},
+			# "per": melee damage added per step; "max": steps (x per = the
+			# most it adds); "miss": steps a swing that hits nothing takes
+			# off (99: all of them). III: the swing that reaches the top
+			# lets out a ring and drops back to "reset" steps.
+			{"id": "ratchet", "name": "Ratchet", "mechanic": "ratchet", "stages": [
+				{"text": "Each swing that lands adds +10% melee damage, up to +30%. A swing that hits nothing resets it.",
+					"per": 0.1, "max": 3, "miss": 99},
+				{"text": "Each swing that lands adds +10% melee damage, up to +60%. A swing that hits nothing only takes off 10%.",
+					"per": 0.1, "max": 6, "miss": 1},
+				{"text": "Each swing that lands adds +10% melee damage, up to +60%. Reaching +60% lets out a shock ring (40 px) that stuns for 0.5 s, then drops back to +30%.",
+					"per": 0.1, "max": 6, "miss": 1, "ring": 40.0, "stun": 0.5, "reset": 3}]},
+			# Counted once per swing, not per enemy, so a spin through a crowd
+			# doesn't empty the cooldown at once.
+			{"id": "overclock", "name": "Overclock", "mechanic": "overclock", "stages": [
+				{"text": "Each swing that lands takes 0.5 s off your equipment's cooldown.", "per_swing": 0.5},
+				{"text": "Each swing that lands takes 0.8 s off your equipment's cooldown.", "per_swing": 0.8},
+				{"text": "Each swing that lands takes 0.8 s off your equipment's cooldown, and using your equipment makes your next 3 swings do double damage.",
+					"per_swing": 0.8, "charged": 3}]},
+			{"id": "linker", "name": "Linker", "mechanic": "chain", "stages": [
+				{"text": "Wrench hits jump to 1 more enemy nearby.", "jumps": 1, "share": 0.6},
+				{"text": "Wrench hits jump to 3 more enemies nearby.", "jumps": 3, "share": 0.6},
+				{"text": "Wrench hits jump to 3 more enemies nearby, and to your equipment nearby, which zaps an enemy too.",
+					"jumps": 3, "share": 0.6, "gadgets": true}]},
+		],
 		"gun": [
 			{"id": "nailer", "name": "Nailer", "mechanic": "nail", "stages": [
 				{"text": "Rivets that stop leave a spike trap for 5 s (up to 8).", "secs": 5.0, "max": 8},
 				{"text": "Rivets that stop leave a spike trap for 9 s (up to 14 at once).", "secs": 9.0, "max": 14},
 				{"text": "Rivets that stop leave a spike trap for 9 s (up to 14) that slows enemies on it by 40%.", "secs": 9.0, "max": 14, "slow": 0.6}]},
-			{"id": "mortar", "name": "Mortar", "mechanic": "mortar", "stages": [
-				{"text": "Rivets arc over walls and burst where they land (28 px), even in a neighbour's lane.", "radius": 28.0, "dmg": 1.2},
-				{"text": "Rivets arc over walls and burst where they land, with bigger (44 px), harder-hitting bursts.", "radius": 44.0, "dmg": 1.5},
-				{"text": "Rivets arc over walls and burst where they land (44 px, harder-hitting), leaving a corrosive puddle for 3 s.", "radius": 44.0, "dmg": 1.5, "puddle": 3.0}]},
-			{"id": "linker", "name": "Linker", "mechanic": "chain", "stages": [
-				{"text": "Hits jump to 1 more enemy nearby.", "jumps": 1, "share": 0.6},
-				{"text": "Hits jump to 3 more enemies nearby.", "jumps": 3, "share": 0.6},
-				{"text": "Hits jump to 3 more enemies nearby, and to your equipment nearby, which zaps an enemy too.",
-					"jumps": 3, "share": 0.6, "gadgets": true}]},
-			{"id": "overclock", "name": "Overclock", "mechanic": "overclock", "stages": [
-				{"text": "Each hit takes 0.2 s off your equipment's cooldown.", "per_hit": 0.2},
-				{"text": "Each hit takes 0.4 s off your equipment's cooldown.", "per_hit": 0.4},
-				{"text": "Each hit takes 0.4 s off your equipment's cooldown, and each kill adds 1 s to your equipment that's out.", "per_hit": 0.4, "kill_extend": 1.0}]},
-		],
-		"melee": [
-			{"id": "torque", "name": "Torque", "mechanic": "spin", "stages": [
-				{"text": "The wrench swings all the way round.", "reach": 1.0},
-				{"text": "The wrench swings all the way round and reaches 40% further.", "reach": 1.4},
-				{"text": "The wrench swings all the way round and reaches 40% further, and hitting your own equipment tops it up by 3 s.",
-					"reach": 1.4, "extend": 3.0}]},
 		],
 	},
 	"medic": {

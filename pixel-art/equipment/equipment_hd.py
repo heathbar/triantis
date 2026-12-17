@@ -12,6 +12,10 @@ in every act.
                           the well's radius)
   gravity_well_core.png   its emitter: a dark puck with a glowing ring and
                           three prongs holding a violet singularity
+  healing_core.png        the Healing Bubble's emitter: a white enamel medical
+                          puck with a red band, a glowing green ring and a
+                          green glass lens (scripts/equipment/healing_bubble.gd)
+  healing_cross.png       the green glass cross that floats over it
   resource-a/b/c.png      resource pickups: a small glowing blue crystal
                           cluster, three ways round (scripts/resource_pickup.gd)
   resource_icon.png       the same crystal, big, for the UI
@@ -50,6 +54,9 @@ COPPER = ["#3a1a16", "#6a2c1c", "#9a4a26", "#c4703a", "#e09a5a", "#f6c88e"]
 CHROME = ["#262a36", "#4a5060", "#7a8292", "#aab2c0", "#d6dce4", "#f6f8fa"]
 CERAMIC = ["#2c1e22", "#4a2e2a", "#6c4234", "#8c5a40", "#a8744e"]
 VIOLET = ["#1a0c2a", "#34145a", "#5a2296", "#8840d0", "#b77cf0", "#e6c8ff"]
+ENAMEL = ["#262834", "#464a58", "#727684", "#a2a6b0", "#cbced2", "#e9eae6", "#fbfaf4"]
+MED_RED = ["#2a0a10", "#5a1018", "#8e1a22", "#c42a2c", "#e65446", "#ff9480"]
+MED_GREEN = ["#021a0c", "#04401a", "#08702a", "#10a63c", "#2ad458", "#7cf48e", "#d8ffdc"]
 CRYSTAL = ["#0a1640", "#11286e", "#1a44a8", "#2a6ad8", "#5aa2f4", "#a8d8ff", "#eef8ff"]
 
 
@@ -403,7 +410,104 @@ def resources():
                            margin=2, ground=True)
 
 
-ALL = {"tesla_coil": tesla_coil, "gravity_well": lambda: (gravity_field(), gravity_core()),
+# --- healing bubble --------------------------------------------------------------
+
+LENS_Y = 4.2
+
+
+def _darken_rim(img, alpha, k):
+    """Darkens a picture's silhouette pixels by `k` (emissive repaints cover
+    to_photo's own edge darkening)."""
+    pad = np.pad(alpha, 1)
+    rim = alpha & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+    img[rim, :3] = (img[rim, :3] * k).astype(np.uint8)
+
+
+def healing_core():
+    mats = _mats(
+        enamel=(ENAMEL, dict(albedo=0.95, ks=0.45, shin=20)),
+        stripe=(MED_RED, dict(albedo=1.0, ks=0.35, shin=16)),
+        ring=(MED_GREEN, dict(albedo=1.0)),
+        trim=(GUNMETAL, dict(albedo=0.95, ks=0.5, shin=22)),
+        bolt=(CHROME, dict(albedo=1.0, ks=0.7, shin=30)),
+        lens=(MED_GREEN, dict(albedo=1.0)),
+    )
+    sc = Scene(mats)
+
+    def puck_paint(pl, pw, n):
+        r = np.linalg.norm(pl[:, [0, 2]], axis=-1)
+        theta = np.arctan2(pl[:, 2], pl[:, 0])
+        m = np.array(["enamel"] * len(pl), object)
+        top = pl[:, 1] > 1.0
+        # A red band round the side, like an ambulance's.
+        m[(r > 11.0) & (np.abs(pl[:, 1] + 0.05) < 0.75)] = "stripe"
+        # The glowing ring on top, broken by four bolts.
+        k = np.mod(theta / (2 * math.pi) * 4 + 0.125, 1.0)
+        near_ring = top & (np.abs(r - 9.0) < 1.1)
+        bolt = near_ring & (np.abs(k - 0.5) <= 0.09)
+        m[near_ring & ~bolt & (np.abs(r - 9.0) < 0.75)] = "ring"
+        m[bolt] = "bolt"
+        # Fine panel seams between ring and lens.
+        seam = top & (r > 5.6) & (r < 7.9) & (np.abs(np.mod(theta / (2 * math.pi) * 8, 1.0) - 0.5) < 0.04)
+        mult = (0.93 + 0.1 * fbm(pl * 0.9, 3, seed=21)) * np.where(seam, 0.72, 1.0)
+        # A little grime toward the floor.
+        mult = mult * np.where(pl[:, 1] < -0.6, 0.85, 1.0)
+        return m, mult
+
+    sc.add(Shape(lambda p: sd_cyl(p, 12.0, 1.9, 0.9), "enamel", at=(0, 1.9, 0), paint=puck_paint))
+    sc.add(Shape(lambda p: pixr.sd_ring(p, 3.9, 5.5, 0.8, 0.35), "trim", at=(0, 4.1, 0)))
+    sc.add(Shape(lambda p: pixr.sd_ellipsoid(p, (4.2, 2.6, 4.2)), "lens", at=(0, LENS_Y, 0)))
+
+    def overlay(img, buf, project):
+        cx, cy = project((0, LENS_Y + 1.4, 0))
+        light = buf["light"]
+        # The lens: lit glass, brightest at its top left, a white glint.
+        emissive(img, buf, sc, "lens", MED_GREEN,
+                 lambda x, y: 0.28 + 0.75 * min(light[y, x], 1.0) ** 1.4)
+        gx, gy = int(cx - 1.5), int(cy - 1.0)
+        img[gy, gx, :3] = (236, 255, 238)
+        emissive(img, buf, sc, "ring", MED_GREEN,
+                 lambda x, y: 0.66 + 0.28 * min(light[y, x], 1.0))
+        glow(img, cx, cy, 7.0, "#40e468", 0.35)
+
+    img, buf, project = render(sc, 30, 21, "healing_core", EQUIP, overlay=overlay, margin=1)
+    print("healing_core: base", project((0, 0, 0)), "lens", project((0, LENS_Y + 1.4, 0)))
+    return img
+
+
+def healing_cross():
+    mats = _mats(gem=(MED_GREEN, dict(albedo=1.0, ks=0.85, shin=30)))
+    sc = Scene(mats)
+    # Turned a little first, then tipped back to face the camera, so it stays upright.
+    R = rot(pitch=-30) @ rot(yaw=20)
+
+    def cross(p):
+        a = pixr.sd_box(p, (7.8, 2.6, 2.0), 1.3)
+        b = pixr.sd_box(p, (2.6, 7.8, 2.0), 1.3)
+        return np.minimum(a, b)
+
+    sc.add(Shape(cross, "gem", at=(0, 0, 0), R=R))
+    w = h = 25
+    center, _ = pixr.fit_center(sc, w, h, 0, "center")
+
+    def overlay(img, buf, project):
+        light = buf["light"]
+        cx, cy = project((0, 0, 0))
+        # Green glass lit from inside: brightest at the middle, darker toward
+        # the arm tips, with the surface light (bevels, shine) on top.
+        emissive(img, buf, sc, "gem", MED_GREEN,
+                 lambda x, y: 0.08 + 0.62 * min(light[y, x], 1.0) ** 1.5
+                 + 0.34 * max(0.0, 1.0 - math.hypot(x + 0.5 - cx, y + 0.5 - cy) / 7.5))
+        _darken_rim(img, buf["alpha"], 0.6)
+        glow(img, cx, cy, 12.0, "#40e468", 0.34)
+
+    img, buf, project = render(sc, w, h, "healing_cross", EQUIP, overlay=overlay, ground=False,
+                               center=center)
+    print("healing_cross: centre", project((0, 0, 0)))
+    return img
+
+
+ALL = {"tesla_coil": tesla_coil, "healing": lambda: (healing_core(), healing_cross()), "gravity_well": lambda: (gravity_field(), gravity_core()),
        "resources": resources}
 
 if __name__ == "__main__":

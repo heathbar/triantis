@@ -19,13 +19,15 @@ extends Node2D
 ##   - each melee swing (a MeleeSwing child added to the player) is widened
 ##     (spin), carries the player forward (lunge), fixes it to the gun
 ##     (bayonet), throws shots (wave), sends
-##     a ring (ring) or shoves (shove), and its hits feed Bulwark, put
-##     enemies to sleep (Anesthesia) and reload the gun (Stock Bash),
+##     a ring (ring) or shoves (shove), hits harder as it ratchets up
+##     (Ratchet), and its hits feed Bulwark, put enemies to sleep
+##     (Anesthesia), reload the gun (Stock Bash), recharge equipment
+##     (Overclock) and jump to more enemies (Linker),
 ##   - attribute boosts (Player.add_boost) for the timed and conditional
 ##     ones: Drum Mag, Emplacement, Run & Gun, Hit & Run, Stim Darts...,
 ##   - Player.hit_filter for Riposte blocks and Triage shields.
 ## It also keeps what those leave behind: marks and shred on enemies,
-## poison / fire / bleed, spike traps, burning lines and puddles, and heals
+## poison / fire / bleed, spike traps, burning lines, and heals
 ## for our players (and other squads', through the link).
 
 const CharacterClasses := preload("res://scripts/character_classes.gd")
@@ -40,7 +42,7 @@ const ModArt := preload("res://scripts/class_mods/mod_art.gd")
 
 const TINTS := {
 	"pierce": Color(0.55, 0.9, 1.0), "mark": Color(1.0, 0.4, 0.4), "ricochet": Color(1.0, 0.9, 0.4),
-	"flak": Color(1.0, 0.75, 0.3), "nail": Color(0.8, 0.8, 0.85), "mortar": Color(1.0, 0.5, 0.2),
+	"flak": Color(1.0, 0.75, 0.3), "nail": Color(0.8, 0.8, 0.85),
 	"chain": Color(0.6, 0.8, 1.0), "heal": Color(0.4, 1.0, 0.5), "toxin": Color(0.6, 1.0, 0.2),
 	"fan": Color(1.0, 0.95, 0.7), "wave": Color(0.7, 0.9, 1.0), "laser": Color(1.0, 0.2, 0.2),
 	"grenade": Color(1.0, 0.6, 0.25), "slow": Color(0.55, 0.8, 1.0), "drum": Color(1.0, 0.95, 0.6),
@@ -48,7 +50,7 @@ const TINTS := {
 	"overclock": Color(0.5, 0.9, 1.0), "stim": Color(1.0, 0.5, 0.9), "burn": Color(1.0, 0.45, 0.15),
 	"push": Color(0.9, 0.8, 0.6), "brace": Color(0.9, 0.9, 0.7), "tracer": Color(1.0, 0.35, 0.3),
 	"moving": Color(0.5, 1.0, 1.0), "hitrun": Color(0.7, 1.0, 0.6), "concussion": Color(0.8, 0.65, 1.0),
-	"ring": Color(0.9, 0.8, 0.6), "sleep": Color(1.0, 0.93, 0.55),
+	"ring": Color(0.9, 0.8, 0.6), "sleep": Color(1.0, 0.93, 0.55), "ratchet": Color(1.0, 0.8, 0.4),
 	"close": Color(1.0, 0.6, 0.35), "pump": Color(1.0, 0.85, 0.45), "choke": Color(0.85, 0.9, 1.0),
 }
 ## How long a volley's hits are counted for (Point Blank III, Pump Action):
@@ -71,6 +73,11 @@ const THORN_TICK := 0.5
 const RIPOSTE_REACH := 32.0
 ## Lunges: how close to the path an enemy or squadmate counts as passed.
 const PATH_REACH := 10.0
+## Linker: how far its lightning jumps (enemy to enemy, and to equipment).
+const CHAIN_REACH := 90.0
+## Ratchet: seconds without a swing before it winds all the way down.
+const RATCHET_IDLE := 3.0
+
 ## Laser Sight: how wide the beam is for finding enemies on it, and how long
 ## its boosts stay on after it slips off an enemy (so they don't flicker).
 const LASER_WIDTH := 4.0
@@ -102,7 +109,7 @@ var _shields := {}
 var _revive_hits := {}
 ## Spike traps per shooter: instance id -> [spike, ...].
 var _spikes := {}
-## Burning lines and puddles.
+## Burning lines.
 var _hazards: Array[Node] = []
 ## Attribute boosts: "player id:kind" -> {"player", "key" (the boost's
 ## source object), "effects"}.
@@ -121,6 +128,8 @@ func watch(player: Node) -> void:
 	player.shot_fired.connect(_on_shot.bind(player))
 	player.child_entered_tree.connect(_on_child.bind(player))
 	player.hit_filter = _filter_hit.bind(player)
+	if player.has_signal("equipment_used"):
+		player.equipment_used.connect(_on_equipment_used.bind(player))
 	_st[player] = _new_state(player)
 
 
@@ -130,6 +139,7 @@ func _new_state(_player: Node) -> Dictionary:
 		"laser": [], "laser_on": -INF,
 		"shot_bonus": 1.0, "volley_bonus": 1.0, "slug": false,
 		"swing_at": -INF, "next_double": false, "swings": 0,
+		"landed": true, "ratchet": 0, "charged": 0,
 		"bulwark": 0, "bulwark_at": -INF, "thorn": 0.0,
 		"hitrun": 0, "timed": {},
 	}
@@ -437,19 +447,8 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 	if ev.has("close"):
 		s.close_range = ev["close"]["range"]
 		s.close_bonus = ev["close"]["dmg"]
-	if ev.has("chain"):
-		st = ev["chain"]
-		s.chain_jumps = int(st["jumps"])
-		s.chain_share = st["share"]
-		s.chain_gadgets = st.get("gadgets", false)
 	if ev.has("nail"):
 		s.nail_secs = ev["nail"]["secs"]
-	if ev.has("mortar"):
-		st = ev["mortar"]
-		s.mortar_radius = st["radius"]
-		s.mortar_damage = st["dmg"]
-		s.puddle_secs = st.get("puddle", 0.0)
-		s.size = Vector2(5, 5)
 
 
 ## The colour for `ev`'s shots: its first gun branch's.
@@ -518,8 +517,6 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 		_on_melee_hit(enemy, p, null)
 		return
 	var ev := ClassMod.mechanics(p)
-	if ev.has("overclock"):
-		p.equipment_cooldown = maxf(p.equipment_cooldown - ev["overclock"]["per_hit"], 0.0)
 	if shot.volley >= 0 and (ev.has("close") or ev.has("pump")):
 		_volley_hit(shot, enemy, p, ev)
 	if not is_instance_valid(enemy) or enemy is BossBody or enemy.is_dead():
@@ -614,12 +611,23 @@ func _on_child(node: Node, player: Node) -> void:
 	if ev.is_empty():
 		return
 	var s: Dictionary = _st[player]
+	if ev.has("ratchet"):
+		_ratchet_wind_down(s, ev["ratchet"])
 	s["swing_at"] = _time
 	s["swings"] += 1
+	s["landed"] = false
 	node.hit_enemy.connect(_on_melee_hit.bind(player, node))
+	if ev.has("chain"):
+		node.set_meta("chain_done", {})
 	if s["next_double"]:
 		s["next_double"] = false
 		node.damage *= 2
+	if ev.has("ratchet") and s["ratchet"] > 0:
+		node.damage = roundi(node.damage * (1.0 + ev["ratchet"]["per"] * s["ratchet"]))
+	if s["charged"] > 0:
+		s["charged"] -= 1
+		node.damage *= 2
+		Visuals.ring(game, player.global_position, 10.0, TINTS["overclock"])
 	if ev.has("mark") and ev["mark"].get("melee_double", false):
 		node.damage_for = _dead_eye
 	var facing := Vector2.from_angle(player.body.rotation)
@@ -627,8 +635,6 @@ func _on_child(node: Node, player: Node) -> void:
 		var st: Dictionary = ev["spin"]
 		node.arc = TAU
 		node.reach *= st["reach"]
-		if st.has("extend"):
-			_top_up_equipment(player, node.reach, st["extend"])
 		if st.get("twice", false):
 			var timer := get_tree().create_timer(0.15, false, true)
 			timer.timeout.connect(_second_spin.bind(player, node.reach))
@@ -694,8 +700,17 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 			player.shorten_fire_cooldown(INF)
 		if st.has("next_shot"):
 			_st[player]["shot_bonus"] = st["next_shot"]
+	if swing != null and not swing.get_meta("landed", false):
+		swing.set_meta("landed", true)
+		_swing_landed(player, ev)
 	if not is_instance_valid(enemy) or enemy is BossBody:
 		return
+	if swing != null and ev.has("chain") and swing.has_meta("chain_done"):
+		var st: Dictionary = ev["chain"]
+		var done: Dictionary = swing.get_meta("chain_done")
+		done[enemy.get_instance_id()] = true
+		_chain(enemy, maxi(roundi(swing.damage * st["share"]), 1), int(st["jumps"]), done, player,
+			st.get("gadgets", false))
 	if enemy.is_dead():
 		_on_melee_kill(enemy, player, ev)
 		return
@@ -790,14 +805,105 @@ func _second_spin(player: Node, reach: float) -> void:
 	Visuals.ring(game, player.global_position, reach, TINTS["wave"])
 
 
-## Torque III: our equipment within `reach` gets `secs` back (up to its full time).
-func _top_up_equipment(player: Node, reach: float, secs: float) -> void:
-	for d in get_tree().get_nodes_in_group("deployables"):
-		if not d is Deployable or d.owner_player != player or d.duration <= 0.0:
+## Linker (the Engineer's wrench): lightning from `first` (just hit) to up
+## to `jumps` more enemies within CHAIN_REACH, `amount` damage each, then
+## (with `gadgets`, Linker III) through up to 2 of `source`'s equipment near
+## `first`, each zapping an enemy too. Enemies in `done` (ids: the swing's
+## hits and zaps so far) are skipped, and the ones zapped are added to it.
+func _chain(first: Node, amount: int, jumps: int, done: Dictionary, source: Node, gadgets: bool) -> void:
+	var origin: Vector2 = first.global_position
+	var at := origin
+	for i in jumps:
+		var best := _nearest_enemy(at, CHAIN_REACH, done)
+		if best == null:
+			break
+		done[best.get_instance_id()] = true
+		Visuals.line(game, at, best.global_position, TINTS["chain"])
+		BossBody.deal(best, amount, source, Vector2.ZERO, best.global_position)
+		at = best.global_position
+	if not gadgets:
+		return
+	var used := 0
+	for d: Node2D in get_tree().get_nodes_in_group("deployables"):
+		if used >= 2 or d.get("owner_player") != source or d.global_position.distance_to(origin) > CHAIN_REACH:
 			continue
-		if d.global_position.distance_to(player.global_position) <= reach:
-			d.add_time(secs)
-			Visuals.ring(game, d.global_position, 10.0, TINTS["overclock"])
+		used += 1
+		Visuals.line(game, origin, d.global_position, TINTS["chain"])
+		var target := _nearest_enemy(d.global_position, CHAIN_REACH, done)
+		if target:
+			done[target.get_instance_id()] = true
+			Visuals.line(game, d.global_position, target.global_position, TINTS["chain"])
+			BossBody.deal(target, amount, source, Vector2.ZERO, target.global_position)
+
+
+## The nearest live enemy (not a boss) within `reach` of `at` not in `skip` (ids), or null.
+func _nearest_enemy(at: Vector2, reach: float, skip: Dictionary) -> Node2D:
+	var best: Node2D = null
+	var best_d := reach * reach
+	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if skip.has(e.get_instance_id()) or e is BossBody or not e.has_method("take_damage"):
+			continue
+		var d := at.distance_squared_to(e.global_position)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
+## The first hit of one of `player`'s swings: Overclock takes time off the
+## equipment's cooldown, and Ratchet winds up a step (at stage III, the
+## step that reaches the top lets out a ring and drops it back).
+func _swing_landed(player: Node, ev: Dictionary) -> void:
+	var s: Dictionary = _st[player]
+	s["landed"] = true
+	if ev.has("overclock"):
+		player.equipment_cooldown = maxf(player.equipment_cooldown - ev["overclock"]["per_swing"], 0.0)
+	if not ev.has("ratchet"):
+		return
+	var st: Dictionary = ev["ratchet"]
+	if s["ratchet"] >= int(st["max"]):
+		return
+	s["ratchet"] += 1
+	if s["ratchet"] < int(st["max"]):
+		return
+	var at: Vector2 = player.global_position
+	if st.has("ring"):
+		_area(at, st["ring"], maxi(roundi(player.melee_damage * 0.7), 1), player, st["stun"], true)
+		s["ratchet"] = int(st["reset"])
+		Visuals.ring(game, at, st["ring"], TINTS["ratchet"])
+	else:
+		Visuals.ring(game, at, 14.0, TINTS["ratchet"])
+
+
+## Ratchet, as a new swing starts: the last swing missed (it takes "miss"
+## steps off), or there's been no swing for RATCHET_IDLE (all of them).
+func _ratchet_wind_down(s: Dictionary, st: Dictionary) -> void:
+	if _time - s["swing_at"] > RATCHET_IDLE:
+		s["ratchet"] = 0
+	elif not s["landed"]:
+		s["ratchet"] = maxi(s["ratchet"] - int(st["miss"]), 0)
+
+
+## `player` used their equipment (any piece: Player.equipment_used):
+## Overclock III charges up their next swings.
+func _on_equipment_used(_deployed: Node, player: Node) -> void:
+	if not _st.has(player):
+		return
+	var st: Dictionary = ClassMod.mechanics(player).get("overclock", {})
+	if st.has("charged"):
+		_st[player]["charged"] = int(st["charged"])
+		Visuals.ring(game, player.global_position, 16.0, TINTS["overclock"])
+
+
+## GameBase: `collector` (one of our players) picked up a resource
+## themselves (not a squad copy). Torque III takes time off their
+## equipment's cooldown.
+func on_resource_collected(collector: Node) -> void:
+	if not _st.has(collector):
+		return
+	var st: Dictionary = ClassMod.mechanics(collector).get("spin", {})
+	if st.has("pickup_cd"):
+		collector.equipment_cooldown = maxf(collector.equipment_cooldown - st["pickup_cd"], 0.0)
 
 
 ## Juggernaut III: thrown enemies hurt the enemies they hit.
@@ -815,8 +921,12 @@ func _tick_thrown() -> void:
 			var r2: float = other.half_extent() if other.has_method("half_extent") else 8.0
 			if other.global_position.distance_to(e.global_position) <= r + r2:
 				t["done"][other.get_instance_id()] = true
-				BossBody.deal(other, t["amount"], t["source"] if is_instance_valid(t["source"]) else null,
+				var source: Node = t["source"] if is_instance_valid(t["source"]) else null
+				var outer: Node = Enemy.melee_striker
+				Enemy.melee_striker = source
+				BossBody.deal(other, t["amount"], source,
 					e.global_position.direction_to(other.global_position) * 20.0, other.global_position)
+				Enemy.melee_striker = outer
 
 
 ## Bulwark III: every enemy touching `p` takes melee damage x `share`.
@@ -833,6 +943,9 @@ func _thorns(p: Node, share: float) -> void:
 ## `amount` damage (and a `stun`) to every enemy within `radius` of `at`.
 ## With `melee`, each hit counts as `source`'s melee hit (Bulwark).
 func _area(at: Vector2, radius: float, amount: int, source: Node, stun := 0.0, melee := false) -> void:
+	var outer: Node = Enemy.melee_striker
+	if melee:
+		Enemy.melee_striker = source
 	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 		if not e.has_method("take_damage"):
 			continue
@@ -844,6 +957,7 @@ func _area(at: Vector2, radius: float, amount: int, source: Node, stun := 0.0, m
 			e.apply_slow(0.02, stun)
 		if melee:
 			_on_melee_hit(e, source, null)
+	Enemy.melee_striker = outer
 
 
 # --- Blocks, kills, pickups ---------------------------------------------------------
@@ -871,8 +985,11 @@ func _filter_hit(_amount: int, _at: Vector2, player: Node) -> bool:
 				best_d = d
 				best = e
 		if best:
+			var outer: Node = Enemy.melee_striker
+			Enemy.melee_striker = player
 			BossBody.deal(best, maxi(roundi(player.melee_damage * st["counter"]), 1), player,
 				player.global_position.direction_to(best.global_position) * 16.0, player.global_position)
+			Enemy.melee_striker = outer
 	if st.has("stun"):
 		for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 			if not e is BossBody and e.has_method("apply_slow") \
@@ -918,10 +1035,6 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 		_timed(killer, "hitrun", {"speed": _attr(st["speed"] * s["hitrun"], "speed")}, st["secs"])
 		if st.get("shield", false):
 			killer.set_contact_shield(_boost_key(killer, "hitrun_shield"), true)
-	if ev.has("overclock") and ev["overclock"].has("kill_extend"):
-		for d: Node2D in get_tree().get_nodes_in_group("deployables"):
-			if d.get("owner_player") == killer and float(d.get("duration")) > 0.0:
-				d.duration += ev["overclock"]["kill_extend"]
 
 
 ## Salvage III: picking up resources speeds the gun up for a moment.
@@ -1056,7 +1169,7 @@ func add_spike(shooter: Node, at: Vector2, secs: float, damage: int) -> void:
 	_spikes[shooter.get_instance_id()] = list
 
 
-## A burning line (from `a` to `b`) or, with a == b, a puddle, `radius` wide,
+## A burning line (from `a` to `b`), `radius` wide,
 ## hurting enemies on it `damage` every Hazard.TICK for `secs`.
 func add_hazard(a: Vector2, b: Vector2, radius: float, secs: float, damage: int, source: Node,
 		color: Color) -> void:
@@ -1333,11 +1446,10 @@ class Spike extends Node2D:
 		draw_texture(tex, -tex.get_size() / 2.0)
 
 
-## A burning line (Rail III) or a corrosive puddle (Mortar III): hurts
-## enemies on it every TICK.
+## A burning line (Rail III): hurts enemies on it every TICK.
 class Hazard extends Node2D:
 	const TICK := 0.4
-	## The far end, relative to the start (zero for a puddle).
+	## The far end, relative to the start.
 	var to := Vector2.ZERO
 	var radius := 6.0
 	var left := 3.0
@@ -1371,9 +1483,6 @@ class Hazard extends Node2D:
 	func _draw() -> void:
 		var fade := clampf(left / _life, 0.0, 1.0)
 		var c := Color(color, 0.45 * fade + 0.1)
-		if to == Vector2.ZERO:
-			draw_circle(Vector2.ZERO, radius, c)
-			return
 		# A burning line (Rail III): the ember ribbon tiled along it, and
 		# small flames stood upright along it, dying down as it burns out.
 		var t := Time.get_ticks_msec() / 1000.0

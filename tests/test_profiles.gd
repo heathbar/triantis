@@ -91,8 +91,18 @@ func test_sign_in_and_out() -> void:
 	check_eq(profiles.player_name(3), "Guest 2", "second guest's name")
 	check(profiles.sign_in_guest(3, 3), "controller 3 again, as a guest")
 	check_eq(profiles.slot_of_profile(sam), -1, "one sign-in per controller: Sam's signed out")
+	var moves := []
+	var note_moves := func(m: Dictionary) -> void: moves.append(m)
+	profiles.slots_moved.connect(note_moves)
 	profiles.sign_out(0)
-	check_eq(profiles.player_one(), 2, "next one up is player 1")
+	profiles.slots_moved.disconnect(note_moves)
+	check_eq(profiles.player_one(), 0, "player 1 left: everyone moved up")
+	check_eq(profiles.player_name(0), "Guest", "the guest in slot 3 is player 1 now")
+	check_eq(profiles.player_name(1), "Guest 2", "...and controller 3's guest player 2")
+	check(not profiles.is_signed_in_slot(2) and not profiles.is_signed_in_slot(3), "slots 3 and 4 free")
+	check_eq(moves, [{2: 0, 3: 1}], "who moved where")
+	profiles.sign_out(1)
+	check_eq(profiles.player_one(), 0, "player 2 leaving moves nobody")
 	check(profiles.rename_profile(kit, "Kitty"), "rename while signed out")
 
 
@@ -242,6 +252,66 @@ func test_character_select_joins_signed_in_players() -> void:
 	# Finish loading the game scene it started in the background, so quitting
 	# mid-load doesn't spill errors.
 	ResourceLoader.load_threaded_get(Global.game_scene())
+
+
+func test_character_select_b_and_signing_out() -> void:
+	var profiles := Global.profiles
+	var sam := profiles.create_local_profile("Sam")
+	var kit := profiles.create_local_profile("Kit")
+	profiles.sign_in(0, 0, sam)
+	profiles.sign_in(1, 1, kit)
+	await get_tree().process_frame  # (the earlier tests' nodes go)
+	var select := CHARACTER_SELECT_SCENE.instantiate()
+	add_child(select)
+	var kit_character: int = select.slots[1]["character"]
+	# Player 2's B does nothing, even when ready.
+	_press(1, JOY_BUTTON_A)
+	check(select.slots[1]["ready"], "Kit ready")
+	_press(1, JOY_BUTTON_B)
+	check(select.slots[1]["ready"], "Kit's B: still ready")
+	check(not select.is_queued_for_deletion() and Global.return_to_menu == false, "not going back")
+	# Y un-readies and opens Kit's picker; B closes it again.
+	_press(1, JOY_BUTTON_Y)
+	check(select.slots[1]["picking"] and not select.slots[1]["ready"], "Kit's picker, not ready")
+	_press(1, JOY_BUTTON_B)
+	check(not select.slots[1]["picking"], "picker closed")
+	check(profiles.is_signed_in_slot(1), "still signed in")
+	# A new controller sitting in card 3 choosing a profile.
+	_press(2, JOY_BUTTON_A)
+	check(select.slots[2].get("picking", false), "controller 2 choosing in card 3")
+	# Sam (player 1) signs out: Y, up to Sign out, A. Kit moves up to card 1;
+	# the card being chosen in stays put.
+	_press(0, JOY_BUTTON_Y)
+	_press(0, JOY_BUTTON_DPAD_UP)
+	_press(0, JOY_BUTTON_A)
+	check_eq(profiles.slot_of_profile(sam), -1, "Sam signed out")
+	check_eq(profiles.slot_of_profile(kit), 0, "Kit's player 1")
+	check_eq(select.slots[0].get("device"), 1, "Kit's card moved to card 1")
+	check_eq(select.slots[0].get("character"), kit_character, "with Kit's class")
+	check(not select.slots[0]["picking"], "Kit isn't choosing anything")
+	check(select.slots[1].is_empty(), "card 2 free")
+	check(select.slots[2].get("picking", false), "controller 2 still choosing in card 3")
+	check_eq(profiles.menu_device(), 1, "Kit's controller drives the menus")
+	# Sam's controller isn't signed in now: A opens a picker.
+	_press(0, JOY_BUTTON_A)
+	check(select.slots[1].get("picking", false), "Sam's old controller choosing in card 2")
+	# Kit's B goes back a screen (to the title, on the menu it came from).
+	Global.title_back_pages.assign(["MainMenu", "PlayMenu"])
+	_press(1, JOY_BUTTON_B)
+	check(Global.return_to_menu, "player 1's B goes back to the menu")
+	select.queue_free()
+	ResourceLoader.load_threaded_get(Global.game_scene())
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var title := get_tree().current_scene
+	check(title != null and title.has_method("_return_from_character_select"), "on the title screen")
+	if title and title.has_method("_current"):
+		check(title._current() == title.play_menu, "on the menu character select came from")
+	check(not Global.return_to_menu, "used up")
+	if title:
+		title.queue_free()
+	Global.title_back_pages.clear()
+	Global.play_music("")  # (the title's music: silence)
 
 
 func test_game_stops_for_a_disconnected_controller() -> void:

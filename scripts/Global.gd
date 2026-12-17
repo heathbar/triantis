@@ -151,6 +151,12 @@ var dummy_squad := false
 # Settings (persisted to user://settings.cfg)
 var master_volume : float = 1.0   # 0.0 - 1.0
 var fullscreen : bool = false
+## Set by character select's Back: the title screen opens on the menu
+## character select was opened from (title_back_pages), not the main menu.
+var return_to_menu := false
+## The title screen's open menus (page node names) when it last went to
+## character select.
+var title_back_pages: Array[String] = []
 var squads_last_address : String = ""  # last address typed into "Join by address"
 ## Show the animated how-to before each objective wave.
 var show_objective_tutorials : bool = true
