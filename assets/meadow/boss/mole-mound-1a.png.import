@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7dlplq0f7xho"
-path="res://.godot/imported/mole-mound-1a.png-f5281c651ef7f866d626c0c77c5a4b1e.ctex"
+path="res://.godot/imported/mole-mound-1a.png-73e4828b740267dcff8a4b7084fb82a5.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/meadow/boss/mole-mound-1a.png"
-dest_files=["res://.godot/imported/mole-mound-1a.png-f5281c651ef7f866d626c0c77c5a4b1e.ctex"]
+dest_files=["res://.godot/imported/mole-mound-1a.png-73e4828b740267dcff8a4b7084fb82a5.ctex"]
 
 [params]
 

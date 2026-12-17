@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dnkq5iw74bc3d"
-path="res://.godot/imported/mole-rise-1c.png-3fea26f19819f3749d84033e451d4ec2.ctex"
+path="res://.godot/imported/mole-rise-1c.png-9a8120b0ab6836e99e06e0deb78add6d.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/meadow/boss/mole-rise-1c.png"
-dest_files=["res://.godot/imported/mole-rise-1c.png-3fea26f19819f3749d84033e451d4ec2.ctex"]
+dest_files=["res://.godot/imported/mole-rise-1c.png-9a8120b0ab6836e99e06e0deb78add6d.ctex"]
 
 [params]
 

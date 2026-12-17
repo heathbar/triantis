@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b20ly1wo7ekqo"
-path="res://.godot/imported/grenadier-shell-1d.png-d4b1f2d64fb48aecde7c5549203bb6cb.ctex"
+path="res://.godot/imported/grenadier-shell-1d.png-9b653f918562c151c4e33d96644ebc86.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/meadow/enemies/grenadier-shell-1d.png"
-dest_files=["res://.godot/imported/grenadier-shell-1d.png-d4b1f2d64fb48aecde7c5549203bb6cb.ctex"]
+dest_files=["res://.godot/imported/grenadier-shell-1d.png-9b653f918562c151c4e33d96644ebc86.ctex"]
 
 [params]
 

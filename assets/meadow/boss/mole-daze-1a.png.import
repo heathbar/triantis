@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://0o0kxul1rklp"
-path="res://.godot/imported/mole-daze-1a.png-e663afc9ca1a9a4dae595cf29c5baf7e.ctex"
+path="res://.godot/imported/mole-daze-1a.png-6a88934ffe25cfe293342bbf06213f61.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/meadow/boss/mole-daze-1a.png"
-dest_files=["res://.godot/imported/mole-daze-1a.png-e663afc9ca1a9a4dae595cf29c5baf7e.ctex"]
+dest_files=["res://.godot/imported/mole-daze-1a.png-6a88934ffe25cfe293342bbf06213f61.ctex"]
 
 [params]
 

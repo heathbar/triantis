@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://brjubyve6j4uv"
-path="res://.godot/imported/wall-1a.png-3bb679bbd2de7d000dd473e39f929b11.ctex"
+path="res://.godot/imported/wall-1a.png-38026f56846aea9978882a19223ddb7b.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/meadow/environment/wall-1a.png"
-dest_files=["res://.godot/imported/wall-1a.png-3bb679bbd2de7d000dd473e39f929b11.ctex"]
+dest_files=["res://.godot/imported/wall-1a.png-38026f56846aea9978882a19223ddb7b.ctex"]
 
 [params]
 
