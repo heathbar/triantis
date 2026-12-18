@@ -65,6 +65,7 @@ const TutorialMenu := preload("res://scripts/ui/tutorial_menu.gd")
 const Version := preload("res://scripts/version.gd")
 const PlayerBar := preload("res://scripts/profiles/player_bar.gd")
 const ProfileManager := preload("res://scripts/profiles/profile_manager.gd")
+const ChallengesMenu := preload("res://scripts/ui/challenges_menu.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 ## Who's signed in, across the top (scripts/profiles/player_bar.gd). Only
@@ -82,6 +83,9 @@ var profiles_button: Button
 ## of Settings (_add_tutorial_button).
 var tutorial_menu: TutorialMenu
 var tutorial_button: Button
+## Every challenge and who's earned it (scripts/ui/challenges_menu.gd), over
+## the main menu; its button is a copy of Settings (_add_challenges_button).
+var challenges_button: Button
 
 ## Session id of the host we're connecting to, or "" while just browsing.
 ## ADDRESS_JOIN while connecting to (or looking up) a typed address.
@@ -148,6 +152,7 @@ func _ready() -> void:
 	strip.add_child(custom_menu)
 
 	_add_tutorial_button()
+	_add_challenges_button()
 	tutorial_menu = TutorialMenu.new()
 	tutorial_menu.name = "TutorialMenu"
 	tutorial_menu.build(mode_menu.get_node("Panel").get_theme_stylebox("panel"), ACCENT)
@@ -707,7 +712,7 @@ func _on_player_one_changed() -> void:
 		if tutorial_menu in _stack:
 			tutorial_menu.close()
 		for child in get_children():
-			if child.get_script() in [BossTestMenu, ProfileManager]:
+			if child.get_script() in [BossTestMenu, ProfileManager, ChallengesMenu]:
 				child.queue_free()
 		if _stack.size() > 1:
 			_reset_to([main_menu])
@@ -757,6 +762,28 @@ func _add_tutorial_button() -> void:
 	box.add_child(tutorial_button)
 	box.move_child(tutorial_button, settings_button.get_index())
 	tutorial_button.pressed.connect(_open_tutorial)
+
+
+## "Challenges" on the main menu, just above Tutorial.
+func _add_challenges_button() -> void:
+	challenges_button = settings_button.duplicate(Node.DUPLICATE_GROUPS) as Button
+	challenges_button.unique_name_in_owner = false
+	challenges_button.name = "ChallengesButton"
+	challenges_button.text = "Challenges"
+	var box := settings_button.get_parent()
+	box.add_child(challenges_button)
+	box.move_child(challenges_button, tutorial_button.get_index())
+	challenges_button.pressed.connect(_open_challenges)
+
+
+## Every challenge, and which each signed-in player has earned, over the
+## main menu.
+func _open_challenges() -> void:
+	var page := ChallengesMenu.new()
+	page.closed.connect(func() -> void:
+		if is_instance_valid(challenges_button):
+			challenges_button.grab_focus())
+	add_child(page)
 
 
 func _open_tutorial() -> void:

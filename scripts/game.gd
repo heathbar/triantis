@@ -292,6 +292,7 @@ func _start_wave(index: int) -> void:
 			"resources": player.resources,
 		}
 		player.recharge_equipment()  # Every wave starts with equipment ready.
+	challenges.round_started(index + 1 >= ChallengeTracker.UNTOUCHABLE_FROM_WAVE)
 	var wave := wave_set.waves[index]
 	_set_equipment_wave(wave)
 	director.objective = null
@@ -303,6 +304,7 @@ func _start_wave(index: int) -> void:
 		director.objective = objective
 		hud.hide_objective()
 		hud.show_boss(objective)
+		challenges.watch_boss(objective)
 	elif has_objective(index):
 		var type := objective_type(index)
 		objective = Objective.create(type)
@@ -362,6 +364,7 @@ func _on_wave_finished(index: int, failed := false) -> void:
 			_game_over_prompt())
 		return
 
+	challenges.round_ended()
 	var bonus := _wave_reward(index)
 	for player in all_players:
 		player.add_points(boss_points)
@@ -374,6 +377,8 @@ func _on_wave_finished(index: int, failed := false) -> void:
 
 	if wave_set.is_final_wave(index):
 		state = State.VICTORY
+		# A full Standard run beats the game (the class diplomas).
+		challenges.game_won(not boss_test and Global.current_mode() == Global.MODE_STANDARD)
 		var won := "All %d waves survived" % wave_set.wave_count()
 		if boss_test:
 			won = boss_note

@@ -25,23 +25,30 @@ OUT = os.path.join(HERE, "out")
 PREV = os.path.join(HERE, "previews")
 ASSETS = os.path.join(HERE, "..", "..", "assets", "player")
 
+BATCH3 = ["chef", "lumberjack", "beekeeper", "diver", "hazmat", "penguin", "owl", "axolotl",
+         "traffic_cone", "cardboard_box", "rubber_duck", "snowman", "tin_robot",
+          "firefighter", "sensei", "warrior", "mariachi"]
 SKINS = ["master_chief", "princess", "chicken", "mario", "pickle", "minion",
          "darth_vader", "harry_potter", "spiderman", "spongebob", "pacman",
          "bluey", "astronaut", "girl",
          "pirate", "bunny", "cat", "hedgehog", "anime_girl", "raccoon",
-         "knight", "trooper", "rogue", "adventurer", "army", "biker"]
+         "knight", "trooper", "rogue", "adventurer", "army", "biker"] + BATCH3
 # Skins that get a drawn walk strip (<name>_walk.png). The rest are based on
 # existing franchise characters: the game gives those a code-side bounce
 # instead, and picks up a <name>_walk.png if one is dropped in later.
 WALK_SKINS = ["chicken", "pickle", "astronaut", "girl", "pirate", "bunny", "cat",
               "hedgehog", "anime_girl", "raccoon",
-              "knight", "trooper", "rogue", "adventurer", "army", "biker"]
+              "knight", "trooper", "rogue", "adventurer", "army", "biker"] + BATCH3
 # Regions smaller than this (px) stay flat instead of being shaded.
 MIN_SHADE = {"cat": 16}
 # Colours (RGB) that stay flat on a skin: small faces smudge when shaded.
 SKIN = (240, 188, 150)
 FLAT_TONES = {"pirate": {SKIN, (120, 76, 46)},   # skin, beard
-              "rogue": {SKIN}, "adventurer": {SKIN}, "army": {SKIN}, "biker": {SKIN}}
+              "rogue": {SKIN}, "adventurer": {SKIN}, "army": {SKIN}, "biker": {SKIN},
+              "chef": {(89, 54, 29)}, "lumberjack": {SKIN}, "hazmat": {SKIN}, "diver": {SKIN},
+              "beekeeper": {(139, 101, 75)},
+              "firefighter": {(112, 72, 50)}, "sensei": {(222, 172, 128)},
+              "warrior": {(244, 202, 168)}, "mariachi": {(192, 134, 94)}}
 FLAT = {"mario"}
 ALL_BASE3 = {"pacman", "harry_potter"}    # only dark green in the art, but it's the main colour
 FORM_CAP = {"pacman": 11.0}   # big round body: shade as one sphere          # flat colours on purpose: only rekey the green

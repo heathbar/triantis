@@ -395,6 +395,9 @@ static func buy(player: Node, item: Dictionary, waves_done: int) -> bool:
 		player.change_attribute(id, int(item["effects"][id]))
 	if item["id"] == "gift":
 		give_gift(player, gift_share(paid))
+		var tracker := ChallengeTracker.find(player)
+		if tracker:
+			tracker.gift_bought(player)
 	return true
 
 

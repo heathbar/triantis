@@ -200,6 +200,9 @@ var damage_taken_multiplier := 1.0
 ## it walks there and then waits. INF: nowhere. _lost_marker is a top-level
 ## child at that spot, for `steering` (which wants a Node2D).
 var _last_seen := Vector2.INF
+## It can't see anyone to go after and is searching where it last saw
+## someone (an Invisibility Cloak went on): the Peekaboo challenge.
+var lost_track := false
 var _lost_marker: Node2D
 ## The hit flash material (made on the first hit) and its fade.
 var _flash_material: ShaderMaterial
@@ -607,6 +610,7 @@ func _physics_process(delta: float) -> void:
 	_update_slow(delta)
 	var target := _pick_target()
 	walk_velocity = _desired_velocity(target, delta)
+	lost_track = target == null and _last_seen != Vector2.INF
 	if target != null:
 		var is_player := target.is_in_group(&"players") or target.is_in_group(&"remote_players")
 		_last_seen = target.global_position if is_player else Vector2.INF

@@ -84,6 +84,7 @@ func _fire() -> void:
 	shot.size = Vector2(4, 2)
 	shot.shooter = credit()
 	shot.from_equipment = true
+	shot.source_kind = kind
 	shot.position = global_position + _muzzle()  # before add_child
 	get_parent().add_child(shot)
 	_sound.play()

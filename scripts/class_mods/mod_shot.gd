@@ -208,12 +208,16 @@ static func is_big(enemy: Node) -> bool:
 ## over if the hit killed it (for overkill), else 0. A melee blade (Wind
 ## Cutter, meta "melee") hits as its shooter's melee (Enemy.melee_striker).
 func _hit(enemy: Node) -> int:
+	HitContext.push(&"shot", self)
 	if not has_meta("melee"):
-		return _land(enemy)
+		var landed := _land(enemy)
+		HitContext.pop()
+		return landed
 	var outer: Node = Enemy.melee_striker
 	Enemy.melee_striker = shooter
 	var left := _land(enemy)
 	Enemy.melee_striker = outer
+	HitContext.pop()
 	return left
 
 
@@ -297,6 +301,7 @@ func _edge_normal(at: Vector2) -> Vector2:
 func on_wall(at: Vector2, normal: Vector2) -> bool:
 	if bounces_left > 0 and normal != Vector2.ZERO:
 		bounces_left -= 1
+		bounces += 1
 		direction = direction.bounce(normal).normalized()
 		global_position = at + normal * 2.0
 		damage = roundi(damage * (1.0 + bounce_gain))

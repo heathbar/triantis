@@ -96,6 +96,9 @@ var _campfire: CampfireWait
 var death_ticker: DeathTicker
 ## Squads game: true while _squads_countdown counts down.
 var _counting_down := false
+## Watches for challenges our players earn (scripts/challenges/
+## challenge_tracker.gd); added by _spawn_players.
+var challenges: ChallengeTracker
 
 
 func _exit_tree() -> void:
@@ -320,6 +323,9 @@ func _spawn_players(bounds: Rect2) -> void:
 	var revives := Revives.new()
 	revives.game = self
 	add_child(revives)
+	challenges = ChallengeTracker.new()
+	add_child(challenges)
+	challenges.setup(self)
 
 
 # --- Reviving -----------------------------------------------------------------------
@@ -332,10 +338,13 @@ func can_revive(player: Node) -> bool:
 
 ## `by` (a player's name, from our squad or another) revived our `player`:
 ## back up with one full heart. If our whole squad was out, it's back in.
-func revive_player(player: Node, by: String) -> void:
+## `reviver`: the player who did it, if they're one of ours (challenges).
+func revive_player(player: Node, by: String, reviver: Node = null) -> void:
 	if not can_revive(player):
 		return
 	player.revive()  # (one full heart)
+	if challenges:
+		challenges.revived(player, reviver)
 	if death_ticker:
 		death_ticker.player_up(player, by)
 	_squad_back_in()
@@ -485,11 +494,25 @@ func _on_enemy_died(killer: Node, at: Vector2, enemy: Enemy) -> void:
 	# Squads game: if another squad's player finished it off, the kill and the
 	# drops are theirs (the link tells their game); we get nothing.
 	if link and link.owned_enemy_died(enemy, at):
+		if challenges:
+			challenges.enemy_killed(null, enemy)
 		return
+	if challenges:
+		challenges.enemy_killed(killer if is_instance_valid(killer) else null, enemy)
 	if is_instance_valid(killer) and killer is Player:
 		killer.record_kill(enemy.points_value)
 	_drop_resources(at, enemy.resource_drops)
 	_after_enemy_killed(killer, at, enemy)
+
+
+## A splitter's pieces (scripts/enemyai/splitter.gd): one enemy from `scene`
+## at each of `spots`, flung along the matching `kicks`, each remembering
+## `tag` (the splitter's instance id, meta "split_from", for Splitsville).
+func spawn_pieces(scene: PackedScene, spots: Array, kicks: Array, tag: int) -> void:
+	for i in spots.size():
+		var piece := spawn_enemy_at(scene, spots[i], false, kicks[i])
+		if piece:
+			piece.set_meta(&"split_from", tag)
 
 
 ## Squads game: one of our players (`slot`) finished off another squad's
@@ -498,6 +521,8 @@ func credit_remote_kill(slot: int, points: int, drops: int, at: Vector2) -> void
 	for player in all_players:
 		if player.player_index == slot:
 			player.record_kill(points)
+			if challenges:
+				challenges.remote_kill(player, at)
 	_drop_resources(_remote_drop_point(at), drops)
 
 
@@ -558,6 +583,8 @@ func _on_resource_collected(collector: Node = null) -> void:
 		return
 	if collector != null and collector in all_players and class_mod_fx:
 		class_mod_fx.on_resource_collected(collector)  # Torque III
+	if collector != null and collector in all_players and challenges:
+		challenges.pickup(collector)
 	if collector == null or collector not in all_players:
 		collector = all_players.pick_random()
 	for player in all_players:
@@ -587,7 +614,7 @@ func _cash_in_resources() -> Dictionary:
 			"resources": leftover,
 			"points_before": player.points,
 		})
-		player.spend_resources(leftover)
+		player.spend_resources(leftover, false)
 		player.add_points(leftover * POINTS_PER_LEFTOVER_RESOURCE)
 	return {"players": players, "stats": stats}
 

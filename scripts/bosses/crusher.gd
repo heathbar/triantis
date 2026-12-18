@@ -287,6 +287,10 @@ var _heal_acc := 0.0
 var _fire := CrusherFire.new()
 ## Once it's beaten: its blowing up and burning wreck (crusher_wreck.gd).
 var _wreck := CrusherWreck.new()
+## Our players a flying wheel has already bonked (_check_wheels).
+var _bonked := {}
+## A wheel this close to a player's middle bonks them.
+const WHEEL_BONK := 12.0
 
 ## Not the host: the truck as the host last told us, and when.
 var _host_pos := Vector2.ZERO
@@ -431,6 +435,7 @@ func boss_tick(delta: float) -> void:
 	if is_defeated():
 		speed = 0.0
 		_wreck.play_sounds(elapsed - defeated_at)
+		_check_wheels()
 	elif is_authority:
 		_host_think(delta)
 	else:
@@ -967,10 +972,15 @@ func _run_over() -> void:
 	if body.dormant or not is_driving() or speed < HURT_SPEED:
 		return
 	var damage := _run_over_damage()
+	var tracker: Node = game.challenges if game else null
 	for player in living_players():
 		if _under_truck(player.global_position, FOOT_MARGIN):
 			player.hurt_by(damage, player.global_position)
 			_throw_aside(player)
+			if tracker:
+				tracker.run_over(player)
+		elif tracker and _under_truck(player.global_position, FOOT_MARGIN + PLAYER_HALF):
+			tracker.run_over(player)  # (brushing it at speed: its contact hit)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy is BossBody or enemy.is_in_group("objective_structures") \
 				or bool(enemy.get("is_mirror")) or not enemy.has_method("take_damage"):
@@ -984,6 +994,26 @@ func _run_over_damage() -> int:
 
 
 ## Throws a player out past the truck's nearer side.
+## Spare Tire: one of our players under a wheel still flying off the wreck.
+## Each player once a fight.
+func _check_wheels() -> void:
+	if game == null or game.challenges == null:
+		return
+	var t := elapsed - defeated_at
+	if t > CrusherWreck.TIME:
+		return
+	var wheels := CrusherWreck.wheel_spots(t, body.global_position, heading, arena(),
+		garage.blocked() if garage != null else Rect2())
+	for player in living_players():
+		if _bonked.has(player):
+			continue
+		for wheel: Array in wheels:
+			if wheel[1] and player.global_position.distance_to(wheel[0]) <= WHEEL_BONK:
+				_bonked[player] = true
+				game.challenges.award(player, "spare_tire")
+				break
+
+
 func _throw_aside(player: Node2D) -> void:
 	var p := _truck_local(player.global_position)
 	var side := 1.0 if p.y >= 0.0 else -1.0

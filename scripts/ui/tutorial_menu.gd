@@ -249,6 +249,12 @@ func _show_slide(index: int) -> void:
 	_picture.custom_minimum_size = STAGE_SIZE
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(_picture)
+	# Paged all the way through: player 1 (who drives the menus) has Read
+	# the Manual.
+	if index == _slides.size() - 1 and _active:
+		var slot := Global.profiles.player_one()
+		if slot >= 0:
+			Global.challenges.unlock(Global.challenges.who_for_slot(slot), "read_the_manual")
 
 
 func _clear_picture() -> void:

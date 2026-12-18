@@ -248,6 +248,32 @@ static func _draw_half(c: CanvasItem, tex: Texture2D, off: Vector2, turn: float,
 ## hopping, bouncing and sliding to a stop.
 static func _draw_throw(c: CanvasItem, tex: Texture2D, t: float, at: Vector2, spot: Vector2, out: Vector2,
 		dist: float, hop: float, spin: float, tumble: float, area: Rect2, blocked: Rect2) -> void:
+	var state := throw_state(t, at, spot, out, dist, hop, area, blocked)
+	var ground: Vector2 = state[0]
+	var height: float = state[1]
+	var u: float = state[2]
+	var hop2 := hop * BOUNCE
+	var total := hop + hop2 + SLIDE
+	# Its shadow, fainter and smaller the higher it is.
+	var sh := clampf(1.0 - height / 60.0, 0.3, 1.0)
+	var size := tex.get_size()
+	c.draw_set_transform(ground + Vector2(2, 3), 0.0, Vector2(1.0, 0.5) * sh)
+	c.draw_circle(Vector2.ZERO, maxf(size.x, size.y) * 0.45, Color(0, 0, 0, 0.25 * sh))
+	c.draw_set_transform(Vector2.ZERO)
+	# It spins, slowing to a stop as it lands, and tumbles while it's up.
+	var angle := spin * total * (1.0 - pow(1.0 - u, 2.0)) * 0.5
+	var flat := clampf((t - hop - hop2) / 0.15, 0.0, 1.0)
+	var squash := lerpf(0.3 + 0.7 * absf(cos(tumble * t)), 1.0, flat)
+	c.draw_set_transform((ground + Vector2(0, -height)).round(), angle, Vector2(squash, 1.0))
+	c.draw_texture(tex, -(size / 2.0).floor())
+	c.draw_set_transform(Vector2.ZERO)
+
+
+## Where something it threw is `t` s after (see _draw_throw):
+## [the spot on the ground under it (from the truck at `at`), its height
+## above the ground, how far through its flight it is (0..1; 1 = lying still)].
+static func throw_state(t: float, at: Vector2, spot: Vector2, out: Vector2, dist: float, hop: float,
+		area: Rect2, blocked: Rect2) -> Array:
 	var from := at + spot
 	# Against a wall (or the garage), it goes off the other way instead.
 	var best_room := -INF
@@ -273,20 +299,23 @@ static func _draw_throw(c: CanvasItem, tex: Texture2D, t: float, at: Vector2, sp
 	elif t < hop + hop2:
 		var b := t - hop
 		height = GRAVITY * 0.5 * b * (hop2 - b)
-	var ground := spot + out * travel
-	# Its shadow, fainter and smaller the higher it is.
-	var sh := clampf(1.0 - height / 60.0, 0.3, 1.0)
-	var size := tex.get_size()
-	c.draw_set_transform(ground + Vector2(2, 3), 0.0, Vector2(1.0, 0.5) * sh)
-	c.draw_circle(Vector2.ZERO, maxf(size.x, size.y) * 0.45, Color(0, 0, 0, 0.25 * sh))
-	c.draw_set_transform(Vector2.ZERO)
-	# It spins, slowing to a stop as it lands, and tumbles while it's up.
-	var angle := spin * total * (1.0 - pow(1.0 - u, 2.0)) * 0.5
-	var flat := clampf((t - hop - hop2) / 0.15, 0.0, 1.0)
-	var squash := lerpf(0.3 + 0.7 * absf(cos(tumble * t)), 1.0, flat)
-	c.draw_set_transform((ground + Vector2(0, -height)).round(), angle, Vector2(squash, 1.0))
-	c.draw_texture(tex, -(size / 2.0).floor())
-	c.draw_set_transform(Vector2.ZERO)
+	return [spot + out * travel, height, u]
+
+
+## The wheels `t` s after it died (the truck at `at`, facing `heading`), in
+## the world: [where on the ground, still moving] for each one that's flown
+## off yet (the Spare Tire challenge).
+static func wheel_spots(t: float, at: Vector2, heading: float, area: Rect2, blocked: Rect2) -> Array:
+	var out := []
+	var since := t - SWAP
+	if since < 0.0:
+		return out
+	for w: Array in WHEELS:
+		var spot: Vector2 = (w[0] as Vector2).rotated(heading)
+		var dir: Vector2 = (w[0] as Vector2).normalized().rotated(heading + float(w[1]))
+		var state := throw_state(since, at, spot, dir, float(w[2]), float(w[3]), area, blocked)
+		out.append([at + (state[0] as Vector2), float(state[2]) < 1.0])
+	return out
 
 
 ## How far from `from` along `dir` before the arena's edge or the garage.

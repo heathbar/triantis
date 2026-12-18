@@ -117,7 +117,12 @@ func _touch_players(delta: float, players: Array[Node]) -> void:
 
 func _hurt(player: Node, amount: int) -> void:
 	damage_dealt[player] = damage_dealt.get(player, 0) + amount
+	var was_up: bool = not player.is_dead()
 	player.take_hit(amount, player.global_position)
+	if was_up and player.is_dead():
+		var tracker := ChallengeTracker.find(self)
+		if tracker:
+			tracker.tide_down(player)
 
 
 func _swallow() -> void:

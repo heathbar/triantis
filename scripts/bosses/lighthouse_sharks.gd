@@ -667,6 +667,9 @@ func on_hit(id: int, amount: int, source: Node) -> void:
 	s.hit_at = lh.elapsed
 	if is_instance_valid(source) and source is Player:
 		source.record_damage(mini(amount, s.hp))
+		# The hit that finishes it (sharks can only be hit mid-leap).
+		if amount >= s.hp and lh.game.challenges:
+			lh.game.challenges.shark_killed(source)
 	if lh.is_authority:
 		hurt(s, amount)
 	else:

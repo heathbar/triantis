@@ -300,6 +300,11 @@ func _dash_clear(side: Vector2) -> bool:
 
 ## Starts or ends a dash (mirrors too): off the enemy layer and through
 ## players and enemies while it lasts, streak drawn from where it started.
+## Dashing aside from a player's aim right now (the Too Slow challenge).
+func is_dodging() -> bool:
+	return _dashing
+
+
 func _set_dashing(on: bool) -> void:
 	if on == _dashing:
 		return

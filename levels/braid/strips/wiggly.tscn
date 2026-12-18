@@ -7,7 +7,7 @@
 
 [node name="Bunkers" type="Node2D" unique_id=782590762]
 script = ExtResource("1_dic47")
-difficulty = 3
+difficulty = 4
 
 [node name="Block1" type="StaticBody2D" parent="." unique_id=70776437]
 texture_repeat = 2

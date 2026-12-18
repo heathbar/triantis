@@ -7,7 +7,8 @@
 
 Legs are everything from the `hip` row down; each leg is sheared so its top
 stays attached and its foot moves `stride` px. Skins without legs hop
-("hop") or swish their hem ("hem").
+("hop"), swish their hem ("hem") or rock side to side ("waddle": the top
+half leans `lean` px one way, then the other, feet planted).
 
 Every picture is padded (PAD_X each side, PAD_TOP on top) so strides and
 bounces never clip; the game centres skins on their opaque pixels, so the
@@ -37,6 +38,23 @@ CONFIG = {
     "adventurer": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
     "army": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
     "biker": {"mode": "legs", "hip": 23, "split": 11, "stride": 1},
+    "chef": {"mode": "legs", "hip": 26, "split": 10, "stride": 1},
+    "lumberjack": {"mode": "legs", "hip": 24, "split": 10, "stride": 1},
+    "beekeeper": {"mode": "legs", "hip": 23, "split": 10, "stride": 1},
+    "diver": {"mode": "legs", "hip": 23, "split": 10, "stride": 1},
+    "hazmat": {"mode": "legs", "hip": 23, "split": 10, "stride": 1},
+    "axolotl": {"mode": "legs", "hip": 20, "split": 10, "stride": 1},
+    "traffic_cone": {"mode": "legs", "hip": 20, "split": 10, "stride": 1},
+    "cardboard_box": {"mode": "legs", "hip": 20, "split": 9, "stride": 1},
+    "tin_robot": {"mode": "legs", "hip": 25, "split": 10, "stride": 1},
+    "penguin": {"mode": "waddle", "lean": 1},
+    "owl": {"mode": "waddle", "lean": 1},
+    "rubber_duck": {"mode": "waddle", "lean": 1},
+    "snowman": {"mode": "waddle", "lean": 1},
+    "firefighter": {"mode": "legs", "hip": 24, "split": 10, "stride": 1},
+    "sensei": {"mode": "legs", "hip": 23, "split": 10, "stride": 1},
+    "warrior": {"mode": "legs", "hip": 24, "split": 10, "stride": 1},
+    "mariachi": {"mode": "legs", "hip": 22, "split": 10, "stride": 1},
 }
 
 
@@ -119,6 +137,14 @@ def frames(name, a):
         bob = -1 if f % 2 == 1 else 0
         if cfg["mode"] == "hop":
             _blit(fr, p, op, zero, bob)
+        elif cfg["mode"] == "waddle":
+            # contact frames lean, passing frames stand straight and bob
+            side = 0 if f % 2 else (1 if f == 0 else -1)
+            top = rows.min()
+            dx = np.zeros(H, int)
+            for y in range(top, bot + 1):
+                dx[y] = int(round(side * cfg.get("lean", 1) * (bot - y) / max(1, bot - top)))
+            _blit(fr, p, op, dx, bob)
         elif cfg["mode"] == "hem":
             n = cfg.get("hem", 4)
             side = 0 if f % 2 else (1 if f == 0 else -1)

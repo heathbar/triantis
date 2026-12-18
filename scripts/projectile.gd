@@ -38,6 +38,14 @@ var overkill := false
 ## their game, does that), and vanishes on leaving `cosmetic_bounds` if set.
 var cosmetic := false
 var cosmetic_bounds := Rect2()
+## Challenges (scripts/challenges/challenge_tracker.gd): which pull of its
+## shooter's trigger fired it (Player.trigger_pulls; every pellet of a
+## shotgun blast shares one; -1 if none), how many times it has bounced off
+## a wall (ModShot Ricochet), and the equipment that fired it ("turret",
+## "drone"; "" for a player's own gun).
+var trigger_pull := -1
+var bounces := 0
+var source_kind := ""
 
 var _age := 0.0
 ## The swept rectangle _find_hit queries with, made once and resized per frame.
@@ -62,8 +70,10 @@ func _physics_process(delta: float) -> void:
 		if cosmetic:
 			queue_free()
 			return
+		HitContext.push(&"shot", self)
 		var left := deal_overkill(enemy, damage, shooter, direction * knockback, global_position,
 			from_equipment)
+		HitContext.pop()
 		if not overkill or left <= 0:
 			queue_free()
 			return

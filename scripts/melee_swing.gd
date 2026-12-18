@@ -213,7 +213,12 @@ func _hit_between(a: float, b: float) -> void:
 		# (A melee hit, for whatever it sets off: Enemy.melee_striker.)
 		var outer: Node = Enemy.melee_striker
 		Enemy.melee_striker = attacker
+		HitContext.push(&"swing", self)
 		BossBody.deal(enemy, amount, attacker, away * knockback, centre)
+		HitContext.pop()
+		var tracker := ChallengeTracker.find(self)
+		if tracker:
+			tracker.swing_hit(attacker, self)
 		hit_enemy.emit(enemy)
 		Enemy.melee_striker = outer
 

@@ -89,6 +89,10 @@ func _tick(delta: float) -> void:
 		var id := enemy.get_instance_id()
 		if not _bashed.has(id):
 			_bashed[id] = BASH_INTERVAL
+			if not enemy is BossBody:
+				var tracker := ChallengeTracker.find(self)
+				if tracker:
+					tracker.shield_shove(owner_player, enemy)
 			BossBody.deal(enemy, int(stats["damage"]), credit(), shove * 6.0, enemy.global_position, true)
 	queue_redraw()
 

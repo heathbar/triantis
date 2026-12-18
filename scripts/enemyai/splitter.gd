@@ -82,8 +82,12 @@ func _on_death(_killer: Node) -> void:
 		return
 	var count := split_count + (2 if is_elite else 0)
 	var start := randf() * TAU
+	var spots := []
+	var kicks := []
 	for i in count:
 		var dir := Vector2.from_angle(start + TAU * i / count)
-		# Deferred: it may be dying in the middle of a physics query.
-		game.spawn_enemy_at.call_deferred(child_scene, global_position + dir * SPLIT_SPREAD,
-			false, dir * SPLIT_KICK)
+		spots.append(global_position + dir * SPLIT_SPREAD)
+		kicks.append(dir * SPLIT_KICK)
+	# Deferred: it may be dying in the middle of a physics query. The pieces
+	# remember it (the Splitsville challenge).
+	game.spawn_pieces.call_deferred(child_scene, spots, kicks, get_instance_id())

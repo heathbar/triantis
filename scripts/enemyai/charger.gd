@@ -178,6 +178,11 @@ func _after_move(_delta: float) -> void:
 			return
 
 
+## Mid-charge (the Matador challenge).
+func is_charging() -> bool:
+	return _phase == Phase.CHARGE
+
+
 func _set_phase(phase: int, seconds: float) -> void:
 	_phase = phase
 	_timer = seconds

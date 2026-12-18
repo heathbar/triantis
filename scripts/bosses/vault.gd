@@ -401,6 +401,9 @@ var _local_done := false
 ## Our players at the keypad: player -> {"code": [buttons], "at": presses
 ## done, "miss": seconds of red left}.
 var _codes := {}
+## Our players who've touched a laser since this station went up (the
+## Safecracker challenge: crack the keypad without touching one).
+var _laser_touched := {}
 ## Our players at the lock: player -> {"pin": pins set, "arc": arc centre,
 ## "needle": angle, "miss": seconds presses are locked out}.
 var _picks := {}
@@ -758,6 +761,7 @@ func _release_players() -> void:
 ## another side than last time (local game), with its standing spot on our
 ## map.
 func _place_station() -> void:
+	_laser_touched.clear()
 	var sides := [0, 1, 2, 3]
 	var ours := _squad_side()
 	if ours >= 0:
@@ -977,6 +981,8 @@ func code_press(player: Node, button: String) -> void:
 		return
 	entry["at"] += 1
 	if entry["at"] >= code.size():
+		if not _laser_touched.has(player) and game.challenges:
+			game.challenges.award(player, "safecracker")
 		_station_done()
 
 
@@ -1533,6 +1539,7 @@ func laser_hurt(touching: Callable) -> void:
 	var hit := false
 	for player in living_players():
 		if touching.call(player.global_position):
+			_laser_touched[player] = true
 			var before: int = player.health
 			player.hurt_by(VaultLasers.DAMAGE, player.global_position)
 			hit = hit or player.health < before

@@ -155,6 +155,9 @@ var health := MAX_HEALTH
 var points := 0
 ## Enemies this player has finished off.
 var kills := 0
+## Times this player has pulled the trigger (a volley: every pellet of one
+## shares it, Projectile.trigger_pull), for challenges.
+var trigger_pulls := 0
 ## Times this player has been knocked out (the scoreboards show it).
 var deaths := 0
 ## Kills towards the next Vampire Fangs heal (see record_kill).
@@ -795,12 +798,17 @@ func is_healing() -> bool:
 
 
 ## Gives back `amount` half hearts (not past max_health) to a player who's up.
-func heal(amount: int = 1) -> void:
+## `healer`: the player who did it (this one, for their own Vampire Fangs),
+## credited for challenges; null if it's nobody of ours.
+func heal(amount: int = 1, healer: Node = null) -> void:
 	if is_dead() or health >= max_health:
 		return
+	var before := health
 	health = mini(health + amount, max_health)
 	health_changed.emit(health)
 	_flash(HEAL_FLASH_COLOR)
+	if healer is Player and game and game.challenges:
+		game.challenges.healed(healer, health - before)
 
 
 ## Keeps the player's whole square inside move_bounds (bosses call this after
@@ -889,6 +897,7 @@ func _shoot(aim: Vector2) -> void:
 		heat = minf(heat + fire_interval / overheat_time, 1.0)
 		overheated = heat >= 0.999  # float sums fall just short of 1
 	gun_sprite.play_shot()
+	trigger_pulls += 1
 	for i in shot_pellets:
 		# Pellets fan out evenly across the spread; a lone shot strays randomly
 		# within it.
@@ -907,6 +916,7 @@ func _shoot(aim: Vector2) -> void:
 		shot.knockback = shot_knockback
 		shot.overkill = shot_overkill
 		shot.shooter = self
+		shot.trigger_pull = trigger_pulls
 		shot.position = muzzle_position(direction)  # before add_child
 		get_parent().add_child(shot)
 		shot_fired.emit(shot)
@@ -1108,7 +1118,7 @@ func record_kill(points_value: int) -> void:
 		_fang_kills += 1
 		if _fang_kills >= Items.fang_kills(fangs):
 			_fang_kills = 0
-			heal(1)
+			heal(1, self)
 
 
 func add_resources(amount: int) -> void:
@@ -1131,9 +1141,16 @@ func receive_gift(amount: int, from: String) -> void:
 	gift_received.emit(amount, from)
 
 
-func spend_resources(amount: int) -> void:
+## `shopping`: spent in the shop (Challenges count it), not the end of a
+## run cashing leftovers in for points.
+func spend_resources(amount: int, shopping := true) -> void:
+	var paid := clampi(amount, 0, resources)
 	resources = maxi(resources - amount, 0)
 	resources_changed.emit(resources)
+	if shopping and paid > 0 and is_inside_tree():
+		var tracker := ChallengeTracker.find(self)
+		if tracker:
+			tracker.spent(self, paid)
 
 
 func get_attribute(id: String) -> int:

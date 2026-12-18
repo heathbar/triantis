@@ -456,6 +456,7 @@ func _start_segment(i: int) -> void:
 		}
 		player.wave_enemy_health = segment_wave.enemy_health_multiplier
 		player.recharge_equipment()
+	challenges.round_started(true)
 	_update_flow()
 	_update_camera(1.0)
 	get_tree().paused = false
@@ -498,12 +499,14 @@ func _start_boss() -> void:
 		}
 		player.wave_enemy_health = segment_wave.enemy_health_multiplier
 		player.recharge_equipment()
+	challenges.round_started(false)
 	var id := segment_wave.boss_id
 	boss = load(BraidTuning.BRAID_BOSSES[id]).new()
 	boss.info = Boss.boss_info(id)
 	boss.setup(self, round_index(), segment_wave)
 	add_child(boss)
 	hud.show_boss(boss)
+	challenges.watch_boss(boss)
 	pause_menu.location = "ACT %d   BOSS" % (act + 1)
 	braid_hud.set_bar_visible(false)
 	braid_hud.show_banner(boss.info["name"].to_upper(), boss.info["summary"], boss.info["color"])
@@ -959,6 +962,7 @@ func _view_edge(side: int) -> float:
 
 func _reach_checkpoint() -> void:
 	state = State.CHECKPOINT
+	challenges.round_ended()
 	# A boss fight's kill points and time, before the boss goes.
 	var boss_points := 0
 	var boss_note := ""
@@ -997,6 +1001,7 @@ func _reach_checkpoint() -> void:
 		state = State.VICTORY
 		if acts == BraidTuning.ACTS and _debug.is_empty():
 			Global.mark_campaign_cleared()
+		challenges.game_won(acts == BraidTuning.ACTS and _debug.is_empty())
 		var won := "All %d acts crossed" % acts if acts > 1 else "All %d chapters crossed" % level.segment_count()
 		var final_summary := _show_final_summary("VICTORY!", Color(1, 0.85, 0.3),
 			"%s  (seed %d)%s" % [won, run_seed, _modifiers_note()], bonus, _end_prompt("{A}"))
@@ -1307,6 +1312,8 @@ func _leave() -> void:
 func _on_favour(plate: Node2D, caller: Node2D) -> void:
 	if state != State.RUNNING:
 		return
+	if challenges:
+		challenges.airstrike_called(caller, plate.crush_rect())
 	if link:
 		link.send_favour(plate, caller.player_index)
 	else:

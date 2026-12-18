@@ -90,7 +90,7 @@ func _physics_process(delta: float) -> void:
 			_rings.append([player.global_position, fraction])
 		if who and _progress.get(player, 0.0) >= HOLD:
 			_progress.erase(player)
-			game.revive_player(player, who.display_name())
+			game.revive_player(player, who.display_name(), who)
 	# Other squads'.
 	var link: Node = game.get("link")
 	if link and link.has_method("remote_player_keys"):
@@ -108,6 +108,9 @@ func _physics_process(delta: float) -> void:
 				_remote_progress.erase(key)
 				_asked[key] = _clock
 				Squads.send_mode_message(key >> 4, ["revive", key & 15, who.display_name()])
+				var tracker := ChallengeTracker.find(self)
+				if tracker:
+					tracker.revived_remote(who, key >> 4)
 		_send_timer -= delta
 		if _send_timer <= 0.0:
 			_send_timer = SEND_INTERVAL

@@ -470,6 +470,7 @@ func _copy(shot: Node, player: Node, tint: Color) -> Node:
 	s.knockback = shot.knockback
 	s.overkill = shot.overkill
 	s.shooter = player
+	s.trigger_pull = shot.trigger_pull
 	s.fx = self
 	s.tint = tint
 	s.position = shot.global_position
@@ -975,6 +976,8 @@ func _filter_hit(_amount: int, _at: Vector2, player: Node) -> bool:
 	var s: Dictionary = _st[player]
 	if _time - s["swing_at"] > st["window"]:
 		return false
+	if game.challenges:
+		game.challenges.riposte_block(player)
 	Visuals.ring(game, player.global_position, RIPOSTE_REACH, Color(1, 1, 1))
 	if st["counter"] > 0.0:
 		var best: Node2D = null
@@ -1025,7 +1028,7 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 		var st: Dictionary = ev["recycler"]
 		s["kills"] += 1
 		if s["kills"] % int(st["kills"]) == 0:
-			killer.heal(HEAL_AMOUNT)
+			killer.heal(HEAL_AMOUNT, killer)
 			Visuals.ring(game, killer.global_position, 12.0, TINTS["recycler"])
 			if st.has("guard"):
 				killer.extend_invulnerability(st["guard"])
@@ -1132,8 +1135,8 @@ func poison(enemy: Node, dps: float, secs: float, spread: float, source: Node, h
 
 
 ## Toxin III: half a heart to the player in our squad nearest `at` (at most
-## once a second for each).
-func heal_nearest(at: Vector2) -> void:
+## once a second for each). `healer`: whose Toxin it was (challenges).
+func heal_nearest(at: Vector2, healer: Node = null) -> void:
 	var best: Node2D = null
 	var best_d := INF
 	for p: Node2D in game.all_players:
@@ -1143,7 +1146,7 @@ func heal_nearest(at: Vector2) -> void:
 			best = p
 	if best and _time >= _healed.get(best, -INF):
 		_healed[best] = _time + HEAL_COOLDOWN
-		best.heal(HEAL_AMOUNT)
+		best.heal(HEAL_AMOUNT, healer)
 		Visuals.ring(game, best.global_position, 12.0, TINTS["heal"])
 
 
@@ -1221,6 +1224,8 @@ func ally_along(shot: Node, from: Vector2, to: Vector2) -> void:
 				if _revive_hits[p] >= int(ev["stim"]["revive_hits"]) and not get_tree().get_nodes_in_group("players").is_empty():
 					_revive_hits.erase(p)
 					p.revive()
+					if game.challenges:
+						game.challenges.revived(p, shooter)
 					Visuals.ring(game, p.global_position, 18.0, TINTS["heal"])
 			continue
 		if shot.heal and _time >= _healed.get(p, -INF):
@@ -1229,7 +1234,9 @@ func ally_along(shot: Node, from: Vector2, to: Vector2) -> void:
 				if ev.has("heal") and ev["heal"].get("shield", false):
 					_shields[p] = true
 			else:
-				p.heal(HEAL_AMOUNT)
+				p.heal(HEAL_AMOUNT, shooter)
+				if game.challenges:
+					game.challenges.award(shooter, "friendly_fire")
 			Visuals.ring(game, p.global_position, 12.0, TINTS["heal"])
 		if shot.stim and ev.has("stim") and not shot.allies_passed.has(p):
 			shot.allies_passed[p] = true
@@ -1244,6 +1251,8 @@ func ally_along(shot: Node, from: Vector2, to: Vector2) -> void:
 				if _time >= _healed.get(tag, -INF):
 					_healed[tag] = _time + HEAL_COOLDOWN
 					game.link.send_heal(key >> 4, key & 15, HEAL_AMOUNT)
+					if game.challenges:
+						game.challenges.award(shooter, "friendly_fire")
 					Visuals.ring(game, proxy.position, 12.0, TINTS["heal"])
 
 
@@ -1379,7 +1388,7 @@ class Dot extends Node2D:
 				if e != get_parent() and not e is BossBody and e.global_position.distance_to(at) <= spread:
 					fx.poison(e, dps, maxf(left, 2.0), spread, src, heals, kind, explode)
 		if heals:
-			fx.heal_nearest(at)
+			fx.heal_nearest(at, src)
 		if explode > 0.0:
 			fx.call_deferred("_area", at, explode, maxi(roundi(dps * 3.0), 1), src)
 			Visuals.blast(fx.game, at, explode)

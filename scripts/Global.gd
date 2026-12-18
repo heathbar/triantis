@@ -60,6 +60,7 @@ const SFX_BUS := &"SFX"
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const DummySquad := preload("res://scripts/net/dummy_squad.gd")
 const ProfileService := preload("res://scripts/profiles/profile_service.gd")
+const ChallengeService := preload("res://scripts/challenges/challenge_service.gd")
 
 ## Device id used for the keyboard player (joypad ids are always >= 0).
 const KEYBOARD := -1
@@ -122,6 +123,9 @@ var last_lineup: Array[Dictionary] = []
 ## Player profiles and who's signed in on which controller
 ## (scripts/profiles/profile_service.gd).
 var profiles: ProfileService
+## The challenges each profile has earned, and their popup
+## (scripts/challenges/challenge_service.gd).
+var challenges: ChallengeService
 
 
 ## What score screens call a player: their name, or "P1".."P4" without one.
@@ -175,6 +179,9 @@ func _ready() -> void:
 	profiles = ProfileService.new()
 	profiles.name = "Profiles"
 	add_child(profiles)
+	challenges = ChallengeService.new()
+	challenges.name = "Challenges"
+	add_child(challenges)
 	_apply_base_resolution()
 	_setup_controller_ui_input()
 	# Held D-pad / stick up and down repeat in focus-navigated menus.

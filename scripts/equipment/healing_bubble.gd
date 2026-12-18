@@ -83,7 +83,8 @@ func _tick(delta: float) -> void:
 			_stop_healing(player)
 			if not _revived.has(player) and player.game and player.game.can_revive(player):
 				_revived[player] = true
-				player.game.revive_player(player, _reviver_name())  # with 1 heart
+				player.game.revive_player(player, _reviver_name(),
+					null if ghost else credit())  # with 1 heart
 			continue
 		if not inside or player.is_dead() or player.health >= player.max_health:
 			_stop_healing(player)
@@ -92,7 +93,7 @@ func _tick(delta: float) -> void:
 		player.set_healing(self, true)
 		if _inside[player] >= stats["heal_time"]:
 			_inside[player] = 0.0
-			player.heal(1)
+			player.heal(1, null if ghost else credit())
 			if player.health >= player.max_health:
 				_stop_healing(player)
 	queue_redraw()

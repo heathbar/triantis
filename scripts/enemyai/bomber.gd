@@ -173,6 +173,8 @@ func _explode(center: Vector2, killer: Node, spare: Node = null) -> void:
 func _blast(center: Vector2, killer: Node, spare: Node) -> void:
 	Global.play_sfx(BLAST_SOUND, BLAST_VOLUME)
 	var enemy_damage := maxi(roundi(enemy_blast_damage * health_scale), 1)
+	# (For challenges: what the blast kills, it killed. Chain Reaction.)
+	HitContext.push(&"blast", self)
 	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
 		if enemy == self or (enemy is Enemy and enemy.is_mirror) or not enemy.has_method("take_damage") \
 				or enemy.is_dead():
@@ -183,6 +185,7 @@ func _blast(center: Vector2, killer: Node, spare: Node) -> void:
 			if away == Vector2.ZERO:
 				away = Vector2.RIGHT.rotated(randf() * TAU)
 			enemy.take_damage(enemy_damage, killer, away * BLAST_KNOCKBACK)
+	HitContext.pop()
 	for player: Node2D in get_tree().get_nodes_in_group("players"):
 		if player == spare:
 			continue

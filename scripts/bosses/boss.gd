@@ -399,6 +399,8 @@ func on_body_hit(body: Node, amount: int, source: Node, at: Vector2, from_equipm
 	_pending[body.part] = _pending.get(body.part, 0.0) + dmg
 	if is_instance_valid(source) and source in game.all_players:
 		record_hit(body, dmg, source)
+		if game.challenges:
+			game.challenges.boss_hit(source, Enemy.melee_striker == source)
 	if is_instance_valid(source) and source is Player:
 		source.record_damage(dmg)
 
