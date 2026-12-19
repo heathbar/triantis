@@ -54,8 +54,8 @@ not changed.
 | `bricks_hd.py` | `block-1a..f`: 24px wet cobble wall tiles. |
 | `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`. |
 | `decals_hd.py` | `decal-1..5`. |
-| `upgrade.py` | `photo_upgrade()` (props, window) and `actor_upgrade()` (enemies, boss; alpha always kept). Base dirt is sand-coloured silt. |
-| `harmonize.py` | Per-file recipes for the user's art: props, window, enemies tuned per creature, the Lighthouse. |
+| `upgrade.py` | `photo_upgrade()` (props, fence) and `actor_upgrade()` (enemies, boss; alpha always kept). Base dirt is sand-coloured silt. |
+| `harmonize.py` | Per-file recipes for the user's art: props, fence, enemies tuned per creature, the Lighthouse. |
 | `mock.py`, `shop_mock.py`, `sheet.py`, `view.py` | Preview tools. `mock.py` picks one look per enemy kind (several ocean enemies are single images); `shop_mock.py out.png before.png` also draws the old shop. |
 | `godot_checks/` | Headless checks: grade parity, enemy shadows, decals. |
 
@@ -121,7 +121,7 @@ entries still match their Python.
   - `store-sign-1`: dark, weathered driftwood planks (new: the ocean used
     the shared `assets/misc/store-sign.png`). Kept dark so the white SHOP
     lettering reads.
-  - `window-1`: the user's 192x32 coral and kelp strip, through
+  - `fence-1`: the user's 192x32 coral and kelp strip, through
     `photo_upgrade()`; still see-through
 - **Decals 1-5** (same roles as the junkyard's), under the water's veil
   (`water.py`) so they melt into the floor:
@@ -207,7 +207,7 @@ Headless, in a scratch copy of the project with its own user folder:
 
 The look was judged from mock-ups in `pixel-art/ocean/previews/`
 (`cmp_*.png` strips before/after, `ground_cmp.png`, `shop_cmp.png`,
-`boss_mock.png`, `enemies_props_cmp.png`, `window_cmp.png`,
+`boss_mock.png`, `enemies_props_cmp.png`, `fence_cmp.png`,
 `hd_decals.png`, `hd_bricks*.png`, `smear_fix_cmp.png`) and the renders
 above, not from playing.
 

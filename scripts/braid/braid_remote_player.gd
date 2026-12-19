@@ -1,7 +1,7 @@
 extends "res://scripts/net/remote_player.gd"
 ## Another squad's player in a Braid game (scripts/braid/braid_link.gd moves
 ## it). Unlike the arena's version it's shown wherever it is (all squads share
-## one world: we see them through windows and in junctions), and our enemies
+## one world: we see them through fences and in junctions), and our enemies
 ## only chase it inside a junction room (`chase_rects`): elsewhere each squad's
 ## enemies are after that squad alone. A team-mate (a player of another game
 ## in our lane squad) is chased everywhere: our lane's enemies are theirs too.

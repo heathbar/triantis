@@ -3,7 +3,7 @@ extends Enemy
 ## CHARGE_RANGE it stops and winds up (it flashes, and a lane shows where
 ## it's headed), then dashes in a straight line at charge_speed for
 ## CHARGE_DISTANCE, overshooting. Its aim locks just before it goes, so
-## sidestep late. Running into a Barricade ends the charge and stuns it.
+## sidestep late. Running into something solid (a Siege gate, a structure) ends the charge and stuns it.
 ## Drawn as a horned ram (the meadow's, the default; dark-outlined so it
 ## stands out on the grass): trotting through its
 ## walk frames (charger-1a..d), head down and shaking side to side while it
@@ -31,7 +31,7 @@ const AIM_LOCK := 0.25
 const CHARGE_DISTANCE := 220.0
 ## Standing still after a charge.
 const RECOVER_TIME := 0.9
-## Standing still after hitting a barricade mid-charge.
+## Standing still after hitting something solid mid-charge.
 const STUN_TIME := 2.0
 ## Walking time before it can charge again.
 const CHARGE_COOLDOWN := 1.5

@@ -17,14 +17,16 @@ const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const NameKeyboard := preload("res://scripts/ui/name_keyboard.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
+const StoneInsetStyle := preload("res://scripts/ui/stone_inset_style.gd")
 const ProfileService := preload("res://scripts/profiles/profile_service.gd")
 const MENU_THEME := preload("res://data/ui/menu_theme.tres")
 
 const ACCENT := Color(1, 0.86, 0.5)
 const MAX_ROWS := 8
 const ROW_SIZE := Vector2(1000, 84)
-const ROW_COLOR := Color(0.13, 0.14, 0.14, 0.92)
-const ROW_BORDER := Color(0.06, 0.06, 0.06)
+## Rows are shallow cuts in the stone (StoneInsetStyle); the cursor's is
+## filled with the accent and ringed in white.
+const ROW_FILL := Color(0, 0, 0, 0.3)
 const MUTED := Color(1, 1, 1, 0.6)
 const NOTE_COLOR := Color(1, 0.45, 0.4)
 
@@ -62,7 +64,8 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", StonePanelStyle.make(70))
+	# Floats over the dimmed settings page (which shows round it).
+	panel.add_theme_stylebox_override("panel", StonePanelStyle.floating(70))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(panel)
 	var box := VBoxContainer.new()
@@ -74,10 +77,8 @@ func _ready() -> void:
 	_sub = _label(box, 40, MUTED)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for i in MAX_ROWS:
-		var style := StyleBoxFlat.new()
-		style.bg_color = ROW_COLOR
-		style.set_border_width_all(5)
-		style.set_corner_radius_all(12)
+		var style := StoneInsetStyle.make(0, 0) as StoneInsetStyle
+		style.fill = ROW_FILL
 		var row := PanelContainer.new()
 		row.custom_minimum_size = ROW_SIZE
 		row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -264,8 +265,8 @@ func _refresh() -> void:
 			continue
 		var selected := index == _cursor
 		row["label"].text = _choices[index]["text"]
-		row["style"].bg_color = ROW_COLOR.lerp(ACCENT.darkened(0.35), 0.75) if selected else ROW_COLOR
-		row["style"].border_color = Color.WHITE if selected else ROW_BORDER
+		row["style"].fill = Color(ACCENT.darkened(0.35), 0.6) if selected else ROW_FILL
+		row["style"].rim_color = Color.WHITE if selected else Color(1, 1, 1, 0)
 	_keyboard.visible = renaming
 	_note.visible = _note.text != ""
 	var hint := "{A} choose     {B} back"

@@ -39,10 +39,13 @@ const HOOVER_WINDOW := 1.0
 const TRICK_SHOT_BOUNCES := 3
 const TURRET_KILLS := 25
 const SHIELD_SHOVES := 25
-const PEEKABOO_LOST := 10
+const CROWD_SURFER_HITS := 12
 const LULLABY_ASLEEP := 5
 const DONT_LET_GO_KILLS := 100
-const STRIKE_HITS := 10
+## Flashover: enemies one Afterburner vent caught, killed by its Tank
+## within the window.
+const FLASHOVER_KILLS := 8
+const FLASHOVER_WINDOW := 4.0
 const RIPOSTE_BLOCKS := 10
 const DEFUSED_BOMBERS := 5
 const CHAIN_BOMBERS := 3
@@ -138,8 +141,9 @@ func _new_state(player: Node) -> Dictionary:
 		"turret_kills": 0, "shoved": {}, "ripostes": 0, "revives": 0,
 		# This run.
 		"melee_bombers": 0, "streak": 0, "sharks": 0,
-		# Short-lived: trigger pull / swing / strike -> kills or hits so far.
-		"pulls": {}, "swings": {}, "swing_hits": {}, "strikes": {},
+		# Short-lived: trigger pull / swing / strike -> kills so far; recent
+		# Afterburner vents {"at", "ids" (caught, not yet killed), "kills"}.
+		"pulls": {}, "swings": {}, "strikes": {}, "vents": [],
 		# _clock times of recent pickups and elite kills.
 		"pickups": [], "elites": [],
 		# Kills already added to Pest Control; spent since the round started
@@ -194,8 +198,8 @@ func round_started(untouchable: bool) -> void:
 		s["streak"] = 0
 		s["pulls"] = {}
 		s["swings"] = {}
-		s["swing_hits"] = {}
 		s["strikes"] = {}
+		s["vents"] = []
 		s["pickups"] = []
 		s["elites"] = []
 		s["shop_spent"] = 0
@@ -273,7 +277,6 @@ func _physics_process(delta: float) -> void:
 ## enemies.
 func _check_lasting() -> void:
 	var asleep := -1
-	var lost := -1
 	var drones := {}
 	for deployable in get_tree().get_nodes_in_group(&"deployables"):
 		if deployable.get("kind") == "drone" and not deployable.ghost \
@@ -304,11 +307,6 @@ func _check_lasting() -> void:
 				asleep = _count_enemies(func(e: Node) -> bool: return e.is_asleep())
 			if asleep >= LULLABY_ASLEEP:
 				_award(player, "lullaby")
-		if player.class_id == "scout" and player.is_in_group(&"cloaked"):
-			if lost < 0:
-				lost = _count_enemies(func(e: Node) -> bool: return e.lost_track)
-			if lost >= PEEKABOO_LOST:
-				_award(player, "peekaboo")
 
 
 func _count_enemies(test: Callable) -> int:
@@ -342,6 +340,7 @@ func enemy_killed(killer: Node, enemy: Node) -> void:
 	var dealer := HitContext.by()
 	var melee: bool = Enemy.melee_striker == killer and kind != &"blast"
 	var type := _type_of(enemy)
+	_vent_kill(killer, s, enemy)
 
 	# One shot (a trigger pull: every pellet of it) / one swing.
 	if kind == &"shot" and dealer != null and not dealer.from_equipment:
@@ -433,14 +432,41 @@ static func _type_of(enemy: Node) -> String:
 
 # --- Things reported from where they happen ---------------------------------------
 
-## `player`'s swing `swing` hit an enemy (MeleeSwing). Strike!: a Tank's
-## Juggernaut charge carries its swing through the crowd.
-func swing_hit(player: Node, swing: Node) -> void:
-	if not _tracked(player) or player.class_id != "tank" \
-			or not player.class_mod_picks.has("juggernaut"):
+## One of `player`'s Arcane Orbs popped, having hit `hits` enemies on its
+## way (ModShot). Crowd Surfer: a Mage's orb through a crowd.
+func orb_finished(player: Node, hits: int) -> void:
+	if is_instance_valid(player) and _tracked(player) and player.class_id == "mage" \
+			and hits >= CROWD_SURFER_HITS:
+		_award(player, "crowd_surfer")
+
+
+## `player`'s Afterburner vented (class_mod_fx.gd), catching `enemies`
+## (before its hit lands). Flashover counts their deaths (_vent_kill).
+func vented(player: Node, enemies: Array) -> void:
+	if not _tracked(player) or player.class_id != "tank" or enemies.is_empty():
 		return
-	if _count_up(_st[player]["swing_hits"], swing.get_instance_id()) >= STRIKE_HITS:
-		_award(player, "strike")
+	var ids := {}
+	for e: Node in enemies:
+		ids[e.get_instance_id()] = true
+	var vents: Array = _st[player]["vents"]
+	vents.append({"at": _clock, "ids": ids, "kills": 0})
+	while vents.size() > 4:
+		vents.pop_front()
+
+
+## Flashover: `killer` killed `enemy`, which one of their vents caught
+## within FLASHOVER_WINDOW s (by anything: the vent, the fire it set, a
+## swing...).
+func _vent_kill(killer: Node, s: Dictionary, enemy: Node) -> void:
+	var id := enemy.get_instance_id()
+	for v: Dictionary in s["vents"]:
+		if _clock - float(v["at"]) > FLASHOVER_WINDOW or not v["ids"].has(id):
+			continue
+		v["ids"].erase(id)
+		v["kills"] = int(v["kills"]) + 1
+		if int(v["kills"]) >= FLASHOVER_KILLS:
+			_award(killer, "flashover")
+		return
 
 
 ## `collector` (one of ours) picked up a resource.

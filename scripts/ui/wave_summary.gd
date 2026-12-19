@@ -340,7 +340,7 @@ func _build_frame(title: String, title_color: Color, subtitle: String, separatio
 
 	# The whole screen sits in a dark stone box (the menus' board).
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", StonePanelStyle.make(BOX_MARGIN))
+	box.add_theme_stylebox_override("panel", StonePanelStyle.floating(BOX_MARGIN))
 	center.add_child(box)
 
 	var vbox := VBoxContainer.new()

@@ -1,7 +1,7 @@
 extends Node2D
 ## One moving picture in the tutorial (scripts/ui/tutorial_menu.gd): a tiny
 ## scripted scene in world pixels, drawn with the game's own art (player
-## skins and guns, meadow enemies, walls, windows, turrets, explosions) and
+## skins and guns, meadow enemies, walls, fences, turrets, explosions) and
 ## shown through a SubViewport scaled up like the game's pixel-art view.
 ##
 ## `kind` picks the scene (set it before adding the node). Nothing here
@@ -26,7 +26,7 @@ const SIZE := Vector2i(350, 143)
 
 const GRASS := preload("res://assets/meadow/environment/background-1.png")
 const WALL := preload("res://assets/meadow/environment/wall-1a.png")
-const WINDOW := preload("res://assets/meadow/environment/window-1.png")
+const FENCE := preload("res://assets/meadow/environment/fence-1.png")
 const CROWN := preload("res://assets/ui/elite_crown.png")
 const WRENCH := preload("res://assets/ui/wrench_32x32.png")
 const TurretArt := preload("res://scripts/equipment/turret_art.gd")
@@ -54,12 +54,12 @@ const OTHER_SQUAD_SHOT := Color(0.75, 0.9, 1.0)
 const TEXT := Color(1, 1, 1)
 const OUTLINE := Color(0, 0, 0, 0.85)
 ## The lanes scenes: walls along the top and bottom, and a wall between two
-## lanes with a window (and, in "windows", a gun port).
+## lanes with a fence (and, in "fences", a gun port).
 const TOP_WALL := Rect2(0, 0, 350, 12)
 const BOTTOM_WALL := Rect2(0, 131, 350, 12)
 const MID_WALL := Rect2(0, 60, 350, 26)
-const WINDOW_X := 150.0
-const WINDOW_TILES := 2
+const FENCE_X := 150.0
+const FENCE_TILES := 2
 const PORT_X := 290.0
 ## Inside of the top lane and the bottom lane.
 const TOP_LANE := Rect2(0, 12, 350, 48)
@@ -69,7 +69,7 @@ const LOOPS := {
 	"revive": 6.5,
 	"equipment": 8.0,
 	"airstrike": 8.5,
-	"windows": 9.0,
+	"fences": 9.0,
 	"tide": 11.0,
 }
 
@@ -103,7 +103,7 @@ var _turret_age := -1.0
 var _turret_pos := Vector2.ZERO
 var _turret_aim := 0.0
 var _turret_clock := 0.0
-## Windows scene: the mounted gun's aim.
+## Fences scene: the mounted gun's aim.
 var _mount_aim := PI / 2.0
 var _mount_flash := 0.0
 ## Which barrel fired last (-1 or 1): they take turns.
@@ -151,8 +151,8 @@ func _setup() -> void:
 			_down(_players[1], true)
 		"tide":
 			_add_player("soldier", 0, Vector2(70, 40))
-			_add_player("scout", 5, Vector2(40, 100))
-		"windows":
+			_add_player("mage", 5, Vector2(40, 100))
+		"fences":
 			_add_player("sniper", 6, Vector2(178, 46))
 			_add_player("engineer", 3, Vector2(250, 30))
 			_add_player("duelist", 7, Vector2(60, 110))
@@ -176,7 +176,7 @@ func _process(delta: float) -> void:
 		"equipment": _step_equipment(delta)
 		"revive": _step_revive(delta)
 		"tide": _step_tide(delta)
-		"windows": _step_windows(delta)
+		"fences": _step_fences(delta)
 		"airstrike": _step_airstrike(delta)
 	_step_shots(delta)
 	_step_dots(delta)
@@ -295,13 +295,13 @@ func _step_revive(_delta: float) -> void:
 
 
 ## The tide rolls in from the left; the squad keeps ahead of it, fighting.
-## The Scout stops too long and gets burned.
+## The Mage stops too long and gets burned.
 func _step_tide(delta: float) -> void:
 	var front := _tide_front()
 	var lead := _players[0]
 	var lagger := _players[1]
 	lead["node"].position = Vector2(front + 75.0, 40 + 8.0 * sin(_t)).round()
-	# The Scout keeps up, then stands and fights while the tide catches up.
+	# The Mage keeps up, then stands and fights while the tide catches up.
 	var lag_x := front + 45.0
 	if _t > 4.0 and _t < 7.0:
 		lag_x = front + 45.0 - (_t - 4.0) * 16.0
@@ -329,9 +329,9 @@ func _step_tide(delta: float) -> void:
 	_fight(lagger, delta, false)
 
 
-## Two lanes: our Sniper shoots through the window and our Engineer mans
+## Two lanes: our Sniper shoots through the fence and our Engineer mans
 ## the gun port's turret, both helping the other squad's Duelist below.
-func _step_windows(delta: float) -> void:
+func _step_fences(delta: float) -> void:
 	var sniper := _players[0]
 	var gunner := _players[1]
 	var other := _players[2]
@@ -352,7 +352,7 @@ func _step_windows(delta: float) -> void:
 	for e in _enemies:
 		e["goal"] = other["node"].position
 	_step_enemies(delta)
-	# Our Sniper aims down through the glass.
+	# Our Sniper aims down through the fence.
 	_fight(sniper, delta, false, 0.45, SHOT_COLOR, Rect2(100, BOTTOM_LANE.position.y, 170, BOTTOM_LANE.size.y))
 	_fight(other, delta, false, 0.35, OTHER_SQUAD_SHOT)
 	# The mounted gun swings across the lane below.
@@ -373,7 +373,7 @@ func _step_windows(delta: float) -> void:
 
 
 ## An airstrike pad: the Tank stands on it, holds X, and bombs carpet the
-## lane across the window; then the pad recharges.
+## lane across the fence; then the pad recharges.
 func _step_airstrike(delta: float) -> void:
 	var p := _players[0]
 	var pad := _pad_position()
@@ -445,7 +445,7 @@ func _down(p: Dictionary, down: bool) -> void:
 
 
 func _muzzle(p: Dictionary) -> Vector2:
-	return p["node"].position + PlayerGun.SHOULDER + Vector2.from_angle(p["aim"]) * 17.0
+	return p["node"].position + p["gun"].muzzle(Vector2.from_angle(p["aim"]))
 
 
 func _spawn_enemy(at: Vector2, enemy_kind: String, hp: int, speed: float, bounds := Rect2()) -> void:
@@ -536,19 +536,19 @@ func _step_shots(delta: float) -> void:
 	_enemies = _enemies.filter(func(e): return e["hp"] > 0)
 
 
-## Shots stop at walls in the lanes scenes, but fly through the window and
+## Shots stop at walls in the lanes scenes, but fly through the fence and
 ## the gun port.
 func _in_solid_wall(at: Vector2) -> bool:
-	if not (kind in ["windows", "airstrike", "tide"]):
+	if not (kind in ["fences", "airstrike", "tide"]):
 		return false
 	if TOP_WALL.has_point(at) or BOTTOM_WALL.has_point(at):
 		return true
 	if kind == "tide" or not MID_WALL.has_point(at):
 		return false
-	var window_end := WINDOW_X + WINDOW.get_width() * WINDOW_TILES
-	if at.x >= WINDOW_X and at.x <= window_end:
+	var fence_end := FENCE_X + FENCE.get_width() * FENCE_TILES
+	if at.x >= FENCE_X and at.x <= fence_end:
 		return false
-	return kind != "windows" or absf(at.x - PORT_X) > 14.0
+	return kind != "fences" or absf(at.x - PORT_X) > 14.0
 
 
 func _hurt(e: Dictionary, amount: int) -> void:
@@ -598,14 +598,14 @@ func _tide_front() -> float:
 
 
 func _pad_position() -> Vector2:
-	return Vector2(WINDOW_X - 18.0, MID_WALL.position.y - 16.0)
+	return Vector2(FENCE_X - 18.0, MID_WALL.position.y - 16.0)
 
 
 # --- Drawing ----------------------------------------------------------------------
 
 func _draw() -> void:
 	draw_texture_rect_region(GRASS, Rect2(Vector2.ZERO, SIZE), Rect2(Vector2(300, 200), SIZE))
-	if kind in ["windows", "airstrike", "tide"]:
+	if kind in ["fences", "airstrike", "tide"]:
 		_draw_lanes()
 	if kind == "airstrike":
 		_draw_pad()
@@ -632,7 +632,7 @@ func _draw_over() -> void:
 	var c := _over
 	if kind == "tide":
 		_draw_tide(c)
-	if kind == "windows":
+	if kind == "fences":
 		_draw_mount(c)
 	for b in _bombs:
 		if b["age"] >= 0.0:
@@ -669,7 +669,7 @@ func _draw_over() -> void:
 				if _t >= hold_from:
 					BraidPrompt.draw_ring(c, downed["node"].position, Revives.RING_RADIUS,
 						clampf((_t - hold_from) / Revives.HOLD, 0.0, 1.0), Revives.RING_COLOR)
-		"windows":
+		"fences":
 			if _t > 0.4 and _t < 1.5:
 				BraidPrompt.draw_button(c, Vector2(PORT_X, MID_WALL.position.y - 38), false)
 		"airstrike":
@@ -702,12 +702,12 @@ func _draw_lanes() -> void:
 	draw_rect(MID_WALL, Color(0.13, 0.16, 0.1))
 	_draw_wall(Rect2(MID_WALL.position, Vector2(MID_WALL.size.x, 16)))
 	_draw_wall(Rect2(MID_WALL.position + Vector2(0, MID_WALL.size.y - 16), Vector2(MID_WALL.size.x, 16)))
-	# The window: glass you can see and shoot through, but not walk through.
-	var glass := Rect2(WINDOW_X, MID_WALL.position.y, WINDOW.get_width() * WINDOW_TILES, MID_WALL.size.y)
-	draw_texture_rect_region(GRASS, glass, Rect2(Vector2(300, 260), glass.size))
-	for i in WINDOW_TILES:
-		draw_texture_rect(WINDOW, Rect2(Vector2(WINDOW_X + i * WINDOW.get_width(), MID_WALL.position.y),
-			Vector2(WINDOW.get_width(), MID_WALL.size.y)), false)
+	# The fence: you can see and shoot through it, but not walk through it.
+	var pane := Rect2(FENCE_X, MID_WALL.position.y, FENCE.get_width() * FENCE_TILES, MID_WALL.size.y)
+	draw_texture_rect_region(GRASS, pane, Rect2(Vector2(300, 260), pane.size))
+	for i in FENCE_TILES:
+		draw_texture_rect(FENCE, Rect2(Vector2(FENCE_X + i * FENCE.get_width(), MID_WALL.position.y),
+			Vector2(FENCE.get_width(), MID_WALL.size.y)), false)
 
 
 func _draw_wall(rect: Rect2) -> void:

@@ -27,8 +27,8 @@ const MAGNET_RADIUS := 36.0
 ## always catches even a fast player running away.
 const MAGNET_START_SPEED := 40.0
 const MAGNET_ACCEL := 500.0
-## Physics layers the magnet can't pull through (Braid walls and window
-## glass); 0 pulls through anything.
+## Physics layers the magnet can't pull through (Braid walls and
+## fences); 0 pulls through anything.
 var blocked_by := 0
 ## Shared pickups: the link that settles who gets it (braid_link.gd), else null.
 var share: Node

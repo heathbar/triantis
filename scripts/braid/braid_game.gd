@@ -29,7 +29,7 @@ extends GameBase
 ## out drops and shows the end-of-run summary). Differences:
 ##   - enemies walk around walls by a flow field (BraidLevel.grid, via the
 ##     enemies' `steering`), and shots stop at walls
-##     (scripts/braid/braid_shot_walls.gd) but not window glass,
+##     (scripts/braid/braid_shot_walls.gd) but not fences,
 ##   - segment n borrows the enemy mix of standard-run wave
 ##     BraidTuning.SEGMENT_WAVES[n], stretched to the segment's length and
 ##     scaled by our own player count; they come out of spawn vents in our
@@ -41,9 +41,9 @@ extends GameBase
 ## tide's clock (sent like the arena's wave clock), ends each segment for
 ## everyone, and starts the next once every squad has left the shop. Squads
 ## swap lanes at junctions (each game seals the junction exits its own squad
-## mustn't take: BraidLevel.add_seals), see each other through windows (the
+## mustn't take: BraidLevel.add_seals), see each other through fences (the
 ## camera zooms out there and in junctions), can call an airstrike on the
-## neighbouring lane from a pad by a window, and can man turrets in gun ports
+## neighbouring lane from a pad by a fence, and can man turrets in gun ports
 ## that fire into it. scripts/braid/braid_link.gd shows
 ## the other squads and settles hits and kills. A squad that's wiped out sits
 ## out the rest of the segment watching another squad (its enemies stay),
@@ -123,7 +123,7 @@ const SPAWN_JITTER := 4.0
 ## A group comes out spread this far apart (px, roughly; see _group_spots).
 const SPAWN_SPACING := 24.0
 ## What enemies' bodies can't pass (_confine keeps their middles out of it).
-const BODY_BLOCKERS := BraidTuning.WALL_LAYER | BraidTuning.WINDOW_LAYER
+const BODY_BLOCKERS := BraidTuning.WALL_LAYER | BraidTuning.FENCE_LAYER
 ## A stuck enemy that gets stuck this many times in a row (see _steer) also
 ## edges sideways, this much (1 = as much as forward).
 const UNSTICK_SIDESTEP_AFTER := 3
@@ -298,7 +298,7 @@ func is_wave_running() -> bool:
 ## Players can't walk further apart than this (character_body.gd): what the
 ## camera shows right now, less BraidTuning.SCREEN_MARGIN at each edge (and a
 ## hair more, so walking to the limit never makes the camera zoom out). Zoomed
-## out (a junction, window, slice or the room) they can spread further; as the
+## out (a junction, fence, slice or the room) they can spread further; as the
 ## camera zooms back in, the limit shrinks with it (_update_camera won't zoom
 ## in past what fits them, so nobody is pushed).
 func max_player_spread() -> Vector2:
@@ -1635,10 +1635,10 @@ func _enemy_scaling() -> PlayerScaling:
 	return player_scaling
 
 
-## Enemies collide with walls and window glass, walk round walls, and never
+## Enemies collide with walls and fences, walk round walls, and never
 ## get shoved through them.
 func _prepare_enemy(enemy: Enemy) -> void:
-	enemy.collision_mask |= BraidTuning.WALL_LAYER | BraidTuning.WINDOW_LAYER
+	enemy.collision_mask |= BraidTuning.WALL_LAYER | BraidTuning.FENCE_LAYER
 	enemy.steering = _steer
 	enemy.confine = _confine
 
@@ -1685,10 +1685,10 @@ func _in_wall(enemy: Enemy, at: Vector2) -> bool:
 
 # --- Players and camera ---------------------------------------------------------
 
-## Players bump into walls and window glass, and get Braid's equipment
+## Players bump into walls and fences, and get Braid's equipment
 ## tuning.
 func _prepare_player(player: Player) -> void:
-	player.collision_mask |= BraidTuning.WALL_LAYER | BraidTuning.WINDOW_LAYER
+	player.collision_mask |= BraidTuning.WALL_LAYER | BraidTuning.FENCE_LAYER
 	player.equipment_tuning = BraidTuning.EQUIPMENT_TUNING
 	player.score_multiplier = score_multiplier()
 	if _mod("glass_heart"):
@@ -1727,9 +1727,9 @@ func _boss_fight_running() -> bool:
 	return state == State.RUNNING and boss != null
 
 
-## Pickups' magnets don't pull through walls or window glass.
+## Pickups' magnets don't pull through walls or fences.
 func _pickup_blocked_by() -> int:
-	return PhysicsLayers.WALLS | PhysicsLayers.WINDOWS
+	return PhysicsLayers.WALLS | PhysicsLayers.FENCES
 
 
 ## Famine: each resource is only dropped with DROP_KEEP_CHANCE.
@@ -1798,7 +1798,7 @@ func _team_slot(i: int) -> int:
 
 
 ## Follows the squad along its lane (round corners too), centred across it.
-## At a window, or in (and near) a junction, it zooms out to show both lanes;
+## At a fence, or in (and near) a junction, it zooms out to show both lanes;
 ## while one of ours is on a turret it zooms out the same, centred on the
 ## squad.
 ## Through a vertical slice it zooms out a little (VERTICAL_ZOOM) and looks
@@ -1831,8 +1831,8 @@ func _update_camera(weight: float) -> void:
 			zoom = BraidTuning.VERTICAL_ZOOM
 			break
 	var pair := -1
-	# Progress along lane `pair` (a window in a vertical slice: lane pair + 1's
-	# runs ahead of it, BraidLevel.windows "shift").
+	# Progress along lane `pair` (a fence in a vertical slice: lane pair + 1's
+	# runs ahead of it, BraidLevel.fences "shift").
 	var pair_x := x
 	for j in level.junctions:
 		if x < j["x0"] - ZOOM_LEAD or x >= j["x1"] + ZOOM_LEAD / 2.0:
@@ -1843,7 +1843,7 @@ func _update_camera(weight: float) -> void:
 			pair = j["pair"]
 			break
 	if pair < 0:
-		var w := level.window_at(lane, x)
+		var w := level.fence_at(lane, x)
 		if not w.is_empty():
 			pair = w["pair"]
 			if lane == pair + 1:

@@ -62,7 +62,7 @@ const HIT_FLASH_STRENGTH := 0.8
 ## (_ease_crowd_apart). In a big wave that costs far less than SOLID, where
 ## they bump into each other in the physics, and crowds flow through doors
 ## instead of jamming. OFF: they pass through each other and pile up.
-## Players, walls, glass, barricades, boss bodies and nests stop them
+## Players, walls, glass, solid structures, boss bodies and nests stop them
 ## whichever it is.
 enum Crowding { SOLID, SOFT, OFF }
 ## SOFT: the pull (pixels per second) easing two enemies apart when they're
@@ -90,9 +90,6 @@ const CROWD_NEIGHBOURS := [0, CROWD_KEY_X, 1 - CROWD_KEY_X, 1, CROWD_KEY_X + 1]
 @export var mass := 1.0
 ## Half hearts a player loses when this touches them (1 = half a heart).
 @export var contact_damage := 1
-## Barricade health this wears off every wear tick while pushing on one
-## (scripts/equipment/barricade.gd).
-@export var barricade_wear := 1
 ## Its colour as an elite (see make_elite).
 @export var elite_color := ELITE_COLOR
 

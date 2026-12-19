@@ -6,8 +6,8 @@ extends Enemy
 ## range and aimed, sprays straight away (no warning): a thick stream straight
 ## out of the straw for a moment. While spraying it stands still but keeps
 ## turning toward its target at SPRAY_TURN_RATE, so the stream sweeps after
-## a player who runs. Players in the stream take spray_damage; walls, window
-## glass and Barricades stop the stream (STREAM_BLOCKERS). The art faces right; it's mirrored to face left, and the
+## a player who runs. Players in the stream take spray_damage; walls, fences
+## and solid structures stop the stream (STREAM_BLOCKERS). The art faces right; it's mirrored to face left, and the
 ## nozzle turns up to about 100 degrees either way from there.
 ##
 ## Art (meadow, the default: a frog; "the straw" below is its mouth): it
@@ -94,8 +94,8 @@ const MAX_GAP := 115.0
 const AIM_TURN_RATE := 6.0
 const SPRAY_TURN_RATE := 0.8
 ## What the stream can't pass (as the Shooter's bullets): Braid walls and
-## window glass, and Barricades.
-const STREAM_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.WINDOWS | PhysicsLayers.BARRICADES
+## fences, and solid structures.
+const STREAM_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BARRICADES
 ## Aim angle steps sent to mirrors (net_state).
 const AIM_STEPS := 64
 ## Close enough to the spot it wants: stands still.
@@ -145,7 +145,7 @@ var _cooldown := 0.8  # Lines up a little before its first spray.
 var _facing := 1.0
 ## Which way the straw points (global, unit length). _facing follows its x.
 var _aim := Vector2.RIGHT
-## How far the stream gets this frame before a wall or Barricade stops it
+## How far the stream gets this frame before a wall or structure stops it
 ## (art pixels; see _spray_reach).
 var _reach := 131.0
 var _visual: Node2D
@@ -355,7 +355,7 @@ func _physics_process(delta: float) -> void:
 		_spray_hits()
 
 
-## How far the stream can go before a wall or Barricade stops it (art
+## How far the stream can go before a wall or structure stops it (art
 ## pixels; 0 when the straw's tip is inside one).
 func _spray_reach() -> float:
 	var from := _nozzle()
@@ -440,6 +440,6 @@ func _process(delta: float) -> void:
 	_spray.visible = frame >= 0
 	if frame >= 0:
 		_spray.texture = SPRAY_FRAMES[frame]
-		# Cut the stream off at a wall or Barricade.
+		# Cut the stream off at a wall or structure.
 		_spray.region_enabled = true
 		_spray.region_rect = Rect2(0.0, 0.0, ceilf(_reach), 26.0)

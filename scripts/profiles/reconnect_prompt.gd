@@ -46,7 +46,7 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", StonePanelStyle.make(70))
+	panel.add_theme_stylebox_override("panel", StonePanelStyle.floating(70))
 	center.add_child(panel)
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = true

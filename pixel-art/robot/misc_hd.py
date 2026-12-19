@@ -1,5 +1,5 @@
 """Photo-real robot pieces for the shop, the lane doors, the signs and the
-windows between lanes.
+fences between lanes.
 
 Each keeps the user's design, rebuilt at photo-real detail:
   door-1.png        28x16   lane door: the user's two dark leaves in a
@@ -16,7 +16,7 @@ Each keeps the user's design, rebuilt at photo-real detail:
                             plate, joints at its top and left edges so
                             tiles line up into one board, rivets
                             (the act had none: it used assets/misc/store-sign.png)
-  window-1.png      32x32   the panes between lanes: the user's laser
+  fence-1.png       32x32   the panes between lanes: the user's laser
                             fence (same posts, feet and three beams), the
                             posts as steel emitters, the beams glowing
                             (left ungraded: they're light)
@@ -266,7 +266,7 @@ def store_sign():
     return save(render(height, albedo, wrap=True, shine=0.3), "store-sign-1")
 
 
-def window():
+def fence():
     """The user's laser fence, same layout: two posts (x 2-3, 28-29, y 8-22)
     on wider feet (row 23), three beams (rows 10-11, 15-16, 20-21). The
     posts become steel emitter columns, a lens at each beam; the beams a
@@ -308,11 +308,11 @@ def window():
         for xx in (4, 27):          # flare at the lenses
             img[by - 1, xx, 3] = 120
             img[by + 2, xx, 3] = 100
-    return save(img, "window-1")
+    return save(img, "fence-1")
 
 
 def main():
-    imgs = [door(), window(), store_sign(), store_mat(), roof()]
+    imgs = [door(), fence(), store_sign(), store_mat(), roof()]
     scale = lambda img: 4 if img.shape[0] <= 32 else 2 if img.shape[0] <= 100 else 1
     sheet = np.zeros((340, 4 + sum(i.shape[1] * scale(i) + 8 for i in imgs), 4), np.uint8)
     sheet[..., :3] = hex_rgb(C[1])
@@ -327,7 +327,7 @@ def main():
         x += ww + 8
     os.makedirs(PREV, exist_ok=True)
     pixr.save(sheet, os.path.join(PREV, "hd_misc.png"))
-    print("drew door, window, sign, mat, roof")
+    print("drew door, fence, sign, mat, roof")
 
 
 if __name__ == "__main__":

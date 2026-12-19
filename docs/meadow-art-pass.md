@@ -66,7 +66,7 @@ Generic modules are copies of the junkyard's (`pixr.py`, `upgrade.py`,
 | `grade.py` | The act's grade: the junkyard's formula with the meadow's anchors and strengths (see below). |
 | `ground.py` | `background-1.png`: 2560x1440, seamless, ~54k colours (see below). `--thin=` sets the thinning (0 gives the original v1 grass). |
 | `bricks_hd.py` | `block-1a..f`: 24px granite wall stones. |
-| `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`, `window-1`. |
+| `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`, `fence-1`. |
 | `decals_hd.py` | `decal-1..5` and the colour decals `decal-6a..d`, `decal-7a..c`. |
 | `upgrade.py` | `photo_upgrade()` (props; new `grain` option for bark and leaves) and `actor_upgrade()` (enemies, boss; alpha always kept). |
 | `harmonize.py` | Per-file recipes for the user's art: props, enemies tuned per creature, the Fruit Bowl. |
@@ -124,7 +124,7 @@ water every act shares).
 	a little moss and lichen (now 128x328, like the junkyard's)
   - `store-mat-1`: a coir doormat (now 48x96)
   - `store-sign-1`: dark stained planks (new for the meadow)
-  - `window-1`: the user's pointed wooden fence, see-through
+  - `fence-1`: the user's pointed wooden fence, see-through
 - **Decals 1-5** (same roles as the junkyard's): tall grass with a nettle,
   wildflowers, a mud puddle, mossy stones, dry grass.
 - **Colour decals (meadow only):**

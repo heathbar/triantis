@@ -1,10 +1,10 @@
 @tool
 extends Node2D
-## An airstrike pad, beside a window (scripts/braid/braid_level.gd puts one
+## An airstrike pad, beside a fence (scripts/braid/braid_level.gd puts one
 ## on each side; it used to drop a crusher, hence "favour"). A player standing
 ## in its circle sees an X bubble; holding X (E on the keyboard) for
 ## FAVOUR_HOLD seconds calls a carpet bombing on the neighbouring lane across
-## the window (crush_rect), hurting the enemies of whichever squad is there.
+## the fence (crush_rect), hurting the enemies of whichever squad is there.
 ## Then it recharges (FAVOUR_RECHARGE seconds) and can be used again; X has
 ## to be let go and held again for another.
 ##
@@ -113,7 +113,7 @@ func _physics_process(delta: float) -> void:
 		triggered.emit(self, holder)
 
 
-## Where the bombs land: across the window, in the target lane.
+## Where the bombs land: across the fence, in the target lane.
 func crush_rect() -> Rect2:
 	var size := BraidTuning.FAVOUR_CRUSH_SIZE
 	if crush_turned:

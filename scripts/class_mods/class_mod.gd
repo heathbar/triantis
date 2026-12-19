@@ -5,8 +5,9 @@ extends RefCounted
 ##
 ## Every class leans on one weapon: gun classes mod their gun, melee
 ## classes their melee weapon. Each class has five branches (TREES): four
-## for that main weapon and one for its other weapon. Every branch is three
-## stages deep.
+## for that main weapon and one for its other weapon (the Tank: three and
+## two, its Flamethrower getting Afterburner). Every branch is three stages
+## deep.
 ##
 ## After every boss fight each player is offered cards (offer) and picks
 ## one (pick). The next stage of every branch they've started is always
@@ -190,7 +191,7 @@ const TREES := {
 		"gun": [
 			{"id": "triage", "name": "Triage", "mechanic": "heal", "stages": [
 				{"text": "Shots heal your squad's players they pass (half a heart, at most once a second each).", "remote": false},
-				{"text": "Shots heal players they pass, other squads' too (through windows and in shared rooms): half a heart, at most once a second each.", "remote": true},
+				{"text": "Shots heal players they pass, other squads' too (through fences and in shared rooms): half a heart, at most once a second each.", "remote": true},
 				{"text": "Shots heal players they pass, other squads' too, and a squadmate already at full health gets a shield that stops one hit.",
 					"remote": true, "shield": true}]},
 			{"id": "toxin", "name": "Toxin", "mechanic": "toxin", "stages": [
@@ -209,8 +210,6 @@ const TREES := {
 					"boost": 0.3, "secs": 3.0, "revive_hits": 6}]},
 		],
 		"melee": [
-			# Like the Freeze Ray's freeze, but shown with a moon over the
-			# head instead of a blue tint (ChasesPlayer.apply_sleep).
 			{"id": "anesthesia", "name": "Anesthesia", "mechanic": "sleep", "stages": [
 				{"text": "Melee hits put enemies to sleep for 1 s: they can't move or attack.", "secs": 1.0},
 				{"text": "Melee hits put enemies to sleep for 2 s: they can't move or attack.", "secs": 2.0},
@@ -250,52 +249,55 @@ const TREES := {
 					"push": 72.0, "stun": 0.5, "mark": 1.25, "mark_secs": 2.0}]},
 		],
 	},
-	"scout": {
+	"mage": {
 		"main": "gun",
 		"gun": [
-			{"id": "runandgun", "name": "Run & Gun", "mechanic": "moving", "stages": [
-				{"text": "+20% damage while moving.", "dmg": 0.2},
-				{"text": "+35% damage while moving.", "dmg": 0.35},
-				{"text": "+35% damage while moving, and shots fired on the move go through 1 enemy.", "dmg": 0.35, "pierce": 1}]},
-			{"id": "hitandrun", "name": "Hit & Run", "mechanic": "hitrun", "stages": [
-				{"text": "Kills give +20% speed for 2 s.", "speed": 0.2, "secs": 2.0, "stacks": 1},
-				{"text": "Kills give +35% speed for 2 s.", "speed": 0.35, "secs": 2.0, "stacks": 1},
-				{"text": "Kills give +35% speed for 2 s, stacking up to 3 times, and while it's on, touching enemies doesn't hurt.",
-					"speed": 0.35, "secs": 2.0, "stacks": 3, "shield": true}]},
-			{"id": "ricochet", "name": "Ricochet", "mechanic": "ricochet", "stages": _RICOCHET},
-			{"id": "flare", "name": "Flare", "mechanic": "mark", "stages": [
-				{"text": "Hits mark enemies for 3 s: +20% damage from everyone.", "mult": 1.2, "secs": 3.0},
-				{"text": "Hits mark enemies for 5 s: +35% damage from everyone.", "mult": 1.35, "secs": 5.0},
-				{"text": "Hits mark enemies for 5 s (+35% damage from everyone), and marked enemies drop an extra resource when they die.",
-					"mult": 1.35, "secs": 5.0, "drop": 1}]},
+			{"id": "storm", "name": "Storm", "mechanic": "storm", "stages": [
+				{"text": "Your orbs crackle: every 0.5 s an orb zaps the nearest enemy within 40 px for 30% of its damage.",
+					"every": 0.5, "reach": 40.0, "share": 0.3},
+				{"text": "Your orbs zap the nearest enemy within 56 px every 0.3 s, for 30% of their damage.",
+					"every": 0.3, "reach": 56.0, "share": 0.3},
+				{"text": "Your orbs zap every 0.3 s (56 px, 30% damage), and when one pops, lightning jumps from it to 4 enemies nearby for 60% of its damage.",
+					"every": 0.3, "reach": 56.0, "share": 0.3, "chain": 4, "chain_share": 0.6}]},
+			{"id": "frost", "name": "Frost", "mechanic": "frost", "stages": [
+				{"text": "Enemies your orbs pass through are slowed 30% for 2 s.", "mult": 0.7, "secs": 2.0},
+				{"text": "Enemies your orbs pass through are slowed 40% for 2 s. An orb that hits an enemy already slowed by Frost freezes it for 1.2 s.",
+					"mult": 0.6, "secs": 2.0, "freeze": 1.2},
+				{"text": "Orbs slow enemies 40% for 2 s and freeze ones already slowed. Frozen enemies you kill shatter, hurting everything within 36 px.",
+					"mult": 0.6, "secs": 2.0, "freeze": 1.2, "shatter": 36.0}]},
+			{"id": "void", "name": "Void", "mechanic": "void", "stages": [
+				{"text": "Your orbs drag enemies within 28 px along with them.", "reach": 28.0, "pull": 70.0},
+				{"text": "Your orbs drag enemies within 40 px along with them, harder.", "reach": 40.0, "pull": 100.0},
+				{"text": "Your orbs drag enemies within 40 px along with them, and where one pops it leaves a vortex for 1.5 s that drags in everything within 56 px.",
+					"reach": 40.0, "pull": 100.0, "vortex": 56.0, "vortex_secs": 1.5}]},
+			{"id": "focus", "name": "Focus", "mechanic": "focus", "stages": [
+				{"text": "The first enemy each orb hits takes +50% damage.", "first": 0.5},
+				{"text": "The first enemy each orb hits takes +100% damage, and your orbs fly 25% faster.",
+					"first": 1.0, "speed": 1.25},
+				{"text": "The first enemy each orb hits takes +100% damage, orbs fly 25% faster, and the first hit sets off the orb's pop right there too.",
+					"first": 1.0, "speed": 1.25, "pop_first": true}]},
 		],
 		"melee": [
-			{"id": "slip", "name": "Slip", "mechanic": "lunge", "stages": [
-				{"text": "Each swing dashes you 48 px forward, through enemies.", "dist": 48.0, "guard": 0.0},
-				{"text": "Each swing dashes you 72 px forward, through enemies, and you can't be hurt during it.", "dist": 72.0, "guard": 0.35},
-				{"text": "Each swing dashes you 72 px forward and you can't be hurt during it. Enemies you dash through are marked for 3 s (+20% damage from everyone).",
-					"dist": 72.0, "guard": 0.35, "mark": 1.2, "mark_secs": 3.0}]},
+			{"id": "repel", "name": "Repel", "mechanic": "shove", "stages": [
+				{"text": "Staff hits push enemies back 100 px.", "push": 100.0, "stun": 0.0},
+				{"text": "Staff hits push enemies back 100 px and stun them for 0.5 s.", "push": 100.0, "stun": 0.5},
+				{"text": "Staff hits push back 100 px and stun for 0.5 s, and a staff hit readies your next orb at once.",
+					"push": 100.0, "stun": 0.5, "reload": true}]},
 		],
 	},
-	# Breacher (id "brawler"): built round the shotgun. Get in close, fire,
-	# and keep the gun cycling.
 	"brawler": {
 		"main": "gun",
 		"gun": [
-			# Distance is from the Breacher to the enemy's near edge.
 			{"id": "pointblank", "name": "Point Blank", "mechanic": "close", "stages": [
 				{"text": "Pellets do +25% damage to enemies within 40 px of you.", "range": 40.0, "dmg": 0.25},
 				{"text": "Pellets do +50% damage to enemies within 48 px of you.", "range": 48.0, "dmg": 0.5},
 				{"text": "Pellets do +50% damage within 48 px, and an enemy hit by every pellet of one shot is knocked down for 0.6 s.",
 					"range": 48.0, "dmg": 0.5, "knockdown": 0.6}]},
-			# "cut": share of the wait before the next shot taken off by a
-			# kill (once per shot).
 			{"id": "pump", "name": "Pump Action", "mechanic": "pump", "stages": [
 				{"text": "A shot that kills cuts 30% off the wait before your next shot.", "cut": 0.3},
 				{"text": "A shot that kills cuts 50% off the wait before your next shot.", "cut": 0.5},
 				{"text": "A shot that kills cuts 50% off the wait, and a shot that lands 4 or more pellets loads the next one instantly.",
 					"cut": 0.5, "full_hits": 4}]},
-			# "spread": x the pellets' fan; "range": x how far they fly.
 			{"id": "choke", "name": "Choke", "mechanic": "choke", "stages": [
 				{"text": "Pellets spread 30% less and fly 20% further.", "spread": 0.7, "range": 1.2},
 				{"text": "Pellets spread 50% less and fly 40% further.", "spread": 0.5, "range": 1.4},
@@ -308,7 +310,6 @@ const TREES := {
 					"shards": 5, "at": 0.3, "shard_pierce": 1, "shard_dmg": 0.25}]},
 		],
 		"melee": [
-			# The Gunner's Shove, plus reloading the shotgun.
 			{"id": "stockbash", "name": "Stock Bash", "mechanic": "shove", "stages": [
 				{"text": "Melee hits push enemies back 40 px.", "push": 40.0, "stun": 0.0},
 				{"text": "Melee hits push enemies back 40 px, stun them for 0.4 s and load your shotgun instantly.",
@@ -351,11 +352,6 @@ const TREES := {
 	"tank": {
 		"main": "melee",
 		"melee": [
-			{"id": "juggernaut", "name": "Juggernaut", "mechanic": "lunge", "stages": [
-				{"text": "Each swing steps you 32 px forward, through enemies.", "dist": 32.0, "guard": 0.0},
-				{"text": "Each swing steps you 48 px forward, through enemies, and you can't be hurt during it.", "dist": 48.0, "guard": 0.35},
-				{"text": "Each swing steps you 48 px forward and you can't be hurt during it, and enemies you hit are thrown, damaging whatever they land on.",
-					"dist": 48.0, "guard": 0.35, "throw": 48.0}]},
 			{"id": "wideswing", "name": "Wide Swing", "mechanic": "spin", "stages": [
 				_FULL_SPIN[0], _FULL_SPIN[1],
 				{"text": "Swings go all the way round and reach 40% further, and hits pull enemies 24 px toward you.", "reach": 1.4, "pull": 24.0}]},
@@ -371,10 +367,21 @@ const TREES := {
 					"per": 8, "max": 40, "secs": 4.0, "thorns": 0.5}]},
 		],
 		"gun": [
-			{"id": "concussion", "name": "Concussion", "mechanic": "concussion", "stages": [
-				{"text": "Shots knock enemies back much harder.", "push": 3.0, "stun": 0.0, "blast": 0.0},
-				{"text": "Shots knock enemies back much harder and stun them for 0.5 s.", "push": 3.0, "stun": 0.5, "blast": 0.0},
-				{"text": "Shots knock enemies back much harder, stun them for 0.5 s, and burst on impact (32 px).", "push": 3.0, "stun": 0.5, "blast": 32.0}]},
+			{"id": "searing", "name": "Searing", "mechanic": "sear", "stages": [
+				{"text": "Burning enemies take +25% damage from your melee.", "melee": 0.25},
+				{"text": "Burning enemies take +50% damage from your melee.", "melee": 0.5},
+				{"text": "Burning enemies take +50% damage from your melee, and a melee hit on a burning enemy blows its fire out onto everything within 36 px.",
+					"melee": 0.5, "spread": 36.0}]},
+			# Replaced Juggernaut (2026-12-19): overheating stops being dead
+			# time. heat: x seconds of fire before it overheats; cool: x the
+			# lockout; vent: the ring's reach (px), its hit (x the gun's
+			# damage) and the stacks of the gun's own fire it sets.
+			{"id": "afterburner", "name": "Afterburner", "mechanic": "afterburner", "stages": [
+				{"text": "Your Flamethrower fires 50% longer before it overheats.", "heat": 1.5, "cool": 1.0},
+				{"text": "Your Flamethrower fires 50% longer before it overheats and recovers from overheating 40% faster.",
+					"heat": 1.5, "cool": 0.6},
+				{"text": "Fires 50% longer before it overheats and recovers 40% faster. Overheating vents a ring of fire that hits everything within 48 px and sets it burning hard.",
+					"heat": 1.5, "cool": 0.6, "vent": 48.0, "hit": 8.0, "stacks": 5}]},
 		],
 	},
 }

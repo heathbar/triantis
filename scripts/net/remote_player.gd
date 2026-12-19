@@ -30,6 +30,11 @@ var max_health := 0
 var sprite: Sprite2D:
 	get:
 		return _sprite
+## Their held gun (PlayerGun), as Player.gun_sprite: a swing that is the gun
+## too (a bayonet, the Mage's Staff) hides it meanwhile (MeleeSwing).
+var gun_sprite: Sprite2D:
+	get:
+		return _gun
 
 var _body: ColorRect
 var _sprite: Sprite2D

@@ -7,7 +7,7 @@ extends Node2D
 ## Every game builds the same level, so positions need no converting.
 ##
 ## Players: every squad sends its players to everyone, and each game shows the
-## others' as BraidRemotePlayers (seen through windows, met in junctions). Their
+## others' as BraidRemotePlayers (seen through fences, met in junctions). Their
 ## shots, melee swings, dashes and Class Mod effects are copied over just for
 ## show (each game settles what its own players hit).
 ##
@@ -20,7 +20,7 @@ extends Node2D
 ##
 ## Views: every squad also sends the part of the world its camera shows. We
 ## only send a squad the enemies of ours that are in (or near) its view, and it
-## shows them as mirrors: they can be shot (through windows too), and hits on
+## shows them as mirrors: they can be shot (through fences too), and hits on
 ## them go to us, as in the arena game. Whoever lands the final blow gets the
 ## kill; the drops fall in the game the enemy was in (ours, for our enemies).
 ##
@@ -34,12 +34,12 @@ extends Node2D
 ## show the ones their enemies are under (ice cube, blue tint, moon).
 ##
 ## Favours: an airstrike pad one of our players held X on (scripts/braid/
-## braid_favour.gd) bombs the squad across the window; we tell that squad's
+## braid_favour.gd) bombs the squad across the fence; we tell that squad's
 ## game, which hurts its enemies there as the bombs land.
 ##
 ## Equipment: whatever our players' equipment puts down shows up in the
-## other squads' games too (scripts/net/equipment_share.gd): Barricades stop
-## their enemies and Healing Bubbles heal their players as well.
+## other squads' games too (scripts/net/equipment_share.gd): Healing Bubbles
+## heal their players as well.
 ##
 ## Everything here is drawn as a child of this node, at the world origin.
 
@@ -215,9 +215,13 @@ func _physics_process(delta: float) -> void:
 ## One of our players fired (connected to each player's shot_fired), or a
 ## mounted turret did (`gun_id` names the gun it looks like). A shot a Class
 ## Mod swapped for its own (already out of "projectiles") isn't sent: the
-## mod's shot is (_on_mod_shot).
+## mod's shot is (_on_mod_shot); only its bang is ("gunshot"), so team-mates
+## still hear a modded gun, a Flamethrower or an Arcane Staff.
 func report_shot(shot: Node, gun_id := "") -> void:
 	if not shot.is_in_group("projectiles"):
+		if gun_id.is_empty() and is_instance_valid(shot.shooter) \
+				and _first_shot_of_frame(shot.shooter.player_index):
+			_add_event(["gunshot", shot.shooter.player_index])
 		return
 	var slot := -1
 	if gun_id.is_empty() and is_instance_valid(shot.shooter):
@@ -379,6 +383,15 @@ func _replay_events(squad: int, events: Array, mate: bool, view: Rect2) -> void:
 				if e.size() >= 6 and e[1] is Vector2 and e[2] is Vector2 and e[5] is Color \
 						and (linger.has_point(e[1]) or linger.has_point(e[2])):
 					_show_hazard(e[1], e[2], float(e[3]), float(e[4]), e[5])
+			"vortex":
+				if e.size() >= 4 and e[1] is Vector2 and linger.has_point(e[1]):
+					_show_vortex(e[1], float(e[2]), float(e[3]))
+			"gunshot":
+				# A team-mate's modded gun (its shots come as "shot" events).
+				if mate:
+					var shooter := remote_player((squad << 4) | int(e[1]))
+					if shooter and view.has_point(shooter.position):
+						shooter.play_shot()
 	_replaying = false
 
 
@@ -409,6 +422,17 @@ func _show_hazard(a: Vector2, b: Vector2, radius: float, secs: float, color: Col
 	line.color = color
 	line.add_to_group("deployables")  # Cleared with the field.
 	add_child(line)
+
+
+## Another game's Void vortex ("vortex" event): a copy that pulls nothing.
+func _show_vortex(at: Vector2, radius: float, secs: float) -> void:
+	var v: Node2D = ClassModFxScript.Vortex.new()
+	v.cosmetic = true
+	v.position = at
+	v.radius = radius
+	v.left = secs
+	v.add_to_group("deployables")  # Cleared with the field.
+	add_child(v)
 
 
 ## The gun id in a remote player's state ("" from an older build).
@@ -786,7 +810,7 @@ func clear_wave() -> void:
 # --- Favours --------------------------------------------------------------------
 
 ## Our player `slot` called an airstrike from `plate`: bomb whoever's across
-## the window (we only see it; their game hurts their enemies, and credits
+## the fence (we only see it; their game hurts their enemies, and credits
 ## us with the kills).
 ## Every game in the lane squad there is told (its lane host's game hurts the
 ## enemies; the others just see the bombs).

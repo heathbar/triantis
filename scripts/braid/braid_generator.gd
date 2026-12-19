@@ -21,15 +21,15 @@ extends RefCounted
 ##   4 lanes: 1-2 and 3-4 junction; next segment 2-3.
 ##   3 lanes: 1-2 junction; next segment 2-3.
 ##   2 lanes: 1-2 junction.
-## And windows all along it (2026-12-03: they used to be one slot a
+## And fences all along it (2026-12-03: they used to be one slot a
 ## segment, near its start): every straight slot (vertical slices' too,
-## 2026-12-07) has a window
+## 2026-12-07) has a fence
 ## in every wall between lanes that isn't inside a junction (the junction
 ## slot's other walls too, looking into the junction rooms). Any slot but
-## an opener gets it over one half (window_half), the halves alternating
+## an opener gets it over one half (fence_half), the halves alternating
 ## from wall to wall and from slot to slot, so there's glass somewhere all
 ## the way along and every wall keeps a plain half for gun ports and doors.
-## An opener (a screen long, too short for half a window) has a window its
+## An opener (a screen long, too short for half a fence) has a fence its
 ## whole length in every other wall, alternating, and plain wall in the rest.
 ## Vertical slices: twice an act, in two different segments (never the
 ## act's first), the lanes turn up through a corner, run up for
@@ -40,12 +40,12 @@ extends RefCounted
 ## those).
 ## Two lanes: every segment gets at least two normal slots (2026-12-07), even
 ## past its length, as the junction takes a whole slot's wall: with only one,
-## the segment's sole window was in its opener (the act's start strip, or a
+## the segment's sole fence was in its opener (the act's start strip, or a
 ## calm strip).
 ## Mounted turrets: with 2+ lanes, every lane gets TURRET_PER_LANE_MIN to
 ## _MAX turrets in every segment (by the seed, from its own random sequence
 ## so the rest of the layout doesn't change), each in a slot where the wall
-## to a neighbouring lane has plain wall (all of it, or the half a window
+## to a neighbouring lane has plain wall (all of it, or the half a fence
 ## leaves; the neighbour may be a junction room it fires into), in
 ## different slots where it can (a chapter's vertical slice
 ## counts as much as its normal slots, to spread them along it). BraidLevel
@@ -55,15 +55,17 @@ extends RefCounted
 ## Layout format (BraidLevel.build takes it):
 ##   {"lanes": n, "segments": [{"slots": [slot, ...]}, ...]}
 ##   slot: {"length": px, "strips": [name per lane, "" where a junction
-##     covers it], "seams": [per pair of lanes k/k+1: "solid", "window" or
+##     covers it], "seams": [per pair of lanes k/k+1: "solid", "fence" or
 ##     "junction"], "junctions": {pair k: junction scene name}}; a normal
-##     slot (the opener has "opener": true) may also have "window_half":
-##     {pair k: 0 or 1} (that wall's window covers only the slot's first or
+##     slot (the opener has "opener": true) may also have "fence_half":
+##     {pair k: 0 or 1} (that wall's fence covers only the slot's first or
 ##     second half; plain wall the rest) and "turrets": [{"lane": the lane
 ##     its seat is in, "target": the neighbouring lane it fires into}, ...]
 ##   A slice's slots also have "slice": true; its corners are
 ##     {"corner": "up" / "down" / "right" (the way out), "length": 0, ...}
-##     (strips all "", seams all "solid").
+##     (strips all "", seams all "solid"), with "fence_seeds": [an int per
+##     pair of lanes k/k+1] (2+ lanes): which parts of that wall's corner
+##     fence are fence and which solid (BraidLevel._add_corner_fence).
 
 const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 
@@ -205,6 +207,16 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 		var turret_rng := RandomNumberGenerator.new()
 		turret_rng.seed = rng.seed ^ 0x7E7E7
 		_add_turrets(turret_rng, out_segments, lanes)
+		# Corner fences: a seed per wall between lanes (its own sequence too).
+		var fence_rng := RandomNumberGenerator.new()
+		fence_rng.seed = rng.seed ^ 0xFE4CE
+		for segment: Dictionary in out_segments:
+			for slot: Dictionary in segment["slots"]:
+				if slot.has("corner"):
+					var seeds := []
+					for pair in lanes - 1:
+						seeds.append(fence_rng.randi())
+					slot["fence_seeds"] = seeds
 	return {"lanes": lanes, "segments": out_segments}
 
 
@@ -240,8 +252,8 @@ static func _add_turrets(rng: RandomNumberGenerator, segments: Array, lanes: int
 
 ## Where in `slots` lane `lane` could have another turret: [slot index,
 ## target lane] for each wall to a neighbouring lane with plain wall in it
-## (all plain, or a half window) and room for another port
-## (TURRETS_PER_WALL a slot, one beside a half window).
+## (all plain, or a half fence) and room for another port
+## (TURRETS_PER_WALL a slot, one beside a half fence).
 static func _turret_spots(slots: Array, lane: int, lanes: int) -> Array:
 	var spots := []
 	for k in slots.size():
@@ -260,7 +272,7 @@ static func _turret_spots(slots: Array, lane: int, lanes: int) -> Array:
 			for t: Dictionary in slot.get("turrets", []):
 				if mini(t["lane"], t["target"]) == mini(lane, target):
 					on_wall += 1
-			var room := 1 if slot["seams"][mini(lane, target)] == "window" else TURRETS_PER_WALL
+			var room := 1 if slot["seams"][mini(lane, target)] == "fence" else TURRETS_PER_WALL
 			if on_wall < room:
 				spots.append([k, target])
 	return spots
@@ -275,10 +287,10 @@ static func _in_junction(slot: Dictionary, lane: int) -> bool:
 
 
 ## True if the wall between lanes `pair` and `pair` + 1 in `slot` has plain
-## wall (for a gun port): it's all plain, or its window covers one half.
+## wall (for a gun port): it's all plain, or its fence covers one half.
 static func has_plain_wall(slot: Dictionary, pair: int) -> bool:
 	var seam: String = slot["seams"][pair]
-	return seam == "solid" or (seam == "window" and slot.get("window_half", {}).has(pair))
+	return seam == "solid" or (seam == "fence" and slot.get("fence_half", {}).has(pair))
 
 
 ## Appends a vertical slice (up or down) to `slots`: a corner, the vertical
@@ -362,7 +374,7 @@ static func _slot(length: float, strips: Array, lanes: int) -> Dictionary:
 	return {"length": length, "strips": strips.duplicate(), "seams": seams, "junctions": {}}
 
 
-## The segment's junction and windows (see the pattern above). `turn`
+## The segment's junction and fences (see the pattern above). `turn`
 ## counts segments through the run, to alternate the pairs and halves.
 static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: int,
 		lanes: int, turn: int, junctions: Array[Dictionary]) -> void:
@@ -390,7 +402,7 @@ static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: i
 			slot["junctions"][pair] = piece["name"]
 			slot["strips"][pair] = ""
 			slot["strips"][pair + 1] = ""
-	# Windows in every straight slot, outside the junctions.
+	# Fences in every straight slot, outside the junctions.
 	var n := turn
 	for k in slots.size():
 		var slot: Dictionary = slots[k]
@@ -400,11 +412,11 @@ static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: i
 		for pair in lanes - 1:
 			if slot["seams"][pair] == "junction" or (opener and (n + pair) % 2 == 1):
 				continue
-			slot["seams"][pair] = "window"
+			slot["seams"][pair] = "fence"
 			if not opener:
-				if not slot.has("window_half"):
-					slot["window_half"] = {}
-				slot["window_half"][pair] = (n + pair) % 2
+				if not slot.has("fence_half"):
+					slot["fence_half"] = {}
+				slot["fence_half"][pair] = (n + pair) % 2
 		n += 1
 
 

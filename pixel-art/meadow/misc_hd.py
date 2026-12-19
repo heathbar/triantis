@@ -1,4 +1,4 @@
-"""Photo-real meadow pieces for the shop, the lane doors and the windows.
+"""Photo-real meadow pieces for the shop, the lane doors and the fences.
 
 Each keeps the user's design, rebuilt at photo-real detail:
   door-1.png        28x16   lane door: two grey-painted timber leaves with
@@ -10,7 +10,7 @@ Each keeps the user's design, rebuilt at photo-real detail:
   store-mat-1.png   48x96   the checkpoint plate: a coir doormat (bristles,
                             a darker woven border, worn where boots go)
   store-sign-1.png  24x24   the shop signs' board tile: dark stained planks
-  window-1.png      32x27   windows between lanes: the user's wooden fence
+  fence-1.png       32x27   fences between lanes: the user's wooden fence
                             (pointed posts on a rail), see-through
 
 Each is a height field and a colour map, lit from the top left like the
@@ -210,7 +210,7 @@ def store_sign():
     return save(render(height, albedo, wrap=True, shine=0.2), "store-sign-1")
 
 
-def window():
+def fence():
     """The user's fence: three pointed posts on a rail, in weathered wood with
     a grain, see-through between them, with a soft shadow of the wood on
     whatever's under it."""
@@ -248,11 +248,11 @@ def window():
     under &= ~solid
     img[under, :3] = hex_rgb(INK)
     img[under, 3] = 90
-    return save(img, "window-1")
+    return save(img, "fence-1")
 
 
 def main():
-    imgs = [door(), store_mat(), store_sign(), window(), roof()]
+    imgs = [door(), store_mat(), store_sign(), fence(), roof()]
     scale = lambda img: 4 if img.shape[0] <= 32 else 2 if img.shape[0] <= 100 else 1
     sheet = np.zeros((340, 4 + sum(i.shape[1] * scale(i) + 8 for i in imgs), 4), np.uint8)
     sheet[..., :3] = hex_rgb(E[1])
@@ -267,7 +267,7 @@ def main():
         x += ww + 8
     os.makedirs(PREV, exist_ok=True)
     pixr.save(sheet, os.path.join(PREV, "hd_misc.png"))
-    print("drew door, roof, mat, sign, window")
+    print("drew door, roof, mat, sign, fence")
 
 
 if __name__ == "__main__":

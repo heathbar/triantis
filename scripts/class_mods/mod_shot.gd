@@ -34,6 +34,22 @@ extends "res://scripts/projectile.gd"
 ##   walls    through_walls: walls don't stop it
 ##   returns  at the end of its range it flies back to its shooter once,
 ##            able to hit everything again
+##   burn     sets what it hits on fire (burn_dps x its damage a second per
+##            stack, for burn_secs, up to burn_stacks): the Flamethrower
+##   storm    zaps the nearest enemy within storm_reach every storm_every s
+##            for storm_share x its damage; where it stops, lightning jumps
+##            to storm_chain enemies (Storm, the Mage)
+##   void     drags enemies within void_reach toward it; where it stops it
+##            leaves a vortex (vortex_radius, vortex_secs) (Void)
+##   focus    x (1 + focus_first) damage to the first enemy it hits; with
+##            focus_pop it pops there too (Focus)
+##   frost    slows / freezes what it hits (the effects node does it: Frost)
+## Whatever it carries, a boss's barrier (BossBody.blocks_shots: the
+## Lighthouse's logs, the Vault's wall) stops it, and it pops or bursts there.
+## Its look: wave_art "flame" (a puff that grows and fades as it flies:
+## the hit box grows with it, FLAME_GROW) or "arcane_orb" (an orb with a
+## trail, popping in "arcane_pop" art where it stops), besides the melee
+## waves below.
 ## Everything else a hit does (shred, burn, overclock...) is the effects
 ## node's on_shot_hit().
 
@@ -77,8 +93,9 @@ var volley_size := 1
 var pellet_weight := 1
 ## A flak shard (so the effects node can tell).
 var is_shard := false
-## A melee wave's art: "wind_blade" (Wind Cutter), "shockwave" (Shockwave),
-## or "" for a plain shot.
+## Its art: a melee wave's "wind_blade" (Wind Cutter) or "shockwave"
+## (Shockwave), a gun's "flame" or "arcane_orb" (Guns "art"), or "" for a
+## plain shot.
 var wave_art := ""
 var burst_radius := 0.0
 var burst_mult := 1.0
@@ -94,6 +111,24 @@ var toxin_spread := 0.0
 var toxin_heals := false
 var through_walls := false
 var returns := false
+var burn_dps := 0.0
+var burn_secs := 0.0
+var burn_stacks := 1
+var storm_every := 0.0
+var storm_reach := 0.0
+var storm_share := 0.0
+var storm_chain := 0
+var storm_chain_share := 0.0
+var void_reach := 0.0
+var void_pull := 0.0
+var vortex_radius := 0.0
+var vortex_secs := 0.0
+var focus_first := 0.0
+var focus_pop := false
+var frost_mult := 1.0
+var frost_secs := 0.0
+var frost_freeze := 0.0
+var frost_shatter := 0.0
 ## A colour for its Class Mods (drawn instead of white).
 var tint := Color.WHITE
 ## A game without walls (the arena): a bouncing shot bounces off the edges
@@ -110,10 +145,27 @@ static var echo := Callable()
 const SEEK_RANGE := 200.0
 const HOMING_RANGE := 140.0
 const HOMING_TURN := 8.0
+## Flame puffs: x their starting size by the end of their range (hit box
+## and art), and how many art frames they burn through on the way.
+const FLAME_GROW := 2.6
+## Arcane orbs: seconds per art frame, the trail behind them (dots, px
+## apart), and the pop's art frame time.
+const ORB_FRAME := 0.07
+const ORB_TRAIL := 3
+const ORB_TRAIL_GAP := 4.0
+const ORB_TRAIL_COLOR := Color(0.55, 0.9, 1.0)
+const POP_FRAME := 0.05
+## Storm: the lightning's colour, and how far it jumps between enemies.
+const STORM_COLOR := Color(0.75, 0.95, 1.0)
+const STORM_CHAIN_REACH := 90.0
 
 var _hit_ids := {}
 var _start := Vector2.ZERO
 var _returned := false
+## The size it started with (flames grow from it).
+var _base_size := Vector2.ZERO
+var _storm_left := 0.0
+var _first_done := false
 ## Our players this shot has already passed (stim, revive).
 var allies_passed := {}
 
@@ -121,19 +173,36 @@ var allies_passed := {}
 func _ready() -> void:
 	super()
 	_start = global_position
+	_base_size = size
+	_storm_left = storm_every
 	if not cosmetic and echo.is_valid():
 		echo.call(self)
 
 
 func _physics_process(delta: float) -> void:
+	if wave_art == "flame" or wave_art == "arcane_orb":
+		queue_redraw()  # animated art
+	if wave_art == "flame":
+		size = _base_size * lerpf(1.0, FLAME_GROW, clampf(_age / maxf(lifetime, 0.01), 0.0, 1.0))
 	if cosmetic:
-		global_position += direction * speed * delta
+		var step := direction * speed * delta
+		if _barrier_along(global_position, global_position + step):
+			queue_free()  # (the real shot's pop is shown on its own)
+			return
+		global_position += step
 		_age += delta
 		if _age >= lifetime or (cosmetic_bounds.has_area() and not cosmetic_bounds.has_point(global_position)):
 			queue_free()
 		return
 	if homing:
 		_steer_home(delta)
+	if storm_every > 0.0:
+		_storm_left -= delta
+		if _storm_left <= 0.0:
+			_storm_left = storm_every
+			_zap()
+	if void_reach > 0.0:
+		_drag(delta)
 	var from := global_position
 	var to := from + direction * speed * delta
 	if (heal or stim) and fx:
@@ -144,6 +213,13 @@ func _physics_process(delta: float) -> void:
 		if not enemy:
 			break
 		var left := _hit(enemy)
+		if _is_barrier(enemy):
+			# A boss's barrier (the Lighthouse's logs, the Vault's wall) stops
+			# it whatever it carries: it pops or bursts just short of it.
+			_hit_ids.erase(enemy.get_instance_id())  # not an enemy hit
+			_stop()
+			queue_free()
+			return
 		if pierce_left > 0:
 			pierce_left -= 1
 			damage = roundi(damage * (1.0 + pierce_gain))
@@ -174,6 +250,13 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 
+## Walls (braid_shot_walls.gd) ask what this shot would hit before a wall:
+## only enemies it hasn't hit yet count (a piercing shot that already went
+## through the enemy in front of the wall stops at the wall).
+func _find_hit(from: Vector2, to: Vector2) -> Node:
+	return _find_hit_excluding(from, to)
+
+
 ## The nearest enemy along from -> to that this shot hasn't hit yet.
 func _find_hit_excluding(from: Vector2, to: Vector2) -> Node:
 	var best: Node = null
@@ -189,6 +272,20 @@ func _find_hit_excluding(from: Vector2, to: Vector2) -> Node:
 			best_dist = d
 			best = collider
 	return best
+
+
+## A boss's barrier: it stops every shot (BossBody.blocks_shots).
+static func _is_barrier(enemy: Object) -> bool:
+	return is_instance_valid(enemy) and enemy is BossBody and enemy.blocks_shots
+
+
+## A boss's barrier lies along from -> to (cosmetic copies stop at it too,
+## as the real shot does).
+func _barrier_along(from: Vector2, to: Vector2) -> bool:
+	for result in get_world_2d().direct_space_state.intersect_shape(_sweep(from, to), 64):
+		if _is_barrier(result.collider):
+			return true
+	return false
 
 
 ## True if `enemy`'s near edge is within close_range of the shooter.
@@ -224,6 +321,10 @@ func _hit(enemy: Node) -> int:
 func _land(enemy: Node) -> int:
 	_hit_ids[enemy.get_instance_id()] = true
 	var amount := damage
+	var first := not _first_done
+	_first_done = true
+	if first and focus_first > 0.0:
+		amount = roundi(amount * (1.0 + focus_first))
 	if big_bonus > 0.0 and is_big(enemy):
 		amount = roundi(amount * (1.0 + big_bonus))
 	if close_bonus > 0.0 and is_close(enemy):
@@ -233,6 +334,9 @@ func _land(enemy: Node) -> int:
 	if fx:
 		fx.on_shot_hit(self, enemy)
 	if enemy is BossBody:
+		# (At a barrier it pops once, where it stops.)
+		if first and focus_pop and burst_radius > 0.0 and not _is_barrier(enemy):
+			_pop()
 		return 0
 	if mark_secs > 0.0 and fx:
 		fx.mark(enemy, mark_mult, mark_secs, mark_spread, mark_drop)
@@ -245,6 +349,8 @@ func _land(enemy: Node) -> int:
 		Visuals.blast(get_parent(), global_position, blast_radius)
 	if toxin_secs > 0.0 and fx:
 		fx.poison(enemy, maxf(damage * toxin_dps, 1.0), toxin_secs, toxin_spread, shooter, toxin_heals)
+	if first and focus_pop and burst_radius > 0.0:
+		_pop()
 	return left
 
 
@@ -329,20 +435,83 @@ func _fly_back() -> void:
 
 
 ## Where it stops (an enemy, a wall, or its range): a spike, a grenade
-## burst or a burning line, if it has one.
+## burst (an orb's pop), a burning line, Storm's lightning or a Void
+## vortex, if it has one.
 func _stop() -> void:
 	if not fx:
 		return
+	if wave_art == "arcane_orb":
+		var tracker := ChallengeTracker.find(self)
+		if tracker:
+			tracker.orb_finished(shooter, _hit_ids.size())
 	if nail_secs > 0.0:
 		fx.add_spike(shooter, global_position, nail_secs, damage)
 	if line_secs > 0.0:
 		fx.add_hazard(_start, global_position, 6.0, line_secs, maxi(roundi(damage * 0.15), 1), shooter,
 			Color(1.0, 0.55, 0.2))
 	if burst_radius > 0.0:
-		_area_damage(global_position, burst_radius, roundi(damage * burst_mult))
-		Visuals.blast(get_parent(), global_position, burst_radius)
+		_pop()
 		if bomblets > 0:
 			fx.bomblets(global_position, bomblets, maxi(roundi(damage * 0.6), 1), shooter)
+	if storm_chain > 0:
+		_chain_lightning()
+	if vortex_radius > 0.0:
+		fx.add_vortex(global_position, vortex_radius, vortex_secs, void_pull)
+
+
+## The burst (burst_radius, burst_mult x its damage) where it is now: an
+## orb's pop (its own art and sound) or a grenade's blast.
+func _pop() -> void:
+	_area_damage(global_position, burst_radius, roundi(damage * burst_mult))
+	if wave_art == "arcane_orb":
+		ModArt.play(get_parent(), "arcane_pop", global_position, POP_FRAME)
+	else:
+		Visuals.blast(get_parent(), global_position, burst_radius)
+
+
+## Storm: zaps the nearest enemy within storm_reach (bosses too).
+func _zap() -> void:
+	var target := _nearest_enemy(global_position, storm_reach, {}, true)
+	if target == null:
+		return
+	var at := target.global_position
+	HitContext.push(&"shot", self)
+	BossBody.deal(target, maxi(roundi(damage * storm_share), 1), shooter, Vector2.ZERO, at, from_equipment)
+	HitContext.pop()
+	Visuals.line(get_parent(), global_position, at, STORM_COLOR)
+
+
+## Storm III: lightning from where it stopped through storm_chain enemies,
+## each jump to the nearest one not struck yet.
+func _chain_lightning() -> void:
+	var from := global_position
+	var struck := {}
+	for i in storm_chain:
+		var target := _nearest_enemy(from, STORM_CHAIN_REACH, struck, true)
+		if target == null:
+			return
+		struck[target.get_instance_id()] = true
+		var at := target.global_position
+		HitContext.push(&"shot", self)
+		BossBody.deal(target, maxi(roundi(damage * storm_chain_share), 1), shooter, Vector2.ZERO, at,
+			from_equipment)
+		HitContext.pop()
+		Visuals.line(get_parent(), from, at, STORM_COLOR)
+		from = at
+
+
+## Void: drags enemies within void_reach toward it (not bosses; another
+## squad's enemies are moved by their own game).
+func _drag(_delta: float) -> void:
+	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if e is BossBody or not e.has_method("apply_pull"):
+			continue
+		var to_me := global_position - e.global_position
+		var reach: float = void_reach + (e.half_extent() if e.has_method("half_extent") else 8.0)
+		var dist := to_me.length()
+		if dist > reach or dist < 1.0:
+			continue
+		e.apply_pull(to_me / dist * void_pull * minf(dist / 8.0, 1.0))
 
 
 func _burst_flak() -> void:
@@ -369,7 +538,13 @@ func _burst_flak() -> void:
 
 
 func _draw() -> void:
-	if wave_art != "":
+	if wave_art == "flame":
+		_draw_flame()
+		return
+	if wave_art == "arcane_orb":
+		_draw_orb()
+		return
+	if ModArt.WAVE_HEIGHTS.has(wave_art):
 		# Facing along the flight (the node is turned to it), its leading
 		# edge at the front of the shot, scaled to the shot's width.
 		var tex := ModArt.frame_at(ModArt.wave_name(wave_art, size.y), _age)
@@ -384,3 +559,37 @@ func _draw() -> void:
 			draw_texture(shard, -shard.get_size() / 2.0)
 			return
 	draw_rect(Rect2(-size / 2.0, size), tint)
+
+
+## A flame puff: the frame for how far through its range it is (each frame
+## a bigger, older puff), upright-ish: mirrored on every other puff so the
+## stream doesn't repeat.
+func _draw_flame() -> void:
+	var f := ModArt.frames("flame")
+	if f.is_empty():
+		draw_rect(Rect2(-size / 2.0, size), Color(1.0, 0.6, 0.2))
+		return
+	var k := clampf(_age / maxf(lifetime, 0.01), 0.0, 0.999)
+	var tex: Texture2D = f[int(k * f.size())]
+	var flip := get_instance_id() % 2 == 0
+	var tex_size := tex.get_size()
+	draw_texture_rect(tex, Rect2(Vector2(-tex_size.x / 2.0, tex_size.y / 2.0 if flip else -tex_size.y / 2.0),
+		Vector2(tex_size.x, -tex_size.y if flip else tex_size.y)), false)
+
+
+## An arcane orb: a fading trail of dots behind it, then the orb, kept
+## upright (the node turns along the flight; the art shouldn't).
+func _draw_orb() -> void:
+	for i in range(ORB_TRAIL, 0, -1):
+		var back := float(i) * ORB_TRAIL_GAP
+		if back > speed * _age:
+			continue  # no trail behind the staff
+		var a := 0.45 * (1.0 - float(i) / (ORB_TRAIL + 1))
+		draw_circle(Vector2(-back, 0.0), maxf(2.5 - i * 0.5, 1.0), Color(ORB_TRAIL_COLOR, a))
+	var tex := ModArt.frame_at("arcane_orb", _age, ORB_FRAME)
+	if tex == null:
+		draw_circle(Vector2.ZERO, size.x / 2.0, ORB_TRAIL_COLOR)
+		return
+	draw_set_transform(Vector2.ZERO, -rotation)
+	draw_texture(tex, (-tex.get_size() / 2.0).round())
+	draw_set_transform(Vector2.ZERO, 0.0)

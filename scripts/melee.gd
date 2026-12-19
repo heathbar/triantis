@@ -26,6 +26,8 @@ extends RefCounted
 ##               edge of the enemy (guns reach far further)
 ##   arc       - degrees: how wide the swing is, centred on where the player faces
 ##   knockback - pixels each hit shoves the enemy away from the player
+##   hides_gun - true: the held gun is hidden while it swings (optional; the
+##               Mage's Staff is its gun too, so only one staff shows)
 ##
 ## Each tier scales damage, swing speed, knockback and cost (Rarity.TIERS),
 ## and reach and
@@ -42,6 +44,10 @@ const Rarity := preload("res://scripts/rarity.gd")
 const TYPES := [
 	{"id": "knife", "name": "Knife", "cost": 6,
 		"damage": 8, "interval": 0.4, "range": 14, "arc": 70, "knockback": 40},
+	# The Mage's (2026-12-18): the Arcane Staff swung as a quarterstaff.
+	# More reach and push than the knife, less damage: for making room.
+	{"id": "staff", "name": "Staff", "cost": 8,
+		"damage": 6, "interval": 0.55, "range": 22, "arc": 110, "knockback": 60, "hides_gun": true},
 	{"id": "wrench", "name": "Wrench", "cost": 8,
 		"damage": 16, "interval": 0.6, "range": 17, "arc": 120, "knockback": 45},
 	{"id": "machete", "name": "Machete", "cost": 10,

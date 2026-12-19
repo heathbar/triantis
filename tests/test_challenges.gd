@@ -29,36 +29,16 @@ class FakeShot extends RefCounted:
 	var source_kind := ""
 
 
-static var _saved_path := ""
-static var _saved_session: Array[Dictionary] = []
-static var _alive := 0
-
-
 func _enter_tree() -> void:
-	var profiles := Global.profiles
-	if _alive == 0:
-		_saved_path = profiles.save_path
-		_saved_session = profiles.session.duplicate(true)
-	_alive += 1
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
-	profiles.save_path = TEST_PATH
-	profiles.load_profiles()
+	use_test_profiles(TEST_PATH)
 	Global.challenges.reset_session()
 	HitContextScript.clear()
 
 
 func _exit_tree() -> void:
-	_alive -= 1
-	if _alive > 0:
-		return
-	var profiles := Global.profiles
-	profiles.save_path = _saved_path
-	profiles.load_profiles()
-	for i in profiles.session.size():
-		profiles.session[i] = _saved_session[i]
+	release_test_profiles(TEST_PATH)
 	Global.challenges.reset_session()
 	HitContextScript.clear()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
 
 
 func test_list_ids_are_unique_and_complete() -> void:
@@ -229,6 +209,51 @@ func test_minigun_air_mail_and_tide() -> void:
 	check(Global.challenges.has_earned(who, "air_mail"), "a kill inside it")
 	tracker.tide_down(player)
 	check(Global.challenges.has_earned(who, "left_behind"), "the tide")
+	await _clear(game)
+
+
+func test_flashover_counts_a_vents_catch() -> void:
+	var setup := _game(["tank", "soldier"])
+	var game: FakeGame = setup[0]
+	var tracker: ChallengeTracker = setup[1]
+	var tank: Node = game.all_players[0]
+	var soldier: Node = game.all_players[1]
+	var who := ChallengeService.who_for_player(tank)
+	var caught: Array[Node] = []
+	for i in 9:
+		caught.append(_enemy(game, RUNNER_SCENE))
+	var stranger := _enemy(game, RUNNER_SCENE)
+	tracker.vented(tank, caught)
+	for i in 6:
+		_kill(tracker, tank, &"", null, caught[i])
+	_kill(tracker, tank, &"swing", RefCounted.new(), stranger, true)
+	_kill(tracker, soldier, &"shot", FakeShot.new(), caught[6])
+	_kill(tracker, tank, &"", null, caught[0])  # (counted once)
+	check(not Global.challenges.has_earned(who, "flashover"),
+		"6 of the catch, one it didn't catch, one a team-mate killed: not yet")
+	tracker._clock += 2.0
+	_kill(tracker, tank, &"swing", RefCounted.new(), caught[7], true)
+	check(not Global.challenges.has_earned(who, "flashover"), "7")
+	_kill(tracker, tank, &"", null, caught[8])
+	check(Global.challenges.has_earned(who, "flashover"), "8 of one vent's catch within 4 s")
+	await _clear(game)
+
+
+func test_flashover_needs_the_kills_in_time() -> void:
+	var setup := _game(["tank"])
+	var game: FakeGame = setup[0]
+	var tracker: ChallengeTracker = setup[1]
+	var tank: Node = game.all_players[0]
+	var caught: Array[Node] = []
+	for i in 8:
+		caught.append(_enemy(game, RUNNER_SCENE))
+	tracker.vented(tank, caught)
+	for i in 7:
+		_kill(tracker, tank, &"", null, caught[i])
+	tracker._clock += ChallengeTracker.FLASHOVER_WINDOW + 0.1
+	_kill(tracker, tank, &"", null, caught[7])
+	check(not Global.challenges.has_earned(ChallengeService.who_for_player(tank), "flashover"),
+		"the 8th came too late")
 	await _clear(game)
 
 

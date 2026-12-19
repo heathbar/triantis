@@ -620,6 +620,8 @@ func _update_wall(delta: float) -> void:
 		circle.radius = RADIUS * 0.9
 		holder.set_deferred("shape", circle)
 	body.contact_damage = 0 if up else 2
+	# The wall stops even piercing shots (the Mage's orbs pop at it).
+	body.blocks_shots = up
 
 
 ## While the wall's up, our players are kept out of its box (not just the

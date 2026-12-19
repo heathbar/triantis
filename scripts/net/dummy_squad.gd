@@ -1,6 +1,6 @@
 extends Node
 ## Dummy squad: a testing stand-in for a second squad, so a Squads game (a
-## Campaign's windows, turrets, airstrikes, junctions and mirrors, or an
+## Campaign's fences, turrets, airstrikes, junctions and mirrors, or an
 ## arena) can be tried by one person.
 ##
 ## The host's character select has a "+ Dummy squad" button while

@@ -94,10 +94,8 @@ const Melee := preload("res://scripts/melee.gd")
 const MeleeSwing := preload("res://scripts/melee_swing.gd")
 const Equipment := preload("res://scripts/equipment.gd")
 const Items := preload("res://scripts/items.gd")
+const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
 
-## How far along the aim from the gun's pivot (player_gun.gd SHOULDER, at
-## chest height) projectiles appear. See muzzle_position().
-const MUZZLE_DISTANCE := 17.0
 ## Melee swing sounds, one picked at random per swing: QUICK ones for swings
 ## at least every QUICK_SWING_INTERVAL seconds (knife, machete, chainsaw, or
 ## any weapon sped up that far by tier, tune-ups and fire rate), SLOW ones
@@ -204,8 +202,13 @@ var wave_enemy_health := 1.0
 ## {} = as listed. Braid sets it (BraidTuning.EQUIPMENT_TUNING).
 var equipment_tuning := {}
 ## Class Mods picked so far: {branch id: stage reached (1..3)}
-## (scripts/class_mods/class_mod.gd).
-var class_mod_picks := {}
+## (scripts/class_mods/class_mod.gd). Some retune the gun (Afterburner's
+## heat), so a new pick rebuilds the stats.
+var class_mod_picks := {}:
+	set(value):
+		class_mod_picks = value
+		if is_inside_tree():
+			_recalculate_stats()
 ## The full length of the current cooldown (for the HUD's pie chart).
 var equipment_cooldown_total := 0.0
 
@@ -923,9 +926,10 @@ func _shoot(aim: Vector2) -> void:
 
 
 ## Where shots along `direction` (a unit vector) appear: out of the held
-## gun's barrel, which pivots at chest height.
+## gun's barrel, which pivots at chest height, or out of the top of a gun
+## held upright (PlayerGun.muzzle()).
 func muzzle_position(direction: Vector2) -> Vector2:
-	return global_position + PlayerGun.SHOULDER + direction * MUZZLE_DISTANCE
+	return global_position + gun_sprite.muzzle(direction)
 
 
 ## True while this player holds their melee button: the right trigger on
@@ -1077,9 +1081,11 @@ func gun_name() -> String:
 ## after their range, ranged damage, fire rate and knockback attributes:
 ## {damage, pellets, interval, range, lifetime, speed, size, spread
 ## (radians), knockback (per pellet), recoil, overheat, lockout, overkill
-## (see Guns)}.
+## (see Guns)}. The Tank's Afterburner (Class Mod) stretches overheat and
+## shortens the lockout.
 func gun_stats(of_gun: Dictionary, level: int = 0) -> Dictionary:
 	var speed: float = of_gun.get("speed", Projectile.SPEED)
+	var heat_mod: Dictionary = ClassMod.mechanics(self).get("afterburner", {})
 	var range_px: float = of_gun["range"] * _stat_mult("range") * Guns.level_mult("range", level)
 	return {
 		"damage": maxi(Guns.upgraded_damage(of_gun["damage"] * _stat_mult("ranged_damage"), level), 1),
@@ -1092,8 +1098,8 @@ func gun_stats(of_gun: Dictionary, level: int = 0) -> Dictionary:
 		"spread": deg_to_rad(of_gun.get("spread", 0.0)),
 		"knockback": of_gun.get("knockback", 0) * _stat_mult("knockback"),
 		"recoil": float(of_gun.get("recoil", 0.0)),
-		"overheat": float(of_gun.get("overheat", 0.0)),
-		"lockout": float(of_gun.get("lockout", HEAT_LOCKOUT)),
+		"overheat": float(of_gun.get("overheat", 0.0)) * float(heat_mod.get("heat", 1.0)),
+		"lockout": float(of_gun.get("lockout", HEAT_LOCKOUT)) * float(heat_mod.get("cool", 1.0)),
 		"overkill": bool(of_gun.get("overkill", false)),
 	}
 

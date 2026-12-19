@@ -32,8 +32,10 @@ var box_size := Vector2.ZERO
 var oval := Vector2.ZERO
 ## Half hearts a player loses touching it.
 var contact_damage := 2
-## Barricades it leans on don't wear down (it isn't trying to get through).
-var barricade_wear := 0
+## A barrier rather than a body (the Lighthouse's risen logs, the Vault's
+## wall while it stands): a shot that hits it stops there, even one that
+## would pierce (scripts/class_mods/mod_shot.gd), popping or bursting at it.
+var blocks_shots := false
 ## Draws it: painter.call(self) from _draw. The boss sets it.
 var painter := Callable()
 ## Seconds left of the red flash from the last hit.

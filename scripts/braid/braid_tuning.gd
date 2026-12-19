@@ -27,9 +27,9 @@ const MIN_CORRIDOR := 64.0
 ## enemies get it added to their collision masks in Braid; nothing in the
 ## arena game uses it.
 const WALL_LAYER := PhysicsLayers.WALLS
-## Physics layer bit of window glass (PhysicsLayers.WINDOWS): bodies can't
+## Physics layer bit of fences (PhysicsLayers.FENCES): bodies can't
 ## pass it, shots can (shots only stop at WALL_LAYER).
-const WINDOW_LAYER := PhysicsLayers.WINDOWS
+const FENCE_LAYER := PhysicsLayers.FENCES
 
 # --- Lanes (one per squad) and where they meet -----------------------------------
 
@@ -38,21 +38,21 @@ const MAX_LANES := 4
 ## The wall between two lanes: each band's own outer wall, back to back.
 const SEPARATOR := OUTER_WALL * 2.0
 ## Every slot of a segment is this long: one strip per lane, or a junction
-## or window across two lanes. (A run's first slot, and a calm opener, are
+## or fence across two lanes. (A run's first slot, and a calm opener, are
 ## SCREEN_WIDTH.)
 const SLOT_LENGTH := 1280.0
-## Window seams: glass panes this wide between pillars this wide, starting
+## Fence seams: panes this wide between posts this wide, starting
 ## and ending this far in from the slot's ends.
-const WINDOW_PANE := 192.0  # was 96: doubled after playtesting
-const WINDOW_PILLAR := 32.0
-const WINDOW_INSET := 64.0
-## The camera zooms out to this while the squad is at a window or in a
+const FENCE_PANE := 192.0  # was 96: doubled after playtesting
+const FENCE_POST := 32.0
+const FENCE_INSET := 64.0
+## The camera zooms out to this while the squad is at a fence or in a
 ## junction, so both lanes fit on screen.
 const ZOOM_OUT := 0.5
 ## Airstrike pads (scripts/braid/braid_favour.gd, one each side of a
-## window): stand in the circle and hold X (E on the keyboard) this long to
+## fence): stand in the circle and hold X (E on the keyboard) this long to
 ## call a carpet bombing on this much of the neighbouring lane, across the
-## window. (They were "favour plates" dropping a 160 x 300 crusher.)
+## fence. (They were "favour plates" dropping a 160 x 300 crusher.)
 const FAVOUR_HOLD := 1.0
 const FAVOUR_CRUSH_SIZE := Vector2(240.0, 300.0)
 ## Seconds the target box shows before the first bombs land, and between
@@ -198,7 +198,7 @@ const TIDE_SPAWN_SHARE := 0.25
 const BEHIND_SPAWN_DEPTH := 160.0
 ## Doors (scripts/braid/braid_door.gd): at these fractions of each slot's
 ## length, in each lane's top and bottom wall (dropped where a strip's walls
-## block them, at windows and in junctions).
+## block them, at fences and in junctions).
 const DOOR_SPOTS_TOP: Array[float] = [0.2, 0.7]
 const DOOR_SPOTS_BOTTOM: Array[float] = [0.45, 0.95]
 ## A door is this wide; enemies appear this far into the lane (right in

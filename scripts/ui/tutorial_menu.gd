@@ -71,12 +71,12 @@ var _slides := [
 		"{LB}{RB} opens your STATS tab. Pick READY UP (or press Start) when you're done: the shop closes after %d seconds anyway." % int(Shop.SHOP_TIME)]},
 	{"title": "Revive Fallen Teammates", "picture": "revive", "lines": [
 		"Stand over a knocked-out player and hold {X} until the ring fills: they're back with one full heart.",
-		"It works on other squads' players too, but not through walls or windows."]},
+		"It works on other squads' players too, but not through walls or fences."]},
 	{"title": "The Tide", "picture": "tide", "lines": [
 		"In the Campaign your squad fights its way along a lane while the tide rolls in behind you.",
 		"It hurts for as long as you touch it, and it swallows the enemies and resources it reaches. Keep moving forward."]},
-	{"title": "Windows and Turrets", "picture": "windows", "lines": [
-		"Lanes run side by side, and the walls between them have windows. Shots fly through the fences, so you can help the squad next door.",
+	{"title": "Fences and Turrets", "picture": "fences", "lines": [
+		"Lanes run side by side, and the walls between them have fences. Shots fly through them, so you can help the squad next door.",
 		"Gun ports hold turrets: {X} gets on, {RS} aims across the next lane, {X} or {B} gets off. They never run out of ammo."]},
 	{"title": "Airstrike Pads", "picture": "airstrike", "lines": [
 		"Stand on the glowing pad beside a wall and hold {X}: an airstrike carpets the lane on the other side.",
@@ -438,7 +438,7 @@ func _build_mods() -> Control:
 	for i in mini(3, branches.size()):
 		var branch: Dictionary = branches[i]
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", StonePanelStyle.make(40))
+		card.add_theme_stylebox_override("panel", StonePanelStyle.make(40, i + 1))
 		card.custom_minimum_size = Vector2(600, 460)
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 14)

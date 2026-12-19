@@ -75,7 +75,7 @@ const CHARACTERS := [
 	{"name": "Purple", "class": "sniper", "color": Color(0.6, 0.3, 0.9)},
 	{"name": "Yellow", "class": "engineer", "color": Color(1.0, 0.85, 0.15)},
 	{"name": "Orange", "class": "brawler", "color": Color(1.0, 0.55, 0.1)},
-	{"name": "Cyan", "class": "scout", "color": Color(0.2, 0.9, 0.95)},
+	{"name": "Cyan", "class": "mage", "color": Color(0.2, 0.9, 0.95)},
 	{"name": "Pink", "class": "medic", "color": Color(1.0, 0.5, 0.8)},
 	{"name": "Lime", "class": "gunner", "color": Color(0.7, 1.0, 0.2)},
 	{"name": "Brown", "class": "tank", "color": Color(0.6, 0.38, 0.2)},

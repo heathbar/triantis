@@ -15,7 +15,7 @@ and hardware, where there's no text.
   steel    quartermaster's case: olive-drab steel, rivets and bolted gussets,
            gunmetal field, black rubber rows
   stone    carved stone, like the other menus: the menus' own tablet
-           (assets/ui/panel/panel.png) round a polished black stone field
+           (assets/ui/panel/stone-kit.png) round a polished black stone field
 
 Each look is a set of nine-patches at 1 texel per pixel, saved x5 (UI units
 per texel, like assets/ui/buttons and assets/ui/panel), plus meta.json with

@@ -109,14 +109,14 @@ SMALL = {"spec": 0.8, "volume": 0.22, "parts": 0.15, "relief": 0.35, "texture": 
 RECIPES = [
     # Drawn from scratch: the concrete floor (ground.py), the floor grates
     # and lane walls (bricks_hd.py), the door, shop roof, mat and the laser
-    # fence window (misc_hd.py).
+    # fence (misc_hd.py).
     ("environment/background-1.png", {"skip": True}),
     ("environment/block-1?.png", {"skip": True}),
     ("environment/wall-1?.png", {"skip": True}),
     ("environment/door-1.png", {"skip": True}),
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
-    ("environment/window-1.png", {"skip": True}),
+    ("environment/fence-1.png", {"skip": True}),
     # The user's machines: photo pass, a fine metal grain.
     ("environment/block-2c.png", {"photo": {"grain": 0.06, "grain_sigma": (0.5, 0.5), "base_dirt": 0.2}}),  # hazard plate
     ("environment/block-[23]?.png", {"photo": {"grain": 0.05, "grain_sigma": (0.4, 2.0), "relief": 0.36}}),

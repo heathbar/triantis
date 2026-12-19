@@ -64,6 +64,19 @@ static func label(text: String, color: Color, font_size: int, outline := 0) -> R
 	return rich
 
 
+## Keeps `rich` (a label()) as tall as a line with an icon in it (icons are
+## taller than the text) when its text has none, the text centred, so a slab
+## or panel round it doesn't change height as its text changes. Call it after
+## giving `rich` its own style, if any (the height includes its padding).
+static func keep_icon_height(rich: RichTextLabel) -> void:
+	var font_size: int = rich.get_meta("prompt_font_size",
+		rich.get_theme_font_size("normal_font_size"))
+	var style := rich.get_theme_stylebox("normal")
+	var pad := style.get_minimum_size().y if style else 0.0
+	rich.custom_minimum_size.y = maxf(rich.custom_minimum_size.y, roundi(font_size * ICON_SCALE) + pad)
+	rich.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
 ## Change the text of a label() (or any RichTextLabel with bbcode_enabled).
 static func set_text(rich: RichTextLabel, text: String) -> void:
 	var font_size: int = rich.get_meta("prompt_font_size",

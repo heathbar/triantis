@@ -15,12 +15,16 @@ extends Node2D
 ## under the barrel of the swinger's gun: the gun swings with it (their own
 ## held gun is hidden meanwhile) and the weapon starts at the muzzle, so it
 ## reaches as much further as the gun is long.
+##
+## A weapon that is the gun too (Melee "hides_gun": the Mage's Staff) hides
+## the swinger's held gun while it swings, so only one staff shows.
 
 ## Each enemy this swing hits, right after the hit (it may have died).
 signal hit_enemy(enemy: Node)
 
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
 const PlayerGun := preload("res://scripts/player/player_gun.gd")
+const Melee := preload("res://scripts/melee.gd")
 
 ## Longest a swing takes at normal speed, in seconds (divided by `speed`, so
 ## fire rate speeds it up). Faster weapons swing faster, so the image never
@@ -129,6 +133,8 @@ func _ready() -> void:
 		_build_rig()
 	else:
 		add_child(_sprite)
+		if hides_gun(weapon_type):
+			_hide_held_gun()
 	_last_angle = _angle_at(0.0)
 	_place(0.0)
 	_hit_between(_last_angle, _last_angle)
@@ -159,6 +165,22 @@ func _build_rig() -> void:
 			held.visible = false
 			_held = held
 	_rig.add_child(rifle)
+
+
+## True if melee type `type_id` is its swinger's gun too (Melee "hides_gun").
+static func hides_gun(type_id: String) -> bool:
+	for type: Dictionary in Melee.TYPES:
+		if type["id"] == type_id:
+			return bool(type.get("hides_gun", false))
+	return false
+
+
+## Hides the swinger's held gun until this swing ends (_exit_tree).
+func _hide_held_gun() -> void:
+	var held: Variant = attacker.get("gun_sprite") if is_instance_valid(attacker) else null
+	if held is CanvasItem and held.visible:
+		held.visible = false
+		_held = held
 
 
 func _exit_tree() -> void:
@@ -216,9 +238,6 @@ func _hit_between(a: float, b: float) -> void:
 		HitContext.push(&"swing", self)
 		BossBody.deal(enemy, amount, attacker, away * knockback, centre)
 		HitContext.pop()
-		var tracker := ChallengeTracker.find(self)
-		if tracker:
-			tracker.swing_hit(attacker, self)
 		hit_enemy.emit(enemy)
 		Enemy.melee_striker = outer
 

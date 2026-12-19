@@ -11,9 +11,9 @@ extends Node2D
 ## the other squads' games, as a `ghost` (scripts/net/equipment_share.gd).
 ## A ghost is the same script, drawn the same way, but it does nothing there
 ## (no shots, no damage, no effect on its owner): it only follows what the
-## real one does (ghost_report) and is removed when the real one goes. Two
-## work there too: a Healing Bubble heals that game's players, and a
-## Barricade stops that game's enemies. Subclasses override _ghost_tick
+## real one does (ghost_report) and is removed when the real one goes. One
+## works there too: a Healing Bubble heals that game's players. Subclasses
+## override _ghost_tick
 ## (animate), ghost_state (the one number their look depends on: a turret's
 ## aim, a decoy's lives...) and ghost_setup / apply_ghost_setup (what a
 ## ghost needs to know from the start: an air strike's targets).

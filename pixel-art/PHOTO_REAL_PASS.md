@@ -57,7 +57,7 @@ numpy, scipy and Pillow.
 | `props_hd.py` | New block-2 (64x64) and block-3 (48x48) props, built from `pixr` scenes and finished with `finish()`. |
 | `upgrade.py` | `photo_upgrade()` for the user's props and `actor_upgrade()` for enemies; see §4.6. |
 | `harmonize.py` | Runs every original PNG through a recipe (glob → options) using `upgrade.py`, then the grade. The `skip` recipe marks files drawn by other scripts. |
-| `misc_hd.py` | Shop and door pieces: `door-1` 28x16, `roof-1` 128x328, `store-mat-1` 48x96, `store-sign-1` 24x24, `window-1` 32x32 (see-through). |
+| `misc_hd.py` | Shop and door pieces: `door-1` 28x16, `roof-1` 128x328, `store-mat-1` 48x96, `store-sign-1` 24x24, `fence-1` 32x32 (see-through). |
 | `decals_hd.py` | `decal-1..5`: outline-free floor pictures, ~40-50 x 26-32 px. |
 | `boss_hd.py` | The Crusher rebuilt as a lit height field, coloured from the user's art. |
 | `build.py` | Runs everything. `python3 build.py [--no-ground] [--install]`; `--install` copies `out/` into `assets/junkyard/`. |
@@ -213,7 +213,7 @@ go straight through.
   - `roof-1` 128x328 (a ridge cap at the middle)
   - `store-mat-1` 48x96
   - `store-sign-1` 24x24 (fallback is `assets/misc/store-sign.png`)
-  - `window-1` 32x32 (the panes between lanes; see-through)
+  - `fence-1` 32x32 (the panes between lanes; see-through)
   - `door-1` 28x16
 - **Building them:** rebuild them in the act's materials like `misc_hd.py`,
   or upgrade the user's versions.
@@ -305,7 +305,7 @@ go straight through.
   - Candidates: `braid_favour.gd` (favour / airstrike plates),
     `braid_turret.gd`, `braid_tide.gd`, `braid_spawn.gd`, `braid_strip.gd`,
     `braid_junction.gd`, `boss_intro.gd`, `boss_rampage.gd`, and
-    braid_block's glass/window/seal styles.
+    braid_block's glass/fence/seal styles.
   - Grade world colours, not UI or HUD colours.
   - The junkyard pass left the turrets and favour plates untouched. If you
     do them, ask whether the junkyard should get the same.

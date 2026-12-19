@@ -5,7 +5,7 @@
   ground.py     draws the photo-real ground (background-1.png, ~1 min)
   bricks_hd.py  draws the wall bricks (block-1a..f)
   walls_hd.py   draws the lane walls' corrugated sheets (wall-1a..e)
-  misc_hd.py    draws the lane door, shop roof, mat, sign board and windows
+  misc_hd.py    draws the lane door, shop roof, mat, sign board and fences
   upgrade.py    the photo-real passes harmonize.py gives the hand-made props
                 and the enemies
   boss_hd.py    rebuilds the Crusher photo-real (a lit height field)

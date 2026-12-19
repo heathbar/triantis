@@ -56,7 +56,7 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 
 	# The whole screen sits in a dark stone box (the menus' board).
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", StonePanelStyle.make(56))
+	box.add_theme_stylebox_override("panel", StonePanelStyle.floating(56))
 	center.add_child(box)
 
 	var vbox := VBoxContainer.new()
@@ -126,8 +126,7 @@ func _add_row(grid: GridContainer, rank: int, entry: Dictionary, is_new: bool) -
 	var name_label := _label(str(entry.get("name", "?")), color, ROW_FONT, 14)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	grid.add_child(name_label)
-	var class_name_text: String = CharacterClasses.get_class_data(
-		str(entry.get("class", ""))).get("name", "?")
+	var class_name_text := CharacterClasses.class_name_of(str(entry.get("class", "")))
 	grid.add_child(_label(class_name_text, Color.WHITE, ROW_FONT, 14))
 	grid.add_child(_label(str(int(entry.get("points", 0))), POINTS_COLOR, ROW_FONT, 14))
 

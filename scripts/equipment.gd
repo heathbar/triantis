@@ -104,10 +104,6 @@ const LIST := [
 		"blurb": "Eats away at enemies, more the longer they stay in it",
 		"radius": 80.0, "damage": 1, "ramp": 1, "tick": 0.5,
 		"scales": ["radius"]},
-	{"id": "barricade", "name": "Barricade", "cost": 30,
-		"blurb": "A ring of wall all around you. Enemies have to break through",
-		"radius": 120.0, "health": 40,
-		"scales": ["radius", "health"]},
 	{"id": "drone", "name": "Drone", "cost": 40, "duration": 20.0,
 		"blurb": "Flies alongside you, shooting nearby enemies",
 		"range": 160.0, "interval": 0.6, "damage": 4, "knockback": 2,
@@ -154,6 +150,13 @@ const LIST := [
 		"duration": 6.0, "cooldown": 24.0,
 		"blurb": "Turns you see-through. Enemies can't hurt you by touch, but shots, sprays and blasts still can",
 		"scales": []},
+	# The Tank's (2026-12-19; the Barricade is gone): pulls the enemies that
+	# keep their distance into flame and hammer reach.
+	{"id": "chain_hook", "name": "Chain Hook", "cost": 35, "instant": true,
+		"cooldown": 8.0,
+		"blurb": "Throws a hook where you aim. It drags the first enemy it catches to your feet and stuns it. A boss pulls you to it instead",
+		"range": 160.0, "damage": 6, "stun": 0.8,
+		"scales": ["range", "stun"]},
 ]
 
 const SCRIPTS := {
@@ -164,7 +167,6 @@ const SCRIPTS := {
 	"spike_trap": preload("res://scripts/equipment/damage_zone.gd"),
 	"freeze_ray": preload("res://scripts/equipment/freeze_ray.gd"),
 	"corrosive_goo": preload("res://scripts/equipment/damage_zone.gd"),
-	"barricade": preload("res://scripts/equipment/barricade.gd"),
 	"drone": preload("res://scripts/equipment/drone.gd"),
 	"cluster_grenade": preload("res://scripts/equipment/cluster_grenade.gd"),
 	"gravity_well": preload("res://scripts/equipment/gravity_well.gd"),
@@ -175,6 +177,7 @@ const SCRIPTS := {
 	"caltrop_trail": preload("res://scripts/equipment/caltrop_trail.gd"),
 	"dash_pack": preload("res://scripts/equipment/dash_pack.gd"),
 	"invisibility_cloak": preload("res://scripts/equipment/invisibility_cloak.gd"),
+	"chain_hook": preload("res://scripts/equipment/chain_hook.gd"),
 }
 
 ## How the shop shows each stat: [label, format]. Formats: "px", "per_sec"
@@ -195,6 +198,7 @@ const STAT_LABELS := [
 	["pull", "Pull", "int"],
 	["slow", "Enemy speed", "pct_speed"],
 	["freeze", "Freeze", "s1"],
+	["stun", "Stun", "s1"],
 	["arc", "Width", "deg"],
 	["heal_time", "Heal every", "s1"],
 	["speed", "Speed", "bonus"],

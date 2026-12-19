@@ -6,14 +6,8 @@ extends Node
 ## copied; blasts (mines, grenades, air strikes) are, wherever they can be
 ## seen.
 ##
-## Two kinds of ghost do work in the other game, because each game moves and
-## heals only its own:
-##   Barricade      - stops that game's enemies (another squad's enemy,
-##                    chasing one of our players across a strip of map we
-##                    share or into a Campaign junction or the boss room,
-##                    would otherwise walk straight through it). It's never
-##                    worn down there: the enemies pushing on it show up in
-##                    the owner's game as mirrors and wear the real one down.
+## One kind of ghost does work in the other game, because each game heals
+## only its own players:
 ##   Healing Bubble - revives and heals that game's players inside it.
 ##
 ## Messages (Squads mode messages, to every other squad):

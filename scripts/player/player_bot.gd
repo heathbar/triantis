@@ -12,8 +12,8 @@ extends Node
 ##   - follows the nearest living human player (the leader), keeping a spot
 ##     beside them; with no human standing it holds its ground,
 ##   - backs away from enemies that get too close,
-##   - shoots the nearest enemy it can see (walls block the view; window
-##     glass doesn't), and swings its melee at anything in its face,
+##   - shoots the nearest enemy it can see (walls block the view;
+##     fences don't), and swings its melee at anything in its face,
 ##   - uses its equipment when crowded,
 ##   - goes and revives a downed teammate when it's quiet enough,
 ##   - jumps back to the leader if it falls far behind or gets stuck on a
@@ -27,7 +27,8 @@ extends Node
 const DEVICE_BASE := 100
 ## Seconds between re-picking a target (rays aren't free with a crowd).
 const THINK_EVERY := 0.15
-## Only shoots at enemies this close (px; the view is 640 x 360).
+## Only shoots at enemies this close (px; the view is 640 x 360), or as far
+## as its gun reaches if that's less (a Flamethrower).
 const SHOOT_RANGE := 240.0
 ## Swings at enemies this close.
 const MELEE_RANGE := 22.0
@@ -148,9 +149,10 @@ func _pick_target() -> Node2D:
 	var here := player.global_position
 	var space := player.get_world_2d().direct_space_state
 	var candidates: Array = []
+	var reach := minf(SHOOT_RANGE, player.shot_range)
 	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 		var d := here.distance_squared_to(e.global_position)
-		if d <= SHOOT_RANGE * SHOOT_RANGE:
+		if d <= reach * reach:
 			candidates.append([d, e])
 	candidates.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	# Ray-check the nearest few only.

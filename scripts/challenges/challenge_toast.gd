@@ -48,7 +48,8 @@ func _ready() -> void:
 	anchor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(anchor)
 	_panel = PanelContainer.new()
-	_style = StonePanelStyle.make(36)
+	# A notice sliding in over anything: never sits in the grass.
+	_style = StonePanelStyle.floating(36)
 	_panel.add_theme_stylebox_override("panel", _style)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.custom_minimum_size.x = WIDTH

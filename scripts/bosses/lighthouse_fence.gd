@@ -6,11 +6,12 @@ extends RefCounted
 ## rest sink, so as it turns, logs come up at one end of the shield while
 ## logs at the other end go down. All of them sink while it vents or reels.
 ##
-## A log at least UP of the way out of the water stops shots (it's a
-## collision shape on `body`, a BossBody whose hits the Lighthouse throws
-## away) and stops players: a player inside the ring behind a rising log, or
-## pressing against one from outside, is pushed straight out from the
-## Lighthouse at PUSH_SPEED until they're clear of the ring (push()).
+## A log at least UP of the way out of the water stops shots, piercing ones
+## too (it's a collision shape on `body`, a BossBody that blocks_shots and
+## whose hits the Lighthouse throws away) and stops players: a player
+## inside the ring behind a rising log, or pressing against one from
+## outside, is pushed straight out from the Lighthouse at PUSH_SPEED until
+## they're clear of the ring (push()).
 ## Enemies ignore the logs.
 ##
 ## Each copy of the game raises its own logs from the shared facing, so
@@ -58,6 +59,7 @@ func setup(boss: Node, centre: Vector2) -> void:
 	body.part = PART
 	body.radius = 1.0  # Blasts reach for the Lighthouse itself, not the ring.
 	body.contact_damage = 0
+	body.blocks_shots = true  # Even piercing ones (the Mage's orbs) stop at a log.
 	body.position = centre
 	boss.add_child(body)
 	# Its own round shape is replaced by one per log.

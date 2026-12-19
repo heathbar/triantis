@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 const Lighthouse := preload("res://scripts/bosses/lighthouse.gd")
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
 const Fence := preload("res://scripts/bosses/lighthouse_fence.gd")
+const ModShot := preload("res://scripts/class_mods/mod_shot.gd")
 
 
 ## A Lighthouse at the origin facing right (+x), not in a game.
@@ -183,6 +184,47 @@ func test_rising_logs_push_players_out() -> void:
 	check_near(inside_front.position.y, 0.0, "straight out")
 	check_near(against.position.x, clear, "can't lean into a log from outside")
 	check_eq(inside_back.position, Vector2(-60, 0), "nothing behind it moves")
+
+
+
+## The Mage's orb pierces enemies but not the logs: it pops against a risen
+## one. (A stand-in boss, so the fence's body is in a world.)
+func test_risen_logs_stop_piercing_orbs() -> void:
+	var boss := _CountHits.new()
+	add_child(boss)
+	var f := Fence.new()
+	f.setup(boss, Vector2.ZERO)
+	check(f.body.blocks_shots, "the logs are a barrier")
+	f.tick(1.0, 0.0, Lighthouse.FRONT_ARC, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var orb := ModShot.new()
+	orb.direction = Vector2.LEFT
+	orb.speed = 170.0
+	orb.lifetime = 2.0
+	orb.size = Vector2(9, 9)
+	orb.damage = 18
+	orb.pierce_left = 99
+	orb.position = Vector2(140, 0)
+	boss.add_child(orb)
+	var nearest := 999.0
+	var frames := 0
+	while is_instance_valid(orb) and frames < 120:
+		nearest = minf(nearest, orb.global_position.x)
+		frames += 1
+		await get_tree().physics_frame
+	check(not is_instance_valid(orb), "it's gone well before its range runs out")
+	check(nearest > Fence.RADIUS, "it stopped on the outside of the log (got to x %.0f)" % nearest)
+	check_eq(boss.hits, 1, "the log took the hit")
+	boss.free()
+
+
+class _CountHits:
+	extends Node2D
+	var hits := 0
+
+	func on_body_hit(_body: Node, _amount: int, _source: Node, _at: Vector2, _from_equipment: bool) -> void:
+		hits += 1
 
 
 # --- Dark lock-on -----------------------------------------------------------------

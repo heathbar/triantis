@@ -116,7 +116,7 @@ RECIPES = [
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
     # The user's coral and kelp strip between lanes: photo pass, polyp grain.
-    ("environment/window-1.png", {"photo": {"grain": 0.1, "grain_sigma": (0.6, 0.6)}}),
+    ("environment/fence-1.png", {"photo": {"grain": 0.1, "grain_sigma": (0.6, 0.6)}}),
     # The user's props: photo pass. Corals and the sponge get a fine, round
     # grain (polyps, pores); the wreck's planks a long one; the rocks a stony one.
     ("environment/block-2a.png", {"photo": {"grain": 0.12, "grain_sigma": (0.6, 0.6)}}),           # corals

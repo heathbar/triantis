@@ -8,7 +8,8 @@ extends Control
 ##                        the bumpers / Q / E too). Sets the class and colour.
 ##   Up / Down, LT / RT - change skin (scripts/player/player_skins.gd); purely
 ##                        cosmetic, any class can wear any skin
-##   B / Escape         - player 1 only: back to the menu this was opened from
+##   B / Escape         - player 1 only: un-ready if ready, else back to the
+##                        menu this was opened from, still signed in
 ##                        (nothing for anyone else)
 ##   Start              - same as A; once everyone is ready, A / Start begins
 ##   Y / R              - switch profile or sign out (the profile picker); a
@@ -144,9 +145,12 @@ var _dummy_wait := 0.0
 var _squads_before_dummy := 0
 ## With the sandbox on: the "+ NPC player" button (else null).
 var npc_button: Button
+var _boards := 0  # stone tablets made so far, each given its own variation
 
 
 func _ready() -> void:
+	# Stone panels sit in the meadow here (grass round their feet).
+	add_to_group(StonePanelStyle.MEADOW_MENUS)
 	resized.connect(_fit_background)
 	_fit_background()
 	MenuDecals.attach(background, 1)
@@ -198,8 +202,10 @@ func _join_as_signed_in(i: int) -> void:
 		"skin": posmod(skin, PlayerSkins.count()), "ready": false, "bot": false, "picking": false}
 
 
-## The CHARACTERS index of class `class_id`, or -1.
+## The CHARACTERS index of class `class_id` (or the class that replaced it:
+## CharacterClasses.REPLACED), or -1.
 func _character_of_class(class_id: String) -> int:
+	class_id = CharacterClasses.REPLACED.get(class_id, class_id)
 	for c in Global.CHARACTERS.size():
 		if Global.CHARACTERS[c]["class"] == class_id:
 			return c
@@ -322,10 +328,15 @@ func _handle(device: int, intent: String) -> void:
 		views[idx]["picker"].press(intent)
 		return
 
-	# B: player 1 goes back to the menu; nobody else's B does anything.
+	# B: player 1 un-readies first, then goes back to the menu (still signed
+	# in); nobody else's B does anything.
 	if intent == "back":
 		if device == Global.profiles.menu_device():
-			_go_back()
+			if idx != -1 and slots[idx]["ready"]:
+				slots[idx]["ready"] = false
+				_refresh()
+			else:
+				_go_back()
 		return
 
 	if idx == -1:
@@ -880,10 +891,12 @@ func _process(delta: float) -> void:
 # --- UI ---------------------------------------------------------------------
 
 ## A stone tablet for a slot or squad card (its own copy, so its tint and
-## rim can change).
+## rim can change). Each gets its own stone, moss and grass.
 func _board_style(margin: float) -> StonePanelStyle:
 	var style := get_theme_stylebox("panel", "PanelContainer").duplicate() as StonePanelStyle
 	style.set_content_margin_all(margin)
+	_boards += 1
+	style.variation = _boards
 	return style
 
 
@@ -911,6 +924,9 @@ func _build_slot_view(i: int) -> Dictionary:
 	var class_row := HBoxContainer.new()
 	class_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	class_row.add_theme_constant_override("separation", 12)
+	# As tall as the bumper icons, shown or not (they're hidden once the
+	# player's ready): the card doesn't shrink.
+	class_row.custom_minimum_size.y = roundi(52 * ButtonPrompts.ICON_SCALE)
 	vbox.add_child(class_row)
 	var lb := ButtonPrompts.label("{LB}", TAB_MUTED, 52)
 	class_row.add_child(lb)
@@ -1002,10 +1018,12 @@ func _build_slot_view(i: int) -> Dictionary:
 	var status := ButtonPrompts.label("", Color.WHITE, 56, 10)
 	status.add_theme_font_override("normal_font", UiFonts.BOLD)
 	status.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
+	# "{A} confirm" and "READY!" the same height: the card doesn't shrink.
+	ButtonPrompts.keep_icon_height(status)
 	vbox.add_child(status)
 	# Clicks anywhere on the slot reach the panel (see _on_slot_mouse).
 	_ignore_mouse(vbox)
-
+ 
 	return {
 		"style": style,
 		"tag": tag_label, "picker": picker,
@@ -1043,6 +1061,7 @@ func _build_squad_view(team: int) -> Dictionary:
 	var status := ButtonPrompts.label("", Color.WHITE, 36, 6)
 	status.add_theme_font_override("normal_font", UiFonts.BOLD)
 	status.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
+	ButtonPrompts.keep_icon_height(status)  # "{X} new squad" or "Open"
 	vbox.add_child(status)
 	_ignore_mouse(vbox)
 	return {"panel": panel, "style": style, "lines": lines, "status": status}

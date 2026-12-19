@@ -5,7 +5,7 @@ extends Node2D
 ## too (shown here as remote players: scripts/net/remote_player.gd). Then our
 ## game times the hold and tells theirs, which revives its player; that can
 ## bring a squad that was out back in (GameBase.revive_player). Walls and
-## windows (Campaign lanes) are in the way: nobody revives through them.
+## fences (Campaign lanes) are in the way: nobody revives through them.
 ##
 ## While someone is in reach an X bubble shows over the knocked-out player,
 ## and a ring round them fills as the button is held (and empties again,
@@ -28,7 +28,7 @@ const REACH := 22.0
 ## Once nobody holds, progress drains this many times as fast as it filled.
 const DECAY := 2.0
 ## Nobody revives through these.
-const BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.WINDOWS
+const BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES
 const PROMPT_OFFSET := Vector2(0, -22)
 const RING_RADIUS := 12.0
 const RING_COLOR := Color(0.45, 1.0, 0.55)
@@ -158,7 +158,7 @@ func _tend(table: Dictionary, key: Variant, at: Vector2, revivers: Array, delta:
 	return holder
 
 
-## No wall or window between `a` and `b`.
+## No wall or fence between `a` and `b`.
 func _clear_between(a: Vector2, b: Vector2) -> bool:
 	var query := PhysicsRayQueryParameters2D.create(a, b, BLOCKERS)
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()

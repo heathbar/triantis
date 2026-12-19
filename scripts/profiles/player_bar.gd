@@ -261,7 +261,7 @@ func _build_card(row: HBoxContainer, slot: int) -> Dictionary:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(column)
 
-	var style := StonePanelStyle.make(18) as StonePanelStyle
+	var style := StonePanelStyle.make(18, slot + 1) as StonePanelStyle
 	var card := PanelContainer.new()
 	card.custom_minimum_size = CARD_SIZE
 	card.add_theme_stylebox_override("panel", style)
@@ -282,7 +282,7 @@ func _build_card(row: HBoxContainer, slot: int) -> Dictionary:
 
 	# The profile picker drops down under the card.
 	var drop := PanelContainer.new()
-	drop.add_theme_stylebox_override("panel", StonePanelStyle.make(26))
+	drop.add_theme_stylebox_override("panel", StonePanelStyle.make(26, slot + 1))
 	drop.mouse_filter = Control.MOUSE_FILTER_STOP
 	drop.gui_input.connect(_on_card_mouse.bind(slot))
 	drop.hide()

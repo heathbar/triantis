@@ -38,6 +38,29 @@ extends RefCounted
 ##               "lockout" seconds (optional, default Player.HEAT_LOCKOUT).
 ##               Fire rate bonuses don't change how long it lasts: faster
 ##               fire heats it faster.
+##   keep_spread - true: a lone projectile's spread stays the same at every
+##               tier (the Flamethrower's cone), like a pellet fan's
+##               (optional, default false)
+##   upright   - true: held standing up beside the player like a staff, not
+##               pointed along the aim; shots come out of its top and fly
+##               along the aim (scripts/player/player_gun.gd; optional,
+##               default false)
+## Shot features (optional; see shot_features()). A gun with any of these
+## fires Class Mod shots (scripts/class_mods/mod_shot.gd), so
+## class_mod_fx.gd puts them on every shot, mods or no mods:
+##   pierce    - true: shots go through every enemy, hitting each once
+##   burst     - pixels: a shot bursts where it stops (its range, or a wall),
+##               hitting everything that close for burst_mult x its damage
+##   burst_mult - (with burst) default 0.5
+##   burn      - {"dps", "secs", "stacks"}: hits set enemies on fire (the
+##               Gunner's Incendiary fire, class_mod_fx.gd poison "burn"):
+##               dps x the shot's damage a second for secs, each hit adding
+##               a stack, up to stacks. Bosses don't burn.
+##   art       - how shots are drawn instead of a white rectangle: "flame"
+##               (puffs that grow and fade as they fly) or "arcane_orb"
+##               (a glowing orb that pops in "arcane_pop" where it stops)
+##   loop_sound - true: the firing sound loops while the trigger is held
+##               (player_gun.gd), instead of playing once per shot
 ##
 ## Each tier scales damage, 	fire rate and cost (Rarity.TIERS), knockback
 ## (Rarity.TIERS), and range and spread (TIER_SCALING; spread tightens, but
@@ -62,8 +85,16 @@ const TYPES := [
 	{"id": "shotgun", "name": "Shotgun", "cost": 14,
 		"damage": 5, "interval": 0.9, "range": 160, "knockback": 10, "pellets": 5, "spread": 35,
 		"speed": 480, "size": Vector2(4, 2)},
-	{"id": "hand_cannon", "name": "Hand Cannon", "cost": 14,
-		"damage": 22, "interval": 1.0, "range": 300, "knockback": 32, "speed": 360, "size": Vector2(7, 4)},
+	{"id": "flamethrower", "name": "Flamethrower", "cost": 14,
+		"damage": 2, "interval": 0.12, "range": 130, "knockback": 0, "speed": 220,
+		"size": Vector2(6, 6), "spread": 14, "keep_spread": true,
+		"overheat": 4.0, "lockout": 1.8,
+		"pierce": true, "burn": {"dps": 0.25, "secs": 2.5, "stacks": 10},
+		"art": "flame", "loop_sound": true},
+	{"id": "arcane_staff", "name": "Arcane Staff", "cost": 14,
+		"damage": 18, "interval": 1.0, "range": 280, "knockback": 4, "speed": 170,
+		"size": Vector2(9, 9), "pierce": true, "burst": 20.0, "burst_mult": 0.75,
+		"art": "arcane_orb", "upright": true},
 	{"id": "assault_rifle", "name": "Assault Rifle", "cost": 16,
 		"damage": 9, "interval": 0.3, "range": 480, "knockback": 8, "spread": 3},
 	{"id": "sniper_rifle", "name": "Sniper Rifle", "cost": 13,
@@ -127,13 +158,22 @@ static func _make(type: Dictionary, t: int) -> Dictionary:
 	var gun := Rarity.make(type, t)
 	gun["base_cost"] = type["cost"]  # the Scrap price, for Upgrade Kit prices
 	gun["range"] = roundi(type["range"] * TIER_SCALING[t]["range"])
-	if type.has("spread") and int(type.get("pellets", 1)) == 1:
+	if type.has("spread") and int(type.get("pellets", 1)) == 1 and not type.get("keep_spread", false):
 		gun["spread"] = type["spread"] * TIER_SCALING[t]["spread"]
 	return gun
 
 
 static func find(id: String) -> Dictionary:
 	return Rarity.find_in(LIST, id)
+
+
+## The shot features `gun` has (see the header): {} for a plain gun.
+static func shot_features(gun: Dictionary) -> Dictionary:
+	var out := {}
+	for key in ["pierce", "burst", "burst_mult", "burn", "art"]:
+		if gun.has(key):
+			out[key] = gun[key]
+	return out
 
 
 ## The gun with this id, or the default gun if there's no such gun.

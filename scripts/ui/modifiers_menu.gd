@@ -63,6 +63,7 @@ var _desc_name: Label
 var _desc_blurb: Label
 var _desc_score: Label
 var _total: Label
+var _boards := 0  # tablets made so far, each given its own variation
 
 
 func _ready() -> void:
@@ -175,11 +176,8 @@ func _build() -> void:
 	var fit := func() -> void: grass.size = size / Global.MENU_GRASS_SCALE
 	resized.connect(fit)
 	fit.call()
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.03, 0.01, 0.6)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
+	# No dim over the grass: the stone tiles sit in it, with tufts at their feet
+	# that a dim would leave brighter than the grass round them.
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -194,7 +192,9 @@ func _build() -> void:
 	heading.add_theme_constant_override("outline_size", 24)
 	var sub := _label(vbox, "Make the Campaign harder for a higher score" if not Squads.is_active()
 		else "Make the Campaign harder for a higher score (every squad plays them)", 40)
-	sub.modulate = Color(1, 1, 1, 0.75)
+	# Straight on the grass now, so solid and thickly outlined to read.
+	sub.add_theme_color_override("font_color", Color(0.9, 0.86, 0.78))
+	sub.add_theme_constant_override("outline_size", 14)
 
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS
@@ -223,6 +223,7 @@ func _build() -> void:
 	_desc_score.add_theme_color_override("font_color", SCORE_COLOR)
 
 	_total = _label(vbox, "", 56)
+	_total.add_theme_constant_override("outline_size", 18)
 
 	# BEGIN: one more stop for the cursor, below the grid.
 	var begin_center := CenterContainer.new()
@@ -257,6 +258,7 @@ func _build() -> void:
 func _build_tile(parent: Node, i: int) -> Dictionary:
 	var m: Dictionary = BraidModifiers.LIST[i]
 	var style := _board_style(TILE_MARGIN)
+	style.short_grass = true  # tiles packed close: grass only along their fronts
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(TILE_WIDTH, 0)
 	panel.add_theme_stylebox_override("panel", style)
@@ -315,17 +317,19 @@ func _refresh() -> void:
 	var mult := BraidModifiers.score_multiplier(selected)
 	_total.text = "Score multiplier  %s     (%d of %d on)" % [
 		BraidModifiers.multiplier_text(mult), selected.size(), n]
-	_total.add_theme_color_override("font_color", GOLD if mult > 1.0 else Color(1, 1, 1, 0.8))
+	_total.add_theme_color_override("font_color", GOLD if mult > 1.0 else Color(0.9, 0.86, 0.78))
 
 
 static func _score_text(m: Dictionary) -> String:
 	return "+%d%%" % roundi(float(m["score"]) * 100.0)
 
 
-## A wooden board for a tile or panel (its own copy, so its colours can change).
+## A stone tablet for a tile or panel (its own copy, so its colours can change).
 func _board_style(margin: float) -> StonePanelStyle:
 	var style := get_theme_stylebox("panel", "PanelContainer").duplicate() as StonePanelStyle
 	style.set_content_margin_all(margin)
+	_boards += 1
+	style.variation = _boards  # each tile its own stone, moss and grass
 	return style
 
 

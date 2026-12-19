@@ -21,7 +21,7 @@ extends Node2D
 ## returns a place along a lane means progress). Outside slices progress is
 ## the same in every lane straight across the ribbon; inside a slice each
 ## lane has its own. So everything that has to line up across lanes
-## (checkpoints, junctions, windows, the convergence room) is where the ribbon
+## (checkpoints, junctions, fences, the convergence room) is where the ribbon
 ## runs right, outside slices, and the tide (at one progress in every lane)
 ## runs at one speed across a whole slice.
 ##
@@ -30,8 +30,8 @@ extends Node2D
 ## metal plate before its door. Squads stand on the plates to go into the
 ## shop, and come out past the building (it stays solid behind them). The
 ## level adds the walls along both edges of each lane (between two lanes
-## that's a separator, 2 x OUTER_WALL), windows where the layout says (glass
-## panes between pillars: shots pass, bodies don't), doors in the lane walls
+## that's a separator, 2 x OUTER_WALL), fences where the layout says (fence
+## panes between posts: shots pass, bodies don't), doors in the lane walls
 ## (scripts/braid/braid_door.gd), a wall closing the start, the floor, and
 ## the pathing grid (scripts/braid/braid_grid.gd) enemies use.
 ##
@@ -88,7 +88,7 @@ const TURRET_FALLBACK_SPOTS: Array[float] = [0.5, 0.65, 0.4, 0.75, 0.25, 0.9, 0.
 const TURRET_CLEAR_DEPTH := 48.0
 const TURRET_CLEAR_SIDE := 24.0
 const FAVOUR_CLEAR := 24.0
-## Where along a window favour plates may go (share of its length), in order
+## Where along a fence favour plates may go (share of its length), in order
 ## of preference: the lane-0-side plate's; the other side's are 1 - these.
 const FAVOUR_SPOTS: Array[float] = [0.33, 0.25, 0.42, 0.17, 0.5, 0.1, 0.58]
 ## Past the listed spots, turrets and favour plates try every this many
@@ -118,10 +118,10 @@ var doors: Array[Node] = []
 ## Every junction: {"x0", "x1" (progress at its ends), "pair" (lanes pair,
 ## pair+1), "node", "rect" (where it is)}, by progress.
 var junctions: Array[Dictionary] = []
-## Every window: {"x0", "x1" (lane "pair"'s progress), "pair", "shift" (how
+## Every fence: {"x0", "x1" (lane "pair"'s progress), "pair", "shift" (how
 ## far lane pair + 1's progress runs ahead of it there: 0 but in a vertical
 ## slice)}, by progress.
-var windows: Array[Dictionary] = []
+var fences: Array[Dictionary] = []
 ## Every vertical slice: {"from", "to" (progress, the same in every lane at
 ## both ends), "up": true going up}, by progress.
 var slices: Array[Dictionary] = []
@@ -195,7 +195,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 				if dir == Vector2.RIGHT:
 					slice = {"from": at_s[0], "speed": BraidTuning.TIDE_SPEED, "up": d_out == Vector2.UP}
 					has_slice = true
-				origin = _add_corner(origin, dir, d_out, at_s)
+				origin = _add_corner(origin, dir, d_out, at_s, slot.get("fence_seeds", []))
 				dir = d_out
 				if dir == Vector2.RIGHT and not slice.is_empty():
 					for k in lanes:
@@ -238,7 +238,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 					placed[lane] = strip
 					slowest = minf(slowest, _speed(strip))
 					_add_vents(strip, [lane])
-			# What a window's pads and a gun port's seat must keep clear of:
+			# What a fence's pads and a gun port's seat must keep clear of:
 			# the strips, and any junction piece (lane -> piece).
 			var blockers := placed.duplicate()
 			for j in junctions:
@@ -246,9 +246,9 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 					blockers[int(j["pair"])] = j["node"]
 					blockers[int(j["pair"]) + 1] = j["node"]
 			var seams: Array = slot["seams"].duplicate()
-			var halves: Dictionary = slot.get("window_half", {})
-			# Wall k -> [from, to] along the slot of a half window in it.
-			var glass := {}
+			var halves: Dictionary = slot.get("fence_half", {})
+			# Wall k -> [from, to] along the slot of a half fence in it.
+			var half_fences := {}
 			for k in lanes - 1:
 				var seam: String = seams[k]
 				if seam == "junction" and (k in junction_lanes):
@@ -256,16 +256,16 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 				# The plain part of the wall (gun ports go in it).
 				var plain_from := 0.0
 				var plain_to := length
-				if seam == "window":
+				if seam == "fence":
 					if not halves.has(k):
-						for problem in _add_window(p, 0.0, length, k, blockers):
+						for problem in _add_fence(p, 0.0, length, k, blockers):
 							problems.append(problem)
 						continue
-					# A window over one half; plain wall over the other.
+					# A fence over one half; plain wall over the other.
 					var w0 := 0.0 if int(halves[k]) == 0 else length / 2.0
-					for problem in _add_window(p, w0, length / 2.0, k, blockers):
+					for problem in _add_fence(p, w0, length / 2.0, k, blockers):
 						problems.append(problem)
-					glass[k] = [w0, w0 + length / 2.0]
+					half_fences[k] = [w0, w0 + length / 2.0]
 					plain_from = length / 2.0 - w0
 					plain_to = plain_from + length / 2.0
 				seams[k] = "solid"
@@ -293,7 +293,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 			if seg_index == 0 and slot.get("opener", false):
 				start_end = s0[0] + length  # The start strip: no doors in it.
 			else:
-				door_spots.append_array(_door_spots(p, slot["strips"], seams, junction_lanes, glass))
+				door_spots.append_array(_door_spots(p, slot["strips"], seams, junction_lanes, half_fences))
 			var speed := slowest if slowest < INF else BraidTuning.TIDE_SPEED
 			if in_slice:
 				slice["speed"] = minf(slice["speed"], speed)
@@ -411,9 +411,12 @@ func _add_straight(origin: Vector2, dir: Vector2, s0: Array, length: float, widt
 ## A corner from running `d_in` to `d_out`, entered at `origin` (the ribbon's
 ## left-hand edge), with progress per lane `at_s` (moved on to its far end).
 ## Each lane turns along its own L round the pivot: walls at every lane
-## boundary, and pillars and vents along the long arms. Returns where the
-## ribbon carries on (its new left-hand edge).
-func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[float]) -> Vector2:
+## boundary, and pillars and vents along the long arms. `fence_seeds`: the
+## layout's seed per pair of lanes for its corner fence (see
+## _add_corner_fence). Returns where the ribbon carries on (its new
+## left-hand edge).
+func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[float],
+		fence_seeds: Array = []) -> Vector2:
 	var band := BraidTuning.BAND_HEIGHT
 	var wall := BraidTuning.OUTER_WALL
 	var width := band * lanes
@@ -435,12 +438,26 @@ func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[flo
 		"pivot": pivot, "d_in": d_in, "d_out": d_out, "left": left}
 	pieces.append(p)
 	# An L-shaped wall at every lane boundary (the first is a post in the
-	# inside corner, the last the outside walls).
+	# inside corner, the last the outside walls). Between two lanes, the L's
+	# horizontal arm is part fence, part wall (_add_corner_fence), up to the
+	# solid post at its elbow.
+	var in_flat := absf(d_in.x) > 0.5  # the arm in runs across the screen
 	for j in lanes + 1:
 		var c_from := maxf(j * band - wall, 0.0)
 		var c_to := minf(j * band + wall, width)
-		_block_at(_ab_rect(p, c_from, c_to, 0.0, c_to), "CornerWall")
-		_block_at(_ab_rect(p, 0.0, c_to, c_from, c_to), "CornerWall")
+		var between := j > 0 and j < lanes
+		# The lanes either side: lane `pair` and lane `pair` + 1.
+		var pair := j - 1 if left else lanes - 1 - j
+		var fence_seed: int = fence_seeds[pair] if between and pair < fence_seeds.size() \
+			else hash([pivot, j])
+		if between and in_flat:
+			_add_corner_fence(p, c_from, c_to, true, pair, fence_seed)
+		else:
+			_block_at(_ab_rect(p, c_from, c_to, 0.0, c_to), "CornerWall")
+		if between and not in_flat:
+			_add_corner_fence(p, c_from, c_to, false, pair, fence_seed)
+		else:
+			_block_at(_ab_rect(p, 0.0, c_to, c_from, c_to), "CornerWall")
 	# The long arms: a pillar and a vent every band's length.
 	for k in lanes:
 		var lo: float = c_lo[k]
@@ -458,6 +475,95 @@ func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[flo
 			for pos in [_ab(p, vent, along), _ab(p, along, vent)]:
 				vents.append({"pos": pos, "lanes": [k], "s": progress(pos)})
 	return center + d_out * half - _normal(d_out) * half
+
+
+## The fence on one arm of corner `p`'s wall between lanes `pair` and
+## `pair` + 1 (`c_from` to `c_to` out from the pivot): the arm in (`arm_in`)
+## or the arm out, from the ribbon's edge to the elbow post (left to the
+## other arm's wall). It's cut into spaces as near FENCE_PANE + FENCE_POST
+## long as fit evenly; `fence_seed` picks one or two of them (always one
+## when there are only two) to be fence, a post and a pane (the same blocks
+## as a fence: _add_fence), and the rest is solid wall, so the arm is always
+## part fence and part wall. The fenced stretch is a fence like any other
+## (in `fences`, with an airstrike pad on each side).
+func _add_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: bool, pair: int,
+		fence_seed: int) -> void:
+	var post := BraidTuning.FENCE_POST
+	var spaces := maxi(2, roundi(c_from / (BraidTuning.FENCE_PANE + post)))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = fence_seed
+	var order := range(spaces)
+	# Shuffled by the seed (Array.shuffle uses the global generator).
+	for i in range(spaces - 1, 0, -1):
+		var k := rng.randi_range(0, i)
+		var swap: int = order[i]
+		order[i] = order[k]
+		order[k] = swap
+	var count := 1 if spaces == 2 else rng.randi_range(1, 2)
+	var fenced := order.slice(0, count)
+	fenced.sort()
+	var panes: Array[Vector2] = []  # each pane's [from, to] along the arm
+	var solid_from := 0.0
+	for i in fenced:
+		var t0 := roundf(c_from * i / spaces)
+		var t1 := roundf(c_from * (i + 1) / spaces)
+		_corner_fence_part(p, c_from, c_to, arm_in, solid_from, t0 + post, "CornerWall", "wall")
+		_corner_fence_part(p, c_from, c_to, arm_in, t0 + post, t1, "FencePane", "fence")
+		panes.append(Vector2(t0 + post, t1))
+		solid_from = t1
+	_corner_fence_part(p, c_from, c_to, arm_in, solid_from, c_from, "CornerWall", "wall")
+	_register_corner_fence(p, c_from, c_to, arm_in, pair, panes)
+
+
+## One block of a corner fence's arm (see _add_corner_fence), `from` to `to`
+## along it.
+func _corner_fence_part(p: Dictionary, c_from: float, c_to: float, arm_in: bool, from: float,
+		to: float, block_name: String, style: String) -> void:
+	if to - from < 1.0:
+		return
+	var r := _ab_rect(p, c_from, c_to, from, to) if arm_in else _ab_rect(p, from, to, c_from, c_to)
+	_block(r.position, r.size, block_name, style)
+
+
+## Records a corner fence (its `panes`, [from, to] along the arm) in `fences`,
+## from the first pane to the last, and gives it an airstrike pad on each
+## side: by the first pane on lane `pair`'s side and the last on the other
+## (a third and two thirds of the way along when there's one pane).
+func _register_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: bool, pair: int,
+		panes: Array[Vector2]) -> void:
+	var band := BraidTuning.BAND_HEIGHT
+	var mid := (c_from + c_to) / 2.0
+	# Lane `pair` is the inside one (nearer the pivot) on a left turn.
+	var pair_inside: bool = p["left"]
+	var at := func(across: float, along: float) -> Vector2:
+		return _ab(p, across, along) if arm_in else _ab(p, along, across)
+	# Each lane's progress at both ends of the fenced stretch, just off the
+	# wall on its side.
+	var ends: Array[float] = []
+	for lane in [pair, pair + 1]:
+		var off := -1.0 if (lane == pair) == pair_inside else 1.0
+		for along in [panes[0].x, panes[-1].y]:
+			ends.append(_progress_in(p, lane, at.call(mid + off * (c_to - mid + 4.0), along)))
+	var x0 := minf(ends[0], ends[1])
+	var x1 := maxf(ends[0], ends[1])
+	var shift := (ends[2] + ends[3] - ends[0] - ends[1]) / 2.0
+	fences.append({"x0": x0, "x1": x1, "pair": pair, "shift": shift})
+	for side in 2:
+		var lane := pair + side
+		var inside := (lane == pair) == pair_inside
+		var pane: Vector2 = panes[0] if side == 0 else panes[-1]
+		var f := 0.5 if panes.size() > 1 else (1.0 / 3.0 if side == 0 else 2.0 / 3.0)
+		var along := lerpf(pane.x, pane.y, f)
+		var plate := BraidFavour.new()
+		plate.name = "Favour"
+		plate.lane = lane
+		plate.target_lane = pair + 1 - side
+		plate.position = at.call(c_from - 28.0 if inside else c_to + 28.0, along)
+		plate.s = _progress_in(p, lane, plate.position)
+		plate.crush_at = at.call(mid + band / 2.0 if inside else mid - band / 2.0, along)
+		plate.crush_turned = false  # the arm runs across the screen, as a lane running right
+		add_child(plate)
+		favours.append(plate)
 
 
 ## Corner `p`'s point `a` from the pivot back along the way in, `b` along it.
@@ -565,11 +671,11 @@ func _block(at: Vector2, size: Vector2, block_name: String, style := "wall") -> 
 
 
 ## Door spots along straight piece `p` (one slot, `strips` per lane): in each
-## lane's walls where they're plain wall (not a window, not in a junction;
-## `glass`: wall k -> [from, to] of a half window in it, keeping DOOR_WIDTH
+## lane's walls where they're plain wall (not a fence, not in a junction;
+## `half_fences`: wall k -> [from, to] of a half fence in it, keeping DOOR_WIDTH
 ## clear of it). [pos, inward, lane, s].
 func _door_spots(p: Dictionary, strips: Array, seams: Array, junction_lanes: Array,
-		glass := {}) -> Array:
+		half_fences := {}) -> Array:
 	var out := []
 	var origin: Vector2 = p["origin"]
 	var dir: Vector2 = p["dir"]
@@ -583,22 +689,22 @@ func _door_spots(p: Dictionary, strips: Array, seams: Array, junction_lanes: Arr
 		var s0: float = p["s0"][lane]
 		if lane == 0 or seams[lane - 1] == "solid":
 			for f in BraidTuning.DOOR_SPOTS_TOP:
-				if lane == 0 or not _in_glass(glass, lane - 1, length * f):
+				if lane == 0 or not _in_fence(half_fences, lane - 1, length * f):
 					out.append([origin + dir * length * f + n * (lane * band + wall), n, lane, s0 + length * f])
 		if lane == lanes - 1 or seams[lane] == "solid":
 			for f in BraidTuning.DOOR_SPOTS_BOTTOM:
-				if lane == lanes - 1 or not _in_glass(glass, lane, length * f):
+				if lane == lanes - 1 or not _in_fence(half_fences, lane, length * f):
 					out.append([origin + dir * length * f + n * ((lane + 1) * band - wall), -n, lane,
 						s0 + length * f])
 	return out
 
 
 ## Whether `x` along a slot is at (or within DOOR_WIDTH of) wall k's half
-## window (`glass`, see _door_spots).
-static func _in_glass(glass: Dictionary, k: int, x: float) -> bool:
-	if not glass.has(k):
+## fence (`half_fences`, see _door_spots).
+static func _in_fence(half_fences: Dictionary, k: int, x: float) -> bool:
+	if not half_fences.has(k):
 		return false
-	var span: Array = glass[k]
+	var span: Array = half_fences[k]
 	return x > float(span[0]) - BraidTuning.DOOR_WIDTH and x < float(span[1]) + BraidTuning.DOOR_WIDTH
 
 
@@ -648,12 +754,12 @@ func _add_room(origin: Vector2, room_lanes: int) -> void:
 		Vector2(BraidTuning.ROOM_LENGTH - BraidTuning.MOUTH_DEPTH, height - 2.0 * wall))
 
 
-## A window in the wall between lanes `pair` and `pair` + 1 of straight
+## A fence in the wall between lanes `pair` and `pair` + 1 of straight
 ## piece `p` (one slot, running any way), `length` long from `from` along it:
-## glass panes between pillars, and a favour plate on each side, where the
+## fence panes between posts, and a favour plate on each side, where the
 ## strips in `placed` (lane -> strip) leave it room (FAVOUR_SPOTS). Returns
 ## problems (a side with no room gets no plate).
-func _add_window(p: Dictionary, from: float, length: float, pair: int, placed: Dictionary) -> PackedStringArray:
+func _add_fence(p: Dictionary, from: float, length: float, pair: int, placed: Dictionary) -> PackedStringArray:
 	var problems := PackedStringArray()
 	var origin: Vector2 = p["origin"]
 	var dir: Vector2 = p["dir"]
@@ -664,19 +770,19 @@ func _add_window(p: Dictionary, from: float, length: float, pair: int, placed: D
 	var h := BraidTuning.SEPARATOR
 	var end := from + length
 	var at := from
-	_window_part(p, at, BraidTuning.WINDOW_INSET, top, "WindowPillar", "wall")
-	at += BraidTuning.WINDOW_INSET
-	while at + BraidTuning.WINDOW_PANE + BraidTuning.WINDOW_PILLAR + BraidTuning.WINDOW_INSET <= end:
-		_window_part(p, at, BraidTuning.WINDOW_PANE, top, "WindowGlass", "window")
-		at += BraidTuning.WINDOW_PANE
-		_window_part(p, at, BraidTuning.WINDOW_PILLAR, top, "WindowPillar", "wall")
-		at += BraidTuning.WINDOW_PILLAR
+	_fence_part(p, at, BraidTuning.FENCE_INSET, top, "FencePost", "wall")
+	at += BraidTuning.FENCE_INSET
+	while at + BraidTuning.FENCE_PANE + BraidTuning.FENCE_POST + BraidTuning.FENCE_INSET <= end:
+		_fence_part(p, at, BraidTuning.FENCE_PANE, top, "FencePane", "fence")
+		at += BraidTuning.FENCE_PANE
+		_fence_part(p, at, BraidTuning.FENCE_POST, top, "FencePost", "wall")
+		at += BraidTuning.FENCE_POST
 	if end - at > 0.0:
-		_window_part(p, at, end - at, top, "WindowPillar", "wall")
+		_fence_part(p, at, end - at, top, "FencePost", "wall")
 	# Progress is lane `pair`'s; in a vertical slice lane `pair` + 1's runs
 	# `shift` ahead of it (each lane turns its own corner).
 	var s0: float = p["s0"][pair]
-	windows.append({"x0": s0 + from, "x1": s0 + end, "pair": pair,
+	fences.append({"x0": s0 + from, "x1": s0 + end, "pair": pair,
 		"shift": float(p["s0"][pair + 1]) - s0})
 	# A favour plate on each side (about a third of the way along from its
 	# own end), clear of the strips' blocks from the wall to past the plate.
@@ -716,9 +822,9 @@ func _add_window(p: Dictionary, from: float, length: float, pair: int, placed: D
 	return problems
 
 
-## One pillar or pane of a window (see _add_window): `length` long from
+## One post or pane of a fence (see _add_fence): `length` long from
 ## `along` on piece `p`, across from `top`.
-func _window_part(p: Dictionary, along: float, length: float, top: float, block_name: String,
+func _fence_part(p: Dictionary, along: float, length: float, top: float, block_name: String,
 		style: String) -> void:
 	var r := _frame_rect(p["origin"], p["dir"], Rect2(along, top, length, BraidTuning.SEPARATOR))
 	_block(r.position, r.size, block_name, style)
@@ -740,7 +846,7 @@ func _blocked(r: Rect2, placed: Dictionary) -> bool:
 ## from the wall and TURRET_CLEAR_SIDE either side of the port, so the
 ## gunner can get to the seat and its shots get out), of the door spots and
 ## of the other `ports` ([along, ...]) on that wall, and between `from` and
-## `to` along it (the plain part, beside a half window; `to` < 0: the whole
+## `to` along it (the plain part, beside a half fence; `to` < 0: the whole
 ## slot). Distance along the piece, or -1 if nowhere.
 func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: Dictionary,
 		ports: Array, from := 0.0, to := -1.0) -> float:
@@ -843,9 +949,9 @@ func junction_at(lane: int, x: float) -> Dictionary:
 	return {}
 
 
-## The window beside lane `lane` at progress x ({} if none).
-func window_at(lane: int, x: float) -> Dictionary:
-	for w in windows:
+## The fence beside lane `lane` at progress x ({} if none).
+func fence_at(lane: int, x: float) -> Dictionary:
+	for w in fences:
 		if lane != w["pair"] and lane != w["pair"] + 1:
 			continue
 		var shift: float = w["shift"] if lane == w["pair"] + 1 else 0.0

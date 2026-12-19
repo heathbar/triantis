@@ -7,11 +7,11 @@ extends StaticBody2D
 ## In the editor: drag it to move it, set `size` in the inspector.
 ##
 ## `style`: "wall" (solid), "glass" (a pane, e.g. a gun port: bodies can't
-## pass, shots can, BraidTuning.WINDOW_LAYER), "window" (a pane in a window
-## between lanes: like glass, drawn with the act's window-1.png tiled from the
+## pass, shots can, BraidTuning.FENCE_LAYER), "fence" (a pane in a fence
+## between lanes: like glass, drawn with the act's fence-1.png tiled from the
 ## block's top-left, or as plain glass if the act has none) or "seal" (a
 ## junction exit closed to this squad only: like glass, drawn with the act's
-## window art turned 90 degrees clockwise, or as a force field in `tint` if
+## fence art turned 90 degrees clockwise, or as a force field in `tint` if
 ## the act has none).
 
 const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
@@ -46,7 +46,7 @@ const GLASS_SHINE := Color(0.85, 0.95, 1.0, 0.6)
 			_floor_shadow.size = size
 			_floor_shadow.queue_redraw()
 
-@export_enum("wall", "glass", "window", "seal") var style: String = "wall":
+@export_enum("wall", "glass", "fence", "seal") var style: String = "wall":
 	set(value):
 		style = value
 		_update_layer()
@@ -107,7 +107,7 @@ func _ready() -> void:
 		add_child(_floor_shadow, false, Node.INTERNAL_MODE_FRONT)
 
 
-## Plain brick walls in a photo-real act (not glass, windows, seals or
+## Plain brick walls in a photo-real act (not glass, fences, seals or
 ## pictures, which have their own look).
 func _casts_floor_shadow() -> bool:
 	return style == "wall" and variant == 1 and ActTheme.photo_real()
@@ -119,7 +119,7 @@ func _notification(what: int) -> void:
 
 
 func _update_layer() -> void:
-	collision_layer = BraidTuning.WALL_LAYER if style == "wall" else BraidTuning.WINDOW_LAYER
+	collision_layer = BraidTuning.WALL_LAYER if style == "wall" else BraidTuning.FENCE_LAYER
 
 
 func _update_shape() -> void:
@@ -140,8 +140,8 @@ func world_rect() -> Rect2:
 
 
 func _draw() -> void:
-	if style == "window":
-		var pane := ActTheme.optional_environment("window")
+	if style == "fence":
+		var pane := ActTheme.optional_environment("fence")
 		if pane and size.y > size.x:
 			# A pane in a wall running up and down (a vertical slice): the art
 			# turned 90 degrees clockwise, as on a seal.
@@ -150,13 +150,13 @@ func _draw() -> void:
 		if pane:
 			draw_texture_rect_region(pane, Rect2(Vector2.ZERO, size), Rect2(Vector2.ZERO, size))
 			return
-	if style == "glass" or style == "window":
+	if style == "glass" or style == "fence":
 		draw_rect(Rect2(Vector2.ZERO, size), GLASS)
 		draw_line(Vector2(2, size.y - 3), Vector2(minf(10.0, size.x), 3), GLASS_SHINE, 1.0)
 		draw_rect(Rect2(Vector2.ZERO, size), GLASS_SHINE, false, 1.0)
 		return
 	if style == "seal":
-		var art := ActTheme.optional_environment("window")
+		var art := ActTheme.optional_environment("fence")
 		if art:
 			_draw_turned(art)
 			return
@@ -190,7 +190,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), outline, false, 1.0)
 
 
-## The act's window art turned 90 degrees clockwise (its top edge on the
+## The act's fence art turned 90 degrees clockwise (its top edge on the
 ## right), tiling down from the top, centred across the block (it may be
 ## wider than the block: it overhangs both sides).
 func _draw_turned(art: Texture2D) -> void:

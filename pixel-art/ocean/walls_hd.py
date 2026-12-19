@@ -4,7 +4,7 @@ wall-1a..e.png (64x16, the walls the level builds round and between the
 lanes; braid_block.gd tiles them along the wall, one random pick per tile,
 and turns them for walls running up and down). Blocks inside the strips keep
 the cobbles (block-1a..f), so the lanes' edges read apart from the
-obstacles in them; the window (the user's see-through strip of branching
+obstacles in them; the fence (the user's see-through strip of branching
 coral and kelp) stays the light, open thing, the reef the solid one.
 
 The reef: dark reef rock (coralline pink crusts, turf algae) piled into a

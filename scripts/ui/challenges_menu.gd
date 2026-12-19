@@ -19,6 +19,7 @@ signal closed
 const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
+const StoneInsetStyle := preload("res://scripts/ui/stone_inset_style.gd")
 const ProfileService := preload("res://scripts/profiles/profile_service.gd")
 const ChallengeList := preload("res://scripts/challenges/challenge_list.gd")
 const ChallengeService := preload("res://scripts/challenges/challenge_service.gd")
@@ -30,12 +31,14 @@ const EARNED_COLOR := Color(0.55, 1.0, 0.6)
 const LOCKED_NAME := Color(0.78, 0.76, 0.72)
 const MAX_ROWS := 8
 const ROW_SIZE := Vector2(1900, 116)
-const ROW_COLOR := Color(0.13, 0.14, 0.14, 0.92)
-const EARNED_ROW := Color(0.16, 0.2, 0.15, 0.95)
-const ROW_BORDER := Color(0.06, 0.06, 0.06)
+## Rows are shallow cuts in the stone (StoneInsetStyle): the bottom of the cut
+## darker, an earned one's moss green, with a faint green line round it.
+const ROW_FILL := Color(0, 0, 0, 0.3)
+const EARNED_FILL := Color(0.16, 0.32, 0.1, 0.42)
+const EARNED_RIM := Color(0.55, 1.0, 0.6, 0.35)
 ## The progress bar under a big counter's count ("bar" in ChallengeList).
 const BAR_SIZE := Vector2(360, 22)
-const BAR_BACK := Color(0.05, 0.05, 0.05, 0.9)
+const BAR_BACK := Color(0, 0, 0, 0.55)
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 var menu_input := MenuInput.new()
@@ -57,11 +60,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = MENU_THEME
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
+	# No dim over the menu behind: the slab covers it and sits in the
+	# meadow's grass like the other boards.
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -213,9 +213,8 @@ func _refresh() -> void:
 
 
 func _show_section(row: Dictionary, section: String) -> void:
-	var style: StyleBoxFlat = row["style"]
-	style.bg_color = Color(0, 0, 0, 0)
-	style.border_color = Color(0, 0, 0, 0)
+	var style: StoneInsetStyle = row["style"]
+	style.carved = false
 	row["name"].text = section.to_upper()
 	row["name"].add_theme_color_override("font_color", ACCENT)
 	row["text"].text = ""
@@ -228,9 +227,10 @@ func _show_entry(row: Dictionary, entry: Dictionary, who: Dictionary, dates: Dic
 	var id: String = entry["id"]
 	var earned := Global.challenges.has_earned(who, id)
 	var secret := bool(entry.get("secret", false)) and not earned
-	var style: StyleBoxFlat = row["style"]
-	style.bg_color = EARNED_ROW if earned else ROW_COLOR
-	style.border_color = EARNED_COLOR.darkened(0.3) if earned else ROW_BORDER
+	var style: StoneInsetStyle = row["style"]
+	style.carved = true
+	style.fill = EARNED_FILL if earned else ROW_FILL
+	style.rim_color = EARNED_RIM if earned else Color(1, 1, 1, 0)
 	var name_color := LOCKED_NAME
 	if earned:
 		name_color = ChallengeService.class_color(entry["class"]).lightened(0.2) \
@@ -277,12 +277,8 @@ static func _date_text(unix: int) -> String:
 
 
 func _make_row(parent: Node) -> Dictionary:
-	var style := StyleBoxFlat.new()
-	style.bg_color = ROW_COLOR
-	style.set_border_width_all(5)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 30
-	style.content_margin_right = 30
+	var style := StoneInsetStyle.make(30, 0) as StoneInsetStyle
+	style.fill = ROW_FILL
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = ROW_SIZE
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -319,11 +315,8 @@ func _make_row(parent: Node) -> Dictionary:
 	bar.custom_minimum_size = BAR_SIZE
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_END
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var back := StyleBoxFlat.new()
-	back.bg_color = BAR_BACK
-	back.set_corner_radius_all(6)
-	back.set_border_width_all(3)
-	back.border_color = ROW_BORDER
+	var back := StoneInsetStyle.make(0, 0) as StoneInsetStyle
+	back.fill = BAR_BACK
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = ACCENT
 	fill.set_corner_radius_all(6)

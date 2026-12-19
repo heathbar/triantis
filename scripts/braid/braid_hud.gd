@@ -3,7 +3,7 @@ extends CanvasLayer
 ## (scripts/ui/health_hud.gd): a big banner as each segment starts, and the
 ## braid bar along the bottom of the screen: the whole act from start to the
 ## last checkpoint, with the tide, the checkpoint gates (tall posts), junctions
-## (diamonds), windows (short bars) and vertical slices (a pale stretch with
+## (diamonds), fences (short bars) and vertical slices (a pale stretch with
 ## an arrow up or down), our players as dots in their colours
 ## and every other squad as one dot in its squad colour (dim while wiped out).
 
@@ -14,7 +14,7 @@ const TRACK_BORDER := Color(1, 1, 1, 0.35)
 const TIDE_COLOR := Color(0.55, 0.25, 0.75, 0.95)
 const GATE_COLOR := Color(1.0, 0.72, 0.35)
 const JUNCTION_COLOR := Color(0.6, 0.95, 1.0)
-const WINDOW_COLOR := Color(0.55, 0.8, 1.0, 0.8)
+const FENCE_COLOR := Color(0.55, 0.8, 1.0, 0.8)
 const SLICE_COLOR := Color(1, 1, 1, 0.16)
 const SLICE_ARROW := Color(1, 1, 1, 0.7)
 const DOT_RADIUS := 12.0
@@ -28,7 +28,7 @@ class ProgressBarView extends Control:
 	var tide_x := 0.0
 	var gates: Array[float] = []
 	var junctions: Array[float] = []
-	var windows: Array[Vector2] = []
+	var fences: Array[Vector2] = []
 	## [Vector3(from, to, 1 up / -1 down)]
 	var slices: Array[Vector3] = []
 	## [{"x": world x, "color": Color, "dead": bool, "squad": bool}]
@@ -53,10 +53,10 @@ class ProgressBarView extends Control:
 			var d := 9.0 * sl.z
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, d * 0.6),
 				c + Vector2(-d, d * 0.6)]), SLICE_ARROW)
-		for w in windows:
+		for w in fences:
 			var a := size.x * _frac(w.x)
 			var b := size.x * _frac(w.y)
-			draw_rect(Rect2(a, size.y * 0.35, b - a, size.y * 0.3), WINDOW_COLOR)
+			draw_rect(Rect2(a, size.y * 0.35, b - a, size.y * 0.3), FENCE_COLOR)
 		var tide_w := size.x * _frac(tide_x)
 		if tide_w > 2.0:
 			var fill := StyleBoxFlat.new()
@@ -80,6 +80,9 @@ class ProgressBarView extends Control:
 			draw_circle(at, radius, c)
 
 
+## How opaque the progress bar is.
+const BAR_OPACITY := 0.6
+
 var _bar: ProgressBarView
 var _banner: VBoxContainer
 var _banner_tween: Tween
@@ -97,6 +100,8 @@ func _ready() -> void:
 	_bar.offset_right = BAR_SIZE.x / 2.0
 	_bar.offset_top = -BAR_BOTTOM_MARGIN - BAR_SIZE.y
 	_bar.offset_bottom = -BAR_BOTTOM_MARGIN
+	# See-through, so players and enemies behind it still show.
+	_bar.modulate.a = BAR_OPACITY
 	add_child(_bar)
 
 
@@ -105,7 +110,7 @@ func set_bar_visible(on: bool) -> void:
 
 
 ## The act: from `start_x` to `end_x`, `level` (BraidLevel) for its gates,
-## junctions and windows.
+## junctions and fences.
 func set_act(start_x: float, end_x: float, level: Node) -> void:
 	_bar.start_x = start_x
 	_bar.end_x = end_x
@@ -116,9 +121,9 @@ func set_act(start_x: float, end_x: float, level: Node) -> void:
 	for j in level.junctions:
 		if not _bar.junctions.has((j["x0"] + j["x1"]) / 2.0):
 			_bar.junctions.append((j["x0"] + j["x1"]) / 2.0)
-	_bar.windows.clear()
-	for w in level.windows:
-		_bar.windows.append(Vector2(w["x0"], w["x1"]))
+	_bar.fences.clear()
+	for w in level.fences:
+		_bar.fences.append(Vector2(w["x0"], w["x1"]))
 	_bar.slices.clear()
 	for sl in level.slices:
 		_bar.slices.append(Vector3(sl["from"], sl["to"], 1.0 if sl["up"] else -1.0))

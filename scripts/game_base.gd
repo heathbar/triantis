@@ -261,7 +261,7 @@ func _clear_class_mods() -> void:
 
 
 ## Where drops from another squad's enemy that one of our players killed at
-## `at` land: where it died (in Braid that can be across a window, in
+## `at` land: where it died (in Braid that can be across a fence, in
 ## another lane; leftovers are handed out when the wave ends anyway).
 func _remote_drop_point(at: Vector2) -> Vector2:
 	return at

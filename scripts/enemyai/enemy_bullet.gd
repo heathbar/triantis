@@ -2,7 +2,7 @@ extends Node2D
 ## A Shooter's bullet (scripts/enemyai/shooter.gd): a slow glowing ball (or,
 ## given `frames`, a picture pointing its way: the meadow's thistle dart) that
 ## flies straight and hurts the first of our players it touches. Walls,
-## window glass and Barricades stop it; it fades out after LIFETIME.
+## fences and solid structures stop it; it fades out after LIFETIME.
 ## Squads games: mirrors fire these too, so each squad's game hurts its own
 ## players (as the sprayer's stream and bomber blasts do).
 
@@ -15,7 +15,7 @@ const CORE := Color(1.0, 0.95, 0.7)
 const GLOW := Color(1.0, 0.45, 0.15, 0.55)
 ## Seconds per frame, drawn with `frames`.
 const FRAME_TIME := 0.1
-const BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.WINDOWS | PhysicsLayers.BARRICADES
+const BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BARRICADES
 
 var direction := Vector2.RIGHT
 var speed := 130.0

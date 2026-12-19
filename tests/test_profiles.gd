@@ -18,39 +18,17 @@ class FakePlayer extends Node:
 	var player_index := 0
 	var device := 0
 
-## The real session and file, kept while any of these tests is in the tree.
-## (The runner frees each test at the end of a frame, which can be in the
-## middle of the next one: only the last one out puts things back.)
-static var _saved_session: Array[Dictionary] = []
-static var _saved_path := ""
-static var _alive := 0
-
-
 func _enter_tree() -> void:
+	use_test_profiles(TEST_PATH)
 	var profiles := Global.profiles
-	if _alive == 0:
-		_saved_session = profiles.session.duplicate(true)
-		_saved_path = profiles.save_path
-	_alive += 1
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
-	profiles.save_path = TEST_PATH
-	profiles.load_profiles()
 	for i in profiles.session.size():
 		profiles.session[i] = {}
 
 
 func _exit_tree() -> void:
-	_alive -= 1
-	if _alive > 0:
-		return
-	var profiles := Global.profiles
-	profiles.player_one_menus = false
-	profiles.menu_gate = Callable()
-	profiles.save_path = _saved_path
-	profiles.load_profiles()
-	for i in profiles.session.size():
-		profiles.session[i] = _saved_session[i]
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+	if release_test_profiles(TEST_PATH):
+		Global.profiles.player_one_menus = false
+		Global.profiles.menu_gate = Callable()
 
 
 func test_local_profiles_keep_their_data() -> void:
@@ -295,9 +273,16 @@ func test_character_select_b_and_signing_out() -> void:
 	# Sam's controller isn't signed in now: A opens a picker.
 	_press(0, JOY_BUTTON_A)
 	check(select.slots[1].get("picking", false), "Sam's old controller choosing in card 2")
-	# Kit's B goes back a screen (to the title, on the menu it came from).
+	# Kit's B goes back a screen (to the title, on the menu it came from):
+	# readied, the first B only un-readies, and Kit stays signed in.
 	Global.title_back_pages.assign(["MainMenu", "PlayMenu"])
+	_press(1, JOY_BUTTON_A)
+	check(select.slots[0]["ready"], "Kit ready as player 1")
 	_press(1, JOY_BUTTON_B)
+	check(not select.slots[0]["ready"], "player 1's first B un-readies")
+	check(not Global.return_to_menu, "...and stays here")
+	_press(1, JOY_BUTTON_B)
+	check(profiles.is_signed_in_slot(0) and profiles.slot_of_profile(kit) == 0, "Kit still signed in")
 	check(Global.return_to_menu, "player 1's B goes back to the menu")
 	select.queue_free()
 	ResourceLoader.load_threaded_get(Global.game_scene())

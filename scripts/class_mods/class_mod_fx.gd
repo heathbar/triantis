@@ -24,11 +24,16 @@ extends Node2D
 ##     (Anesthesia), reload the gun (Stock Bash), recharge equipment
 ##     (Overclock) and jump to more enemies (Linker),
 ##   - attribute boosts (Player.add_boost) for the timed and conditional
-##     ones: Drum Mag, Emplacement, Run & Gun, Hit & Run, Stim Darts...,
-##   - Player.hit_filter for Riposte blocks and Triage shields.
+##     ones: Drum Mag, Emplacement, Laser Sight, Stim Darts...,
+##   - Player.hit_filter for Riposte blocks and Triage shields,
+##   - the Flamethrower overheating (Afterburner III's vent; Afterburner's
+##     longer heat and shorter lockout are in Player.gun_stats).
+## Guns with shot features (Guns.shot_features: the Flamethrower's burning
+## puffs, the Arcane Staff's orbs) have every shot swapped for a ModShot
+## too, with or without mods.
 ## It also keeps what those leave behind: marks and shred on enemies,
-## poison / fire / bleed, spike traps, burning lines, and heals
-## for our players (and other squads', through the link).
+## poison / fire / bleed, spike traps, burning lines, Void vortexes, and
+## heals for our players (and other squads', through the link).
 
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
@@ -39,6 +44,7 @@ const BossBody := preload("res://scripts/bosses/boss_body.gd")
 const Visuals := preload("res://scripts/class_mods/mod_fx_visuals.gd")
 const Blast := preload("res://scripts/equipment/blast.gd")
 const ModArt := preload("res://scripts/class_mods/mod_art.gd")
+const Guns := preload("res://scripts/guns.gd")
 
 const TINTS := {
 	"pierce": Color(0.55, 0.9, 1.0), "mark": Color(1.0, 0.4, 0.4), "ricochet": Color(1.0, 0.9, 0.4),
@@ -49,7 +55,8 @@ const TINTS := {
 	"shred": Color(1.0, 0.55, 0.7), "salvage": Color(0.95, 0.85, 0.4), "recycler": Color(0.6, 1.0, 0.8),
 	"overclock": Color(0.5, 0.9, 1.0), "stim": Color(1.0, 0.5, 0.9), "burn": Color(1.0, 0.45, 0.15),
 	"push": Color(0.9, 0.8, 0.6), "brace": Color(0.9, 0.9, 0.7), "tracer": Color(1.0, 0.35, 0.3),
-	"moving": Color(0.5, 1.0, 1.0), "hitrun": Color(0.7, 1.0, 0.6), "concussion": Color(0.8, 0.65, 1.0),
+	"storm": Color(0.75, 0.95, 1.0), "frost": Color(0.6, 0.85, 1.0), "void": Color(0.6, 0.35, 1.0),
+	"focus": Color(1.0, 0.9, 0.55), "sear": Color(1.0, 0.5, 0.15),
 	"ring": Color(0.9, 0.8, 0.6), "sleep": Color(1.0, 0.93, 0.55), "ratchet": Color(1.0, 0.8, 0.4),
 	"close": Color(1.0, 0.6, 0.35), "pump": Color(1.0, 0.85, 0.45), "choke": Color(0.85, 0.9, 1.0),
 }
@@ -77,6 +84,13 @@ const PATH_REACH := 10.0
 const CHAIN_REACH := 90.0
 ## Ratchet: seconds without a swing before it winds all the way down.
 const RATCHET_IDLE := 3.0
+## Searing III: stacks of fire a burning enemy's fire gives each enemy it
+## blows onto, the seconds they burn, and the hit (x the swing's damage).
+const SEAR_STACKS := 3
+const SEAR_SECS := 2.5
+const SEAR_HIT := 0.5
+## Afterburner III: seconds per frame of the vent's ring of fire.
+const VENT_FRAME := 0.05
 
 ## Laser Sight: how wide the beam is for finding enemies on it, and how long
 ## its boosts stay on after it slips off an enemy (so they don't flicker).
@@ -99,8 +113,6 @@ var _suppress := {}
 var _volleys := {}
 ## Bulldozer III: [{"enemy", "until", "stun"}] watched for hitting a wall.
 var _shoved: Array[Dictionary] = []
-## Juggernaut III: [{"enemy", "until", "amount", "source", "done"}].
-var _thrown: Array[Dictionary] = []
 ## Heal cooldowns: our player -> time, or "squad:slot" -> time.
 var _healed := {}
 ## Triage III: players with a shield (player -> true).
@@ -111,6 +123,8 @@ var _revive_hits := {}
 var _spikes := {}
 ## Burning lines.
 var _hazards: Array[Node] = []
+## Frost: enemies an orb slowed, instance id -> time the slow wears off.
+var _chilled := {}
 ## Attribute boosts: "player id:kind" -> {"player", "key" (the boost's
 ## source object), "effects"}.
 var _boosts := {}
@@ -141,7 +155,8 @@ func _new_state(_player: Node) -> Dictionary:
 		"swing_at": -INF, "next_double": false, "swings": 0,
 		"landed": true, "ratchet": 0, "charged": 0,
 		"bulwark": 0, "bulwark_at": -INF, "thorn": 0.0,
-		"hitrun": 0, "timed": {},
+		"hot": false,
+		"timed": {},
 	}
 
 
@@ -164,7 +179,6 @@ func _physics_process(delta: float) -> void:
 		if _time - _volleys[key]["at"] > VOLLEY_SECS:
 			_volleys.erase(key)
 	_tick_shoved()
-	_tick_thrown()
 	queue_redraw()
 
 
@@ -195,8 +209,12 @@ func _tick_player(p: Node, delta: float) -> void:
 			if st.has("armor"):
 				effects["armor"] = int(st["armor"])
 		_set_boost(p, "brace", effects)
-	if ev.has("moving"):
-		_set_boost(p, "moving", {"ranged_damage": _attr(ev["moving"]["dmg"])} if moving else {})
+	if ev.has("afterburner"):
+		# Afterburner III: the moment the gun overheats, it vents.
+		var hot: bool = p.overheated
+		if hot and not s["hot"] and alive and ev["afterburner"].has("vent"):
+			_vent(p, ev["afterburner"])
+		s["hot"] = hot
 	if ev.has("bulwark"):
 		var st: Dictionary = ev["bulwark"]
 		if s["bulwark"] > 0 and _time - s["bulwark_at"] > st["secs"]:
@@ -211,9 +229,6 @@ func _tick_player(p: Node, delta: float) -> void:
 		if _time >= s["timed"][kind]:
 			s["timed"].erase(kind)
 			_set_boost(p, kind, {})
-			if kind == "hitrun":
-				s["hitrun"] = 0
-				p.set_contact_shield(_boost_key(p, "hitrun_shield"), false)
 
 
 ## Laser Sight: while the player aims, a beam runs from the muzzle as far as
@@ -313,7 +328,8 @@ func _on_shot(shot: Node, player: Node) -> void:
 	if not is_instance_valid(shot) or shot.get_script() == ModShot:
 		return
 	var ev := ClassMod.mechanics(player)
-	if ev.is_empty():
+	var features := Guns.shot_features(player.gun)
+	if ev.is_empty() and features.is_empty():
 		return
 	var s: Dictionary = _st[player]
 	var frame := Engine.get_physics_frames()
@@ -333,6 +349,7 @@ func _on_shot(shot: Node, player: Node) -> void:
 	var modded := _copy(shot, player, _tint_for(ev))
 	modded.volley = s["shots"]
 	modded.volley_size = player.shot_pellets
+	_gun_features(modded, features)
 	_apply(modded, player, ev, first)
 	if ev.has("choke"):
 		_choke(modded, player, ev["choke"], s["slug"])
@@ -416,8 +433,6 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 	if ev.has("drum") and ev["drum"].has("pierce") \
 			and state["drum"] * ev["drum"]["per_sec"] >= ev["drum"]["max"]:
 		s.pierce_left += int(ev["drum"]["pierce"])
-	if ev.has("moving") and ev["moving"].has("pierce") and player._read_direction() != Vector2.ZERO:
-		s.pierce_left += int(ev["moving"]["pierce"])
 	if ev.has("fan") and ev["fan"].has("pierce"):
 		s.pierce_left += int(ev["fan"]["pierce"])
 	if ev.has("heal"):
@@ -433,11 +448,32 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.toxin_heals = st.get("heal_kill", false)
 	if ev.has("push"):
 		s.knockback = s.knockback * ev["push"]["push"] + ev["push"]["add"]
-	if ev.has("concussion"):
-		st = ev["concussion"]
-		s.knockback = s.knockback * st["push"] + 6.0
-		s.stun_secs = maxf(s.stun_secs, st["stun"])
-		s.blast_radius = maxf(s.blast_radius, st["blast"])
+	if ev.has("storm"):
+		st = ev["storm"]
+		s.storm_every = st["every"]
+		s.storm_reach = st["reach"]
+		s.storm_share = st["share"]
+		s.storm_chain = int(st.get("chain", 0))
+		s.storm_chain_share = st.get("chain_share", 0.0)
+	if ev.has("frost"):
+		st = ev["frost"]
+		s.frost_mult = st["mult"]
+		s.frost_secs = st["secs"]
+		s.frost_freeze = st.get("freeze", 0.0)
+	if ev.has("void"):
+		st = ev["void"]
+		s.void_reach = st["reach"]
+		s.void_pull = st["pull"]
+		s.vortex_radius = st.get("vortex", 0.0)
+		s.vortex_secs = st.get("vortex_secs", 0.0)
+	if ev.has("focus"):
+		st = ev["focus"]
+		s.focus_first = st["first"]
+		s.focus_pop = st.get("pop_first", false)
+		if st.has("speed"):
+			# The same range, sooner.
+			s.speed *= st["speed"]
+			s.lifetime /= st["speed"]
 	if ev.has("flak"):
 		st = ev["flak"]
 		s.flak_shards = int(st["shards"])
@@ -449,6 +485,21 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.close_bonus = ev["close"]["dmg"]
 	if ev.has("nail"):
 		s.nail_secs = ev["nail"]["secs"]
+
+
+## Puts the gun's own shot features (Guns.shot_features) on shot `s`.
+func _gun_features(s: Node, features: Dictionary) -> void:
+	if features.get("pierce", false):
+		s.pierce_left += 99
+	if features.has("burst"):
+		s.burst_radius = features["burst"]
+		s.burst_mult = features.get("burst_mult", 0.5)
+	if features.has("burn"):
+		var burn: Dictionary = features["burn"]
+		s.burn_dps = burn["dps"]
+		s.burn_secs = burn["secs"]
+		s.burn_stacks = int(burn.get("stacks", 1))
+	s.wave_art = features.get("art", s.wave_art)
 
 
 ## The colour for `ev`'s shots: its first gun branch's.
@@ -539,8 +590,43 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 		var st: Dictionary = ev["burn"]
 		poison(enemy, maxf(shot.damage * st["dps"], 1.0), st["secs"], 0.0, p, false, "burn",
 			st.get("explode", 0.0), int(st.get("stacks", 1)))
+	if shot.burn_secs > 0.0:
+		# The Flamethrower's fire (small numbers: no 1-a-second floor).
+		var explode: float = ev["burn"].get("explode", 0.0) if ev.has("burn") else 0.0
+		poison(enemy, maxf(shot.damage * shot.burn_dps, 0.1), shot.burn_secs, 0.0, p, false, "burn",
+			explode, shot.burn_stacks)
+	if shot.frost_secs > 0.0 and enemy.has_method("apply_slow"):
+		_frost_hit(enemy, shot)
 	if ev.has("push") and ev["push"].has("wall_stun"):
 		_shoved.append({"enemy": enemy, "until": _time + 0.5, "stun": ev["push"]["wall_stun"]})
+
+
+## Frost: an orb slows what it hits; one already slowed by Frost freezes
+## (Frost II), and the slow is kept count of here.
+func _frost_hit(enemy: Node, shot: Node) -> void:
+	var id := enemy.get_instance_id()
+	if shot.frost_freeze > 0.0 and _time < float(_chilled.get(id, -INF)):
+		enemy.apply_slow(0.0, shot.frost_freeze)
+		Visuals.ring(game, enemy.global_position, 10.0, TINTS["frost"])
+	else:
+		enemy.apply_slow(shot.frost_mult, shot.frost_secs)
+	_chilled[id] = _time + shot.frost_secs
+
+
+## True if `enemy` is on fire (a "burn" Dot: Incendiary or the
+## Flamethrower).
+static func is_burning(enemy: Node) -> bool:
+	return burn_of(enemy) != null
+
+
+## `enemy`'s fire (its "burn" Dot), or null.
+static func burn_of(enemy: Node) -> Node:
+	if not is_instance_valid(enemy):
+		return null
+	for child in enemy.get_children():
+		if child is Dot and child.kind == "burn" and child.left > 0.0:
+			return child
+	return null
 
 
 ## Point Blank III and Pump Action: counts `shot`'s hit toward its volley.
@@ -631,6 +717,14 @@ func _on_child(node: Node, player: Node) -> void:
 		Visuals.ring(game, player.global_position, 10.0, TINTS["overclock"])
 	if ev.has("mark") and ev["mark"].get("melee_double", false):
 		node.damage_for = _dead_eye
+	if ev.has("sear"):
+		# Burning enemies take more from this swing (on top of whatever
+		# damage_for already does).
+		var before: Callable = node.damage_for
+		var mult: float = 1.0 + ev["sear"]["melee"]
+		node.damage_for = func(enemy: Node, amount: int) -> int:
+			var hit := int(before.call(enemy, amount)) if before.is_valid() else amount
+			return roundi(hit * mult) if is_burning(enemy) else hit
 	var facing := Vector2.from_angle(player.body.rotation)
 	if ev.has("spin"):
 		var st: Dictionary = ev["spin"]
@@ -706,6 +800,10 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 		_swing_landed(player, ev)
 	if not is_instance_valid(enemy) or enemy is BossBody:
 		return
+	if swing != null and ev.has("sear") and ev["sear"].has("spread"):
+		var fire := burn_of(enemy)
+		if fire:
+			_sear_spread(enemy, fire, ev["sear"]["spread"], maxi(roundi(swing.damage * SEAR_HIT), 1), player)
 	if swing != null and ev.has("chain") and swing.has_meta("chain_done"):
 		var st: Dictionary = ev["chain"]
 		var done: Dictionary = swing.get_meta("chain_done")
@@ -728,12 +826,58 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 			enemy.apply_slow(0.02, st["stun"])
 		if st.has("mark"):
 			mark(enemy, st["mark"], st["mark_secs"])
-	if ev.has("lunge") and ev["lunge"].has("throw"):
-		var away: Vector2 = player.global_position.direction_to(enemy.global_position)
-		enemy.apply_knockback(away * ev["lunge"]["throw"])
-		_thrown.append({"enemy": enemy, "until": _time + 0.4, "source": player,
-			"amount": maxi(roundi(player.melee_damage * 0.5), 1), "done": {enemy.get_instance_id(): true}})
 
+
+## Searing III: a melee hit on burning `enemy` blows its `fire` out: a hit
+## and SEAR_STACKS stacks of that fire on everything within `radius` but it.
+func _sear_spread(enemy: Node, fire: Node, radius: float, amount: int, player: Node) -> void:
+	var at: Vector2 = enemy.global_position
+	var per: float = fire.per_stack
+	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if e == enemy or e is BossBody or not e.has_method("take_damage") or e.is_dead():
+			continue
+		var reach: float = radius + (e.half_extent() if e.has_method("half_extent") else 8.0)
+		if e.global_position.distance_to(at) > reach:
+			continue
+		BossBody.deal(e, amount, player, Vector2.ZERO, at)
+		if is_instance_valid(e) and not e.is_dead():
+			for k in SEAR_STACKS:
+				poison(e, per, SEAR_SECS, 0.0, player, false, "burn", 0.0, 10)
+	Visuals.blast(game, at, radius)
+
+
+
+## Afterburner III: `p`'s Flamethrower just overheated and vents a ring of
+## fire round them: a hit (st.hit x the gun's damage) on everything within
+## st.vent, and st.stacks stacks of the gun's own fire on all but bosses.
+## The challenge tracker hears who was caught before anything's hurt (some
+## die of the hit itself).
+func _vent(p: Node, st: Dictionary) -> void:
+	var at: Vector2 = p.global_position
+	var radius: float = st["vent"]
+	var caught: Array[Node2D] = []
+	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if not e.has_method("take_damage") or (not e is BossBody and e.is_dead()):
+			continue
+		var reach: float = radius + (e.half_extent() if e.has_method("half_extent") else 8.0)
+		if e.global_position.distance_to(at) <= reach:
+			caught.append(e)
+	var tracker := ChallengeTracker.find(self)
+	if tracker:
+		tracker.vented(p, caught.filter(func(e: Node2D) -> bool: return not e is BossBody))
+	var amount := maxi(roundi(p.damage * float(st["hit"])), 1)
+	var fire: Dictionary = Guns.shot_features(p.gun).get("burn", {})
+	var per := maxf(p.damage * float(fire.get("dps", 0.25)), 0.1)
+	var secs := float(fire.get("secs", 2.5))
+	var cap := int(fire.get("stacks", 10))
+	for e in caught:
+		if not is_instance_valid(e):
+			continue
+		BossBody.deal(e, amount, p, Vector2.ZERO, at)
+		if is_instance_valid(e) and not e is BossBody and not e.is_dead():
+			for k in int(st["stacks"]):
+				poison(e, per, secs, 0.0, p, false, "burn", 0.0, cap)
+	ModArt.play(game, "fire_vent", at, VENT_FRAME)
 
 func _on_melee_kill(enemy: Node, player: Node, ev: Dictionary) -> void:
 	if ev.has("lunge"):
@@ -907,29 +1051,6 @@ func on_resource_collected(collector: Node) -> void:
 		collector.equipment_cooldown = maxf(collector.equipment_cooldown - st["pickup_cd"], 0.0)
 
 
-## Juggernaut III: thrown enemies hurt the enemies they hit.
-func _tick_thrown() -> void:
-	for i in range(_thrown.size() - 1, -1, -1):
-		var t: Dictionary = _thrown[i]
-		var e: Variant = t["enemy"]
-		if not is_instance_valid(e) or e.is_dead() or _time >= t["until"]:
-			_thrown.remove_at(i)
-			continue
-		var r: float = e.half_extent() if e.has_method("half_extent") else 8.0
-		for other: Node2D in get_tree().get_nodes_in_group("enemies"):
-			if t["done"].has(other.get_instance_id()) or other is BossBody or not other.has_method("take_damage"):
-				continue
-			var r2: float = other.half_extent() if other.has_method("half_extent") else 8.0
-			if other.global_position.distance_to(e.global_position) <= r + r2:
-				t["done"][other.get_instance_id()] = true
-				var source: Node = t["source"] if is_instance_valid(t["source"]) else null
-				var outer: Node = Enemy.melee_striker
-				Enemy.melee_striker = source
-				BossBody.deal(other, t["amount"], source,
-					e.global_position.direction_to(other.global_position) * 20.0, other.global_position)
-				Enemy.melee_striker = outer
-
-
 ## Bulwark III: every enemy touching `p` takes melee damage x `share`.
 func _thorns(p: Node, share: float) -> void:
 	var amount := maxi(roundi(p.melee_damage * share), 1)
@@ -1018,6 +1139,7 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 			game._drop_resources(at, m["drop"])
 	_shred.erase(id)
 	_suppress.erase(id)
+	_chilled.erase(id)
 	if not is_instance_valid(killer) or not _st.has(killer):
 		return
 	var ev := ClassMod.mechanics(killer)
@@ -1032,12 +1154,13 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 			Visuals.ring(game, killer.global_position, 12.0, TINTS["recycler"])
 			if st.has("guard"):
 				killer.extend_invulnerability(st["guard"])
-	if ev.has("hitrun"):
-		var st: Dictionary = ev["hitrun"]
-		s["hitrun"] = mini(s["hitrun"] + 1, int(st["stacks"]))
-		_timed(killer, "hitrun", {"speed": _attr(st["speed"] * s["hitrun"], "speed")}, st["secs"])
-		if st.get("shield", false):
-			killer.set_contact_shield(_boost_key(killer, "hitrun_shield"), true)
+	if ev.has("frost") and ev["frost"].has("shatter") and enemy.has_method("is_frozen") \
+			and enemy.is_frozen():
+		# Frost III: frozen solid (by anything), it shatters.
+		var r: float = ev["frost"]["shatter"]
+		call_deferred("_area", at, r, maxi(int(killer.damage), 1), killer)
+		Visuals.ring(game, at, r, TINTS["frost"])
+		ModArt.play(game, "ice_shatter", at, 0.05)
 
 
 ## Salvage III: picking up resources speeds the gun up for a moment.
@@ -1195,6 +1318,24 @@ func add_hazard(a: Vector2, b: Vector2, radius: float, secs: float, damage: int,
 		Visuals.echo.call("hazard", [a, b, radius, secs, color])
 
 
+## Void III: a vortex at `at` for `secs`, dragging enemies within `radius`
+## into it at up to `pull` px a second (kept with the burning lines, so a
+## new round clears it).
+func add_vortex(at: Vector2, radius: float, secs: float, pull: float) -> void:
+	if not game.is_wave_running():
+		return
+	var v := Vortex.new()
+	v.position = at
+	v.radius = radius
+	v.left = secs
+	v.pull = pull
+	game.add_child(v)
+	_hazards = _hazards.filter(func(x) -> bool: return is_instance_valid(x))
+	_hazards.append(v)
+	if Visuals.echo.is_valid():
+		Visuals.echo.call("vortex", [at, radius, secs])
+
+
 ## Underbarrel III: `count` small bursts scattered round `at`, one after another.
 func bomblets(at: Vector2, count: int, damage: int, source: Node) -> void:
 	for k in count:
@@ -1272,9 +1413,9 @@ func clear() -> void:
 		if is_instance_valid(e):
 			_refresh_taken(e)
 	_suppress.clear()
+	_chilled.clear()
 	_volleys.clear()
 	_shoved.clear()
-	_thrown.clear()
 	_revive_hits.clear()
 	for list in _spikes.values():
 		for s in list:
@@ -1293,7 +1434,6 @@ func clear() -> void:
 	for player in _st.keys():
 		if not is_instance_valid(player):
 			continue
-		player.set_contact_shield(_boost_key(player, "hitrun_shield"), false)
 		var fresh := _new_state(player)
 		fresh["shots"] = _st[player]["shots"]
 		fresh["kills"] = _st[player]["kills"]
@@ -1460,6 +1600,52 @@ class Spike extends Node2D:
 		if slow < 1.0:
 			draw_circle(Vector2(0.5, 0.5), 9.0, Color(0.08, 0.06, 0.07, 0.35))
 		draw_texture(tex, -tex.get_size() / 2.0)
+
+
+## A Void vortex (Void III): drags enemies within `radius` into its middle
+## until it's spent, drawn as the Gravity Well's swirl, small and fading.
+class Vortex extends Node2D:
+	const TEXTURE := preload("res://assets/weapons/equipment/gravity_well.png")
+	## The middle, where the pull eases off (as the Gravity Well's CORE).
+	const CORE := 10.0
+	const SPIN := -3.0
+	var radius := 56.0
+	var left := 1.5
+	var pull := 100.0
+	## Another game's vortex, shown here (braid_link.gd): it pulls nothing.
+	var cosmetic := false
+	var _life := 1.5
+	var _age := 0.0
+
+	func _ready() -> void:
+		z_index = -7
+		_life = maxf(left, 0.01)
+
+	func _physics_process(delta: float) -> void:
+		left -= delta
+		_age += delta
+		queue_redraw()
+		if left <= 0.0:
+			queue_free()
+			return
+		if cosmetic:
+			return
+		for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+			if e is BossBody or not e.has_method("apply_pull"):
+				continue
+			var to_me := global_position - e.global_position
+			var dist := to_me.length()
+			if dist > radius or dist < 1.0:
+				continue
+			e.apply_pull(to_me / dist * pull * minf(dist / CORE, 1.0))
+
+	func _draw() -> void:
+		# Grows in fast, fades over the last third.
+		var k := minf(_age / 0.15, 1.0)
+		var a := clampf(left / (_life / 3.0), 0.0, 1.0) * 0.8
+		var s := radius * 2.0 * k / TEXTURE.get_width()
+		draw_set_transform(Vector2.ZERO, _age * SPIN, Vector2(s, s))
+		draw_texture(TEXTURE, -TEXTURE.get_size() / 2.0, Color(1, 1, 1, a))
 
 
 ## A burning line (Rail III): hurts enemies on it every TICK.

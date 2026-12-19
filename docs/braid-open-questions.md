@@ -8,7 +8,7 @@ Design doc: https://claude.ai/artifact/DczSfRHizDwo5siPRsWK3u
 
 ## Airstrike pads and mounted turrets (2026-11-23)
 
-You decided: turrets sit in their own gun ports (not at windows), 1-2 per
+You decided: turrets sit in their own gun ports (not at fences), 1-2 per
 lane per act, no limit apart from the tide, and the airstrike is a carpet
 box. Claude's calls (unplaytested):
 
@@ -22,8 +22,8 @@ box. Claude's calls (unplaytested):
   enemy is hit once for the same 400 x enemy health. The other squad sees
   the warning, so their enemies may walk out (or be herded in). Never hurts
   players. Blast sound is the bomber's. Its kills go to the player who
-  held the pad, like their shots' through a window: they get the points,
-  and the drops land where the enemy died (across the window, so they
+  held the pad, like their shots' through a fence: they get the points,
+  and the drops land where the enemy died (across the fence, so they
   reach that squad when the chapter ends; the bombed squad gets none).
 - **Turret numbers:** 6 damage x the segment's enemy health multiplier
   every 0.08 s (about 75 x mult per second, roughly 5x a starting pistol at
@@ -36,17 +36,17 @@ box. Claude's calls (unplaytested):
   out to show both lanes while anyone of yours is on a turret (not when
   just walking past).
 - **Kills and drops** from turret shots go to the gunner's squad (as
-  window shots do already); drops land where the enemy died, in its lane.
+  fence shots do already); drops land where the enemy died, in its lane.
 - **Placement:** in a slot where the wall to the neighbour is plain (not
-  a window or junction), spread over different segments, at most two per
-  wall per slot. Segments are only 2-3 slots long and windows, junctions
+  a fence or junction), spread over different segments, at most two per
+  wall per slot. Segments are only 2-3 slots long and fences, junctions
   and slices take most of them (a 2-lane act often has no plain normal
   slot), so ports can also go in openers (start/calm strips) and in the
   walls of vertical slices, firing sideways; normal slots are tried first.
   The spot along the slot avoids door spots and strip blocks (gunner room
   on the seat side, a clear muzzle on the other); with no clear spot the
   turret is skipped.
-- **Only with 2+ squads,** like windows (a solo run has one lane).
+- **Only with 2+ squads,** like fences (a solo run has one lane).
 - **Not synced:** other squads see the turret's shots but its barrel
   doesn't turn on their screens.
 
@@ -61,7 +61,7 @@ box. Claude's calls (unplaytested):
 - **Splitter pieces (Braid):** harmless and fleeing for 1.2 s, drawn faded.
 - **Favour plates recharge** (12 s) instead of working once; step off and
   back on to drop another.
-- **Window panes doubled** (96 -> 192 px; pillars still 32).
+- **Fence panes doubled** (96 -> 192 px; posts still 32).
 - **A wiped squad's enemies now stay** (no spawning for it). They still only
   chase other squads in junction rooms and the boss room, so in a boss fight
   a wiped squad's leftovers go after the others.
@@ -100,7 +100,11 @@ box. Claude's calls (unplaytested):
   get four gun branches plus one melee branch; melee classes (Brawler,
   Duelist, Tank) get four melee branches plus one gun branch. (2026-12-12:
   the Brawler became the Breacher, a shotgun gun class: Point Blank, Pump
-  Action, Choke, Flak + Stock Bash.) Slug,
+  Action, Choke, Flak + Stock Bash. 2026-12-18: the Mage replaced the
+  Scout: Storm, Frost, Void, Focus + Repel; the Tank's Concussion gun
+  branch became Searing, for its new Flamethrower. 2026-12-19: Afterburner,
+  a second Flamethrower branch, replaced Juggernaut, so the Tank has three
+  melee branches and two gun branches.) Slug,
   Breacher, Fan the Hammer, Trick Shot and Thrown Knives are gone.
 - **Picks can spread:** each card is stage 1 of a branch not started, or
   the next stage of one started (3 cards drawn at random from those). Only
@@ -130,7 +134,7 @@ box. Claude's calls (unplaytested):
   so "bleed", "burn" and puddles keep up with the gun.
 - **Cross-squad branches:** Spotter / Dead-Eye marks work on other squads'
   enemies (their game is told); Triage II heals other squads' players it
-  passes (through windows, in junctions and the boss room); Mortar arcs
+  passes (through fences, in junctions and the boss room); Mortar arcs
   over walls, including into a neighbour's lane.
 - **Other squads see modded shots as plain white shots** (only the effects
   are real); Fan bursts are shown; Flak isn't reshaped for them.
@@ -173,7 +177,7 @@ box. Claude's calls (unplaytested):
   panels are at the top).
 - **"Host Braid (prototype)" is on the Squads menu,** not the Game Mode menu
   (that menu is already 21 px taller than the screen, before Braid).
-- **Zoom ½ at windows and junctions:** halves the pixel art (every other
+- **Zoom ½ at fences and junctions:** halves the pixel art (every other
   pixel dropped). Readable?
 - **Enemies chase other squads' players only inside junction rooms;**
   elsewhere each squad's enemies stay on that squad.
@@ -247,7 +251,7 @@ box. Claude's calls (unplaytested):
   bottom wall (the door flashes red for 0.9 s first, and never one within
   96 px of a player), and the rest as before (vents ahead, or the tide).
   Doors are added by the level, 2 in the top wall and 2 in the bottom wall
-  of each slot, dropped where a strip's walls are in the way, at windows and
+  of each slot, dropped where a strip's walls are in the way, at fences and
   in junctions. Numbers: BEHIND_SPAWN_SHARE, DOOR_SPAWN_SHARE, DOOR_* in
   braid_tuning.gd. Boss fights unchanged. Unplaytested.
 - **Hearts, equipment, pack-up, Riot Shield and Air Strike in both modes
@@ -277,7 +281,7 @@ box. Claude's calls (unplaytested):
   its own L round the inside corner, the inside lane short and the outside
   lane long, and the second corner turns the other way so every lane is
   exactly as long over the slice. The tide runs at one speed across the
-  whole slice (0.85x the slowest of its strips). Junctions, windows and
+  whole slice (0.85x the slowest of its strips). Junctions, fences and
   checkpoints only appear where the lanes run right. The one-lane test
   (its title button and dock button) is gone. Open questions:
   - Slice length: SLICE_STRIPS_BY_LANES = [1, 1, 0, 0] strips between the
@@ -290,5 +294,5 @@ box. Claude's calls (unplaytested):
     2.5 min with 4 lanes).
   - In a vertical stretch the lanes are side by side but not level with
     each other (a lane is 720 px behind the one inside it), which is why
-    there are no windows there.
+    there are no fences there.
   - Still unplaytested with more than one lane (headless tests only).

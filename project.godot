@@ -149,7 +149,7 @@ escape={
 2d_physics/layer_2="enemies"
 2d_physics/layer_3="barricades"
 2d_physics/layer_5="walls"
-2d_physics/layer_6="windows"
+2d_physics/layer_6="fences"
 
 [physics]
 

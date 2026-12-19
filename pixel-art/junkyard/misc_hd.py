@@ -1,4 +1,4 @@
-"""Photo-real junkyard pieces for the shop, the lane doors and the windows.
+"""Photo-real junkyard pieces for the shop, the lane doors and the fences.
 
   door-1.png        28x16   lane door: two rusted, ribbed steel leaves with
                             a faded hazard stripe on the lane side
@@ -6,7 +6,7 @@
                             in another colour), a ridge cap, bolts, rust runs
   store-mat-1.png   48x96   the checkpoint plate: worn diamond-plate steel
   store-sign-1.png  24x24   the shop signs' board tile: dark riveted panel
-  window-1.png      32x32   windows between lanes: chain-link fence (see-
+  fence-1.png       32x32   fences between lanes: chain-link fence (see-
                             through, so it works either way round)
 
 Each is a height field and a colour map, lit from the top left like the
@@ -217,7 +217,7 @@ def store_sign():
     return save(render(height, albedo, wrap=True, shine=0.25), "store-sign-1")
 
 
-def window():
+def fence():
     rng = np.random.default_rng(65)
     h = w = 32
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -242,11 +242,11 @@ def window():
     under = np.roll(np.roll(solid, 1, 0), 1, 1) & ~solid
     img[under, :3] = hex_rgb(INK)
     img[under, 3] = 90
-    return save(img, "window-1")
+    return save(img, "fence-1")
 
 
 def main():
-    imgs = [door(), store_mat(), store_sign(), window(), roof()]
+    imgs = [door(), store_mat(), store_sign(), fence(), roof()]
     scale = lambda img: 4 if img.shape[0] <= 32 else 2 if img.shape[0] <= 100 else 1
     sheet = np.zeros((340, 4 + sum(i.shape[1] * scale(i) + 8 for i in imgs), 4), np.uint8)
     sheet[..., :3] = hex_rgb(E[1])
@@ -260,7 +260,7 @@ def main():
         sheet[4:4 + hh, x:x + ww, :3] = (big[..., :3] * a + sheet[4:4 + hh, x:x + ww, :3] * (1 - a)).astype(np.uint8)
         x += ww + 8
     pixr.save(sheet, os.path.join(PREV, "hd_misc.png"))
-    print("drew door, roof, mat, sign, window")
+    print("drew door, roof, mat, sign, fence")
 
 
 if __name__ == "__main__":

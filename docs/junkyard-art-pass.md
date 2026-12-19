@@ -121,7 +121,7 @@ and re-run `godot_checks/check_grade.gd`.
   - `roof-1`: 128x328 corrugated sheet with a ridge cap and rust runs
   - `store-mat-1`: diamond plate
   - `store-sign-1`: a new role, a dark riveted panel
-  - `window-1`: see-through chain-link
+  - `fence-1`: see-through chain-link
 - **Decals (`decal-1..5`):** no outline, with see-through shadows:
   - `decal-1` weeds
   - `decal-2` wildflowers

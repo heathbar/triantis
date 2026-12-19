@@ -2,7 +2,11 @@ extends RefCounted
 ## Art for Class Mod effects (assets/class_mods/, drawn by
 ## pixel-art/class-mod-fx/build.py): the blade of wind and shockwave, the
 ## burning line, spike traps, poison / fire / bleed on
-## enemies, Flak shrapnel and bursts, and dash trails.
+## enemies, Flak shrapnel and bursts, and dash trails. Also the
+## Flamethrower's puffs ("flame"), the Arcane Staff's orb and its pop
+## ("arcane_orb", "arcane_pop"), Frost's shatter ("ice_shatter") and
+## Afterburner III's ring of fire ("fire_vent"), drawn by
+## pixel-art/mage-flamethrower/build.py.
 ##
 ## frames() loads and caches an animation; frame_at() picks the frame for a
 ## time. play() shows a one-off animation (a Flak burst, dash dust) that frees
@@ -20,6 +24,15 @@ const WAVE_HEIGHTS := {"wind_blade": [16, 28], "shockwave": [24, 40]}
 const DASH_LIFE := 0.28
 const DASH_GHOSTS := 3
 const DASH_TINT := Color(0.75, 0.95, 1.0)
+
+## One-off animations that make a sound as they start (wherever they play:
+## a team-mate's game too): name -> [sound, volume (of the Effects volume)].
+## arcane_orb_pop.wav and flamethrower_vent.wav are placeholders until the
+## user's own files replace them.
+const ANIM_SOUNDS := {
+	"arcane_pop": [preload("res://assets/weapons/guns/arcane_orb_pop.wav"), 0.18],
+	"fire_vent": [preload("res://assets/weapons/guns/flamethrower_vent.wav"), 0.3],
+}
 
 static var _cache := {}
 ## Campaign Squads: while set, called with ("play", [name, at, frame_time,
@@ -76,6 +89,8 @@ static func play(parent: Node, name: String, at: Vector2, frame_time := 0.06, an
 	fx.rotation = angle
 	fx.flip = flip
 	parent.add_child(fx)
+	if ANIM_SOUNDS.has(name):
+		Global.play_sfx(ANIM_SOUNDS[name][0], float(ANIM_SOUNDS[name][1]))
 
 
 ## A dash from `from` to `to` by `player` (in `parent`): a speed streak

@@ -61,7 +61,7 @@ func test_every_lane_gets_turrets() -> void:
 					seg_index += 1
 
 
-func test_windows_all_along() -> void:
+func test_fences_all_along() -> void:
 	const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 	for lanes in [2, 3, 4]:
 		for layout_seed in 6:
@@ -69,7 +69,7 @@ func test_windows_all_along() -> void:
 				var layout := BraidGenerator.act_layout(layout_seed * 977 + 5, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
 				for seg: Dictionary in layout["segments"]:
 					for slot: Dictionary in seg["slots"]:
-						# (Openers alternate whole windows and plain wall.)
+						# (Openers alternate whole fences and plain wall.)
 						if slot.has("corner") or slot.get("slice", false) or slot.get("opener", false):
 							continue
 						# Every other straight slot: glass over half of every wall
@@ -78,7 +78,7 @@ func test_windows_all_along() -> void:
 							var seam: String = slot["seams"][pair]
 							if seam == "junction":
 								continue
-							check(seam == "window", "%d lanes, seed %d: a window in every wall"
+							check(seam == "fence", "%d lanes, seed %d: a fence in every wall"
 								% [lanes, layout_seed])
-							check(slot.get("window_half", {}).has(pair),
-								"%d lanes, seed %d: a window over half the slot" % [lanes, layout_seed])
+							check(slot.get("fence_half", {}).has(pair),
+								"%d lanes, seed %d: a fence over half the slot" % [lanes, layout_seed])

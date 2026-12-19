@@ -18,7 +18,7 @@ const CharacterClasses := preload("res://scripts/character_classes.gd")
 const SECTIONS := ["Basics", "Class Signatures", "Feats", "Bosses", "Diplomas", "Team Play", "Extras"]
 
 ## The ten playable classes, in character select's order, for the diplomas.
-const DIPLOMA_CLASSES := ["soldier", "scavenger", "sniper", "engineer", "brawler", "scout",
+const DIPLOMA_CLASSES := ["soldier", "scavenger", "sniper", "engineer", "brawler", "mage",
 	"medic", "gunner", "tank", "duelist"]
 
 const LIST := [
@@ -39,8 +39,8 @@ const LIST := [
 		"text": "Reach -100 armor."},
 	{"id": "repulsive", "name": "Repulsive", "section": "Basics",
 		"text": "Reach +100 knockback."},
-	{"id": "pest_control", "name": "Pest Control", "section": "Basics", "goal": 5000, "bar": true,
-		"text": "Kill 5,000 enemies over all your games."},
+	{"id": "pest_control", "name": "Pest Control", "section": "Basics", "goal": 10000, "bar": true,
+		"text": "Kill 10,000 enemies over all your games."},
 	{"id": "brand_loyalty", "name": "Brand Loyalty", "section": "Basics", "goal": 100000, "bar": true,
 		"text": "Spend 100,000 resources in the shop over all your games."},
 	{"id": "retail_therapy", "name": "Retail Therapy", "section": "Basics",
@@ -58,16 +58,17 @@ const LIST := [
 		"text": "As the Engineer, have your turrets kill 25 enemies in one wave or chapter."},
 	{"id": "bouncer", "name": "Bouncer", "section": "Class Signatures", "class": "brawler",
 		"text": "As the Breacher, shove 25 different enemies with your Riot Shield in one wave or chapter."},
-	{"id": "peekaboo", "name": "Peekaboo", "section": "Class Signatures", "class": "scout",
-		"text": "As the Scout, have 10 enemies lose track of you at once while you're cloaked."},
+	# (Took the place of the Scout's Peekaboo, 2026-12-18.)
+	{"id": "crowd_surfer", "name": "Crowd Surfer", "section": "Class Signatures", "class": "mage",
+		"text": "As the Mage, hit 12 enemies with one Arcane Orb."},
 	{"id": "lullaby", "name": "Lullaby", "section": "Class Signatures", "class": "medic",
 		"text": "As the Medic, have 5 enemies asleep at once (Anesthesia)."},
 	{"id": "friendly_fire", "name": "Friendly Fire", "section": "Class Signatures", "class": "medic",
 		"text": "As the Medic, heal someone by shooting them (Triage)."},
 	{"id": "dont_let_go", "name": "Don't Let Go", "section": "Class Signatures", "class": "gunner",
 		"text": "As the Gunner, kill 100 enemies without letting go of the trigger."},
-	{"id": "strike", "name": "Strike!", "section": "Class Signatures", "class": "tank",
-		"text": "As the Tank, hit 10 enemies with one Juggernaut charge."},
+	{"id": "flashover", "name": "Flashover", "section": "Class Signatures", "class": "tank",
+		"text": "As the Tank, kill 8 enemies within 4 s of catching them in one Afterburner vent."},
 	{"id": "en_garde", "name": "En Garde", "section": "Class Signatures", "class": "duelist",
 		"text": "As the Duelist, block 10 hits with Riposte in one wave or chapter."},
 

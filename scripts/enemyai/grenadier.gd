@@ -5,7 +5,7 @@ extends Enemy
 ## otherwise stands its ground. Before each throw it stops for WINDUP seconds
 ## with the grenade held up over its head, blinking; the grenade then sails
 ## FLIGHT_TIME seconds to the spot, a target marking where it'll land, and
-## blows up there. It lobs over Barricades and window glass, but not over
+## blows up there. It lobs over fences and solid structures, but not over
 ## walls (it needs a line to its target with no wall in it). Grenades only
 ## hurt players. Frozen, it doesn't throw; slowed, its timers run slower too.
 ## Touching it still hurts (contact_damage).

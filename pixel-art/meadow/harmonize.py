@@ -118,19 +118,19 @@ RECIPES = [
     ("environment/door-1.png", {"skip": True}),
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
-    ("environment/window-1.png", {"skip": True}),
+    ("environment/fence-1.png", {"skip": True}),
     # The user's props (bush, boulders, trees, sunflowers, rocks): photo pass.
     ("environment/block-2a.png", {"photo": {"grain": 0.14, "grain_sigma": (0.6, 0.6)}}),          # bush
     ("environment/block-2[ce].png", {"photo": {"grain": 0.18, "grain_sigma": (2.2, 0.45), "relief": 0.45}}),  # trees
     ("environment/block-3?.png", {"photo": {"grain": 0.08, "grain_sigma": (0.7, 0.7)}}),          # rocks
     ("environment/block-[23]?.png", {"photo": True}),
     # Effects and projectiles: just the grade (spray water, spore cloud,
-    # charge dust, darts, the unused window copy).
+    # charge dust, darts, the unused fence copy).
     ("enemies/sprayer-spray-*.png", {}),
     ("enemies/bomber-cloud-*.png", {}),
     ("enemies/charger-dust-*.png", {}),
     ("enemies/shooter-dart-*.png", {}),
-    ("enemies/window-1.png", {}),
+    ("enemies/fence-1.png", {}),
     # Characters: the photo-real pass, tuned per creature.
     ("enemies/bomber-*.png", {"actor": GLOW, "loud": True}),        # glowing puffball
     ("enemies/grunt-*.png", {"actor": SHINY, "loud": True}),        # beetle (red, blue: loud keeps it off the grass)

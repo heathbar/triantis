@@ -686,11 +686,11 @@ func nearest_damaged(at: Vector2, reach: float) -> Node:
 # --- Enemies --------------------------------------------------------------------
 
 func _prepare_player(player: Player) -> void:
-	player.collision_mask |= PhysicsLayers.WALLS | PhysicsLayers.WINDOWS
+	player.collision_mask |= PhysicsLayers.WALLS | PhysicsLayers.FENCES
 
 
 func _prepare_enemy(enemy: Enemy) -> void:
-	enemy.collision_mask |= PhysicsLayers.WALLS | PhysicsLayers.WINDOWS
+	enemy.collision_mask |= PhysicsLayers.WALLS | PhysicsLayers.FENCES
 	enemy.steering = targeting.steer
 	enemy.target_picker = targeting.pick
 	enemy.confine = _confine

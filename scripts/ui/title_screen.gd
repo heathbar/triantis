@@ -68,6 +68,7 @@ const ProfileManager := preload("res://scripts/profiles/profile_manager.gd")
 const ChallengesMenu := preload("res://scripts/ui/challenges_menu.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
+const SlabStyle := preload("res://scripts/ui/slab_style.gd")
 ## Who's signed in, across the top (scripts/profiles/player_bar.gd). Only
 ## player 1 drives these menus; the bar takes everyone else's input.
 var player_bar: PlayerBar
@@ -113,6 +114,8 @@ var _mode_for := ModeFor.LOCAL
 
 
 func _ready() -> void:
+	# Stone panels sit in the meadow here (grass round their feet).
+	add_to_group(StonePanelStyle.MEADOW_MENUS)
 	MenuDecals.attach(grass, 0)  # flowers, rocks... over the grass strip
 	new_local_game_button.pressed.connect(_on_new_local_game_pressed)
 	new_squads_game_button.pressed.connect(_open_squads_menu)
@@ -165,6 +168,11 @@ func _ready() -> void:
 		# Placed by _layout(), not stretched over the screen.
 		page.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		page.hide()
+		# Each slab button its own weathering; the main menu's stand in the
+		# grass.
+		var buttons := page.find_children("*", "Button", true, false).filter(
+			func(b: Node) -> bool: return b.get_class() == "Button")
+		SlabStyle.vary(buttons, page == main_menu)
 	resized.connect(_layout)
 
 	for control in find_children("*", "BaseButton", true, false) \
@@ -556,6 +564,8 @@ func _rebuild_host_list() -> void:
 	for id in ids:
 		var info: Dictionary = Squads.hosts[id]
 		var button := Button.new()
+		# Rebuilt as hosts come and go: each host's slab keeps its stone.
+		StonePanelStyle.same_stone(button, ["host", id])
 		button.custom_minimum_size = Vector2(1300, 140)
 		button.add_theme_font_size_override("font_size", 56)
 		var state := "%d/%d squads" % [info["squads"], Squads.MAX_SQUADS] if info["open"] else "Full / in progress"
@@ -675,6 +685,7 @@ func _add_player_bar() -> void:
 	start_prompt = ButtonPrompts.label("Press {A} to start", Color(1, 0.94, 0.8), 72, 10)
 	start_prompt.add_theme_font_override("normal_font", UiFonts.BOLD)
 	StonePanelStyle.back_hint(start_prompt, 60, 24)
+	ButtonPrompts.keep_icon_height(start_prompt)  # or "Choose a profile"
 	box.add_child(start_prompt)
 	box.move_child(start_prompt, new_local_game_button.get_index())
 

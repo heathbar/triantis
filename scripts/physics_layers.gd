@@ -11,9 +11,10 @@ const PLAYERS := 1 << 0
 ## Layer 2: enemies, objective structures that can be shot (nests) and boss
 ## bodies. Shots and hurtboxes look for this one.
 const ENEMIES := 1 << 1
-## Layer 3: Barricades (scripts/equipment/barricade.gd) and solid objective
-## structures that can't be shot (scripts/objectives/structure.gd): enemies
-## can't walk through them.
+## Layer 3: solid things enemies can't walk through and shots can't hit:
+## objective structures that can't be shot (scripts/objectives/structure.gd),
+## Siege gates and defenses, the Crusher's garage. (Named for the Barricade
+## equipment, removed 2026-12-19.)
 const BARRICADES := 1 << 2
 ## Layer 4: boss bodies and objective structures that can be shot. They're on
 ## the enemy layer too, but enemies can never walk through them, while
@@ -21,5 +22,5 @@ const BARRICADES := 1 << 2
 const ENEMY_SOLIDS := 1 << 3
 ## Layer 5: Braid walls: nothing passes them, shots included.
 const WALLS := 1 << 4
-## Layer 6: Braid window glass: blocks players and enemies, but not shots.
-const WINDOWS := 1 << 5
+## Layer 6: Braid fences: blocks players and enemies, but not shots.
+const FENCES := 1 << 5

@@ -14,7 +14,7 @@ extends Node2D
 ## the other lane's can't reach them through the wall.
 ##
 ## Shots are ordinary projectiles credited to the gunner, so hits on other
-## squads' enemies go to their games as window shots do (braid_link.gd), and
+## squads' enemies go to their games as fence shots do (braid_link.gd), and
 ## the kills' drops come out in the gunner's lane. Damage scales with the
 ## segment's enemy health (BraidTuning.TURRET_DAMAGE).
 

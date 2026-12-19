@@ -72,7 +72,6 @@ Each shop offers 4 items per player. Equipment turns up 0.35× as often as an or
 | **Spike Trap** | Equipment | 30 |  |  |  |  |  |  |  |  |  |  | A square of spikes that slows and keeps hurting enemies on it. Cooldown 24 s, lasts 12 s. |
 | **Freeze Ray** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | A cold beam where you aim. Freezes enemies in place, never players. Cooldown 40 s, lasts 5 s. |
 | **Corrosive Goo** | Equipment | 30 |  |  |  |  |  |  |  |  |  |  | Eats away at enemies, more the longer they stay in it. Cooldown 24 s, lasts 12 s. |
-| **Barricade** | Equipment | 30 |  |  |  |  |  |  |  |  |  |  | A ring of wall all around you. Enemies have to break through. Cooldown 24 s, lasts 12 s. |
 | **Drone** | Equipment | 40 |  |  |  |  |  |  |  |  |  |  | Flies alongside you, shooting nearby enemies. Cooldown 24 s, lasts 20 s. |
 | **Cluster Grenade** | Equipment | 30 |  |  |  |  |  |  |  |  |  |  | Thrown where you aim. Bursts into smaller blasts. Cooldown 9 s. |
 | **Gravity Well** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | Drags nearby enemies into its centre. Cooldown 24 s, lasts 12 s. |
@@ -83,6 +82,7 @@ Each shop offers 4 items per player. Equipment turns up 0.35× as often as an or
 | **Caltrop Trail** | Equipment | 30 |  |  |  |  |  |  |  |  |  |  | Scatters spikes behind you as you run. They hurt and slow whatever follows. Cooldown 12 s, lasts 10 s. |
 | **Dash Pack** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | A burst of speed the way you're going. Nothing can hurt you mid-dash, and enemies you pass are knocked aside. Cooldown 7.2 s. |
 | **Invisibility Cloak** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | Turns you see-through. Enemies can't hurt you by touch, but shots, sprays and blasts still can. Cooldown 24 s, lasts 6 s. |
+| **Chain Hook** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | Throws a hook where you aim. It drags the first enemy it catches to your feet and stuns it. A boss pulls you to it instead. Cooldown 8 s. |
 
 Equipment cooldowns and durations are at 0 Engineering: Engineering shortens the cooldown (24 s default → 4 s at +100, 48 s at −100), lengthens the duration and boosts the stats each piece scales. Some equipment stats also grow with the wave.
 

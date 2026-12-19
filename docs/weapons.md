@@ -27,7 +27,7 @@ Every tier deals at least 1 more damage than the one below it. Shotgun pellet fa
 
 **Prices** below are first-shop prices; like everything in the shop they rise 50% of the listed price each wave after the first, plus 50% per extra squad player, minus Coupons. *Kit costs* are the four Upgrade Kit levels at that tier; *Promote* is the price to reach that tier from a fully kitted tier below (75% of the tier's price). The *+4* columns are the weapon with all four kits at that tier.
 
-Starting weapons: Soldier: Assault Rifle + Knife, Scavenger: SMG + Machete, Sniper: Sniper Rifle + Knife, Engineer: Rivet Gun + Wrench, Breacher: Shotgun + Spiked Bat, Scout: **Solid** SMG + Chainsaw, Medic: Pistol + Knife, Gunner: Minigun + Knife, Tank: Hand Cannon + Sledgehammer, Duelist: Revolver + Katana, Custom: Pistol + Knife.
+Starting weapons: Soldier: Assault Rifle + Knife, Scavenger: SMG + Machete, Sniper: Sniper Rifle + Knife, Engineer: Rivet Gun + Wrench, Breacher: Shotgun + Spiked Bat, Mage: Arcane Staff + Staff, Medic: Pistol + Knife, Gunner: Minigun + Knife, Tank: Flamethrower + Sledgehammer, Duelist: Revolver + Katana, Custom: Pistol + Knife.
 
 ## Guns at a glance
 
@@ -40,7 +40,8 @@ Damage per second on paper (damage × pellets × shots per second), no attribute
 | Rivet Gun | 16.7 | 26 | 37.3 | 53.3 | 81.1 | 103.6 |
 | Revolver | 31.1 | 48 | 68.5 | 99.6 | 152 | 193.2 |
 | Shotgun | 27.8 | 40 | 62.2 | 88.8 | 140 | 172.5 |
-| Hand Cannon | 22 | 33.6 | 47.6 | 70.4 | 106.1 | 134.4 |
+| Flamethrower | 16.7 | 30 | 46.5 | 66.7 | 89.6 | 120.1 |
+| Arcane Staff | 18 | 27.6 | 39.2 | 57.6 | 88.1 | 111.7 |
 | Assault Rifle | 30 | 44 | 65.4 | 96.3 | 143.7 | 179 |
 | Sniper Rifle | 37.5 | 56 | 81.7 | 120 | 182.9 | 231 |
 | Minigun | 60 | 96.4 | 126.8 | 190.5 | 285.7 | 369.6 |
@@ -101,17 +102,31 @@ Same at every tier: 5 pellets per shot over 35°; bullet speed 480 px/s.
 | Legendary | 10 ×5 | 1.78 | 88.8 | 200 | 12.2 | 11 ×5 | 2.04 | 112.3 | 220 | 49 | 37 | 16 / 27 / 39 / 51 |
 | Mythic | 14 ×5 | 2 | 140 | 216 | 13.5 | 15 ×5 | 2.3 | 172.5 | 238 | 70 | 53 | 22 / 39 / 56 / 73 |
 
-### Hand Cannon
+### Flamethrower
 
-Same at every tier: bullet speed 360 px/s.
+The Tank's (replaced the Hand Cannon 2026-12-18). Same at every tier: flame speed 220 px/s, a 14° cone (it doesn't tighten with tier), 4 s of firing before it overheats (1.5 s lockout), no knockback. Each puff grows as it flies, goes through every enemy it touches, and sets them burning: 30% of its damage per second for 2.5 s per stack, up to 10 stacks (the same burn as the Gunner's Incendiary; bosses don't burn). The DPS columns count only the puff itself on one enemy. The Tank's −15 Range takes the Scrap reach from 150 to about 118 px.
+
+The Tank's Afterburner Class Mod (2026-12-19, replaced Juggernaut) works on it: I fires 50% longer before overheating, II also cuts the lockout by 40%, III also vents a ring of fire when it overheats (everything within 48 px takes 8× the gun's damage and 5 stacks of its burn).
 
 | Tier | Damage | Shots/s | DPS | Range | Knockback | Damage +4 | Shots/s +4 | DPS +4 | Range +4 | Price | Promote | Kit costs |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| Scrap | 22 | 1 | 22 | 300 | 32 | 24 | 1.15 | 27.6 | 330 | 14 | — | 6 / 10 / 14 / 18 |
-| Solid | 28 | 1.2 | 33.6 | 324 | 35.2 | 31 | 1.38 | 42.8 | 356 | 21 | 16 | 8 / 14 / 20 / 25 |
-| Legit | 34 | 1.4 | 47.6 | 345 | 38.4 | 37 | 1.61 | 59.6 | 380 | 28 | 21 | 11 / 20 / 28 / 36 |
-| Legendary | 44 | 1.6 | 70.4 | 375 | 43.2 | 48 | 1.84 | 88.3 | 413 | 49 | 37 | 16 / 27 / 39 / 51 |
-| Mythic | 59 | 1.8 | 106.1 | 405 | 48 | 65 | 2.07 | 134.4 | 446 | 70 | 53 | 22 / 39 / 56 / 73 |
+| Scrap | 2 | 8.33 | 16.7 | 150 | 0 | 3 | 9.58 | 28.8 | 165 | 14 | — | 6 / 10 / 14 / 18 |
+| Solid | 3 | 10 | 30 | 162 | 0 | 4 | 11.5 | 46 | 178 | 21 | 16 | 8 / 14 / 20 / 25 |
+| Legit | 4 | 11.63 | 46.5 | 173 | 0 | 5 | 13.37 | 66.9 | 190 | 28 | 21 | 11 / 20 / 28 / 36 |
+| Legendary | 5 | 13.33 | 66.7 | 188 | 0 | 6 | 15.33 | 92 | 207 | 49 | 37 | 16 / 27 / 39 / 51 |
+| Mythic | 6 | 14.93 | 89.6 | 203 | 0 | 7 | 17.16 | 120.1 | 223 | 70 | 53 | 22 / 39 / 56 / 73 |
+
+### Arcane Staff
+
+The Mage's (2026-12-18). Held upright like a staff; orbs leave its crystal and fly the way you aim. Same at every tier: orb speed 170 px/s. Each orb goes through every enemy in its path, hitting each once, and pops where it stops (at the end of its range, on a wall, or against a boss's barrier: the Lighthouse's risen logs, the Vault's wall) for 75% of its damage to everything within 20 px. The DPS columns count one hit on one enemy.
+
+| Tier | Damage | Shots/s | DPS | Range | Knockback | Damage +4 | Shots/s +4 | DPS +4 | Range +4 | Price | Promote | Kit costs |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Scrap | 18 | 1 | 18 | 280 | 4 | 20 | 1.15 | 23 | 308 | 14 | — | 6 / 10 / 14 / 18 |
+| Solid | 23 | 1.2 | 27.6 | 302 | 4.4 | 25 | 1.38 | 34.5 | 332 | 21 | 16 | 8 / 14 / 20 / 25 |
+| Legit | 28 | 1.4 | 39.2 | 322 | 4.8 | 31 | 1.61 | 49.9 | 354 | 28 | 21 | 11 / 20 / 28 / 36 |
+| Legendary | 36 | 1.6 | 57.6 | 350 | 5.4 | 40 | 1.84 | 73.6 | 385 | 49 | 37 | 16 / 27 / 39 / 51 |
+| Mythic | 49 | 1.8 | 88.1 | 378 | 6 | 54 | 2.07 | 111.7 | 416 | 70 | 53 | 22 / 39 / 56 / 73 |
 
 ### Assault Rifle
 
@@ -154,6 +169,7 @@ Damage per second against one enemy (damage × swings per second), no attributes
 | Weapon | Scrap | Solid | Legit | Legendary | Mythic | Mythic +4 |
 |---|--:|--:|--:|--:|--:|--:|
 | Knife | 20 | 30 | 42 | 64 | 99.1 | 124.3 |
+| Staff | 10.9 | 17.5 | 22.9 | 34.9 | 52.3 | 67.6 |
 | Wrench | 18.3 | 28 | 39.6 | 58.7 | 90.1 | 114 |
 | Machete | 24 | 36 | 53.2 | 76.7 | 115.1 | 144.8 |
 | Spiked Bat | 21.3 | 32 | 46.6 | 68.2 | 103.1 | 129.6 |
@@ -174,6 +190,18 @@ Reach is in pixels from the edge of the player to the edge of the enemy; arc is 
 | Legit | 12 | 3.5 | 42 | 16.8 | 84° | 12 | 13 | 4.02 | 52.3 | 19.3 | 12 | 9 | 5 / 8 / 12 / 16 |
 | Legendary | 16 | 4 | 64 | 19.6 | 98° | 13.5 | 18 | 4.6 | 82.8 | 22.5 | 21 | 16 | 7 / 12 / 17 / 22 |
 | Mythic | 22 | 4.5 | 99.1 | 28 | 112° | 15 | 24 | 5.18 | 124.3 | 32.2 | 30 | 23 | 10 / 17 / 24 / 31 |
+
+### Staff
+
+The Mage's (2026-12-18): weak on purpose, with more reach and push than the Knife but less damage. Swinging it hides the held Arcane Staff (the swing is the staff).
+
+| Tier | Damage | Swings/s | DPS | Reach | Arc | Knockback | Damage +4 | Swings/s +4 | DPS +4 | Reach +4 | Price | Promote | Kit costs |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Scrap | 6 | 1.82 | 10.9 | 22 | 110° | 60 | 7 | 2.09 | 14.6 | 28.6 | 8 | — | 3 / 6 / 8 / 10 |
+| Solid | 8 | 2.18 | 17.5 | 24.2 | 121° | 66 | 9 | 2.51 | 22.6 | 31.5 | 12 | 9 | 4 / 8 / 11 / 15 |
+| Legit | 9 | 2.54 | 22.9 | 26.4 | 132° | 72 | 10 | 2.93 | 29.3 | 34.3 | 16 | 12 | 6 / 11 / 16 / 21 |
+| Legendary | 12 | 2.91 | 34.9 | 30.8 | 154° | 81 | 13 | 3.34 | 43.5 | 40 | 28 | 21 | 9 / 16 / 22 / 29 |
+| Mythic | 16 | 3.27 | 52.3 | 44 | 176° | 90 | 18 | 3.76 | 67.6 | 57.2 | 40 | 30 | 13 / 22 / 32 / 42 |
 
 ### Wrench
 
@@ -216,6 +244,8 @@ Reach is in pixels from the edge of the player to the edge of the enemy; arc is 
 | Mythic | 49 | 3 | 147.1 | 56 | 192° | 21 | 54 | 3.45 | 186.5 | 64.4 | 80 | 60 | 26 / 45 / 64 / 83 |
 
 ### Chainsaw
+
+No class starts with it since the Mage replaced the Scout (2026-12-18). It's still in the code and art, unused.
 
 | Tier | Damage | Swings/s | DPS | Reach | Arc | Knockback | Damage +4 | Swings/s +4 | DPS +4 | Reach +4 | Price | Promote | Kit costs |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|

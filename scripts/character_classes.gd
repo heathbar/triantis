@@ -59,7 +59,7 @@ const CLASSES := {
 	"soldier": {
 		"gun": "scrap_assault_rifle",
 		"melee": "scrap_knife",
-		"equipment": "air_strike",
+		"equipment": "decoy",
 		"name": "Soldier",
 		"description": "Steady all-rounder",
 		"attributes": {
@@ -74,7 +74,7 @@ const CLASSES := {
 		"name": "Scavenger",
 		"description": "Gathers far more resources",
 		"attributes": {
-			"lives": 4, "range": 0, "speed": 15, "harvesting": 30,
+			"lives": 3, "range": 0, "speed": 15, "harvesting": 30,
 			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -15, "knockback": -10, "engineering": 5, "armor": -20,
 		},
 	},
@@ -118,15 +118,19 @@ const CLASSES := {
 			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -10, "knockback": 5, "engineering": -25, "armor": 20,
 		},
 	},
-	"scout": {
-		"gun": "scrap_smg",
-		"melee": "scrap_chainsaw",
-		"equipment": "invisibility_cloak",
-		"name": "Scout",
-		"description": "Very fast, easily hurt",
+	# Replaced the Scout 2026-12-18 (it played too much like the
+	# Scavenger). Slow orbs that pierce the crowd, a weak staff swing, and a
+	# Gravity Well to bunch enemies up for the orbs. Engineering makes the
+	# well reach further.
+	"mage": {
+		"gun": "scrap_arcane_staff",
+		"melee": "scrap_staff",
+		"equipment": "gravity_well",
+		"name": "Mage",
+		"description": "Orbs through the crowd, frail",
 		"attributes": {
-			"lives": 3, "range": 0, "speed": 35, "harvesting": 20,
-			"ranged_damage": 5, "fire_rate": 10, "melee_damage": -10, "knockback": 0, "engineering": 0, "armor": -30,
+			"lives": 3, "range": 0, "speed": 5, "harvesting": 10,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": -10, "engineering": 25, "armor": -20,
 		},
 	},
 	"medic": {
@@ -136,7 +140,7 @@ const CLASSES := {
 		"name": "Medic",
 		"description": "Hard to keep down",
 		"attributes": {
-			"lives": 4, "range": 0, "speed": 10, "harvesting": 10,
+			"lives": 3, "range": 0, "speed": 10, "harvesting": 10,
 			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -35, "knockback": 0, "engineering": 20, "armor": 10,
 		},
 	},
@@ -152,9 +156,11 @@ const CLASSES := {
 		},
 	},
 	"tank": {
-		"gun": "scrap_hand_cannon",
+		# The Flamethrower replaced the Hand Cannon 2026-12-18: it burns the
+		# crowd without pushing it out of hammer reach.
+		"gun": "scrap_flamethrower",
 		"melee": "scrap_sledgehammer",
-		"equipment": "barricade",
+		"equipment": "chain_hook",
 		"name": "Tank", 
 		"description": "Slow, armoured, many hearts",
 		# A brawler that holds the line in a crowd: longer recovery after
@@ -196,8 +202,23 @@ const CLASSES := {
 }
 
 
+## Classes that were replaced: old id -> the class that took its place, so
+## a profile's last class or a saved line-up still lands somewhere sensible.
+const REPLACED := {"scout": "mage"}
+## Names of classes no longer in the game, for old high scores.
+const RETIRED_NAMES := {"scout": "Scout"}
+
+
 static func get_class_data(class_id: String) -> Dictionary:
-	return CLASSES.get(class_id, CLASSES["soldier"])
+	return CLASSES.get(REPLACED.get(class_id, class_id), CLASSES["soldier"])
+
+
+## The class's name, including classes no longer in the game (old high
+## scores keep the class they were played with).
+static func class_name_of(class_id: String) -> String:
+	if RETIRED_NAMES.has(class_id):
+		return RETIRED_NAMES[class_id]
+	return str(CLASSES.get(class_id, {}).get("name", "?"))
 
 
 ## A fresh, clamped copy of a class's starting attributes (missing ones

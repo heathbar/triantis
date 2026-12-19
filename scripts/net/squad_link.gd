@@ -25,8 +25,8 @@ extends Node2D
 ## (Enemy.net_status), so mirrors show the ice cube, blue tint or moon.
 ##
 ## Equipment: whatever our players' equipment puts down shows up in the
-## other squads' games too (scripts/net/equipment_share.gd): Barricades stop
-## their enemies and Healing Bubbles heal their players as well.
+## other squads' games too (scripts/net/equipment_share.gd): Healing Bubbles
+## heal their players as well.
 ##
 ## Everything here is drawn as a child of this node, which sits at the world
 ## origin like the game scene's root.
@@ -35,6 +35,7 @@ const RemotePlayer := preload("res://scripts/net/remote_player.gd")
 const EquipmentShare := preload("res://scripts/net/equipment_share.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 const Guns := preload("res://scripts/guns.gd")
+const ModShot := preload("res://scripts/class_mods/mod_shot.gd")
 
 ## Seconds between updates sent to the other squads.
 const SEND_INTERVAL := 0.05
@@ -244,12 +245,16 @@ func _show_shot(squad: int, origin: Vector2, direction: Vector2, lifetime: float
 		gun_id: String) -> void:
 	if not game.grass_bounds.grow(NEAR_MAP_MARGIN).has_point(origin):
 		return  # Nowhere near our map.
-	var shot := Projectile.new()
+	var gun := Guns.get_gun(gun_id)
+	# A gun with its own look (a Flamethrower's puffs, an Arcane Staff's
+	# orbs): drawn as it, flying through everything as the real one does.
+	var shot: Node2D = ModShot.new() if gun.has("art") else Projectile.new()
+	if gun.has("art"):
+		shot.wave_art = gun["art"]
 	shot.cosmetic = true
 	shot.cosmetic_bounds = _map_rect(squad).grow(NEAR_MAP_MARGIN)
 	shot.direction = direction
 	shot.lifetime = lifetime
-	var gun := Guns.get_gun(gun_id)
 	shot.speed = gun.get("speed", Projectile.SPEED)
 	shot.size = gun.get("size", Projectile.SIZE)
 	shot.position = origin  # before add_child, so it never appears at the origin

@@ -50,7 +50,7 @@ The generic modules are copies of the ocean's (`grade.py`, `pixr.py`,
 | `grade.py` | The act's grade: the junkyard's formula with the robot's anchors and strengths (see below). |
 | `ground.py` | `background-1.png`: 2560x1440, seamless, ~43k colours, seed 11 (see below). |
 | `bricks_hd.py` | `block-1a..f` floor grates (24px) and `wall-1a..e` lane walls (64x16). |
-| `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`, `window-1`. Also holds the shared helpers (`lin`, `noise`, `render`, `save`, `brushed`) that `bricks_hd.py` uses. |
+| `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`, `fence-1`. Also holds the shared helpers (`lin`, `noise`, `render`, `save`, `brushed`) that `bricks_hd.py` uses. |
 | `decals_hd.py` | `decal-1..5`. |
 | `upgrade.py` | `photo_upgrade()` (props) and `actor_upgrade()` (enemies, boss; alpha always kept). Base dirt is the olive grime ramp. |
 | `harmonize.py` | Per-file recipes for the user's art. New recipe options: `frames` (run the pass on each cell of a sprite sheet on its own) and `shadow_ink` (recolour semi-transparent pixels, the Vault's baked shadow, to INK). |
@@ -119,7 +119,7 @@ entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
     path (now 48x96, was 24x24)
   - `store-sign-1`: dark brushed steel plate (new; the act used the shared
     `assets/misc/store-sign.png`)
-  - `window-1`: the user's laser fence in the same layout (posts, feet,
+  - `fence-1`: the user's laser fence in the same layout (posts, feet,
     three beams), posts as steel emitters with lenses; the beams are left
     ungraded so they still glow
 - **Decals 1-5** (same roles as the junkyard's):

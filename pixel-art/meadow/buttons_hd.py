@@ -218,7 +218,7 @@ def slab(f):
     warm = f.periodic(4.0) > 0.9
     albedo[warm] *= np.array([1.06, 1.02, 0.94])
     albedo *= (1 + 0.035 * speck)[..., None]
-    # Dark granite, a shade lighter than the menu panels (panel_hd.py) so
+    # Dark granite, a shade lighter than the menu panels (stone_kit_hd.py) so
     # the buttons stand out on them; cream text with a dark outline on top.
     albedo *= SLAB_DARKEN
     # Plain granite (the user asked for no moss, lichen, crack or plants):

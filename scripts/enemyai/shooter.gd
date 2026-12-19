@@ -1,7 +1,7 @@
 extends Enemy
 ## Shooter: keeps its distance and fires slow bullets
 ## (scripts/enemyai/enemy_bullet.gd) at its target. It walks in until it's
-## within FIRE_RANGE with a clear line (no wall, window glass or Barricade in
+## within FIRE_RANGE with a clear line (no wall, fence or solid structure in
 ## the way), backs off if a player gets closer than KEEP_AWAY, and otherwise
 ## stands its ground. Before each shot it stops and blinks for WINDUP seconds,
 ## then fires at where its target is; RELOAD seconds later it can fire again.
@@ -44,7 +44,7 @@ const BULLET_SPEED := 130.0
 ## Bullets start this far out from its centre, towards the target.
 const MUZZLE := 10.0
 const BLINK_COLOR := Color(1.0, 0.95, 0.7)
-const LINE_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.WINDOWS | PhysicsLayers.BARRICADES
+const LINE_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BARRICADES
 ## Aim directions sent to mirrors (net_state has 5 bits for it).
 const AIM_STEPS := 32
 ## The default (meadow) scarecrow: standing frames (played a, b, c, b...),
@@ -86,7 +86,7 @@ const DASH_COLOR := Color(1.0, 1.0, 1.0)
 const DASH_FADE := 0.15
 ## What it won't dash into (it picks the other side if that's clear), and
 ## what hides it from a player's aim.
-const DASH_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.WINDOWS \
+const DASH_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES \
 	| PhysicsLayers.BARRICADES | PhysicsLayers.ENEMY_SOLIDS
 const AIM_BLOCKERS := PhysicsLayers.WALLS
 ## Mid-dash it's off the enemy layer (shots pass through) and doesn't bump

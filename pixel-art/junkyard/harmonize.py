@@ -98,13 +98,13 @@ def R(*names):
 #   ramp: colour list for "ramp"; palette: colour list for "nearest"
 RECIPES = [
     # Drawn from scratch: the ground (ground.py), the wall bricks
-    # (bricks_hd.py), the door, shop roof, mat and windows (misc_hd.py).
+    # (bricks_hd.py), the door, shop roof, mat and fences (misc_hd.py).
     ("environment/background-1.png", {"skip": True}),
     ("environment/block-1?.png", {"skip": True}),
     ("environment/door-1.png", {"skip": True}),
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
-    ("environment/window-1.png", {"skip": True}),
+    ("environment/fence-1.png", {"skip": True}),
     # The hand-made props get the photo-real pass (upgrade.py); the
     # dumpster is nudged from lime to olive first.
     ("environment/block-2d.png", {"nudge": {"sat": 0.8, "hue": 8}, "photo": True}),

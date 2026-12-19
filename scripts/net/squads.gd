@@ -83,7 +83,7 @@ const GAME_ID := "triantis-squads"
 ## Games only see and join hosts with the same version. Bump it whenever the
 ## messages change, or anything both sides must agree on (like MAP_OVERLAP).
 ## It's also the middle number of the game's version (scripts/version.gd).
-const PROTOCOL_VERSION := 22
+const PROTOCOL_VERSION := 23
 const DISCOVERY_PORT := 47800
 const GAME_PORT := 47801
 const CONNECT_FAILED := "Couldn't connect to that game."

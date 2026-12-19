@@ -15,7 +15,7 @@ Each keeps the user's design, rebuilt at photo-real detail:
   store-sign-1.png  24x24   the shop signs' board tile: bleached driftwood
                             planks (the act had none: it used the shared
                             assets/misc/store-sign.png)
-The window (the user's coral and kelp strip, 192x32) goes through the
+The fence (the user's coral and kelp strip, 192x32) goes through the
 photo pass in harmonize.py instead.
 
 Each is a height field and a colour map, lit from the top left like the
