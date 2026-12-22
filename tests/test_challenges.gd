@@ -323,6 +323,7 @@ func test_challenges_page_lists_everything() -> void:
 	check(page._sub.text.begins_with("0 of "), "Kim's page: %s" % page._sub.text)
 	page._press("back")
 	check(closed[0], "back closes the page")
+	page.queue_free()  # (the title screen frees it once it's panned away)
 	await get_tree().process_frame
 
 

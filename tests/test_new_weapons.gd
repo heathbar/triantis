@@ -26,7 +26,6 @@ func test_kits() -> void:
 		if c["name"] == "Cyan":
 			cyan = c
 	check_eq(cyan.get("class", ""), "mage", "Cyan is the Mage")
-	check(Guns.find("scrap_hand_cannon").is_empty(), "no Hand Cannon")
 
 
 func test_staff_is_weaker_than_the_knife_but_reaches_and_pushes_further() -> void:

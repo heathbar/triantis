@@ -3,7 +3,7 @@ extends Enemy
 ## so it stands out on the grass) stomping through its walk (brute-1a..f):
 ## each foot lifts in turn while the body leans onto the other leg, and it
 ## sinks a pixel as each foot lands, arms swinging. Act-themed art (ActTheme)
-## is a still image or frames (Braid act 2's hermit crab steps its legs). The collision rectangle
+## is a still image or frames (Braid act 2's hermit crab steps its legs and sways its tentacle fingers). The collision rectangle
 ## is resized to the art either way, and the art faces right: it's mirrored
 ## to face left.
 

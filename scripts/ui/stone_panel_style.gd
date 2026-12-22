@@ -15,8 +15,8 @@ extends StyleBox
 ##     shade
 ##   - the field (the sunken middle): one of three granites (grey, pink,
 ##     banded) from a random offset, with big soft clouds of lighter, darker,
-##     damp and rusty stone, brown iron staining (splotches, rusty specks,
-##     rust bleeds), striations, quartz veins, hairline fractures, dark
+##     damp and iron-stained stone, a few very dark brown iron stains
+##     (splotches, specks), striations, quartz veins, hairline fractures, dark
 ##     enclaves, weathering pits, streaks run down from the top and damp at
 ##     the foot; these may cross the text, so there they're drawn fainter
 ##     (FAINT)
@@ -96,7 +96,7 @@ const REACH := 20
 ## How strongly each kind of field mark shows where it crosses the content
 ## (text): faint enough to read over.
 const FAINT := {"vein": 0.6, "fracture": 0.65, "enclave": 0.7, "pits": 0.6, "streak": 0.75, "damp": 0.85,
-	"rust": 0.85, "rust_specks": 0.8, "rust_bleed": 0.8, "stria": 0.85}
+	"rust": 0.85, "rust_specks": 0.8, "stria": 0.85}
 
 ## A rect within this many texels of a layout drawn lately reuses it,
 ## stretched a little: a panel that shifts by a few units as its contents
@@ -473,8 +473,8 @@ static func _body(out: Dictionary, k: Dictionary, w: int, h: int, lim: Array, sm
 
 
 ## The field's own character, all cut to the field (the band covers its
-## edges): big soft clouds, iron staining (brown splotches, rusty specks,
-## rust bleeds), striations, quartz veins, fractures, dark enclaves, pits,
+## edges): big soft clouds, iron staining (a few very dark brown splotches
+## and specks), striations, quartz veins, fractures, dark enclaves, pits,
 ## streaks down from the top and damp at the foot. Each panel gets its own
 ## mix and amount. Over `inner` (the content: text) they're drawn fainter.
 static func _field(ops: Array, f: Rect2i, inner: Rect2i, small: bool, sd: int) -> void:
@@ -554,12 +554,12 @@ static func _field(ops: Array, f: Rect2i, inner: Rect2i, small: bool, sd: int) -
 		var d := _pick("damp", r)
 		if kept and x >= 0.0:
 			put.call(d, Vector2i(f.position.x + roundi(x), f.end.y - 1), FAINT["damp"])
-	# Iron staining: brown splotches (some with rusty specks round them),
-	# more specks on their own, now and then rust bled down from an iron spot.
+	# Iron staining, kept to a few very dark brown areas (the user's call):
+	# splotches (some with specks round them), more specks on their own.
 	var sized := func(rr: Rect2i, _a: Vector2i) -> bool:
 		return rr.size.x <= f.size.x * 0.6 and rr.size.y <= f.size.y * 0.7
 	r = _stream(sd, "rust")
-	n = count.call(1.5, false)
+	n = count.call(0.25, false)
 	for i in ceili(n):
 		var kept: bool = keep.call(r, n, i)
 		var at := _spot(r, f)
@@ -571,10 +571,9 @@ static func _field(ops: Array, f: Rect2i, inner: Rect2i, small: bool, sd: int) -
 			put.call(d, at, FAINT["rust"])
 			if specks:
 				put.call(ds, at + off, FAINT["rust_specks"])
-	scatter.call("rust_specks", 0.42)
-	scatter.call("rust_bleed", 0.37)
+	scatter.call("rust_specks", 0.1)
 	# Striations: sets of fine lines, or a soft streaky band.
-	scatter.call("stria", 1.02)
+	scatter.call("stria", 0.5)
 
 
 ## Puts decal `d` ([region, anchor]) with its anchor at `at`, cut to `clip`

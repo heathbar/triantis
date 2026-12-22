@@ -37,7 +37,10 @@ const DEFAULT_TYPE := "smg"
 ## was (the files were recorded at very different levels), then nudged: big
 ## guns a bit louder, the fast ones a bit quieter; then all cut 20%
 ## (2026-12-08: they felt a little loud). Redo it when a file changes (last
-## 2026-12-08). flamethrower.wav, arcane_staff.wav (and the orb's pop,
+## 2026-12-08). The other guns' files are synthesized by
+## sound-design/gun_sfx.py (2026-12-20), each levelled to the file it
+## replaced, so these volumes held; smg and sniper went up to make up for
+## files it had to make quieter. flamethrower.wav, arcane_staff.wav (and the orb's pop,
 ## mod_art.gd ANIM_SOUNDS) are placeholders (2026-12-18) until the user's own
 ## files replace them; the Flamethrower's loops (Guns "loop_sound").
 const SHOT_SOUNDS := {
@@ -49,8 +52,8 @@ const SHOT_SOUNDS := {
 	"revolver": [preload("res://assets/weapons/guns/revolver.wav"), 0.71],
 	"rivet_gun": [preload("res://assets/weapons/guns/rivet_gun.wav"), 0.69],
 	"shotgun": [preload("res://assets/weapons/guns/shotgun.wav"), 0.34],
-	"smg": [preload("res://assets/weapons/guns/smg.wav"), 0.16],
-	"sniper_rifle": [preload("res://assets/weapons/guns/sniper.wav"), 0.35],
+	"smg": [preload("res://assets/weapons/guns/smg.wav"), 0.31],
+	"sniper_rifle": [preload("res://assets/weapons/guns/sniper.wav"), 0.39],
 }
 ## Overlapping shot sounds allowed at once (fast guns cut off the oldest).
 const SOUND_POLYPHONY := 4

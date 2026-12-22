@@ -68,6 +68,9 @@ var pause_menu: PauseMenu
 ## Every player in this game, including knocked-out ones (the "players" group
 ## only holds the living).
 var all_players: Array[Node] = []
+## A beaten boss's death throes up to the next round's start: nothing hurts
+## our players (Player.safe; see set_players_safe).
+var players_safe := false
 ## True when playing a squads game over the LAN.
 var squads_game := false
 ## Squads game: syncs the world with the other squads' games
@@ -624,6 +627,9 @@ func _cash_in_resources() -> Dictionary:
 ## first, then the rest in order after ours.
 func _show_final_summary(title: String, title_color: Color, subtitle: String,
 		bonus: int, prompt: String, back_only := false) -> WaveSummary:
+	# The world froze for this in the frame the run ended: the last hit's
+	# sounds still play now, not once the menus are gone.
+	Global.finish_sfx_while_paused()
 	var results := _cash_in_resources()
 	var pages: Array[Dictionary] = []
 	if squads_game:
@@ -705,3 +711,12 @@ static func _clock_text(seconds: float) -> String:
 	var secs := floori(seconds)
 	@warning_ignore("integer_division")
 	return "%d:%02d" % [secs / 60, secs % 60]
+
+
+## Makes our players unhurtable (`on`: a boss was beaten, Boss.tick) or
+## hurtable again (the next wave or round starting).
+func set_players_safe(on: bool) -> void:
+	players_safe = on
+	for player in all_players:
+		if is_instance_valid(player) and player is Player:
+			player.safe = on

@@ -267,6 +267,14 @@ static func reroll_cost(rerolls: int, waves_done: int, player: Node = null) -> i
 
 ## Effects in display order: buffs, then debuffs, each in the attribute order
 ## from CharacterClasses. Returns [[attribute_dict, delta], ...].
+## How much buying a +`delta` `id` effect would really change `player`'s
+## attribute: attributes stop at -100 and +100 (CharacterClasses.clamp_attribute),
+## so at +95 speed a +10 is a +5, and at +100 it's +0.
+static func effective_delta(player: Node, id: String, delta: int) -> int:
+	var now: int = player.get_attribute(id)
+	return CharacterClasses.clamp_attribute(id, now + delta) - now
+
+
 static func effects_in_order(item: Dictionary) -> Array:
 	var buffs := []
 	var debuffs := []

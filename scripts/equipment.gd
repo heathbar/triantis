@@ -78,7 +78,7 @@ const LIST := [
 	{"id": "turret", "name": "Turret", "cost": 40, "duration": 20.0, "pickup": 1.0,
 		"blurb": "Shoots the nearest enemy in range",
 		"range": 150.0, "interval": 0.77, "damage": 6, "knockback": 4,
-		"scales": ["range", "interval"]},
+		"scales": ["range", "interval"]},	
 	{"id": "healing_bubble", "name": "Healing Bubble", "cost": 40,
 		"blurb": "Revives fallen players inside it. Staying in it heals hearts",
 		"radius": 140.0, "heal_time": 1.1,
@@ -154,7 +154,7 @@ const LIST := [
 	# keep their distance into flame and hammer reach.
 	{"id": "chain_hook", "name": "Chain Hook", "cost": 35, "instant": true,
 		"cooldown": 8.0,
-		"blurb": "Throws a hook where you aim. It drags the first enemy it catches to your feet and stuns it. A boss pulls you to it instead",
+		"blurb": "Throws a hook where you aim. It drags the first enemy it catches in front of you and stuns it. A block or a boss pulls you to it instead",
 		"range": 160.0, "damage": 6, "stun": 0.8,
 		"scales": ["range", "stun"]},
 ]

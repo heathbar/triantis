@@ -36,7 +36,8 @@ extends CanvasLayer
 ##
 ## Looks like a market chalkboard (scripts/ui/chalk_style.gd): each column a
 ## slate board in a pine frame, chalk rules under the rows, a chalk box round
-## the chosen row, prices on chalked-in tags. Text is Pixel Operator Bold
+## the chosen row, prices written like a menu board's (chalk dot leaders to
+## a resource icon and the number). Text is Pixel Operator Bold
 ## (FONT), which reads better at these sizes than the regular cut.
 
 signal all_ready
@@ -54,6 +55,7 @@ const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
 const ActTheme := preload("res://scripts/act_theme.gd")
 const FitToScreen := preload("res://scripts/ui/fit_to_screen.gd")
 const ChalkStyle := preload("res://scripts/ui/chalk_style.gd")
+const ChalkLeader := preload("res://scripts/ui/chalk_leader.gd")
 ## Darkens the act's floor behind the shop (dark enough that the boards
 ## stand out sharply from it).
 const BACKGROUND_DIM := Color(0, 0, 0, 0.85)
@@ -64,11 +66,6 @@ const FONT := UiFonts.BOLD
 ## lighter than the resource icon's deep blue (ResourceIcon.COLOR), which
 ## hardly showed on the dark slate.
 const RESOURCE_COLOR := Color(0.45, 0.68, 1.0)
-## Prices, written on chalked-in tags: dark, to read on the chalk.
-const PRICE_COLOR := Color(0.05, 0.22, 0.66)
-const PRICE_TOO_EXPENSIVE := Color(0.62, 0.06, 0.05)
-## SOLD and MAX on a tag.
-const PRICE_MUTED := Color(0.3, 0.3, 0.28)
 ## The SHOP title, on its plank sign: chalk white.
 const TITLE_COLOR := Color(0.96, 0.95, 0.88)
 const TITLE_OUTLINE := Color(0.1, 0.13, 0.12)
@@ -82,7 +79,23 @@ const MUTED := Color(0.75, 0.75, 0.75)
 const ROW_FONT_SIZE := 44
 const ROW_OUTLINE := 6
 const TOO_EXPENSIVE := Color(1.0, 0.4, 0.4)
+## Prices: written on the slate beside a resource icon, in the colour the
+## player's own resources are (so they read as costs), red when they can't
+## afford it; SOLD and MAX muted.
+const PRICE_COLOR := RESOURCE_COLOR
+const PRICE_TOO_EXPENSIVE := TOO_EXPENSIVE
+const PRICE_MUTED := MUTED
+const PRICE_FONT_SIZE := 48
+## Tab names: the active one white and underlined in the player's chalk, the
+## rest dimmer.
+const TAB_FONT_SIZE := 48
+const TAB_IDLE_COLOR := Color(0.6, 0.62, 0.6)
 const BANK_COLOR := Color(1.0, 0.8, 0.25)
+## Coloured chalk is paler than paint: the chosen row's chalk box is the
+## player's colour this far towards white (chalk_tint).
+const CHALK_LIGHTEN := 0.3
+## A banked row's chalk box: gold chalk, fainter than the chosen row's.
+const BANKED_RIM := Color(1.0, 0.86, 0.48, 0.75)
 ## A Gift from another player shows in the column's header this long
 ## (seconds), then fades over GIFT_FADE.
 const GIFT_SHOW := 4.0
@@ -587,6 +600,7 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 
 	# The player's board: slate in a pine frame, rimmed in their colour.
 	var style := ChalkStyle.make(ChalkStyle.Piece.PANEL, 56, 52)
+	style.content_margin_bottom = 64  # clear of the eraser on the tray
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(640, 0)
@@ -626,11 +640,11 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	var tab_count := TAB_NAMES.size() if not ClassMod.picks(player).is_empty() \
 		else Tab.MODS
 	for tab_name in TAB_NAMES.slice(0, tab_count):
-		# A chalk-drawn box; the active tab's chalked in (_refresh_seat).
-		var tab_style := ChalkStyle.make(ChalkStyle.Piece.TAB, 28, 4)
+		# The active one underlined in chalk (_refresh_seat).
+		var tab_style := ChalkStyle.make(ChalkStyle.Piece.TAB, 14, 0)
 		var tab_panel := PanelContainer.new()
 		tab_panel.add_theme_stylebox_override("panel", tab_style)
-		tab_panel.add_child(_label(tab_name, Color.WHITE, 40, 6))
+		tab_panel.add_child(_label(tab_name, TAB_IDLE_COLOR, TAB_FONT_SIZE, ROW_OUTLINE))
 		tab_bar.add_child(tab_panel)
 		tab_labels.append(tab_panel)
 	tab_bar.add_child(ButtonPrompts.label("{RB}", MUTED, 34))
@@ -663,7 +677,7 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	# The READY row has no tag or price, so its text centres on the whole row.
 	names[-1].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tags[-1].hide()
-	costs[-1].hide()
+	costs[-1].get_parent().hide()
 	# Under the items: what a re-roll costs (Y, or click it).
 	var reroll := HBoxContainer.new()
 	reroll.alignment = BoxContainer.ALIGNMENT_END
@@ -821,11 +835,12 @@ static func style_ready_row(row: PanelContainer, label: Label, selected: bool, i
 	style.border_color = color if selected else ROW_BG
 
 
-## A row: its name, a tag (BANKED, LV), the price on a chalked-in tag; a
-## chalk rule under it. Returns [panel, name_label, tag_label, cost_label].
+## A row: its name, chalk dot leaders, a tag (BANKED, LV), a resource icon
+## and the price (no rule under it: the leaders already run across). Returns
+## [panel, name_label, tag_label, cost_label]; set prices with _set_price.
 func _build_row(parent: Node) -> Array:
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ROW, 20, 8))
+	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ITEM, 20, 8))
 	parent.add_child(row)
 
 	var hbox := HBoxContainer.new()
@@ -836,19 +851,49 @@ func _build_row(parent: Node) -> Array:
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.add_child(ChalkLeader.new(name_label))
 	hbox.add_child(name_label)
 	var tag_label := _label("", BANK_COLOR, 28, 4)
 	hbox.add_child(tag_label)
-	var cost_label := _label("", PRICE_COLOR, 44, 0)
+	# The icon hugs the number; the pair hides as one (the READY row).
+	var price := HBoxContainer.new()
+	price.add_theme_constant_override("separation", 8)
+	hbox.add_child(price)
+	price.add_child(ResourceIcon.new(26.0))
+	var cost_label := _label("", PRICE_COLOR, PRICE_FONT_SIZE, ROW_OUTLINE + 2)
 	cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	cost_label.custom_minimum_size.x = 70
-	# The tag: the hole and string take the left margin.
-	var price_tag := ChalkStyle.make(ChalkStyle.Piece.TAG, 0, 0)
-	price_tag.content_margin_left = 44
-	price_tag.content_margin_right = 14
-	cost_label.add_theme_stylebox_override("normal", price_tag)
-	hbox.add_child(cost_label)
+	price.add_child(cost_label)
 	return [row, name_label, tag_label, cost_label]
+
+
+## The resource icons stand in for a currency sign, so they line up in one
+## column: every price gets the width of the board's longest (the numbers
+## right-aligned in it, digits under digits). Never narrower than before,
+## so buying something never shifts the column.
+func _align_prices(seat: Dictionary) -> void:
+	var costs: Array = seat["costs"]
+	var font := (costs[0] as Label).get_theme_font("font")
+	var width: float = seat.get("price_width", 0.0)
+	for cost_label: Label in costs:
+		if cost_label.text.is_valid_int():
+			width = maxf(width, font.get_string_size(cost_label.text, HORIZONTAL_ALIGNMENT_LEFT,
+				-1, PRICE_FONT_SIZE).x)
+	seat["price_width"] = width
+	for cost_label: Label in costs:
+		cost_label.custom_minimum_size.x = ceilf(width)
+
+
+## `color` as coloured chalk: paler, like the chosen row's chalk box.
+static func chalk_tint(color: Color) -> Color:
+	return color.lerp(Color.WHITE, CHALK_LIGHTEN)
+
+
+## Writes a row's price: a number gets the resource icon, words (SOLD, MAX)
+## don't (_align_prices keeps the icons in line).
+func _set_price(cost_label: Label, text: String, color: Color) -> void:
+	cost_label.text = text
+	_set_label_color(cost_label, color)
+	cost_label.get_parent().get_child(0).visible = text.is_valid_int()
 
 
 func _refresh() -> void:
@@ -874,15 +919,15 @@ func _refresh_seat(seat: Dictionary) -> void:
 	var is_ready: bool = seat["ready"]
 	seat["resources"].text = str(player.resources)
 	seat["style"].rim_color = player.color if is_ready else BORDER_IDLE.lerp(player.color, 0.4)
+	seat["style"].accent = chalk_tint(player.color)
 
 	for t in seat["tab_labels"].size():
 		var tab_panel: PanelContainer = seat["tab_labels"][t]
 		var active: bool = t == seat["tab"]
 		var tab_style: StyleBox = tab_panel.get_theme_stylebox("panel")
 		tab_style.lit = active
-		tab_style.tint = player.color if active else Color.WHITE
-		# Dimmed, not see-through: solid reads sharper on the slate.
-		tab_panel.modulate = Color.WHITE if active else Color(0.6, 0.6, 0.6)
+		tab_style.tint = chalk_tint(player.color)
+		_set_label_color(tab_panel.get_child(0), TITLE_COLOR if active else TAB_IDLE_COLOR)
 	seat["shop_page"].visible = seat["tab"] == Tab.SHOP
 	seat["stats_page"].visible = seat["tab"] == Tab.STATS
 	seat["mods_page"].visible = seat["tab"] == Tab.MODS
@@ -967,16 +1012,14 @@ func _widest_row(seat: Dictionary) -> float:
 	var font := name_label.get_theme_font("font")
 	var font_size := name_label.get_theme_font_size("font_size")
 	var cost: Label = seat["costs"][0]
-	var cost_font := cost.get_theme_font("font")
-	var cost_size := cost.get_theme_font_size("font_size")
 	var longest := 0.0
 	var priciest := maxf(cost.custom_minimum_size.x,
-		cost_font.get_string_size("SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, cost_size).x)
+		FONT.get_string_size("SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, PRICE_FONT_SIZE).x)
 	for item in Items.all():
 		longest = maxf(longest, font.get_string_size(item["name"], HORIZONTAL_ALIGNMENT_LEFT,
 			-1, font_size).x)
-		priciest = maxf(priciest, cost_font.get_string_size(str(Items.price(item, _last_waves_done, seat["player"])),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, cost_size).x)
+		priciest = maxf(priciest, FONT.get_string_size(str(Items.price(item, _last_waves_done, seat["player"])),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, PRICE_FONT_SIZE).x)
 	# Everything in the row besides the name and price: margins, border,
 	# separations, the (empty) tag. The name label itself only asks for an
 	# ellipsis' width.
@@ -999,17 +1042,17 @@ func _refresh_shop_page(seat: Dictionary) -> void:
 		name_label.add_theme_color_override("font_color",
 			MUTED if sold else item.get("color", Color.WHITE))
 		tag_label.text = "BANKED" if seat["banked"][slot] else ""
+		name_label.get_child(0).struck = sold
 		if sold:
-			cost_label.text = "SOLD"
-			_set_label_color(cost_label, PRICE_MUTED)
+			_set_price(cost_label, "SOLD", PRICE_MUTED)
 		else:
 			var price_waves: int = seat["price_waves"][slot]
-			cost_label.text = str(Items.price(item, price_waves, player))
-			_set_label_color(cost_label,
+			_set_price(cost_label, str(Items.price(item, price_waves, player)),
 				PRICE_COLOR if Items.can_buy(player, item, price_waves) else PRICE_TOO_EXPENSIVE)
 
 	_refresh_tune_row(seat)
 	_refresh_melee_tune_row(seat)
+	_align_prices(seat)
 
 	var reroll_cost := Items.reroll_cost(seat["rerolls"], _waves_done, player)
 	seat["reroll_cost"].text = str(reroll_cost)
@@ -1027,9 +1070,9 @@ func _refresh_shop_page(seat: Dictionary) -> void:
 			if seat["tab"] == Tab.SHOP else i == _ready_row(seat))
 		var banked: bool = i < seat["offer"].size() and seat["banked"][i]
 		if selected:
-			style.rim_color = player.color
+			style.rim_color = chalk_tint(player.color)
 		else:
-			style.rim_color = BANK_COLOR.darkened(0.3) if banked else Color(1, 1, 1, 0)
+			style.rim_color = BANKED_RIM if banked else Color(1, 1, 1, 0)
 
 	var cursor: int = seat["cursor"]
 	var description: RichTextLabel = seat["description"]
@@ -1089,11 +1132,9 @@ func _show_tune_row(seat: Dictionary, slot: int, what: String, offer: Dictionary
 		tag_label.text = "LV %d/%d" % [level, max_level]
 	_set_label_color(tag_label, TUNE_COLOR)
 	if offer["kind"] == "max":
-		cost_label.text = "MAX"
-		_set_label_color(cost_label, PRICE_MUTED)
+		_set_price(cost_label, "MAX", PRICE_MUTED)
 	else:
-		cost_label.text = str(offer["cost"])
-		_set_label_color(cost_label,
+		_set_price(cost_label, str(offer["cost"]),
 			PRICE_COLOR if player.resources >= offer["cost"] else PRICE_TOO_EXPENSIVE)
 
 
@@ -1203,8 +1244,12 @@ func _describe_item(player: Node, item: Dictionary, sold: bool, paid := -1) -> S
 		lines.append("[color=#%s]%s[/color]" % [buff, item["blurb"]])
 	for effect in Items.effects_in_order(item):
 		var delta: int = effect[1]
-		lines.append("[color=#%s]%s %+d[/color]" % [
-			buff if delta > 0 else DEBUFF_COLOR.to_html(false), effect[0]["name"], delta])
+		# What it would really add, past the -100 / +100 caps (once bought,
+		# what it said).
+		if not sold:
+			delta = Items.effective_delta(player, effect[0]["id"], delta)
+		var color := BUFF_COLOR if delta > 0 else (DEBUFF_COLOR if delta < 0 else MUTED)
+		lines.append("[color=#%s]%s %+d[/color]" % [color.to_html(false), effect[0]["name"], delta])
 	return "\n".join(lines)
 
 

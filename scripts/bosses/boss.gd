@@ -143,6 +143,10 @@ func tick(delta: float) -> void:
 	if is_defeated():
 		for body in bodies:
 			body.dormant = true
+		# Beaten: nothing hurts our players through its death throes and on
+		# until the next round starts (GameBase.set_players_safe).
+		if game.has_method("set_players_safe") and not game.players_safe:
+			game.set_players_safe(true)
 	boss_tick(delta)
 	rampage.tick(self)
 	_tick_hazards(delta)

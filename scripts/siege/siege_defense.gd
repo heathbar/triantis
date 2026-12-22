@@ -21,7 +21,8 @@ const TurretArt := preload("res://scripts/equipment/turret_art.gd")
 const TESLA_TEXTURE := preload("res://assets/weapons/equipment/tesla_coil.png")
 const GOO_TEXTURE := preload("res://assets/weapons/equipment/corrosive.png")
 const WELL_TEXTURE := preload("res://assets/weapons/equipment/gravity_well_core.png")
-const HEAL_TEXTURE := preload("res://assets/weapons/equipment/healing.png")
+## The repair post wears the Healing Bubble's emitter.
+const HEAL_TEXTURE := preload("res://assets/weapons/equipment/healing_core.png")
 ## The gun turret's head turns this far above the middle of its footprint.
 const TURRET_HEAD := Vector2(0, -6)
 const SHOT_SPEED := 420.0
@@ -394,7 +395,7 @@ func _draw() -> void:
 			draw_circle(Vector2(0, -half.y + 4), 2.5, Color(1, 0.3, 0.2, 0.6 + 0.4 * glow))
 		"repair_post":
 			draw_rect(Rect2(-half + Vector2(4, 8), size - Vector2(8, 10)), c.darkened(0.55))
-			draw_texture(HEAL_TEXTURE, Vector2(-16, -14))
+			draw_texture(HEAL_TEXTURE, Vector2(-15, -13))
 		_:
 			draw_rect(Rect2(-half, size), c)
 	for shell: Dictionary in _shells:

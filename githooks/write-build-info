@@ -1,7 +1,8 @@
 #!/bin/sh
 # Writes scripts/build_info.gd (not in git) with the commit that's checked
 # out, for the game's version number (scripts/version.gd): "a3f9c2e", or
-# "a3f9c2e-dirty" when files git tracks have uncommitted changes.
+# "a3f9c2e-dirty" when files git tracks have uncommitted changes, and that
+# commit's date as YYMMDD.
 #
 # Run by the other hooks here after every commit, checkout, merge and rebase.
 # Turn them on once per clone with:
@@ -13,6 +14,7 @@ commit=$(git -C "$root" rev-parse --short HEAD 2>/dev/null) || exit 0
 if [ -n "$(git -C "$root" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
 	commit="$commit-dirty"
 fi
+date=$(git -C "$root" log -1 --format=%cd --date=format:%y%m%d 2>/dev/null) || date=000000
 
 file="$root/scripts/build_info.gd"
 new=$(cat <<GD
@@ -21,6 +23,7 @@ extends RefCounted
 ## don't edit. See scripts/version.gd.
 
 const COMMIT := "$commit"
+const DATE := "$date"
 GD
 )
 # Leave the file alone when nothing changed, so the editor doesn't reload it.

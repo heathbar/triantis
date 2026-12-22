@@ -242,6 +242,9 @@ var overheated := false
 var hit_cooldown := HIT_COOLDOWN
 ## Chance (0..1) that an enemy hit is ignored, from the armor attribute.
 var block_chance := CharacterClasses.BLOCK_CHANCE_AVERAGE
+## Chance an enemy hit that lands takes an extra half heart (armor below 0:
+## CharacterClasses.extra_damage_chance).
+var extra_damage_chance := 0.0
 ## Melee swing: damage per enemy hit, seconds between swings, reach past the
 ## edge of the player's square (pixels) and arc (radians).
 var melee_damage := 1
@@ -264,6 +267,11 @@ var banked_items: Array[String] = []
 ## Banked item id -> the waves-done its price was locked at when it was first
 ## banked, so a banked item doesn't get dearer from wave to wave (see shop.gd).
 var banked_price_waves := {}
+
+## Can't be hurt at all: the boss is beaten (its death throes, then the
+## screens and shop until the next round starts). Set by the game
+## (GameBase.set_players_safe).
+var safe := false
 
 var _hit_cooldown := 0.0
 var _fire_cooldown := 0.0
@@ -1210,6 +1218,7 @@ func _recalculate_stats() -> void:
 	melee_knockback = melee_now["knockback"]
 	harvest_rate = _stat_mult("harvesting")
 	block_chance = CharacterClasses.block_chance(boosted_attribute("armor"))
+	extra_damage_chance = CharacterClasses.extra_damage_chance(boosted_attribute("armor"))
 
 
 func _stat_mult(attribute_id: String) -> float:
@@ -1290,7 +1299,7 @@ func revive(with_health: int = CharacterClasses.HALVES_PER_HEART) -> void:
 ## Takes `amount` half hearts of damage (at least 1), then is briefly
 ## invulnerable.
 func take_hit(amount: int = 1, hit_position: Vector2 = global_position) -> void:
-	if is_dead() or dummy:
+	if is_dead() or dummy or safe:
 		return
 	health = maxi(health - maxi(amount, 1), 0)
 	_hit_cooldown = hit_cooldown
@@ -1329,25 +1338,32 @@ func _prune_damage_log() -> void:
 
 
 ## An enemy attack (a touch, a blast) worth `amount` half hearts: ignored
-## while still invulnerable from the last hit, and armor may block it.
+## while still invulnerable from the last hit, and armor may block it (or,
+## in the red, add half a heart to it: _armor_extra).
 func hurt_by(amount: int, hit_position: Vector2 = global_position) -> void:
-	if is_dead() or dummy or _hit_cooldown > 0.0:
+	if is_dead() or dummy or safe or _hit_cooldown > 0.0:
 		return
 	if hit_filter.is_valid() and hit_filter.call(amount, hit_position):
 		_block_hit()
 	elif randf() < block_chance:
 		_block_hit()
 	else:
-		take_hit(amount, hit_position)
+		take_hit(maxi(amount, 1) + _armor_extra(), hit_position)
 
 
 ## Like hurt_by, but armor and shields (hit_filter) can't stop it: a fully
 ## built boss rampage (scripts/bosses/boss_rampage.gd). The hit cooldown
 ## still applies.
 func hurt_unblockable(amount: int, hit_position: Vector2 = global_position) -> void:
-	if is_dead() or dummy or _hit_cooldown > 0.0:
+	if is_dead() or dummy or safe or _hit_cooldown > 0.0:
 		return
-	take_hit(amount, hit_position)
+	take_hit(maxi(amount, 1) + _armor_extra(), hit_position)
+
+
+## Negative armor: an extra half heart on an enemy hit, extra_damage_chance
+## of the time.
+func _armor_extra() -> int:
+	return 1 if extra_damage_chance > 0.0 and randf() < extra_damage_chance else 0
 
 
 ## Half hearts a touching enemy takes per hit (its contact_damage).

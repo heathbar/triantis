@@ -28,12 +28,15 @@ func test_yanks_the_first_enemy_to_just_short_of_its_owner() -> void:
 	var hook := await _throw(world, owner)
 	check_eq(first.taken, 6, "the first one on the line is bitten")
 	check_eq(behind.taken, 0, "the one behind it isn't")
-	var land := ChainHook.OWNER_HALF + 12.0 + ChainHook.LAND_GAP  # (12: no shape, Deployable's guess)
+	# (The fake owner has no hurtbox: player.tscn's size. The target's a 6 px circle.)
+	var land := ChainHook.OWNER_HURT_HALF.x + 6.0 + ChainHook.LAND_GAP
 	check(first.shoves.size() == 1, "one hard yank")
 	if first.shoves.size() == 1:
 		var shove: Vector2 = first.shoves[0]
 		check(shove.x < 0.0 and absf(shove.y) < 0.01, "towards its owner")
-		check_near(shove.length(), (100.0 - land) * 2.0, "enough to land it (x its mass)", 1.5)
+		var step := Enemy.KNOCKBACK_DECAY / Engine.physics_ticks_per_second
+		var carry := step / (1.0 - exp(-step))  # (how far past N a shove of N goes)
+		check_near(shove.length() * carry, (100.0 - land) * 2.0, "enough to land it (x its mass)", 1.5)
 	check(first.slows.size() == 1 and first.slows[0][0] < 0.05, "stunned")
 	if first.slows.size() == 1:
 		check_near(first.slows[0][1], ChainHook.YANK_TIME + 0.8, "for the flight and 0.8 s")
@@ -58,24 +61,47 @@ func test_a_real_enemy_lands_in_front_of_the_tank() -> void:
 		return
 	var gap: float = runner.global_position.distance_to(owner.global_position)
 	check(gap > 14.0 and gap < 50.0, "landed in swing reach, not on top of it (%.0f px away)" % gap)
+	# Edge to edge: LAND_GAP short of the hurtbox, not past it (the shove
+	# doesn't overshoot).
+	var runner_half: float = ChainHook.reach_along(runner.get_node("CollisionShape2D"), Vector2.LEFT, Vector2.ZERO)
+	var edge_gap: float = gap - runner_half - ChainHook.OWNER_HURT_HALF.x
+	check(edge_gap > ChainHook.LAND_GAP - 2.0 and edge_gap < ChainHook.LAND_GAP + 2.0,
+		"%.0f px clear of the hurtbox (%.1f)" % [ChainHook.LAND_GAP, edge_gap])
 	world.free()
 
 
-func test_a_wall_stops_it() -> void:
+func test_a_block_catches_it_and_pulls_its_owner_up() -> void:
 	var world := _world()
 	var owner := _owner(world, 0.0)
-	var wall := StaticBody2D.new()
-	wall.collision_layer = PhysicsLayers.WALLS
-	var shape := CollisionShape2D.new()
-	var rect := RectangleShape2D.new()
-	rect.size = Vector2(8, 80)
-	shape.shape = rect
-	wall.add_child(shape)
-	wall.position = Vector2(60, 0)
-	world.add_child(wall)
+	_wall(world, Vector2(60, 0))  # (its face is at x 56)
 	var beyond := _target(world, Vector2(100, 0))
+	var hook := await _throw(world, owner, 7)  # (it bites on the 5th frame)
+	check_eq(beyond.taken, 0, "nothing caught through a block")
+	check(owner.dashes.size() == 1, "its owner is pulled")
+	if owner.dashes.size() == 1:
+		var v: Vector2 = owner.dashes[0][0]
+		check(v.x > 0.0 and absf(v.y) < 0.01, "towards the block")
+		check_near(v.length(), ChainHook.PULL_SPEED, "at the pull speed")
+		# Up to the block: its face, less the owner's half (no body: player.tscn's).
+		var go := 56.0 - ChainHook.PULL_GAP - ChainHook.OWNER_BODY_HALF.x
+		check_near(float(owner.dashes[0][1]) * ChainHook.PULL_SPEED, go, "up to its face", 1.5)
+	check(is_instance_valid(hook) and hook.phase == ChainHook.Phase.PULL, "the hook holds on meanwhile")
+	if is_instance_valid(hook):
+		check_near(hook.global_position.x, 56.0, "bitten into the block's face", 1.0)
+	for i in 40:
+		if not is_instance_valid(hook):
+			break
+		await get_tree().physics_frame
+	check(not is_instance_valid(hook), "gone once its owner's there")
+	world.free()
+
+
+func test_a_block_right_in_front_doesnt_pull() -> void:
+	var world := _world()
+	var owner := _owner(world, 0.0)
+	_wall(world, Vector2(18, 0))  # (its face is at x 14: already against it)
 	var hook := await _throw(world, owner)
-	check_eq(beyond.taken, 0, "nothing caught through a wall")
+	check(owner.dashes.is_empty(), "no pull")
 	check(not is_instance_valid(hook), "it came back")
 	world.free()
 
@@ -144,6 +170,20 @@ func _owner(world: Node2D, facing: float) -> Node2D:
 	return owner
 
 
+## A block (Braid wall): 8 px wide, 80 tall, centred on `at`.
+func _wall(world: Node2D, at: Vector2) -> StaticBody2D:
+	var wall := StaticBody2D.new()
+	wall.collision_layer = PhysicsLayers.WALLS
+	var shape := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = Vector2(8, 80)
+	shape.shape = rect
+	wall.add_child(shape)
+	wall.position = at
+	world.add_child(wall)
+	return wall
+
+
 func _target(world: Node2D, at: Vector2) -> Node2D:
 	var t := _Target.new()
 	t.position = at
@@ -202,6 +242,7 @@ class _Target:
 		collision_layer = PhysicsLayers.ENEMIES
 		collision_mask = 0
 		var shape := CollisionShape2D.new()
+		shape.name = "CollisionShape2D"  # (as the enemy scenes name it)
 		var circle := CircleShape2D.new()
 		circle.radius = 6.0
 		shape.shape = circle

@@ -9,7 +9,6 @@ extends Control
 @onready var grass: TextureRect = %Grass
 @onready var main_menu: Control = %MainMenu
 @onready var settings_menu: Control = %SettingsMenu
-@onready var squads_menu: Control = %SquadsMenu
 @onready var join_menu: Control = %JoinMenu
 @onready var new_local_game_button: Button = %NewLocalGameButton
 @onready var new_squads_game_button: Button = %NewSquadsGameButton
@@ -20,9 +19,6 @@ extends Control
 @onready var fullscreen_check: CheckButton = %FullscreenCheck
 @onready var back_button: Button = %BackButton
 @onready var host_button: Button = %HostButton
-@onready var join_button: Button = %JoinButton
-@onready var squads_status: Label = %SquadsStatus
-@onready var squads_back_button: Button = %SquadsBackButton
 @onready var join_status: Label = %JoinStatus
 @onready var host_list: VBoxContainer = %HostList
 @onready var join_back_button: Button = %JoinBackButton
@@ -38,7 +34,7 @@ extends Control
 @onready var mode_back_button: Button = %ModeBackButton
 @onready var custom_button: Button = %CustomButton
 @onready var boss_rush_button: Button = %BossRushButton
-## Campaign or Arena, after Local (or Squads > Host).
+## Campaign or Arena, after Local (or Squads > Host a Game).
 @onready var play_menu: Control = %PlayMenu
 @onready var play_heading: Label = %PlayHeading
 @onready var campaign_button: Button = %CampaignButton
@@ -52,7 +48,7 @@ const STANDARD_RUN := "res://data/waves/standard_run.tres"
 ## Seconds the camera takes to pan from one menu to the next.
 const PAN_TIME := 0.55
 ## How many screens of grass run right of the main menu: more than the
-## deepest menu (Squads > Play > Arena > Custom > Host is 5 screens in).
+## deepest menu (Squads > Play > Arena > Custom is 4 screens in).
 const GRASS_SCREENS := 8
 ## Heading colour on the sign boards (the .tscn headings match it).
 const ACCENT := Color(1, 0.86, 0.5)
@@ -84,9 +80,10 @@ var profiles_button: Button
 ## of Settings (_add_tutorial_button).
 var tutorial_menu: TutorialMenu
 var tutorial_button: Button
-## Every challenge and who's earned it (scripts/ui/challenges_menu.gd), over
-## the main menu; its button is a copy of Settings (_add_challenges_button).
-var challenges_button: Button
+## Under the main menu's buttons: "{MENU} Settings  {VIEW} Challenges" (the
+## controller's Menu / View buttons open them; Esc or P / Tab on the
+## keyboard; each half can be clicked). See _add_menu_hints().
+var menu_hints: HBoxContainer
 
 ## Session id of the host we're connecting to, or "" while just browsing.
 ## ADDRESS_JOIN while connecting to (or looking up) a typed address.
@@ -94,6 +91,12 @@ var _connecting_to := ""
 ## Bumped whenever the join menu opens or closes, so a hostname lookup that
 ## finishes after the player left the menu is ignored.
 var _join_attempt := 0
+## Why we're back on the join menu (a game ended, hosting failed...): shown
+## in place of "Searching the LAN..." until the player does something else.
+var _join_notice := ""
+## The Challenges page while it's open (made fresh each time, freed once the
+## camera has panned away from it).
+var challenges_page: ChallengesMenu
 
 const ADDRESS_JOIN := "<address>"
 
@@ -118,15 +121,13 @@ func _ready() -> void:
 	add_to_group(StonePanelStyle.MEADOW_MENUS)
 	MenuDecals.attach(grass, 0)  # flowers, rocks... over the grass strip
 	new_local_game_button.pressed.connect(_on_new_local_game_pressed)
-	new_squads_game_button.pressed.connect(_open_squads_menu)
+	new_squads_game_button.pressed.connect(_open_join_menu)
 	settings_button.pressed.connect(_open_settings)
 	quit_button.pressed.connect(func(): get_tree().quit())
 	volume_slider.value_changed.connect(_on_volume_changed)
 	fullscreen_check.toggled.connect(_on_fullscreen_toggled)
 	back_button.pressed.connect(_close_settings)
-	host_button.pressed.connect(_open_play_menu.bind(ModeFor.HOST))
-	join_button.pressed.connect(_open_join_menu)
-	squads_back_button.pressed.connect(_close_squads_menu)
+	host_button.pressed.connect(_host_from_join_menu)
 	join_back_button.pressed.connect(_close_join_menu)
 	address_join_button.pressed.connect(_join_by_address)
 	address_edit.text_submitted.connect(func(_text): _join_by_address())
@@ -155,14 +156,14 @@ func _ready() -> void:
 	strip.add_child(custom_menu)
 
 	_add_tutorial_button()
-	_add_challenges_button()
+	_add_menu_hints()
 	tutorial_menu = TutorialMenu.new()
 	tutorial_menu.name = "TutorialMenu"
 	tutorial_menu.build(mode_menu.get_node("Panel").get_theme_stylebox("panel"), ACCENT)
 	tutorial_menu.closed.connect(_close_tutorial)
 	strip.add_child(tutorial_menu)
 
-	_pages = [main_menu, settings_menu, squads_menu, join_menu, play_menu,
+	_pages = [main_menu, settings_menu, join_menu, play_menu,
 		mode_menu, custom_menu, tutorial_menu]
 	for page in _pages:
 		# Placed by _layout(), not stretched over the screen.
@@ -191,10 +192,9 @@ func _ready() -> void:
 
 	# Back from a squads game that ended (host left, etc.): say why.
 	if not Squads.notice.is_empty() and not player_bar.waiting_to_start():
-		_reset_to([main_menu, squads_menu])
-		_set_squads_status(Squads.notice)
+		var notice := Squads.notice
 		Squads.notice = ""
-		host_button.grab_focus()
+		_return_to_join_menu(notice)
 	elif Global.return_to_menu and not _menus_locked():
 		_return_from_character_select()
 	else:
@@ -211,7 +211,7 @@ func _exit_tree() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Escape / B (controller) backs out of whichever sub-menu is open.
-	if event.is_action_pressed("escape"):
+	if event.is_action_pressed("escape") and _current() != main_menu:
 		var current := _current()
 		if current == settings_menu:
 			_close_settings()
@@ -225,11 +225,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_play_menu()
 		elif current == join_menu:
 			_close_join_menu()
-		elif current == squads_menu:
-			_close_squads_menu()
 		else:
 			return
 		get_viewport().set_input_as_handled()
+		return
+
+	# Menu (Start) opens Settings from the main menu, and closes it again;
+	# View (Back / Select) opens Challenges. Esc or P / Tab on the keyboard.
+	if event.is_action_pressed("pause") and not event.is_echo():
+		if _current() == settings_menu:
+			_close_settings()
+			get_viewport().set_input_as_handled()
+		elif _on_main_menu():
+			_open_settings()
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("stats_menu") and not event.is_echo():
+		if _on_main_menu():
+			_open_challenges()
+			get_viewport().set_input_as_handled()
 		return
 
 	# If focus was lost (e.g. mouse clicked the background), let a controller or
@@ -240,6 +254,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				_default_focus().grab_focus()
 				get_viewport().set_input_as_handled()
 				return
+
+
+## The main menu is on screen, someone's signed in to drive it, and no page
+## (profiles, Boss Test) is open over it.
+func _on_main_menu() -> bool:
+	if _menus_locked() or _current() != main_menu or _stack.size() > 1:
+		return false
+	for child in get_children():
+		if child.get_script() in [BossTestMenu, ProfileManager]:
+			return false
+	return true
 
 
 ## Hovering a button / slider moves the keyboard-controller focus to it, so
@@ -271,9 +296,10 @@ func _default_focus() -> Control:
 	if current == play_menu:
 		return campaign_button
 	if current == join_menu:
-		return host_list.get_child(0) if host_list.get_child_count() > 0 else address_edit
-	if current == squads_menu:
-		return host_button
+		for child in host_list.get_children():
+			if not child.disabled:
+				return child
+		return host_button if not host_button.disabled else join_back_button
 	return new_local_game_button
 
 
@@ -344,9 +370,15 @@ func _set_camera_x(x: float) -> void:
 
 
 func _hide_offstage() -> void:
-	for page in _pages:
+	for page in _pages.duplicate():
 		if page not in _stack:
 			page.hide()
+			# Pages made fresh each time they open (Challenges) go once
+			# they're off screen.
+			if page == challenges_page:
+				_pages.erase(page)
+				page.queue_free()
+				challenges_page = null
 
 
 ## Size the pages and grass to the screen (which, in UI units, is wider on
@@ -407,6 +439,7 @@ func _add_siege_button() -> void:
 func _close_play_menu() -> void:
 	_pop()
 	if _mode_for == ModeFor.HOST:
+		_start_join_browsing()
 		host_button.grab_focus()
 	else:
 		new_local_game_button.grab_focus()
@@ -432,10 +465,10 @@ func _choose_mode(mode: String) -> void:
 
 
 ## Off to character select, remembering which menu to come back to if player
-## 1 backs out of it (Squads games come back to the Squads menu).
+## 1 backs out of it (Squads games come back to the join menu).
 func _to_character_select() -> void:
 	var pages: Array[String] = []
-	for page in ([main_menu, squads_menu] if Squads.is_active() else _stack):
+	for page in ([main_menu, join_menu] if Squads.is_active() else _stack):
 		pages.append(page.name)
 	Global.title_back_pages = pages
 	Global.go_to_character_select()
@@ -448,13 +481,15 @@ func _return_from_character_select() -> void:
 		for page in _pages:
 			if page.name == page_name and page != main_menu:
 				pages.append(page)
-	_mode_for = ModeFor.LOCAL  # (Squads games come back to the Squads menu)
+	_mode_for = ModeFor.LOCAL  # (Squads games come back to the join menu)
 	play_heading.text = "Local Game"
 	siege_button.visible = true
 	siege_info.visible = true
 	_reset_to(pages)
 	if custom_menu in pages:
 		custom_menu.open(false)
+	if join_menu in pages:
+		_start_join_browsing()
 	_apply_start_prompt()
 	var focus := _default_focus()
 	if focus:
@@ -488,37 +523,53 @@ func _open_boss_test_menu() -> void:
 			_to_character_select()
 		else:
 			custom_menu.boss_test_button.grab_focus())
-	add_child(menu)
+	_add_page(menu)
 
 
 # --- Squads -----------------------------------------------------------------
 
-func _open_squads_menu() -> void:
-	_set_squads_status("")
-	_push(squads_menu)
-	host_button.grab_focus()
+## "New Squads Game": straight to the list of games on the LAN to join, with
+## a "Host a Game" button for starting one instead.
+func _open_join_menu() -> void:
+	_join_notice = ""
+	address_edit.text = Global.squads_last_address
+	_push(join_menu)
+	_start_join_browsing()
+	_default_focus().grab_focus()
 
 
-## Back to the squads menu (from wherever past it), saying why.
-func _return_to_squads_menu(message: String) -> void:
-	var at := _stack.find(squads_menu)
+## Back to the join menu (from wherever past it), saying why.
+func _return_to_join_menu(message: String) -> void:
+	var at := _stack.find(join_menu)
 	if at == -1:
-		_reset_to([main_menu, squads_menu])
+		_reset_to([main_menu, join_menu])
 	else:
 		_stack.resize(at + 1)
 		_pan()
-	_set_squads_status(message)
+	_join_notice = message
+	_start_join_browsing()
 	host_button.grab_focus()
 
 
-func _set_squads_status(message: String) -> void:
-	squads_status.text = message
-	squads_status.visible = not message.is_empty()
+## Look for games on the LAN and list them (the join menu is on screen, or
+## being panned back to).
+func _start_join_browsing() -> void:
+	_join_attempt += 1
+	_connecting_to = ""
+	_set_address_row_enabled(true)
+	Squads.start_browsing()
+	_rebuild_host_list()
 
 
-func _close_squads_menu() -> void:
-	_pop()
-	new_squads_game_button.grab_focus()
+## Host a Game: Campaign or Arena next (_choose_mode then hosts). No more
+## looking for other games meanwhile; Back there starts again.
+func _host_from_join_menu() -> void:
+	if not _connecting_to.is_empty():
+		return
+	_join_attempt += 1
+	_join_notice = ""
+	Squads.stop_browsing()
+	_open_play_menu(ModeFor.HOST)
 
 
 ## Host straight away. Joiners see the game as "{player 1's profile}'s Game".
@@ -526,27 +577,18 @@ func _start_hosting() -> void:
 	var custom := Global.custom_settings if Global.game_mode == Global.MODE_CUSTOM else {}
 	var err := Squads.host(Global.game_mode, custom)
 	if err != OK:
-		_return_to_squads_menu("Couldn't host a game (%s). Is another game already hosting on this computer?" % error_string(err))
+		_return_to_join_menu("Couldn't host a game (%s). Is another game already hosting on this computer?" % error_string(err))
 		return
 	_to_character_select()
-
-
-func _open_join_menu() -> void:
-	_join_attempt += 1
-	_connecting_to = ""
-	address_edit.text = Global.squads_last_address
-	_set_address_row_enabled(true)
-	_push(join_menu)
-	Squads.start_browsing()
-	_rebuild_host_list()
 
 
 func _close_join_menu() -> void:
 	_join_attempt += 1
 	Squads.leave()
 	_connecting_to = ""
+	_join_notice = ""
 	_pop()
-	join_button.grab_focus()
+	new_squads_game_button.grab_focus()
 
 
 func _rebuild_host_list() -> void:
@@ -580,7 +622,10 @@ func _rebuild_host_list() -> void:
 			button.grab_focus()
 
 	_set_address_row_enabled(true)
-	join_status.text = "Searching the LAN..." if ids.is_empty() else "Choose a game to join"
+	if not _join_notice.is_empty():
+		join_status.text = _join_notice
+	else:
+		join_status.text = "Searching the LAN..." if ids.is_empty() else "Choose a game to join"
 	if get_viewport().gui_get_focus_owner() == null:
 		_default_focus().grab_focus()
 
@@ -595,6 +640,7 @@ func _on_host_chosen(id: String) -> void:
 		Squads.start_browsing()
 		return
 	_connecting_to = id
+	_join_notice = ""
 	join_status.text = "Joining %s..." % info["name"]
 	for child in host_list.get_children():
 		child.disabled = true
@@ -612,6 +658,7 @@ func _join_by_address() -> void:
 		return
 	Global.squads_last_address = address_edit.text.strip_edges()
 	Global.save_settings()
+	_join_notice = ""
 	# Hosts_changed won't rebuild the list while _connecting_to is set.
 	_connecting_to = ADDRESS_JOIN
 	for child in host_list.get_children():
@@ -645,6 +692,7 @@ func _join_by_address() -> void:
 func _set_address_row_enabled(enabled: bool) -> void:
 	address_edit.editable = enabled
 	address_join_button.disabled = not enabled
+	host_button.disabled = not enabled
 
 
 func _on_joined() -> void:
@@ -657,13 +705,13 @@ func _on_session_ended(reason: String) -> void:
 		# Failed to join: show why and keep browsing.
 		var by_address := _connecting_to == ADDRESS_JOIN
 		_connecting_to = ""
+		_join_notice = reason
+		if by_address and reason == Squads.CONNECT_FAILED:
+			_join_notice += " Check the address, and that the host has forwarded UDP port %d." % Squads.GAME_PORT
 		Squads.start_browsing()
 		_rebuild_host_list()
-		join_status.text = reason
-		if by_address and reason == Squads.CONNECT_FAILED:
-			join_status.text += " Check the address, and that the host has forwarded UDP port %d." % Squads.GAME_PORT
 	else:
-		_return_to_squads_menu(reason)
+		_return_to_join_menu(reason)
 
 
 # --- Players and profiles -----------------------------------------------------
@@ -705,6 +753,8 @@ func _apply_start_prompt() -> void:
 		else "Choose a profile")
 	for button: Button in _menu_buttons:
 		button.visible = _menu_buttons[button] and not waiting
+	if menu_hints:
+		menu_hints.visible = not waiting
 	if waiting:
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus:
@@ -723,7 +773,7 @@ func _on_player_one_changed() -> void:
 		if tutorial_menu in _stack:
 			tutorial_menu.close()
 		for child in get_children():
-			if child.get_script() in [BossTestMenu, ProfileManager, ChallengesMenu]:
+			if child.get_script() in [BossTestMenu, ProfileManager]:
 				child.queue_free()
 		if _stack.size() > 1:
 			_reset_to([main_menu])
@@ -749,7 +799,7 @@ func _open_profile_manager() -> void:
 	manager.closed.connect(func() -> void:
 		if is_instance_valid(profiles_button):
 			profiles_button.grab_focus())
-	add_child(manager)
+	_add_page(manager)
 
 
 # --- Tutorial ---------------------------------------------------------------
@@ -775,26 +825,64 @@ func _add_tutorial_button() -> void:
 	tutorial_button.pressed.connect(_open_tutorial)
 
 
-## "Challenges" on the main menu, just above Tutorial.
-func _add_challenges_button() -> void:
-	challenges_button = settings_button.duplicate(Node.DUPLICATE_GROUPS) as Button
-	challenges_button.unique_name_in_owner = false
-	challenges_button.name = "ChallengesButton"
-	challenges_button.text = "Challenges"
-	var box := settings_button.get_parent()
-	box.add_child(challenges_button)
-	box.move_child(challenges_button, tutorial_button.get_index())
-	challenges_button.pressed.connect(_open_challenges)
+## The Settings button's place on the main menu goes to a hint row under
+## the buttons, "{MENU} Settings     {VIEW} Challenges": those controller
+## buttons open them (_unhandled_input), and each half can be clicked. The
+## Settings button stays in the scene file, hidden.
+func _add_menu_hints() -> void:
+	settings_button.hide()
+	settings_button.focus_mode = Control.FOCUS_NONE
+	menu_hints = HBoxContainer.new()
+	menu_hints.name = "MenuHints"
+	menu_hints.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_hints.add_theme_constant_override("separation", 24)
+	menu_hints.add_child(_menu_hint("{MENU} Settings", _open_settings))
+	menu_hints.add_child(_menu_hint("{VIEW} Challenges", _open_challenges))
+	settings_button.get_parent().add_child(menu_hints)
 
 
-## Every challenge, and which each signed-in player has earned, over the
-## main menu.
+## One clickable half of the hint row: `text` on a dark stone tablet.
+func _menu_hint(text: String, action: Callable) -> RichTextLabel:
+	var hint := ButtonPrompts.label(text, Color(1, 0.94, 0.8), 56, 8)
+	hint.add_theme_font_override("normal_font", UiFonts.BOLD)
+	StonePanelStyle.back_hint(hint, 32, 12)
+	hint.mouse_filter = Control.MOUSE_FILTER_STOP
+	hint.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hint.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed \
+				and event.button_index == MOUSE_BUTTON_LEFT and _on_main_menu():
+			accept_event()
+			action.call())
+	return hint
+
+
+## Every challenge, and which each signed-in player has earned: a page on
+## the strip like the other menus (the camera pans over to it), made fresh
+## each time and freed once it's panned away from (_hide_offstage).
 func _open_challenges() -> void:
-	var page := ChallengesMenu.new()
-	page.closed.connect(func() -> void:
-		if is_instance_valid(challenges_button):
-			challenges_button.grab_focus())
+	if challenges_page:
+		return
+	challenges_page = ChallengesMenu.new()
+	challenges_page.name = "ChallengesMenu"
+	strip.add_child(challenges_page)
+	challenges_page.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_pages.append(challenges_page)
+	challenges_page.closed.connect(_close_challenges)
+	_push(challenges_page)
+
+
+func _close_challenges() -> void:
+	_pop()
+	if _default_focus():
+		_default_focus().grab_focus()
+
+
+## Adds a page over the menus, under the player bar (so a player's sign-in
+## menu drops down in front of it).
+func _add_page(page: Control) -> void:
 	add_child(page)
+	if player_bar:
+		move_child(player_bar, -1)
 
 
 func _open_tutorial() -> void:
@@ -830,7 +918,8 @@ func _open_settings() -> void:
 func _close_settings() -> void:
 	Global.save_settings()
 	_pop()
-	settings_button.grab_focus()
+	if _default_focus():
+		_default_focus().grab_focus()
 
 
 func _on_volume_changed(value: float) -> void:

@@ -197,58 +197,6 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "Back"
 
-[node name="SquadsMenu" type="CenterContainer" parent="Strip" unique_id=546144008]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-
-[node name="Panel" type="PanelContainer" parent="Strip/SquadsMenu" unique_id=549579438]
-custom_minimum_size = Vector2(1400, 0)
-layout_mode = 2
-
-[node name="VBox" type="VBoxContainer" parent="Strip/SquadsMenu/Panel" unique_id=629746775]
-layout_mode = 2
-theme_override_constants/separation = 56
-
-[node name="Heading" type="Label" parent="Strip/SquadsMenu/Panel/VBox" unique_id=777373420]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.86, 0.5, 1)
-theme_override_fonts/font = ExtResource("9_bold")
-theme_override_font_sizes/font_size = 120
-text = "Squads Game"
-horizontal_alignment = 1
-
-[node name="HostButton" type="Button" parent="Strip/SquadsMenu/Panel/VBox" unique_id=1071908322]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(800, 140)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Host"
-
-[node name="JoinButton" type="Button" parent="Strip/SquadsMenu/Panel/VBox" unique_id=1728551630]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(800, 140)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Join"
-
-[node name="SquadsStatus" type="Label" parent="Strip/SquadsMenu/Panel/VBox" unique_id=1878192375]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(1200, 0)
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.6, 0.5, 1)
-theme_override_font_sizes/font_size = 48
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="SquadsBackButton" type="Button" parent="Strip/SquadsMenu/Panel/VBox" unique_id=1988085876]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(600, 140)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Back"
-
 [node name="JoinMenu" type="CenterContainer" parent="Strip" unique_id=323609619]
 unique_name_in_owner = true
 visible = false
@@ -309,6 +257,13 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(400, 140)
 layout_mode = 2
 text = "Join"
+
+[node name="HostButton" type="Button" parent="Strip/JoinMenu/Panel/VBox" unique_id=1071908322]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(800, 140)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Host a Game"
 
 [node name="JoinBackButton" type="Button" parent="Strip/JoinMenu/Panel/VBox" unique_id=1520702275]
 unique_name_in_owner = true

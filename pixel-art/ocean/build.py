@@ -1,6 +1,8 @@
 """Rebuilds every ocean art file from source, in order:
 
   grade.py      the act's colour grade every file goes through (full colour)
+  brute_frames.py  cuts the hermit crab's walk frames (orig/enemies/brute-1a..h)
+                from the user's drawing (src/brute-1.png)
   harmonize.py  grades the original art (orig/) into the act's look, with
                 the photo-real passes (upgrade.py) for the user's props,
                 enemies and the Fruit Bowl
@@ -23,7 +25,7 @@ python3 build.py --install  -> also copies out/ into assets/ocean/
 import glob, os, shutil, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, walls_hd, misc_hd, decals_hd, tide_hd, grenadier_hd, shark_hd
+import brute_frames, harmonize, ground, bricks_hd, walls_hd, misc_hd, decals_hd, tide_hd, grenadier_hd, shark_hd
 from palette import RAMPS, PALETTE, PALETTE_NAME, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,6 +56,7 @@ def palette_files():
 
 if __name__ == "__main__":
     install = "--install" in sys.argv
+    brute_frames.build()
     harmonize.main()
     if "--no-ground" not in sys.argv:
         sys.argv = [a for a in sys.argv if a not in ("--install", "--no-ground")]

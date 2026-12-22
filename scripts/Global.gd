@@ -47,6 +47,9 @@ const THEME_MUSIC := "res://assets/%s/environment/background.ogg"
 ## Looped during a theme's boss fight, when the theme has one (else its
 ## THEME_MUSIC carries on).
 const BOSS_MUSIC := "res://assets/%s/boss/boss.ogg"
+## Seconds the last act's track takes to cross-fade into the next act's
+## (play_music's `fade`): from the shop after a boss into the new act.
+const ACT_MUSIC_FADE := 3.0
 ## Audio buses made at startup (both send to Master): the music player plays
 ## on MUSIC_BUS, everything else (gun shots) on SFX_BUS. Their volumes are
 ## the Music and Effects sliders in Settings.
@@ -56,6 +59,8 @@ const UNSEEN_MAX_FPS := 60
 
 const MUSIC_BUS := &"Music"
 const SFX_BUS := &"SFX"
+## Group of the one-shot sound effect players play_sfx makes.
+const SFX_GROUP := &"one_shot_sfx"
 
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const DummySquad := preload("res://scripts/net/dummy_squad.gd")
@@ -171,7 +176,12 @@ var sfx_volume : float = 1.0     # 0.0 - 1.0, on top of master_volume
 ## the last test setup comes back next run.
 var custom_loadout := {}
 
+## The track playing (or fading in, during a cross-fade).
 var _music: AudioStreamPlayer
+## The last track while it fades out under _music (else stopped).
+var _music_out: AudioStreamPlayer
+## The cross-fade in progress (play_music's `fade`), or null.
+var _music_fade: Tween
 
 
 func _ready() -> void:
@@ -365,46 +375,85 @@ func _setup_buses() -> void:
 
 
 func _setup_music() -> void:
-	_music = AudioStreamPlayer.new()
-	_music.bus = MUSIC_BUS
+	_music = _new_music_player()
+	_music_out = _new_music_player()
+
+
+func _new_music_player() -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.bus = MUSIC_BUS
 	# Keeps playing while the game is paused (pause menu, shop, summaries).
-	_music.process_mode = Node.PROCESS_MODE_ALWAYS
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
 	# Loops tracks that aren't imported as looping.
-	_music.finished.connect(_music.play)
-	add_child(_music)
+	player.finished.connect(player.play)
+	add_child(player)
+	return player
 
 
 ## Loops the music file at `path`. Already playing it: carries on. No such
-## file: silence.
-func play_music(path: String) -> void:
+## file: silence. With `fade` (seconds) the track playing cross-fades into
+## it (equal power, so the mix doesn't dip in the middle); else a hard cut.
+func play_music(path: String, fade := 0.0) -> void:
 	if _music.stream and _music.stream.resource_path == path:
 		_music.stream_paused = false
 		return
-	if not ResourceLoader.exists(path):
-		_music.stop()
-		_music.stream = null
-		return
-	var stream: AudioStream = load(path)
+	var was_playing := _music.playing and not _music.stream_paused
+	_end_music_fade()
+	var stream: AudioStream = load(path) if ResourceLoader.exists(path) else null
 	if stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
 		stream.loop = true  # Seamless; the `finished` replay is the fallback.
+	if fade > 0.0 and was_playing:
+		# The old track carries on in the other player, fading out under the new.
+		var old := _music
+		_music = _music_out
+		_music_out = old
+		_set_music_mix(0.0)
+		_music_fade = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_music_fade.tween_method(_set_music_mix, 0.0, 1.0, fade)
+		_music_fade.tween_callback(_end_music_fade)
+	else:
+		_music.stop()
 	_music.stream = stream
 	_music.stream_paused = false
-	_music.play()
+	if stream:
+		_music.play()
+
+
+## Cross-fade position `t` (0 = all the old track, 1 = all the new).
+func _set_music_mix(t: float) -> void:
+	_music.volume_linear = sin(t * PI / 2.0)
+	_music_out.volume_linear = cos(t * PI / 2.0)
+
+
+## Stops any cross-fade: the old track goes, the new one is at full volume.
+func _end_music_fade() -> void:
+	if _music_fade:
+		_music_fade.kill()
+		_music_fade = null
+	_music_out.stop()
+	_music_out.stream = null
+	_music.volume_linear = 1.0
 
 
 ## Pauses (true) or resumes the music where it left off (the pause menu).
 func set_music_paused(paused: bool) -> void:
 	_music.stream_paused = paused
+	_music_out.stream_paused = paused
+	if _music_fade:
+		if paused:
+			_music_fade.pause()
+		else:
+			_music_fade.play()
 
 
 ## Loops act theme `theme`'s track (an ActTheme theme; "" = "meadow"), or its
-## boss track for a boss fight (when it has one).
-func play_theme_music(theme: String, boss := false) -> void:
+## boss track for a boss fight (when it has one). `fade`: as play_music.
+func play_theme_music(theme: String, boss := false, fade := 0.0) -> void:
 	theme = theme if theme != "" else "meadow"
 	if boss and ResourceLoader.exists(BOSS_MUSIC % theme):
-		play_music(BOSS_MUSIC % theme)
+		play_music(BOSS_MUSIC % theme, fade)
 	else:
-		play_music(THEME_MUSIC % theme)
+		play_music(THEME_MUSIC % theme, fade)
 
 
 ## Plays `stream` once on the Effects bus at `volume` (0-1, linear), from a
@@ -418,9 +467,19 @@ func play_sfx(stream: AudioStream, volume := 1.0, while_paused := false) -> void
 	sfx.volume_linear = volume
 	if while_paused:
 		sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	sfx.add_to_group(SFX_GROUP)
 	sfx.finished.connect(sfx.queue_free)
 	add_child(sfx)
 	sfx.play()
+
+
+## Lets every play_sfx sound already started play out even though the game
+## is about to pause. The end-of-run summary freezes the world in the frame
+## the last hit lands, so the knocked-out player's cry (or a boss's death
+## blast) would otherwise wait, paused, until the menus were gone.
+func finish_sfx_while_paused() -> void:
+	for sfx in get_tree().get_nodes_in_group(SFX_GROUP):
+		sfx.process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func _on_scene_changed() -> void:

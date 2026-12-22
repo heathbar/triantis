@@ -26,7 +26,9 @@ the four fixed edges (l, r, t, b) and the repeating middles.
   tab / tab-active                       plaque   behind the SHOP title
   strip      controls hint and timer     inset    the item details box
   tag        (chalk only) price tags     *-rim    white, tinted in Godot
-  (the chalk look has no row-lit: its chosen row is just the rim)
+  (the chalk look has no row-lit: its chosen row is just the rim; its tabs
+  are tab-line, the active tab's chalk underline; its panel's bottom rail is
+  a chalk tray, with tray-eraser and tray-stick to lie on it)
 
 Grade: the meadow's (pixel-art/meadow/grade.py), like the menus' slab buttons
 and stone panels, except chalk (crisp()).
@@ -432,6 +434,8 @@ def stroke(P, coord, center, width, wobble):
 ## part-see-through (about 45-100%) with a little warm/cool variation, between
 ## the first pass's thin chalk and the solid one. Set by chalk(soft=True).
 SOFT = False
+## Faint dust outside the chosen row's chalk box (chalk_box's halo).
+BOX_HALO = 0.0
 
 
 def chalk_mark(P, cover, base, along_x=True, rough=1.0, dust=True, opacity=0.95):
@@ -465,6 +469,76 @@ def chalk_mark(P, cover, base, along_x=True, rough=1.0, dust=True, opacity=0.95)
         # Warm and cool patches, like two sticks of chalk.
         rgb = rgb + 5 * P.field((2.0, 2.0))[..., None] * np.array([1.0, 0.2, -1.0])
     return np.concatenate([np.clip(rgb, 0, 255), (a * 255)[..., None]], -1), on
+
+
+def chalk_box(P, overshoot=2, halo=0.0, skips=1.35, pressure_depth=0.2, sides=(0, 1, 2, 3)):
+    """A hand-drawn chalk box round the body, as RGBA (white, tinted in
+    Godot). What makes it read as one stroke of chalk rather than noise:
+      - a solid core two texels wide, straddling the body's edge; the outer
+        texel crumbles away here and there, but nothing pokes out past it;
+      - the slate's tooth shows through in short gaps that run *along* each
+        side (streaks in x on the top and bottom, in y up the sides);
+      - pressure: brightness swells and fades slowly along the stroke
+        (by up to `pressure_depth`);
+      - `skips` scales how often the slate shows through;
+      - quick-hand corners: each line runs `overshoot` texels past the other;
+      - `halo`: faint dust in broken runs just outside the line (0 = none).
+    The inner texel is pressed harder (fewer, fainter gaps) so a side never
+    fades away, and the sides' middle texel (repeated to the row's height in
+    Godot) is solid, so a long side can't come out all gap.
+    `sides`: which (0 top, 1 bottom, 2 left, 3 right); (1,) is an underline.
+    Needs a pad of at least overshoot + 1."""
+    A = np.zeros((P.H, P.W))
+    V = np.zeros((P.H, P.W))
+    lo = -1 - overshoot
+    for side in sides:
+        horizontal = side < 2
+        # Across: 0 the inner texel, 1 the outer, 2 just outside (dust).
+        if side == 0:
+            across = -P.by - 0.0
+        elif side == 1:
+            across = P.by - (P.bh - 1.0)
+        elif side == 2:
+            across = -P.bx - 0.0
+        else:
+            across = P.bx - (P.bw - 1.0)
+        along = P.bx if horizontal else P.by
+        length = P.bw if horizontal else P.bh
+        in_span = (along >= lo) & (along <= length - 1 + overshoot)
+        streak = P.field((0.3, 1.6)) if horizontal else P.field((1.6, 0.3))
+        crumble = P.field((0.3, 1.2)) if horizontal else P.field((1.2, 0.3))
+        pressure = P.field((6.0, 6.0))
+        tip = (along < 0) & (along >= lo) | (along > length - 1)   # past the corner
+        full = 0.93 + 0.04 * P.field(0, white=True)
+        gap = np.where(across == 0, 0.55, 0.35)
+        a = np.where(streak > np.where(across == 0, 1.3, 1.0) / skips, gap, full)
+        core = in_span & ((across == 0) | (across == 1))
+        # The outer texel crumbles; past the corner the line thins to one
+        # texel and fades out at its last.
+        crumbly = crumble > 1.25
+        if not horizontal:
+            middle = (P.by >= P.t) & (P.by < P.t + P.ty)
+            a = np.where(middle, full, a)
+            crumbly &= ~middle
+        core &= ~((across == 1) & crumbly)
+        core &= ~(tip & (across == 1))
+        last = (along == lo) | (along == length - 1 + overshoot)
+        a = np.where(tip, a * np.where(last, 0.55, 0.85), a)
+        v = 255 * (1 - pressure_depth + pressure_depth * np.clip(pressure * 0.6 + 0.5, 0, 1)) \
+            - 6 * (across == 1)
+        if halo > 0:
+            dust = in_span & ~tip & (across == 2) & (streak < -0.6) & (crumble > 0.2)
+            a = np.where(dust, halo, a)
+            core |= dust
+        take = core & (a > A)
+        A = np.where(take, a, A)
+        V = np.where(take, v, V)
+    rgba = np.zeros((P.H, P.W, 4))
+    rgba[..., 0] = V - 2
+    rgba[..., 1] = V
+    rgba[..., 2] = V
+    rgba[..., 3] = A * 255
+    return np.clip(rgba, 0, 255), A > 0
 
 
 def solid(rgb, where):
@@ -520,14 +594,31 @@ def chalk(out, soft=False):
     haze = np.clip(0.6 * P.field((3.0, 12.0)) + 0.6 * P.field((9.0, 9.0)) - 0.2, 0, 1.5)
     slate = mix(slate, lin("#6d7a76"), 0.085 * haze)
     albedo[field] = slate[field]
-    # Chalk dust on the bottom rail: solid specks.
-    dust = (P.side == 1) & on_frame & (edge > 1) & (edge < band - 1) \
-        & (P.field((0.8, 2.5)) > 1.0) & (P.field(0, white=True) > 0.9)
-    albedo[dust] = lin("#d6d6cc") * (0.85 + 0.15 * P.field(0, white=True)[dust])[..., None]
-    # A stub of chalk lying on the bottom rail, right-hand corner.
-    stub = (P.bx >= P.bw - 14) & (P.bx < P.bw - 8) & (P.by >= P.bh - 5) & (P.by < P.bh - 3)
-    height[stub] = 1.9
-    albedo[stub] = lin("#f4f2e8") * (0.9 + 0.1 * P.field(0, white=True)[stub])[..., None]
+    # The chalk tray: the bottom rail is a ledge across the board's whole
+    # width (over the side rails' feet): a groove where the slate stops, the
+    # tray's top (lit from above, chalk dust in it), a rounded lip, then the
+    # front face in shade. Its eraser and chalk are separate pieces
+    # (tray-eraser, tray-stick), placed by chalk_style.gd so they don't
+    # repeat along the tiled rail.
+    r = P.by - (P.bh - band)
+    tray = mask & (r >= 0)
+    tray_wood, tray_grain = pine(P, np.ones_like(mask))
+    tray_groove = tray & (r == 0)
+    tray_top = tray & (r >= 1) & (r <= 3)
+    tray_lip = tray & (r == 4)
+    tray_face = tray & (r >= 5)
+    albedo[tray] = tray_wood[tray]
+    albedo[tray_top] *= 1.1
+    albedo[tray_lip] *= 1.35
+    albedo[tray_face] *= 0.8
+    albedo[tray_groove] = PINE_EDGE * 0.8
+    albedo[tray & (r == band - 1)] = PINE_EDGE
+    tray_height = np.select([tray_groove, tray_top, tray_lip],
+                            [np.full_like(r, -0.25, dtype=float), 1.0 + tray_grain, np.full_like(r, 1.4, dtype=float)],
+                            1.15 - 0.25 * (r - 4) + tray_grain)
+    height[tray] = tray_height[tray]
+    tray_dust = tray_top & (P.field((0.4, 3.0)) > 0.5) & (P.field(0, white=True) > 0.6)
+    albedo[tray_dust] = lin("#cfd0c6") * (0.8 + 0.2 * P.field(0, white=True)[tray_dust])[..., None]
     img = crisp(P, height, albedo, mask, bump=1.7, ambient=0.34, exposure=1.2, shadow_len=3, shine=0.1)
     # The rim, tinted in Godot: a line round the outside and one where the
     # frame meets the slate.
@@ -535,36 +626,49 @@ def chalk(out, soft=False):
     pieces["panel"] = (P, img, rim)
 
     # Row: nothing behind the text, just a chalk rule under it.
-    P = Patch(2, 8, 64, 8, 6, 1, 6, 202)       # long middle: no visible repeat
+    P = Patch(3, 8, 64, 8, 6, 1, 6, 202)       # long middle: no visible repeat
     ends = (P.bx >= 1) & (P.bx < P.bw - 1)
     cover = stroke(P, P.by.astype(float), P.bh - 1.0, 1.0, 0.15) * ends
     rgb, on = chalk_mark(P, cover, 176, rough=1.2, dust=False, opacity=0.8)
     img = solid(rgb, on)
     # The chosen row: a chalk box round it in the player's colour (tinted in
-    # Godot), nothing behind it. Two texels thick, overshooting the corners
-    # like a quick hand; bright chalk so the colour stays vibrant.
-    box = np.zeros((P.H, P.W))
-    for coord, c in ((P.by, -0.5), (P.by, P.bh - 0.5), (P.bx, -0.5), (P.bx, P.bw - 0.5)):
-        box = np.maximum(box, stroke(P, coord.astype(float), c, 1.7, 0.25))
-    box *= (P.bx >= -2) & (P.bx <= P.bw + 1) & (P.by >= -2) & (P.by <= P.bh + 1)
-    rgb, on = chalk_mark(P, box, 255, rough=0.8, opacity=0.95)
-    on &= ~(P.inside & (box <= 0.1))          # no dust specks over the text
+    # Godot), nothing behind it: one clear stroke of chalk (chalk_box).
+    rgb, on = chalk_box(P, halo=BOX_HALO)
     pieces["row"] = (P, img, solid(rgb, on))
 
-    # Tabs: chalk-drawn boxes with clipped corners; the active one chalked
-    # in (tinted the player's colour in Godot).
-    P = Patch(1, 4, 8, 4, 4, 1, 4, 203)
-    corner = ((P.bx == 0) | (P.bx == P.bw - 1)) & ((P.by == 0) | (P.by == P.bh - 1))
-    shape = P.inside & ~corner
-    outline = shape & (P.straight < 1)
-    rgb, on = chalk_mark(P, outline.astype(float), 214, rough=0.9, dust=False, opacity=0.85)
-    pieces["tab"] = (P, solid(rgb, on), None)
-    # Active: filled with the side of the chalk (streaks along it, a few
-    # specks of slate through), the outline pressed harder.
-    fill_rgb, fill_on = chalk_mark(P, np.where(shape, 0.9, 0.0), 236, rough=0.8, dust=False, opacity=0.85)
-    line_rgb, _ = chalk_mark(P, np.ones((P.H, P.W)), 255, rough=0.4, dust=False, opacity=1.0)
-    rgb = np.where(outline[..., None], line_rgb, fill_rgb)
-    pieces["tab-active"] = (P, solid(rgb, shape & (fill_on | outline)), None)
+    # Tabs: just their names; the active one underlined with a stroke of
+    # chalk (white, tinted the player's colour in Godot). Underlined rather
+    # than chalked in: a filled tab put white text on white chalk for a
+    # white player, and dark text on chalk strains the eye.
+    P = Patch(3, 6, 16, 6, 4, 1, 4, 203)
+    rgb, on = chalk_box(P, sides=(1,))
+    pieces["tab-line"] = (P, solid(rgb, on), None)
+
+    # On the tray: a felt eraser and sticks of chalk (white, tinted the
+    # player's colour in Godot), lying on its top. Drawn once each, not tiled.
+    P = Patch(1, 0, 20, 0, 0, 7, 0, 208)
+    m = P.inside & ~(((P.bx == 0) | (P.bx == P.bw - 1)) & ((P.by == 0) | (P.by == P.bh - 1)))
+    back = m & (P.by <= 2)
+    felt = m & (P.by >= 3)
+    albedo = np.zeros((P.H, P.W, 3))
+    ewood, egrain = pine(P, np.ones_like(m))
+    albedo[back] = ewood[back] * 0.8
+    albedo[felt] = lin("#4d4b47") * (1 + 0.08 * P.field(0, white=True)[felt])[..., None]
+    efelt_dust = felt & (P.field(0, white=True) > 0.5) & (P.field((0.6, 2.0)) > -0.2)
+    albedo[efelt_dust] = mix(albedo[efelt_dust], lin("#c9cac0"), 0.6)
+    height = np.where(back, 1.6 + egrain - 0.15 * P.by, np.where(felt, 1.0 - 0.1 * (P.by - 3), 0.0))
+    pieces["tray-eraser"] = (P, crisp(P, height, albedo, m, shadow=((1, 1, 150),), bump=1.6, ambient=0.36,
+                                      exposure=1.2, shadow_len=2, shine=0.06), None)
+    P = Patch(1, 0, 13, 0, 0, 3, 0, 209)
+    m = P.inside & ~((P.bx == P.bw - 1) & (P.by != 1))      # the worn, rounded end
+    v = np.choose(np.clip(P.by, 0, 2), [252.0, 230.0, 196.0]) + 6 * P.field(0, white=True)
+    v = np.where(P.bx == 0, v - 14, v)                        # the cut end
+    stick = np.zeros((P.H, P.W, 4))
+    stick[..., 0], stick[..., 1], stick[..., 2], stick[..., 3] = v - 2, v, v - 1, 255
+    shadow = np.zeros_like(m)
+    shadow[1:, 1:] = m[:-1, :-1]
+    stick[shadow & ~m] = (10, 12, 10, 150)
+    pieces["tray-stick"] = (P, np.clip(stick, 0, 255).astype(np.uint8) * (m | shadow)[..., None], None)
 
     # Title plaque: two pine planks with nails.
     P = Patch(3, 12, 16, 12, 10, 16, 10, 204)
@@ -851,8 +955,9 @@ def sheet(out):
 
 
 ## The chalk look's pieces the game uses (scripts/ui/chalk_style.gd), copied
-## to assets/ui/shop/ by --install.
-INSTALL = ["panel", "panel-rim", "row", "row-rim", "tab", "tab-active", "plaque", "strip", "tag"]
+## to assets/ui/shop/ by --install. The chalked-in price tag ("tag") is still
+## drawn but no longer installed: prices are written on the slate (2026-12-19).
+INSTALL = ["panel", "panel-rim", "row", "row-rim", "tab-line", "tray-eraser", "tray-stick", "plaque", "strip"]
 INSTALL_DIR = os.path.join(PROJECT, "assets", "ui", "shop")
 
 
@@ -862,7 +967,7 @@ def install(out, look="chalk", into=INSTALL_DIR):
     meta = json.load(open(os.path.join(out, look, "meta.json")))
     for name in INSTALL:
         shutil.copy(os.path.join(out, look, name + ".png"), os.path.join(into, name + ".png"))
-    for name in ("panel", "row", "tab", "plaque", "strip", "tag"):
+    for name in ("panel", "row", "tab-line", "plaque", "strip"):
         m = meta[name]
         print("%-7s pad %d  l %d  t %d  r %d  b %d" % (name, m["pad"], m["l"], m["t"], m["r"], m["b"]))
     print("installed", look, "into", into)

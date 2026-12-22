@@ -24,9 +24,10 @@ const SPARK_REACH := Vector2(4.0, 9.0)
 ## For the time ring round it.
 const SIZE := 18.0
 ## Played on every zap, at a fraction of the Effects volume (matched to the
-## guns' loudness, as in player_gun.gd SHOT_SOUNDS).
+## guns' loudness, as in player_gun.gd SHOT_SOUNDS). Synthesized by
+## sound-design/gun_sfx.py.
 const ZAP_SOUND := preload("res://assets/weapons/equipment/tesla.wav")
-const ZAP_VOLUME := 0.4
+const ZAP_VOLUME := 0.48
 const ZAP_POLYPHONY := 2
 
 var _cooldown := 0.0

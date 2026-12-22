@@ -192,12 +192,18 @@ const ENEMY_LOOKS := {
 			preload("res://assets/ocean/enemies/swarmling-2.png"),
 		],
 		"brute": [
-			# The hermit crab steps its legs in two alternating pairs.
+			# The hermit crab steps its legs in turn (shell rising a pixel)
+			# while its tentacle fingers sway on a wave
+			# (pixel-art/ocean/brute_frames.py).
 			[
 				preload("res://assets/ocean/enemies/brute-1a.png"),
 				preload("res://assets/ocean/enemies/brute-1b.png"),
 				preload("res://assets/ocean/enemies/brute-1c.png"),
 				preload("res://assets/ocean/enemies/brute-1d.png"),
+				preload("res://assets/ocean/enemies/brute-1e.png"),
+				preload("res://assets/ocean/enemies/brute-1f.png"),
+				preload("res://assets/ocean/enemies/brute-1g.png"),
+				preload("res://assets/ocean/enemies/brute-1h.png"),
 			],
 		],
 		"charger": [

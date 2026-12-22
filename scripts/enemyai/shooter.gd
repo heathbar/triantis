@@ -4,7 +4,8 @@ extends Enemy
 ## within FIRE_RANGE with a clear line (no wall, fence or solid structure in
 ## the way), backs off if a player gets closer than KEEP_AWAY, and otherwise
 ## stands its ground. Before each shot it stops and blinks for WINDUP seconds,
-## then fires at where its target is; RELOAD seconds later it can fire again.
+## then fires at where its target is (an elite fires a fan of ELITE_SHOTS,
+## ELITE_FAN degrees apart); RELOAD seconds later it can fire again.
 ## Frozen, it doesn't shoot; slowed, its timers run slower too. Touching it
 ## still hurts (contact_damage).
 ##
@@ -43,6 +44,9 @@ const FIRST_SHOT := 1.2
 const BULLET_SPEED := 130.0
 ## Bullets start this far out from its centre, towards the target.
 const MUZZLE := 10.0
+## Elites fire a fan of ELITE_SHOTS bullets, this many degrees apart.
+const ELITE_SHOTS := 3
+const ELITE_FAN := 15.0
 const BLINK_COLOR := Color(1.0, 0.95, 0.7)
 const LINE_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BARRICADES
 ## Aim directions sent to mirrors (net_state has 5 bits for it).
@@ -328,14 +332,19 @@ func _fire(direction: Vector2) -> void:
 	if direction == Vector2.ZERO:
 		return
 	_shots = (_shots + 1) % 2
-	var bullet := EnemyBullet.new()
-	bullet.direction = direction
-	bullet.speed = BULLET_SPEED
-	bullet.damage = bullet_damage
-	if _animated:
-		bullet.frames = DART_FRAMES
-	bullet.position = global_position + direction * MUZZLE
-	get_parent().add_child(bullet)
+	# An elite fans three out, the middle one at the target. (Mirrors are
+	# elite too, so they fire the same fan.)
+	var count := ELITE_SHOTS if is_elite else 1
+	for i in count:
+		var dir := direction.rotated(deg_to_rad(ELITE_FAN * (i - (count - 1) / 2.0)))
+		var bullet := EnemyBullet.new()
+		bullet.direction = dir
+		bullet.speed = BULLET_SPEED
+		bullet.damage = bullet_damage
+		if _animated:
+			bullet.frames = DART_FRAMES
+		bullet.position = global_position + dir * MUZZLE
+		get_parent().add_child(bullet)
 
 
 ## Bit 0: winding up; bit 1: shot count (mod 2); bit 2: dashing; bits 3-7: aim.

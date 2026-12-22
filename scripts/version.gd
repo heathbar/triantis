@@ -1,14 +1,17 @@
 @tool
 extends RefCounted
-## The game's version, "{MAJOR}.{protocol}+{commit}", e.g. "0.21+a3f9c2e":
+## The game's version, "{MAJOR}.{protocol}.{date}+{commit}", e.g.
+## "0.21.261219+a3f9c2e":
 ##   MAJOR    - bumped by hand for big milestones.
 ##   protocol - Squads.PROTOCOL_VERSION: games with the same first two numbers
 ##              can play Squads together.
+##   date     - the date of that commit (committer date, in its own time
+##              zone), as YYMMDD.
 ##   commit   - the git commit it was built from, with "-dirty" on the end
 ##              when the build has uncommitted changes (to files git tracks).
 ## Shown in the title screen's bottom-right corner and the pause menu.
 ##
-## The commit comes from scripts/build_info.gd, which isn't in git and is
+## The commit and date come from scripts/build_info.gd, which isn't in git and is
 ## never edited by hand: the git hooks in githooks/ write it after every
 ## commit, checkout, merge and rebase (git config core.hooksPath githooks),
 ## and the export plugin (addons/braid_tools/build_info_export.gd) puts a
@@ -30,14 +33,15 @@ const LABEL_MARGIN := 24.0
 static var _full := ""
 
 
-## "0.21+a3f9c2e" (worked out once, then remembered).
+## "0.21.261219+a3f9c2e" (worked out once, then remembered).
 static func full() -> String:
 	if _full == "":
-		_full = "%d.%d+%s" % [MAJOR, Squads.PROTOCOL_VERSION, _commit()]
+		var info := _build_info()
+		_full = "%d.%d.%s+%s" % [MAJOR, Squads.PROTOCOL_VERSION, info["date"], info["commit"]]
 	return _full
 
 
-## "v0.21+a3f9c2e", for showing on screen.
+## "v0.21.261219+a3f9c2e", for showing on screen.
 static func label_text() -> String:
 	return "v" + full()
 
@@ -73,18 +77,21 @@ static func place_label(label: Label) -> void:
 	label.offset_bottom = -LABEL_MARGIN
 
 
-## The commit this is: from git when run from the editor, else from
-## build_info.gd; "unknown" when neither can say.
-static func _commit() -> String:
+## {"commit": "a3f9c2e", "date": "261219"}: from git when run from the
+## editor, else from build_info.gd; "unknown" / "000000" when neither can say.
+static func _build_info() -> Dictionary:
 	if OS.has_feature("editor"):
-		var live := git_commit(ProjectSettings.globalize_path("res://"))
+		var dir := ProjectSettings.globalize_path("res://")
+		var live := git_commit(dir)
 		if live != "":
-			return live
+			return {"commit": live, "date": git_date(dir)}
 	if ResourceLoader.exists(BUILD_INFO):
 		var info := load(BUILD_INFO) as Script
 		if info:
-			return str(info.get_script_constant_map().get("COMMIT", "unknown"))
-	return "unknown"
+			var map := info.get_script_constant_map()
+			return {"commit": str(map.get("COMMIT", "unknown")),
+				"date": str(map.get("DATE", "000000"))}
+	return {"commit": "unknown", "date": "000000"}
 
 
 ## The git commit checked out at `dir`, as "a3f9c2e", or "a3f9c2e-dirty" when
@@ -104,10 +111,23 @@ static func git_commit(dir: String) -> String:
 	return commit
 
 
-## The source of a build_info.gd for `commit` (githooks/write-build-info
-## writes the same thing).
-static func build_info_source(commit: String) -> String:
+## The date of the commit checked out at `dir` as YYMMDD (its committer
+## date), e.g. "261219"; "000000" when git can't say. Same rule as
+## githooks/write-build-info.
+static func git_date(dir: String) -> String:
+	var out := []
+	if OS.execute("git", ["-C", dir, "log", "-1", "--format=%cd", "--date=format:%y%m%d"], out) != 0 \
+			or out.is_empty():
+		return "000000"
+	var date := str(out[0]).strip_edges()
+	return date if date.length() == 6 else "000000"
+
+
+## The source of a build_info.gd for `commit` made on `date` (YYMMDD)
+## (githooks/write-build-info writes the same thing).
+static func build_info_source(commit: String, date: String) -> String:
 	return ("extends RefCounted\n"
 		+ "## Written by githooks/write-build-info (or the export plugin); not in git,\n"
 		+ "## don't edit. See scripts/version.gd.\n\n"
-		+ "const COMMIT := \"%s\"\n") % commit
+		+ "const COMMIT := \"%s\"\n"
+		+ "const DATE := \"%s\"\n") % [commit, date]

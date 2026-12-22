@@ -156,8 +156,8 @@ const CLASSES := {
 		},
 	},
 	"tank": {
-		# The Flamethrower replaced the Hand Cannon 2026-12-18: it burns the
-		# crowd without pushing it out of hammer reach.
+		# The Flamethrower burns the crowd without pushing it out of hammer
+		# reach.
 		"gun": "scrap_flamethrower",
 		"melee": "scrap_sledgehammer",
 		"equipment": "chain_hook",
@@ -308,6 +308,22 @@ static func block_chance(armor: int) -> float:
 		if a <= hi.x:
 			return lerpf(lo.y, hi.y, (a - lo.x) / (hi.x - lo.x))
 	return BLOCK_CHANCE_POINTS[-1].y
+
+
+## Chance (0..1) that an enemy hit takes an extra half heart, for armor in
+## the red: 1% a point down to -5 (5%), then a straight line to 80% at -100.
+## None at 0 armor or above.
+const EXTRA_DAMAGE_CHANCE_AT_5 := 0.05
+const EXTRA_DAMAGE_CHANCE_AT_100 := 0.8
+
+
+static func extra_damage_chance(armor: int) -> float:
+	var a := clampi(armor, MIN_VALUE, MAX_VALUE)
+	if a >= 0:
+		return 0.0
+	if a >= -5:
+		return EXTRA_DAMAGE_CHANCE_AT_5 * -a / 5.0
+	return lerpf(EXTRA_DAMAGE_CHANCE_AT_5, EXTRA_DAMAGE_CHANCE_AT_100, (-a - 5) / 95.0)
 
 
 ## Maps an attribute to a stat multiplier: -100 -> 0.2x, 0 -> 1x, +100 -> 4x

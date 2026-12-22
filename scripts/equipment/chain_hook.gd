@@ -1,17 +1,20 @@
 extends Deployable
 ## Chain Hook (the Tank's, 2026-12-19; replaced the Barricade): a hook on a
 ## chain, thrown where its owner faces at THROW_SPEED, out to `range` px.
-##   - The first enemy it catches takes `damage` and is yanked back to just
-##     in front of its owner (in reach of a swing, not touching), stunned
-##     for `stun` s. The yank is one hard shove (Enemy.apply_knockback), so
-##     walls and fences still stop it, and another squad's enemy is moved by
-##     its own game.
+##   - The first enemy it catches takes `damage` and is yanked back to
+##     LAND_GAP px short of its owner's hurtbox (in reach of a swing, not
+##     touching), stunned for `stun` s. The yank is one hard shove
+##     (Enemy.apply_knockback, sized by knockback_for so it lands where it
+##     should), so walls and fences still stop it, and another squad's enemy
+##     is moved by its own game.
 ##   - A boss, or anything else that can't be moved (a nest), takes the hit
-##     and pulls its owner to it instead (Player.start_dash: through enemies,
-##     unhurt on the way).
-##   - A wall, or a boss's barrier (BossBody.blocks_shots: the Lighthouse's
-##     logs, the Vault's wall), stops it, and it comes back empty, as it does
-##     from the end of its reach.
+##     and pulls its owner to it instead (Player.start_dash: unhurt on the
+##     way, stopped by whatever's in it).
+##   - A block (a wall, PhysicsLayers.WALLS) catches it too: the hook bites
+##     in and pulls its owner up to it, the same way.
+##   - A boss's barrier (BossBody.blocks_shots: the Lighthouse's logs, the
+##     Vault's wall) stops it, and it comes back empty, as it does from the
+##     end of its reach.
 ## Engineering raises the range and the stun (scripts/equipment.gd).
 ##
 ## The node rides on the hook's head; the chain is drawn back to its owner's
@@ -37,10 +40,17 @@ const PULL_SPEED := 520.0
 const CATCH_REACH := 5.0
 ## Where the chain leaves the owner, from their centre.
 const HAND := 8.0
-## Roughly the owner's half size, and the gap a caught enemy lands at
-## (edge to edge).
-const OWNER_HALF := 8.0
+## The owner's half size, if they have no shapes to measure (player.tscn's):
+## their hurtbox (what an enemy hurts them by touching) and their body (what
+## stops them against a wall).
+const OWNER_HURT_HALF := Vector2(15.0, 14.5)
+const OWNER_BODY_HALF := Vector2(13.0, 12.5)
+## The gap a caught enemy lands at, from its edge to its owner's hurtbox, so
+## it doesn't hurt them the moment it lands (and is still in reach of the
+## shortest melee weapon).
 const LAND_GAP := 10.0
+## The gap its owner is pulled up to, short of a block or a boss.
+const PULL_GAP := 1.0
 ## Seconds the chain stays taut on a caught enemy as it flies in.
 const YANK_TIME := 0.3
 ## Gone after this long whatever happens (a pull that never ends...).
@@ -134,8 +144,12 @@ func _fly_out(delta: float) -> void:
 		return
 	global_position = b
 	_travelled += step
-	if hit != null or blocked != Vector2.INF or _travelled >= reach - 0.01:
-		phase = Phase.BACK  # (hit != null: a barrier)
+	if hit != null:
+		phase = Phase.BACK  # A barrier.
+	elif blocked != Vector2.INF:
+		_bite_block()
+	elif _travelled >= reach - 0.01:
+		phase = Phase.BACK
 
 
 ## The nearest enemy the hook's stretch a -> b touches (a Node2D), `true` if
@@ -185,26 +199,68 @@ func _catch(target: Node2D) -> void:
 		_pull_owner()
 		return
 	var to_owner: Vector2 = owner_player.global_position - target.global_position
-	var land := OWNER_HALF + half_extent(target) + LAND_GAP
 	var dist := to_owner.length()
+	var along := to_owner / dist if dist > 0.0 else -_dir
+	var land := reach_along(owner_player.get_node_or_null("Hurtbox/CollisionShape2D"), along, OWNER_HURT_HALF) \
+		+ _enemy_reach(target, along) + LAND_GAP
 	if dist > land:
 		# A shove carries an enemy knockback / mass pixels: this lands it.
 		var mass: Variant = target.get("mass")
-		target.apply_knockback(to_owner / dist * (dist - land) * (float(mass) if mass != null else 1.0))
+		target.apply_knockback(along * knockback_for(dist - land) * (float(mass) if mass != null else 1.0))
 	if target.has_method("apply_slow"):
 		target.apply_slow(0.02, YANK_TIME + float(stats.get("stun", 0.8)))
 	phase = Phase.YANK
 
 
+## A block caught it: it bites in and pulls its owner up to it.
+func _bite_block() -> void:
+	Global.play_sfx(CATCH_SOUND, CATCH_VOLUME)
+	_pull_owner()
+
+
 ## Its owner is pulled along the chain to just short of the hook.
 func _pull_owner() -> void:
 	var to_hook: Vector2 = global_position - owner_player.global_position
-	var go := to_hook.length() - (OWNER_HALF + 6.0)
+	var dir := to_hook.normalized()
+	var go := to_hook.length() - PULL_GAP \
+		- reach_along(owner_player.get_node_or_null("CollisionShape2D"), dir, OWNER_BODY_HALF)
 	if go <= 2.0:
 		phase = Phase.BACK
 		return
-	owner_player.start_dash(to_hook.normalized() * PULL_SPEED, go / PULL_SPEED)
+	owner_player.start_dash(dir * PULL_SPEED, go / PULL_SPEED)
 	phase = Phase.PULL
+
+
+## The knockback (before mass) that carries an enemy `distance` px. A shove
+## of N starts at N x KNOCKBACK_DECAY px/s and shrinks every physics step,
+## which carries it a little over N (~10% at 60 steps a second).
+func knockback_for(distance: float) -> float:
+	var k := Enemy.KNOCKBACK_DECAY * get_physics_process_delta_time()
+	if k <= 0.0:
+		return distance
+	return distance * (1.0 - exp(-k)) / k
+
+
+## How far `shape_node`'s rectangle reaches from its centre along `dir` (a
+## unit vector): `fallback` half size if it has none.
+static func reach_along(shape_node: Node, dir: Vector2, fallback: Vector2) -> float:
+	var half := fallback
+	if shape_node is CollisionShape2D and (shape_node as CollisionShape2D).shape is RectangleShape2D:
+		var s := shape_node as CollisionShape2D
+		half = (s.shape as RectangleShape2D).size / 2.0 * s.global_scale.abs()
+	return absf(dir.x) * half.x + absf(dir.y) * half.y
+
+
+## How far `enemy` reaches from its centre along `dir`: its collision
+## rectangle (scaled for elites), else a circle's radius, else Deployable's
+## guess.
+static func _enemy_reach(enemy: Node2D, dir: Vector2) -> float:
+	var shape_node := enemy.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if shape_node and shape_node.shape is RectangleShape2D:
+		return reach_along(shape_node, dir, Vector2.ZERO)
+	if shape_node and shape_node.shape is CircleShape2D:
+		return (shape_node.shape as CircleShape2D).radius * maxf(absf(enemy.scale.x), absf(enemy.scale.y))
+	return half_extent(enemy)
 
 
 func _caught_still_there() -> bool:

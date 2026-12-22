@@ -22,6 +22,8 @@ const ICONS := {
 	"RIGHT": "res://assets/ui/controls/DPad_Right.svg",
 	"UP": "res://assets/ui/controls/DPad_Up.svg",
 	"DOWN": "res://assets/ui/controls/DPad_Down.svg",
+	"MENU": "res://assets/ui/controls/Menu.svg",
+	"VIEW": "res://assets/ui/controls/View.svg",
 }
 ## Icon size relative to the font size.
 const ICON_SCALE := 1.3

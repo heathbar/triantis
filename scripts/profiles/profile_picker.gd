@@ -16,6 +16,7 @@ extends VBoxContainer
 signal finished(changed: bool)
 
 const NameKeyboard := preload("res://scripts/ui/name_keyboard.gd")
+const StoneInsetStyle := preload("res://scripts/ui/stone_inset_style.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const ProfileService := preload("res://scripts/profiles/profile_service.gd")
 const XboxProfiles := preload("res://scripts/profiles/xbox_profiles.gd")
@@ -23,8 +24,9 @@ const XboxProfiles := preload("res://scripts/profiles/xbox_profiles.gd")
 ## Rows shown at once; the list scrolls past that.
 const MAX_ROWS := 6
 const ROW_SIZE := Vector2(500, 66)
-const ROW_COLOR := Color(0.13, 0.14, 0.14, 0.92)
-const ROW_BORDER := Color(0.06, 0.06, 0.06)
+## Rows are shallow cuts in the stone, as on the challenges page
+## (StoneInsetStyle): the cut's floor darkened by ROW_FILL.
+const ROW_FILL := Color(0, 0, 0, 0.3)
 const MUTED := Color(1, 1, 1, 0.6)
 const NOTE_COLOR := Color(1, 0.45, 0.4)
 
@@ -58,10 +60,8 @@ func _init() -> void:
 	_title = _label(40, Color.WHITE)
 	_more_up = _label(28, MUTED)
 	for i in MAX_ROWS:
-		var style := StyleBoxFlat.new()
-		style.bg_color = ROW_COLOR
-		style.set_border_width_all(4)
-		style.set_corner_radius_all(10)
+		var style := StoneInsetStyle.make(0, 0) as StoneInsetStyle
+		style.fill = ROW_FILL
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = ROW_SIZE
 		panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -247,8 +247,8 @@ func _refresh() -> void:
 			continue
 		var selected := index == _cursor
 		row["label"].text = _choices[index]["text"]
-		row["style"].bg_color = ROW_COLOR.lerp(accent.darkened(0.35), 0.75) if selected else ROW_COLOR
-		row["style"].border_color = Color.WHITE if selected else ROW_BORDER
+		row["style"].fill = Color(accent.darkened(0.35), 0.6) if selected else ROW_FILL
+		row["style"].rim_color = Color.WHITE if selected else Color(1, 1, 1, 0)
 		row["panel"].modulate.a = 0.5 if _busy and not selected else 1.0
 	_more_up.visible = not typing and _first > 0
 	_more_up.text = "more"

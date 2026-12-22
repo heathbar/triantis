@@ -104,7 +104,7 @@ Same at every tier: 5 pellets per shot over 35°; bullet speed 480 px/s.
 
 ### Flamethrower
 
-The Tank's (replaced the Hand Cannon 2026-12-18). Same at every tier: flame speed 220 px/s, a 14° cone (it doesn't tighten with tier), 4 s of firing before it overheats (1.5 s lockout), no knockback. Each puff grows as it flies, goes through every enemy it touches, and sets them burning: 30% of its damage per second for 2.5 s per stack, up to 10 stacks (the same burn as the Gunner's Incendiary; bosses don't burn). The DPS columns count only the puff itself on one enemy. The Tank's −15 Range takes the Scrap reach from 150 to about 118 px.
+The Tank's. Same at every tier: flame speed 220 px/s, a 14° cone (it doesn't tighten with tier), 4 s of firing before it overheats (1.5 s lockout), no knockback. Each puff grows as it flies, goes through every enemy it touches, and sets them burning: 30% of its damage per second for 2.5 s per stack, up to 10 stacks (the same burn as the Gunner's Incendiary; bosses don't burn). The DPS columns count only the puff itself on one enemy. The Tank's −15 Range takes the Scrap reach from 150 to about 118 px.
 
 The Tank's Afterburner Class Mod (2026-12-19, replaced Juggernaut) works on it: I fires 50% longer before overheating, II also cuts the lockout by 40%, III also vents a ring of fire when it overheats (everything within 48 px takes 8× the gun's damage and 5 stacks of its burn).
 

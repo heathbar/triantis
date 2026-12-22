@@ -82,7 +82,7 @@ Each shop offers 4 items per player. Equipment turns up 0.35× as often as an or
 | **Caltrop Trail** | Equipment | 30 |  |  |  |  |  |  |  |  |  |  | Scatters spikes behind you as you run. They hurt and slow whatever follows. Cooldown 12 s, lasts 10 s. |
 | **Dash Pack** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | A burst of speed the way you're going. Nothing can hurt you mid-dash, and enemies you pass are knocked aside. Cooldown 7.2 s. |
 | **Invisibility Cloak** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | Turns you see-through. Enemies can't hurt you by touch, but shots, sprays and blasts still can. Cooldown 24 s, lasts 6 s. |
-| **Chain Hook** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | Throws a hook where you aim. It drags the first enemy it catches to your feet and stuns it. A boss pulls you to it instead. Cooldown 8 s. |
+| **Chain Hook** | Equipment | 35 |  |  |  |  |  |  |  |  |  |  | Throws a hook where you aim. It drags the first enemy it catches in front of you and stuns it. A block or a boss pulls you to it instead. Cooldown 8 s. |
 
 Equipment cooldowns and durations are at 0 Engineering: Engineering shortens the cooldown (24 s default → 4 s at +100, 48 s at −100), lengthens the duration and boosts the stats each piece scales. Some equipment stats also grow with the wave.
 

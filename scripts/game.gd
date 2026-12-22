@@ -283,6 +283,7 @@ func _boss_intro(index: int) -> void:
 func _start_wave(index: int) -> void:
 	state = State.WAVE
 	_squad_fail_reason = ""
+	set_players_safe(false)  # Safe since the last boss died.
 	get_tree().paused = false
 	pause_menu.enabled = true
 	_wave_start_stats.clear()
@@ -454,7 +455,11 @@ func _apply_theme(index: int) -> void:
 		var standard_index := wave_set.price_waves[index] if index < wave_set.price_waves.size() else index
 		theme = ActTheme.act_theme(floori(standard_index / float(WAVES_PER_THEME)))
 	ActTheme.set_theme(theme)
-	Global.play_theme_music(ActTheme.current, wave_set.waves[index].is_boss_wave())
+	# A new theme's track (the shop after a boss) cross-fades in from the
+	# last; a boss's track still cuts in.
+	var boss := wave_set.waves[index].is_boss_wave()
+	Global.play_theme_music(ActTheme.current, boss,
+		Global.ACT_MUSIC_FADE if index > 0 and not boss else 0.0)
 	grass.texture = ActTheme.environment("background", GROUND_TEXTURE)
 
 

@@ -1,7 +1,7 @@
 extends HBoxContainer
 ## The tutorial's picture of the shop (scripts/ui/tutorial_menu.gd): one
 ## player's shop column in the real one's chalkboard look (shop.gd and
-## chalk_style.gd: slate board, chalk-boxed rows, chalked-in price tags,
+## chalk_style.gd: slate board, chalk-boxed rows, menu-board prices,
 ## Pixel Operator Bold), with a
 ## cursor that acts out a few presses on a loop, and a caption beside it
 ## saying which button does what.
@@ -15,6 +15,7 @@ const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const ResourceIcon := preload("res://scripts/ui/resource_icon.gd")
 const AttributeBar := preload("res://scripts/ui/attribute_bar.gd")
 const ChalkStyle := preload("res://scripts/ui/chalk_style.gd")
+const ChalkLeader := preload("res://scripts/ui/chalk_leader.gd")
 const Melee := preload("res://scripts/melee.gd")
 const Items := preload("res://scripts/items.gd")
 const Guns := preload("res://scripts/guns.gd")
@@ -179,12 +180,14 @@ func _refresh() -> void:
 	_shop_page.visible = not _stats_tab
 	_stats_page.visible = _stats_tab
 	_board.rim_color = PLAYER_COLOR if _ready_up else Shop.BORDER_IDLE.lerp(PLAYER_COLOR, 0.4)
+	_board.accent = Shop.chalk_tint(PLAYER_COLOR)
 	for i in _tabs.size():
 		var on := (i == 1) == _stats_tab
 		var tab_style: StyleBox = _tabs[i].get_theme_stylebox("panel")
 		tab_style.lit = on
-		tab_style.tint = PLAYER_COLOR if on else Color.WHITE
-		_tabs[i].modulate = Color.WHITE if on else Color(0.6, 0.6, 0.6)
+		tab_style.tint = Shop.chalk_tint(PLAYER_COLOR)
+		_tabs[i].get_child(0).add_theme_color_override("font_color",
+			Shop.TITLE_COLOR if on else Shop.TAB_IDLE_COLOR)
 	# The gun's kit, worded like shop.gd's _show_tune_row.
 	var kit: Array = _rows[3]
 	if _gun_level >= Guns.MAX_LEVEL and _gun_tier + 1 < Rarity.TIERS.size():
@@ -207,9 +210,9 @@ func _refresh() -> void:
 		if i < 3:
 			_rows[i][2].text = "BANKED" if banked else ""
 		if selected:
-			style.rim_color = PLAYER_COLOR
+			style.rim_color = Shop.chalk_tint(PLAYER_COLOR)
 		else:
-			style.rim_color = Shop.BANK_COLOR.darkened(0.3) if banked else Color(1, 1, 1, 0)
+			style.rim_color = Shop.BANKED_RIM if banked else Color(1, 1, 1, 0)
 	var reroll := Items.reroll_cost(_rerolls, 1)
 	_reroll_cost.text = str(reroll)
 	_reroll_cost.add_theme_color_override("font_color",
@@ -231,6 +234,7 @@ func _refresh() -> void:
 func _build_column() -> Control:
 	var panel := PanelContainer.new()
 	_board = ChalkStyle.make(ChalkStyle.Piece.PANEL, 56, 52)
+	_board.content_margin_bottom = 64  # clear of the eraser on the tray
 	panel.add_theme_stylebox_override("panel", _board)
 	panel.custom_minimum_size.x = COLUMN_WIDTH
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -263,8 +267,8 @@ func _build_column() -> Control:
 	tabs.add_child(ButtonPrompts.label("{LB}", Shop.MUTED, 34))
 	for tab_name in ["SHOP", "STATS"]:
 		var tab_panel := PanelContainer.new()
-		tab_panel.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.TAB, 28, 4))
-		tab_panel.add_child(_label(tab_name, Color.WHITE, 40, 6))
+		tab_panel.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.TAB, 14, 0))
+		tab_panel.add_child(_label(tab_name, Shop.TAB_IDLE_COLOR, Shop.TAB_FONT_SIZE, Shop.ROW_OUTLINE))
 		tabs.add_child(tab_panel)
 		_tabs.append(tab_panel)
 	tabs.add_child(ButtonPrompts.label("{RB}", Shop.MUTED, 34))
@@ -313,16 +317,17 @@ func _build_column() -> Control:
 	var ready := _row(box)
 	ready[1].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ready[2].hide()
-	ready[3].hide()
+	ready[3].get_parent().hide()
 	_rows.append(ready)
 	return panel
 
 
-## A chalk row like shop.gd's _build_row: name, tag (BANKED, LV), the price
-## on a chalked-in tag. Returns [panel, name_label, tag_label, cost_label].
+## A chalk row like shop.gd's _build_row: name, dot leaders, tag (BANKED,
+## LV), resource icon and price. Returns [panel, name_label, tag_label,
+## cost_label].
 func _row(parent: Node) -> Array:
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ROW, 20, 8))
+	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ITEM, 20, 8))
 	parent.add_child(row)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 16)
@@ -331,17 +336,20 @@ func _row(parent: Node) -> Array:
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
+	name_label.add_child(ChalkLeader.new(name_label))
 	line.add_child(name_label)
 	var tag_label := _label("", Shop.BANK_COLOR, 28, 4)
 	line.add_child(tag_label)
-	var cost := _label("", Shop.PRICE_COLOR, 44, 0)
-	cost.custom_minimum_size.x = 70
+	var price := HBoxContainer.new()
+	price.add_theme_constant_override("separation", 8)
+	line.add_child(price)
+	price.add_child(ResourceIcon.new(26.0))
+	var cost := _label("", Shop.PRICE_COLOR, Shop.PRICE_FONT_SIZE, Shop.ROW_OUTLINE + 2)
 	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var price_tag := ChalkStyle.make(ChalkStyle.Piece.TAG, 0, 0)
-	price_tag.content_margin_left = 44
-	price_tag.content_margin_right = 14
-	cost.add_theme_stylebox_override("normal", price_tag)
-	line.add_child(cost)
+	# Two digits' room, as the shop's _align_prices: the icons line up.
+	cost.custom_minimum_size.x = ceilf(Shop.FONT.get_string_size("00",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, Shop.PRICE_FONT_SIZE).x)
+	price.add_child(cost)
 	return [row, name_label, tag_label, cost]
 
 

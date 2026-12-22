@@ -39,7 +39,7 @@ const LOOK_NAMES := ["normal", "hover", "pressed", "disabled", "focus", "lit"]
 			tint = value
 			emit_changed()
 ## Mixed into the slab's seed, which picks its weathering (a slightly
-## different stone, brown iron staining and striations across it, a chip, a
+## different stone, now and then a dark speck, striations across it, a chip, a
 ## hairline crack or a stain by an end). Each button has its own seed (new
 ## each game, the same for all its looks: StonePanelStyle.layout_for()), so
 ## this is for telling slabs apart on purpose.
@@ -189,8 +189,8 @@ static func _build(layout_seed: int, w: int, h: int, variant: int, in_grass: boo
 	out["tone"] = Color(1 + v + warm, 1 + v, 1 + v - warm)
 	var face: Array = out["face"]
 	# Iron staining and striations are in the stone, so they run anywhere
-	# across it (under the label too, a little fainter): brown splotches,
-	# rusty specks, a rust bleed, a set of fine lines along the slab, about
+	# across it (under the label too, a little fainter): specks, sets of
+	# fine lines along the slab, about
 	# `per` of each per 100 texels of slab (`low`: in its upper part only).
 	# Cut to the face inside its chamfered corners.
 	var on_face := Rect2i(2, 1, w - 4, h - 2)
@@ -204,10 +204,9 @@ static func _build(layout_seed: int, w: int, h: int, variant: int, in_grass: boo
 			var d := StonePanelStyle._pick(group, ar, fits)
 			if kept and x >= 0.0:
 				StonePanelStyle.put_clipped(face, d, Vector2i(roundi(x), y), on_face, MARKS)
-	across.call("rust", 1.9, 1.0, func(rr: Rect2i, _a: Vector2i) -> bool:
-		return rr.size.x <= 40 and rr.size.y <= h + 6)
-	across.call("rust_specks", 0.57, 1.0, Callable())
-	across.call("rust_bleed", 0.27, 0.5, Callable())
+	# No brown at all (the user's call): a rare dark grey speck, and dark
+	# grey striations.
+	across.call("grey_specks", 0.12, 1.0, Callable())
 	across.call("stria", 1.07, 1.0, func(rr: Rect2i, _a: Vector2i) -> bool: return rr.size.x >= 3 * rr.size.y)
 	# Chips and cracks keep to the ends (CAP texels), clear of the label.
 	var end_at := func(right: bool, inset: float) -> int:

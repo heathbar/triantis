@@ -335,7 +335,8 @@ func _build_act(a: int) -> void:
 	# their art from the act's theme (act 2: ocean).
 	# A strip test is one act, drawn in the art of the act the dock picked.
 	ActTheme.set_act(int(_debug.get("act", 1)) - 1 if _debug.has("strip") else a)
-	Global.play_theme_music(ActTheme.current)
+	# The next act (after its shop): the last act's track cross-fades into it.
+	Global.play_theme_music(ActTheme.current, false, Global.ACT_MUSIC_FADE if a > _start_act else 0.0)
 	if level:
 		remove_child(level)
 		level.queue_free()
@@ -427,6 +428,7 @@ func _start_segment(i: int) -> void:
 	segment = i
 	state = State.RUNNING
 	squad_out = false
+	set_players_safe(false)  # Safe since the last boss died.
 	_local_down = false
 	_watching = -1
 	_plate_state = BraidShopBuilding.Light.WAITING

@@ -1,5 +1,6 @@
 extends Control
-## The Challenges page (the title screen's "Challenges" button): every
+## The Challenges page (the title screen's "Challenges" hint, a page on its
+## menu strip that the camera pans to; it frees this page): every
 ## challenge (scripts/challenges/challenge_list.gd), by section, and which a
 ## signed-in player has earned (Global.challenges). Player 1 drives it, like
 ## the other title menus.
@@ -150,8 +151,11 @@ func _press(intent: String) -> void:
 		"next_tab", "right":
 			_switch(1)
 		"back":
+			# The title screen pans back off this page, then frees it: no
+			# more input meanwhile.
+			set_process(false)
+			set_process_input(false)
 			closed.emit()
-			queue_free()
 
 
 func _scroll(by: int) -> void:

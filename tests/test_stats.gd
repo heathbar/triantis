@@ -74,6 +74,43 @@ func test_healing_bubble_speeds_up_to_half_a_second() -> void:
 	check_near(Equipment.stats(bubble, 0, 12.0)["heal_time"], 0.5, "and never faster")
 
 
+func test_shop_shows_what_an_item_really_adds_past_the_caps() -> void:
+	var player := _AttrHolder.new()
+	player.attrs = {"speed": 95, "fire_rate": 100, "armor": -95, "range": 20, "lives": 1}
+	check_eq(Items.effective_delta(player, "speed", 10), 5, "+95 speed: a +10 adds 5")
+	check_eq(Items.effective_delta(player, "fire_rate", 10), 0, "+100 fire rate: nothing")
+	check_eq(Items.effective_delta(player, "armor", -10), -5, "-95 armor: a -10 takes 5")
+	check_eq(Items.effective_delta(player, "range", 15), 15, "room to spare: all of it")
+	check_eq(Items.effective_delta(player, "lives", 1), 1, "hearts have no +100 cap")
+	player.free()
+
+
+class _AttrHolder:
+	extends Node
+	var attrs := {}
+
+	func get_attribute(id: String) -> int:
+		return attrs.get(id, 0)
+
+
 func test_gift_share() -> void:
 	check_eq(Items.gift_share(20), 16, "a Gift that cost 20 gives 16 each")
 	check_eq(Items.gift_share(55), 44, "80% of whatever it cost")
+
+
+func test_armor_in_the_red_risks_an_extra_half_heart() -> void:
+	check_eq(CharacterClasses.extra_damage_chance(0), 0.0, "none at 0 armor")
+	check_eq(CharacterClasses.extra_damage_chance(40), 0.0, "none with armor")
+	check(is_equal_approx(CharacterClasses.extra_damage_chance(-5), 0.05), "5% at -5")
+	check(is_equal_approx(CharacterClasses.extra_damage_chance(-100), 0.8), "80% at -100")
+	check(is_equal_approx(CharacterClasses.extra_damage_chance(-150), 0.8), "capped at -100")
+	check(is_equal_approx(CharacterClasses.extra_damage_chance(-1), 0.01), "1% a point to -5")
+	var mid := CharacterClasses.extra_damage_chance(-50)
+	check(mid > 0.05 and mid < 0.8, "in between at -50 (got %s)" % mid)
+	var player: Player = load("res://scenenodethings/player.tscn").instantiate()
+	add_child(player)
+	player.block_chance = 0.0
+	player.extra_damage_chance = 1.0
+	player.hurt_by(2)
+	check_eq(player.health, player.max_health - 3, "a sure extra half heart on top of the hit")
+	player.free()

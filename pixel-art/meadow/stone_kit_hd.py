@@ -20,8 +20,8 @@ each sits in the meadow like a real slab:
             mottled but low in contrast, so text reads on them
   on field  per-panel character, which may run under text (the style draws
             it fainter there): big soft clouds of lighter, darker, damp and
-            rusty stone, quartz veins, hairline fractures, dark enclaves,
-            weathering pits, streaks run down from the top, damp at the foot
+            iron-stained (very dark brown) stone, quartz veins, hairline
+            fractures, dark enclaves, weathering pits, streaks run down from the top, damp at the foot
   on stone  moss cushions and moss in the groove, lichen (orange, yellow,
             grey, white), cracks running in from the edge, spalls, damp and
             algae stains, fallen leaves, petals, a twig, a ladybird, a snail
@@ -77,7 +77,7 @@ BAND = (lin(S[1]) * 0.8 + lin(E[2]) * 0.2) * 0.5
 FIELD_COL = (lin(S[1]) * 0.55 + lin(E[0]) * 0.25 + lin(SG[0]) * 0.2) * 0.78 * 0.28
 DAMP = lin(SG[0]) * 0.25
 WARM = lin(E[1]) * 0.3
-IRON = lin("#7a4a26") * 0.24   # the field's rusty zones
+IRON = lin("#3a2414") * 0.24   # the field's iron zones: very dark brown
 
 
 def norm(n):
@@ -426,10 +426,11 @@ def field_tile(kind="grey"):
     albedo = albedo * (1 + 0.22 * huge + 0.09 * big + 0.03 * mid + 0.02 * fine)[..., None]
     # Damp-green and warm casts in big patches.
     albedo = albedo + (DAMP * 0.9 - FIELD_COL)[None, None] * np.clip(cast - 0.3, 0, None)[..., None] * 0.14
-    albedo = albedo + (WARM * 0.55 - FIELD_COL)[None, None] * np.clip(cast2 - 0.5, 0, None)[..., None] * 0.12
-    # Iron-stained zones: broad brown weathering, its edge broken by the grains.
-    iron = np.clip(cast2 - 0.35 + 0.35 * mid + 0.25 * (pick - 0.5), 0, None)
-    albedo = albedo + (IRON - FIELD_COL)[None, None] * np.clip(iron * 0.22, 0, 0.35)[..., None]
+    albedo = albedo + (WARM * 0.55 - FIELD_COL)[None, None] * np.clip(cast2 - 0.5, 0, None)[..., None] * 0.05
+    # Iron-stained zones: broad very dark brown weathering, here and there,
+    # its edge broken by the grains.
+    iron = np.clip(cast2 - 0.55 + 0.35 * mid + 0.25 * (pick - 0.5), 0, None)
+    albedo = albedo + (IRON - FIELD_COL)[None, None] * np.clip(iron * 0.22, 0, 0.25)[..., None]
 
     # Each grain stands a little proud or sunk of its neighbours, so the
     # light catches some edges (the sparkle of a granite); the slab's big
@@ -825,14 +826,17 @@ def damp_strip(w, h, colour, alpha, seed):
     return img, (w // 2, h - 1)
 
 
-# Iron staining: weathered biotite and pyrite rust out of a granite in
-# brown and ochre (the slab buttons wear these too). Ramps dark to light.
-RUST = ["#5a3018", "#74401e", "#8c5226", "#a4682e", "#b8803c"]
+# Iron staining: weathered biotite and pyrite rust out of a granite, on the
+# dark panels only, in very dark browns (the user's call). Ramps dark to
+# light.
+RUST = ["#1a0f08", "#22140b", "#2a190e", "#321e12", "#3a2416"]
 RUSTS = {
     "rust": RUST,
-    "umber": ["#3e2414", "#52301a", "#664024", "#7a5030", "#8c623c"],
-    "ochre": ["#5e3e1a", "#785020", "#906428", "#a47a36", "#b48c48"],
+    "umber": ["#160e08", "#1e130c", "#261810", "#2e1d14", "#362318"],
+    "ochre": ["#1c1308", "#24190c", "#2c1f10", "#342514", "#3c2b18"],
 }
+# The slab buttons' specks: dark grey, no brown (the user's call).
+GREY_SPECK = ["#262626", "#303030", "#3a3a3a", "#444444", "#4e4e4e"]
 
 
 def rust_patch(w, h, seed, alpha, hue="rust", tide=False):
@@ -874,9 +878,10 @@ def rust_patch(w, h, seed, alpha, hue="rust", tide=False):
     return grade_image(img)
 
 
-def rust_specks(w, h, count, seed):
-    """Rusty grains: a scatter of iron-stained specks, each a dark brown core
-    with an ochre halo, a few bleeding a short run downward."""
+def rust_specks(w, h, count, seed, ramp=RUST):
+    """Rusty grains: a scatter of iron-stained specks, each a dark core with a
+    lighter halo (`ramp`, dark to light), a few bleeding a short run
+    downward."""
     rng = np.random.default_rng(seed)
     img = np.zeros((h, w, 4), np.uint8)
     for _ in range(count):
@@ -887,45 +892,21 @@ def rust_specks(w, h, count, seed):
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 qx, qy = px + dx, py + dy
                 if 0 <= qx < w and 0 <= qy < h and img[qy, qx, 3] < 70:
-                    img[qy, qx] = hex_rgb(RUST[3]) + (70,)
+                    img[qy, qx] = hex_rgb(ramp[3]) + (70,)
         if rng.random() < 0.3:
             for k in range(1, rng.integers(3, 7)):
                 if cy + k < h:
-                    img[cy + k, cx] = hex_rgb(RUST[2]) + (int(130 * (1 - k / 7)),)
+                    img[cy + k, cx] = hex_rgb(ramp[2]) + (int(130 * (1 - k / 7)),)
         for (px, py) in cells:
-            img[py, px] = hex_rgb(RUST[0]) + (190,)
+            img[py, px] = hex_rgb(ramp[0]) + (190,)
     return grade_image(img)
-
-
-def rust_bleed(w, length, seed):
-    """Rust bled from an iron spot: a dark brown spot with an ochre run
-    streaming down the stone from it, fading. Anchored at the spot."""
-    rng = np.random.default_rng(seed)
-    h = length + 2
-    img = np.zeros((h, w + 2, 4), np.uint8)
-    c = (w + 1) // 2
-    cols = [c + k for k in range(-(w // 2), w - w // 2)]
-    wob = 0
-    for yy in range(1, h):
-        if yy > 3 and rng.random() < 0.12:
-            wob = int(np.clip(wob + rng.choice([-1, 1]), -1, 1))
-        fade = (1 - (yy - 1) / length) ** 0.8
-        for k, xx in enumerate(cols):
-            edge = 0.55 if len(cols) > 1 and k in (0, len(cols) - 1) else 1.0
-            if rng.random() < 0.9:
-                img[yy, int(np.clip(xx + wob, 0, w + 1))] = hex_rgb(RUST[2 if edge < 1 else 1]) \
-                    + (int(150 * fade * edge),)
-    for xx in cols:
-        img[0, xx] = hex_rgb(RUST[0]) + (200,)
-        img[1, xx] = hex_rgb(RUST[0]) + (170,)
-    return grade_image(img), (c, 0)
 
 
 def striae(length, angle, count, spacing, tones, seed):
     """Striations: `count` fine near-parallel lines `spacing` apart, drawn
     out along a gently wandering run, each fading in and out and broken here
     and there, so they drift a little closer and apart. `tones`: [(colour,
-    alpha)] the lines pick from (dark biotite, brown iron, pale quartz). A
+    alpha)] the lines pick from (dark biotite, grey, pale quartz). A
     count of lines one texel apart in one tone makes a soft streaky band.
     Centre anchor."""
     rng = np.random.default_rng(seed)
@@ -1213,12 +1194,12 @@ def main():
     for i, (rx, ry) in enumerate([(1.5, 1), (2, 1.5), (3, 2), (2.5, 2.5)]):
         add("spall", "spall%d" % i, spall(rx, ry, 750 + i))
     for i, (w, h, col, a) in enumerate([(26, 18, INK, 0.32), (38, 24, INK, 0.28), (30, 30, SG[0], 0.42),
-                                         (44, 26, SG[0], 0.34), (22, 16, E[0], 0.34), (34, 20, TOP, 0.09),
+                                         (44, 26, SG[0], 0.34), (22, 16, INK, 0.3), (34, 20, TOP, 0.09),
                                          (20, 28, INK, 0.3), (48, 32, SG[0], 0.3), (40, 22, TOP, 0.07)]):
         add("stain", "stain%d" % i, stain(w, h, 760 + i, col, a))
     # Field character (scripts/ui/stone_panel_style.gd _field).
     for i, (w, h, col, a) in enumerate([(64, 40, INK, 0.26), (84, 50, INK, 0.2), (60, 56, SG[0], 0.28),
-                                         (76, 44, TOP, 0.08), (56, 38, "#5a3a24", 0.24), (96, 52, SG[0], 0.2),
+                                         (76, 44, TOP, 0.08), (56, 38, "#24160c", 0.24), (96, 52, SG[0], 0.2),
                                          (70, 46, TOP, 0.07), (110, 60, INK, 0.18)]):
         add("cloud", "cloud%d" % i, stain(w, h, 1000 + i, col, a))
     for i, (length, ang, width) in enumerate([(70, 0.25, 1.6), (90, -0.15, 2.2), (60, 0.9, 1.3), (80, -0.6, 1.8),
@@ -1236,7 +1217,7 @@ def main():
     for i, (w, h, n) in enumerate([(10, 8, 5), (16, 10, 9), (22, 14, 14), (12, 12, 7)]):
         add("pits", "pits%d" % i, pit_cluster(w, h, n, 1080 + i))
     for i, (w, length, col, a) in enumerate([(3, 18, INK, 0.3), (5, 28, INK, 0.26), (4, 40, INK, 0.22),
-                                              (3, 24, SG[0], 0.34), (6, 34, SG[0], 0.28), (3, 22, "#5a3a24", 0.3),
+                                              (3, 24, SG[0], 0.34), (6, 34, SG[0], 0.28), (3, 22, "#24160c", 0.3),
                                               (2, 14, INK, 0.32)]):
         img, anchor = streak(w, length, col, a, 1100 + i)
         add("streak", "streak%d" % i, img, anchor)
@@ -1244,7 +1225,8 @@ def main():
                                          (80, 12, INK, 0.3)]):
         img, anchor = damp_strip(w, h, col, a, 1120 + i)
         add("damp", "damp%d" % i, img, anchor)
-    # Brown: iron staining, on the field and the slab buttons.
+    # Iron staining (very dark brown), on the dark panels' field; grey specks
+    # for the slab buttons.
     for i, (w, h, a, hue, tide) in enumerate([
             (12, 9, 0.65, "rust", False), (16, 11, 0.68, "umber", False), (20, 13, 0.6, "rust", True),
             (26, 15, 0.6, "ochre", False), (32, 18, 0.6, "umber", True), (22, 20, 0.6, "rust", False),
@@ -1253,19 +1235,20 @@ def main():
         add("rust", "rust%d" % i, rust_patch(w, h, 1140 + i, a, hue, tide))
     for i, (w, h, n) in enumerate([(8, 6, 4), (12, 8, 7), (16, 10, 10), (22, 12, 14), (10, 10, 6)]):
         add("rust_specks", "rust_specks%d" % i, rust_specks(w, h, n, 1160 + i))
-    for i, (w, length) in enumerate([(1, 6), (2, 9), (1, 12), (2, 15), (3, 11)]):
-        img, anchor = rust_bleed(w, length, 1170 + i)
-        add("rust_bleed", "rust_bleed%d" % i, img, anchor)
-    # Striations: sets of fine lines (dark, brown, pale) and soft streaky bands.
-    dark, brown, ochre, pale = (INK, 0.42), ("#6e4424", 0.52), (RUST[3], 0.4), (S[3], 0.2)
+    for i, (w, h, n) in enumerate([(8, 6, 4), (12, 8, 7), (16, 10, 10), (22, 12, 14), (10, 10, 6)]):
+        add("grey_specks", "grey_specks%d" % i, rust_specks(w, h, n, 1160 + i, GREY_SPECK))
+    # Striations: sets of fine lines (dark, dark grey, pale) and soft streaky
+    # bands; no brown (the user's call: dark grey on the buttons, and on the
+    # dark panels about as dark as the stone).
+    dark, grey, grey2, pale = (INK, 0.42), ("#2e2e2e", 0.52), ("#3a3a3a", 0.4), (S[3], 0.17)
     for i, (length, ang, count, spacing, tones) in enumerate([
-            (60, 0.12, 4, 2.0, [dark, brown]), (90, -0.08, 5, 2.5, [dark, dark, pale]),
-            (120, 0.2, 6, 3.0, [brown, dark, ochre]), (70, -0.25, 3, 1.6, [brown, brown, dark]),
-            (140, 0.04, 7, 2.2, [dark, brown, pale]), (50, 0.3, 4, 1.8, [dark, ochre]),
-            (100, -0.15, 5, 3.5, [pale, dark]), (80, 0.9, 4, 2.0, [dark, brown]),
-            (65, -1.2, 3, 2.4, [brown, dark]), (110, 0.6, 6, 2.6, [dark, dark, brown]),
-            (120, 0.1, 5, 1.0, [("#6e4424", 0.28)]), (90, -0.2, 4, 1.0, [(INK, 0.28)]),
-            (150, 0.16, 6, 1.0, [("#7a4c28", 0.24)]), (70, 0.4, 3, 1.0, [(RUST[2], 0.3)])]):
+            (60, 0.12, 4, 2.0, [dark, grey]), (90, -0.08, 5, 2.5, [dark, dark, pale]),
+            (120, 0.2, 6, 3.0, [grey, dark, grey2]), (70, -0.25, 3, 1.6, [grey, grey, dark]),
+            (140, 0.04, 7, 2.2, [dark, grey, pale]), (50, 0.3, 4, 1.8, [dark, grey2]),
+            (100, -0.15, 5, 3.5, [pale, dark]), (80, 0.9, 4, 2.0, [dark, grey]),
+            (65, -1.2, 3, 2.4, [grey, dark]), (110, 0.6, 6, 2.6, [dark, dark, grey]),
+            (120, 0.1, 5, 1.0, [("#2e2e2e", 0.28)]), (90, -0.2, 4, 1.0, [(INK, 0.28)]),
+            (150, 0.16, 6, 1.0, [("#343434", 0.24)]), (70, 0.4, 3, 1.0, [("#3a3a3a", 0.3)])]):
         img, anchor = striae(length, ang, count, spacing, tones, 1180 + i)
         add("stria", "stria%d" % i, img, anchor)
 
