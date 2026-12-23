@@ -51,6 +51,7 @@ extends RefCounted
 ##   pierce    - true: shots go through every enemy, hitting each once
 ##   burst     - pixels: a shot bursts where it stops (its range, or a wall),
 ##               hitting everything that close for burst_mult x its damage
+##               (arcane orbs also burst on each boss they touch, mod_shot.gd)
 ##   burst_mult - (with burst) default 0.5
 ##   burn      - {"dps", "secs", "stacks"}: hits set enemies on fire (the
 ##               Gunner's Incendiary fire, class_mod_fx.gd poison "burn"):

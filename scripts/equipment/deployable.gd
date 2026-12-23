@@ -212,11 +212,13 @@ func enemies_within(center: Vector2, radius: float) -> Array[Node2D]:
 ## them outwards by `knockback` pixels, and shows the explosion.
 func explode(center: Vector2, radius: float, damage: int, knockback := 0.0) -> void:
 	HitContext.push(StringName(kind), self)
+	DamageStats.push(DamageStats.EQUIPMENT)
 	for enemy in enemies_within(center, radius):
 		var away := center.direction_to(enemy.global_position)
 		if away == Vector2.ZERO:
 			away = Vector2.RIGHT.rotated(randf() * TAU)
 		BossBody.deal(enemy, damage, credit(), away * knockback, center, true)
+	DamageStats.pop()
 	HitContext.pop()
 	Blast.spawn(get_parent() as Node2D, center, radius)
 	if on_blast.is_valid():

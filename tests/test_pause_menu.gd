@@ -1,0 +1,96 @@
+extends "res://tests/test_case.gd"
+## The pause menu's pages: stepping through MENU / STATS / MODS, and the MODS
+## page showing each player's Class Mods as they are when it opens.
+
+const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
+
+
+## Just what the STATS and MODS pages read off a player.
+class StubPlayer extends Node2D:
+	var player_index := 0
+	var color := Color.WHITE
+	var class_id := "mage"
+	var class_mod_picks := {}
+	var gun := {"name": "Arcane Staff", "tier": 0}
+	var melee := {"name": "Staff", "tier": 0}
+	var equipment := {}
+	var health := 6
+	var max_health := 6
+
+	func get_attribute(_id: String) -> int:
+		return 0
+
+	func display_name() -> String:
+		return "P%d" % (player_index + 1)
+
+	func gun_name() -> String:
+		return gun["name"]
+
+	func melee_name() -> String:
+		return melee["name"]
+
+
+func _menu(players: Array[Node]) -> PauseMenu:
+	for p in players:
+		add_child(p)
+	var menu := PauseMenu.new()
+	menu.players = players
+	add_child(menu)
+	return menu
+
+
+## Every label's text under `node`.
+func _texts(node: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for child in node.find_children("*", "Label", true, false):
+		out.append((child as Label).text)
+	return out
+
+
+func _tab(menu: PauseMenu, action: String) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	menu._input(event)
+
+
+func test_bumpers_step_through_all_three_pages() -> void:
+	var menu := _menu([StubPlayer.new()] as Array[Node])
+	menu.open()
+	check_eq(menu._page, PauseMenu.Page.MENU, "opens on MENU")
+	_tab(menu, "menu_next_tab")
+	check_eq(menu._page, PauseMenu.Page.STATS, "RB: STATS")
+	_tab(menu, "menu_next_tab")
+	check_eq(menu._page, PauseMenu.Page.MODS, "RB again: MODS")
+	check(menu._mods_page.visible and not menu._stats_page.visible, "only the MODS page shows")
+	_tab(menu, "menu_next_tab")
+	check_eq(menu._page, PauseMenu.Page.MENU, "RB on the last page goes round to MENU")
+	_tab(menu, "menu_prev_tab")
+	check_eq(menu._page, PauseMenu.Page.MODS, "LB on MENU goes round to MODS")
+	menu.close()
+
+
+func test_mods_page_shows_each_players_mods_when_it_opens() -> void:
+	var mage := StubPlayer.new()
+	mage.class_mod_picks = {"storm": 2}
+	var other := StubPlayer.new()
+	other.player_index = 1
+	var menu := _menu([other, mage] as Array[Node])
+	menu.open(PauseMenu.Page.MODS)
+	var cards := menu._mods_row.get_children()
+	check_eq(cards.size(), 2, "a card per player")
+	var first := _texts(cards[0])
+	var second := _texts(cards[1])
+	check(first.has("P1") and first.has("Storm II"), "P1's card first, with its mod at its stage")
+	check(first.has("GUN: ARCANE STAFF"), "and the weapon it mods")
+	check(second.has("P2") and not second.has("Storm II"), "P2's card has none")
+	menu.close()
+	# A pick after a boss shows the next time the menu opens.
+	other.class_mod_picks = {"frost": 1}
+	mage.class_mod_picks = {"storm": 3}
+	menu.open(PauseMenu.Page.MODS)
+	cards = menu._mods_row.get_children()
+	check_eq(cards.size(), 2, "the old cards are gone")
+	check(_texts(cards[0]).has("Storm III"), "P1's mod at its new stage")
+	check(_texts(cards[1]).has("Frost"), "P2's new mod")
+	menu.close()

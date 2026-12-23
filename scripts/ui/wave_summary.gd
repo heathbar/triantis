@@ -2,9 +2,10 @@ extends CanvasLayer
 ## End-of-wave summary: what each player did during the wave (show_summary).
 ## Also the end-of-run screen, victory or game over (show_final), flipped with
 ## Left / Right or LB / RB between a scoreboard page (one row per player, their
-## unspent resources counting down into their score) and a player stats page.
-## In a squads game every squad gets both pages, ours first. Runs while the
-## game is paused.
+## unspent resources counting down into their score), a player stats page and
+## a damage page (what each player's damage came from: DamageStats).
+## In a squads game every squad gets all three pages, ours first. Runs while
+## the game is paused.
 ##
 ## Emits `continued` when any player presses A / Enter / Space / Start or
 ## B / Escape (only B / Escape if `back_only`), after a short delay so nobody
@@ -17,7 +18,11 @@ extends CanvasLayer
 ## can't skip the screen); click a tab to flip end-of-run pages.
 ##
 ## End of the run with `high_scores` given: continuing opens the high score
-## screen (high_score_screen.gd) first, and `continued` waits for that.
+## screen (high_score_screen.gd) first, and `continued` waits for that. Its B
+## comes back here (so its A goes on: a {B} in the run's prompt shows as {A}).
+##
+## show_replay: character select's {VIEW} shows the last run's end-of-run
+## screen again (Global.last_run), counted out already, until B / View.
 
 signal continued
 
@@ -30,6 +35,11 @@ const HighScoreScreen := preload("res://scripts/ui/high_score_screen.gd")
 
 ## Seconds before input is accepted.
 const INPUT_DELAY := 1.0
+## Shorter, when the screen opens on purpose: show_replay, or back from the
+## high scores.
+const REPLAY_INPUT_DELAY := 0.3
+## Room between the prompt and the replay's "{B} back".
+const PROMPT_GAP := 96
 ## Resource cash-in animation (end of the run): pause before it starts, and
 ## seconds per resource counted, capped at CASH_IN_MAX_TIME.
 const CASH_IN_PAUSE := 0.6
@@ -57,16 +67,42 @@ const FINAL_PAGE_HEIGHT := 1000
 const TAB_BG := Color(0.12, 0.15, 0.12)
 const TAB_MUTED := Color(0.55, 0.55, 0.55)
 const TAB_FONT_SIZE := 48
-const TAB_NAMES := {Page.SCOREBOARD: "SCOREBOARD", Page.STATS: "STATS"}
+const TAB_NAMES := {Page.SCOREBOARD: "SCOREBOARD", Page.STATS: "STATS", Page.DAMAGE: "DAMAGE"}
+## Widest the tab bar may get (inside the box on the narrowest screen, 2880
+## wide): past it (a squads game of three or four squads, three tabs each)
+## the tabs' text shrinks, down to TAB_MIN_FONT_SIZE.
+const TAB_BAR_MAX_WIDTH := 2600.0
+const TAB_MIN_FONT_SIZE := 28
+## Room left and right of a tab's name, as a share of its font size.
+const TAB_MARGIN := 0.66
+## Between tabs, and between one squad's tabs and the next squad's.
+const TAB_SEPARATION := 12
+const TAB_SQUAD_GAP := 28
+## The DAMAGE page: each kind's colour (its column heading's, and its part of
+## each player's bar), the column widths, and the bars' height.
+const DAMAGE_COLORS := {
+	DamageStats.GUN: Color(1.0, 0.75, 0.35),
+	DamageStats.MELEE: Color(0.6, 0.85, 1.0),
+	DamageStats.EQUIPMENT: Color(0.55, 0.9, 0.5),
+	DamageStats.CLASS_MOD: Color(0.85, 0.6, 1.0),
+}
+const DAMAGE_NAME_WIDTH := 600
+const DAMAGE_COLUMN_WIDTH := 330
+const DAMAGE_COLUMN_GAP := 40
+const DAMAGE_BAR_HEIGHT := 14
+const DAMAGE_BAR_TRACK := Color(0, 0, 0, 0.35)
+const ZERO_COLOR := Color(0.5, 0.5, 0.5)
 
 ## True: only B / Escape continues. Set before show_summary() / show_final().
 var back_only := false
 
-var _prompt: RichTextLabel
+var _prompt: HBoxContainer
 var _accepting := false
+## show_replay: the last run's screen seen again from character select.
+var _replay := false
 
 # End-of-run screen (show_final).
-enum Page { SCOREBOARD, STATS }
+enum Page { SCOREBOARD, STATS, DAMAGE }
 ## One per squad (just one outside a squads game), ours first:
 ## {"squad": int, "name": String, "color": Color, "results": Dictionary}.
 ## `results` is {} until that squad's arrive (see game.gd _cash_in_resources).
@@ -75,7 +111,7 @@ enum Page { SCOREBOARD, STATS }
 ## game's slots moved up by its squad number times Global.MAX_PLAYERS so
 ## they stay apart: see merge_results).
 var _squads: Array[Dictionary] = []
-## Every page in order: [squad index into _squads, Page], two per squad.
+## Every page in order: [squad index into _squads, Page], three per squad.
 var _pages: Array = []
 var _page := 0
 ## Index into _squads -> how far its scoreboard's cash-in count got (0..1).
@@ -168,8 +204,13 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 		prompt: String, points_per_resource: float, squads: Array[Dictionary],
 		high_scores := {}) -> void:
 	_high_scores = high_scores
-	if not _high_scores.is_empty():
-		_high_score_prompt = prompt
+	var back_prompt := ""
+	if _replay:
+		prompt = "" if _high_scores.is_empty() else "{A} high scores"
+		back_prompt = "{B} back"
+	elif not _high_scores.is_empty():
+		# B on the high score screen comes back here, so A goes on there.
+		_high_score_prompt = prompt.replace("{B}", "{A}")
 		prompt = "Press %s for high scores" % ("{B}" if back_only else "{A}")
 	_points_per_resource = points_per_resource
 	_squads = squads
@@ -178,31 +219,35 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 	for i in _squads.size():
 		_pages.append([i, Page.SCOREBOARD])
 		_pages.append([i, Page.STATS])
+		_pages.append([i, Page.DAMAGE])
+		if _replay:
+			_progress[i] = 1.0  # every count already finished
 	_bonus = bonus
 	_tab_color = title_color
 	var vbox := _build_frame(title, title_color, subtitle, 24)
 
-	# LB  [SCOREBOARD]  [STATS]  RB, like the shop's tab bar (tabs clickable).
-	# A squads game has a pair per squad, each pair a little apart.
+	# LB  [SCOREBOARD]  [STATS]  [DAMAGE]  RB, like the shop's tab bar (tabs
+	# clickable). A squads game has a set per squad, each set a little apart.
 	var tab_bar := HBoxContainer.new()
 	tab_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	tab_bar.add_theme_constant_override("separation", 12)
+	tab_bar.add_theme_constant_override("separation", TAB_SEPARATION)
 	vbox.add_child(tab_bar)
 	tab_bar.add_child(ButtonPrompts.label("{LB}", TAB_MUTED, 52))
+	var tab_font := _tab_font_size()
 	for i in _pages.size():
 		if i > 0 and _pages[i][0] != _pages[i - 1][0]:
 			var gap := Control.new()
-			gap.custom_minimum_size.x = 28
+			gap.custom_minimum_size.x = TAB_SQUAD_GAP
 			tab_bar.add_child(gap)
 		var style := StyleBoxFlat.new()
 		style.set_corner_radius_all(10)
-		style.content_margin_left = 32
-		style.content_margin_right = 32
+		style.content_margin_left = roundi(tab_font * TAB_MARGIN)
+		style.content_margin_right = roundi(tab_font * TAB_MARGIN)
 		style.content_margin_top = 6
 		style.content_margin_bottom = 6
 		var tab := PanelContainer.new()
 		tab.add_theme_stylebox_override("panel", style)
-		tab.add_child(_label(TAB_NAMES[_pages[i][1]], Color.WHITE, TAB_FONT_SIZE, 8))
+		tab.add_child(_label(TAB_NAMES[_pages[i][1]], Color.WHITE, tab_font, 8))
 		tab_bar.add_child(_clickable(tab, _show_page.bind(i)))
 		_tabs.append(tab)
 	tab_bar.add_child(ButtonPrompts.label("{RB}", TAB_MUTED, 52))
@@ -216,8 +261,13 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 	_table_holder.custom_minimum_size.y = FINAL_PAGE_HEIGHT
 	vbox.add_child(_table_holder)
 
-	_add_prompt(vbox, prompt)
+	_add_prompt(vbox, prompt, back_prompt)
 	_show_page(0)
+	if _replay:
+		_can_flip = true
+		await get_tree().create_timer(REPLAY_INPUT_DELAY, true).timeout
+		_accept_input()
+		return
 	get_tree().create_timer(INPUT_DELAY, true).timeout.connect(_allow_flip)
 
 	# Let our scoreboard's count finish before anyone can skip it.
@@ -226,33 +276,56 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 	_accept_input()
 
 
+## Character select's {VIEW}: `run` (Global.last_run, see
+## GameBase._show_final_summary) shown again, every count finished.
+## B / Escape / View closes it (`continued`); A / Start opens the run's high
+## scores, if it had them (their B comes back here).
+func show_replay(run: Dictionary) -> void:
+	_replay = true
+	var squads: Array[Dictionary] = []
+	squads.assign((run.get("squads", []) as Array).duplicate(true))
+	show_final(str(run.get("title", "")), run.get("title_color", Color.WHITE),
+		str(run.get("subtitle", "")), int(run.get("bonus", 0)), "",
+		float(run.get("points_per_resource", 0.0)), squads, run.get("high_scores", {}))
+
+
 ## Squads game: `squad`'s end-of-run results arrived (its team's page gets
 ## them, with any of its team mates' already in).
 func add_results(squad: int, results: Dictionary) -> void:
-	for i in _squads.size():
-		var page: Dictionary = _squads[i]
+	var i := add_results_to(_squads, squad, results)
+	if i < 0:
+		return
+	_sort_results(_squads[i]["results"])
+	if _pages[_page][0] == i and is_inside_tree():
+		_show_page(_page)
+
+
+## Puts game `squad`'s `results` on its team's page in `pages` (show_final's
+## `squads`), unless that has them already. Returns the page's index, or -1
+## if nothing changed.
+static func add_results_to(pages: Array, squad: int, results: Dictionary) -> int:
+	for i in pages.size():
+		var page: Dictionary = pages[i]
 		var members: Array = page.get("squads", [page["squad"]])
 		if squad not in members:
 			continue
 		var have: Array = page.get("have", [])
 		if squad in have or (not page.has("squads") and not page["results"].is_empty()):
-			return
+			return -1
 		have.append(squad)
 		page["have"] = have
 		page["results"] = merge_results(page["results"], results, squad) if page.has("squads") \
 			else results
-		_sort_results(page["results"])
-		if _pages[_page][0] == i and is_inside_tree():
-			_show_page(_page)
-		return
+		return i
+	return -1
 
 
 ## `into` (one team's results so far, {} for none) with game `squad`'s
-## `results` added: their rows and stats cards, slots moved up by
+## `results` added: their rows, stats cards and damage rows, slots moved up by
 ## squad * Global.MAX_PLAYERS (a slot only orders rows and cards here).
 static func merge_results(into: Dictionary, results: Dictionary, squad: int) -> Dictionary:
 	var out := into.duplicate(true)
-	for key in ["players", "stats"]:
+	for key in ["players", "stats", "damage"]:
 		var rows: Array = out.get(key, [])
 		for row: Variant in results.get(key, []):
 			if row is Dictionary:
@@ -275,6 +348,14 @@ func _input(event: InputEvent) -> void:
 			return
 	if not _accepting:
 		return
+	if _replay:
+		if event.is_action_pressed("escape") or event.is_action_pressed("stats_menu"):
+			get_viewport().set_input_as_handled()
+			_close()
+		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("menu_start"):
+			get_viewport().set_input_as_handled()
+			_continue()
+		return
 	var pressed: bool = event.is_action_pressed("escape") or (not back_only and (
 		event.is_action_pressed("ui_accept") or event.is_action_pressed("menu_start")))
 	if not pressed:
@@ -283,28 +364,56 @@ func _input(event: InputEvent) -> void:
 	_continue()
 
 
+## On from this screen: to the high scores if there are any (staying here if
+## their B comes back), then `continued`. The replay only opens its high
+## scores (_close closes it).
 func _continue() -> void:
 	if not _accepting:
 		return
+	if _replay:
+		if not _high_scores.is_empty():
+			_show_high_scores()
+		return
 	_accepting = false
 	if not _high_scores.is_empty():
-		await _show_high_scores()
+		var came_back: bool = await _show_high_scores()
+		if came_back:
+			return
 	continued.emit()
 	queue_free()
 
 
-## Swaps this screen for the high score table until that's dismissed.
-func _show_high_scores() -> void:
+## The replay's B: closed, back to character select.
+func _close() -> void:
+	if not _accepting:
+		return
+	_accepting = false
+	continued.emit()
+	queue_free()
+
+
+## Swaps this screen for the high score table until that's left. True if its
+## B came back here (this screen shows again), false if it went on.
+func _show_high_scores() -> bool:
+	_accepting = false
 	visible = false
 	set_process_input(false)
 	if _tween:
 		_tween.kill()
+		_tween = null
 	var screen := HighScoreScreen.new()
-	screen.back_only = back_only
+	screen.can_go_back = true
 	add_sibling(screen)
 	screen.show_table(_high_scores["subtitle"], _high_scores["table"],
-		_high_scores["new_ids"], _high_score_prompt)
+		_high_scores["new_ids"], "" if _replay else _high_score_prompt)
 	await screen.continued
+	if not screen.went_back or not is_inside_tree():
+		return false
+	visible = true
+	set_process_input(true)
+	_show_page(_page)  # a count the high scores cut short picks up again
+	get_tree().create_timer(REPLAY_INPUT_DELAY, true).timeout.connect(_accept_input)
+	return true
 
 
 func _allow_flip() -> void:
@@ -354,16 +463,25 @@ func _build_frame(title: String, title_color: Color, subtitle: String, separatio
 
 
 ## Reserve the prompt's space now so the layout doesn't jump when it appears.
-func _add_prompt(parent: Node, prompt: String) -> void:
-	var prompt_label := ButtonPrompts.label(prompt, TEXT_COLOR, 64, 12)
-	prompt_label.add_theme_font_override("normal_font", UiFonts.BOLD)
-	_prompt = _clickable(prompt_label, _continue)
+## `back_prompt` (the replay's "{B} back") goes after it; clicking either
+## does what its button does.
+func _add_prompt(parent: Node, prompt: String, back_prompt := "") -> void:
+	_prompt = HBoxContainer.new()
+	_prompt.alignment = BoxContainer.ALIGNMENT_CENTER
+	_prompt.add_theme_constant_override("separation", PROMPT_GAP)
 	_prompt.modulate.a = 0.0
+	for part: Array in [[prompt, _continue], [back_prompt, _close]]:
+		if part[0] == "":
+			continue
+		var label := ButtonPrompts.label(part[0], TEXT_COLOR, 64, 12)
+		label.add_theme_font_override("normal_font", UiFonts.BOLD)
+		_prompt.add_child(_clickable(label, part[1]))
 	parent.add_child(_prompt)
 
 
 func _accept_input() -> void:
-	if not is_inside_tree():
+	# (Hidden: the high scores are up, and coming back from them waits anew.)
+	if not is_inside_tree() or not visible:
 		return
 	_accepting = true
 	create_tween().tween_property(_prompt, "modulate:a", 1.0, 0.3)
@@ -399,10 +517,14 @@ func _show_page(index: int) -> void:
 
 	var results: Dictionary = squad["results"]
 	if results.is_empty():
-		_table_holder.add_child(_label("Waiting for %s's results..." % squad["name"], TEXT_COLOR, 56, 12))
+		var text := "No results came from %s" if _replay else "Waiting for %s's results..."
+		_table_holder.add_child(_label(text % squad["name"], TEXT_COLOR, 56, 12))
 		return
 	if kind == Page.STATS:
 		_build_stats_cards(results)
+		return
+	if kind == Page.DAMAGE:
+		_build_damage_table(results)
 		return
 
 	var views := _build_final_table(results)
@@ -433,6 +555,133 @@ func _build_stats_cards(results: Dictionary) -> void:
 		var card := PlayerStats.new()
 		row.add_child(card)
 		card.show_stats(data)
+
+
+## The DAMAGE page: what each player's damage came from (DamageStats), most
+## damage first, each with a bar in the kinds' colours, as long as their
+## share of the most anyone dealt:
+##   Player   Gun      Melee   Equipment   Class Mods   Total
+##   Heath    12,345   1,234   2,345       3,456        19,380
+##   [=======gun=======|mel|=equip=|==mods==]
+func _build_damage_table(results: Dictionary) -> void:
+	var rows: Array = results.get("damage", []).duplicate()
+	if rows.is_empty():
+		# (Results from an older build, in a squads game.)
+		_table_holder.add_child(_label("No damage stats from this game", TEXT_COLOR, 56, 12))
+		return
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ta := DamageStats.total(a)
+		var tb := DamageStats.total(b)
+		if ta != tb:
+			return ta > tb
+		return int(a.get("slot", 0)) < int(b.get("slot", 0)))
+	var top := maxi(DamageStats.total(rows[0]), 1)
+	# A Campaign team of several games can have more rows than fit at full size.
+	var font_size := 72 if rows.size() <= Global.MAX_PLAYERS else 56
+
+	var table := VBoxContainer.new()
+	table.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	table.add_theme_constant_override("separation", 22)
+	_table_holder.add_child(table)
+
+	var heading := _damage_line()
+	heading.add_child(_damage_cell("Player", HEADING_COLOR, 48, DAMAGE_NAME_WIDTH,
+		HORIZONTAL_ALIGNMENT_LEFT))
+	for kind in DamageStats.KINDS:
+		heading.add_child(_damage_cell(DamageStats.NAMES[kind], DAMAGE_COLORS[kind], 48))
+	heading.add_child(_damage_cell("Total", HEADING_COLOR, 48))
+	table.add_child(heading)
+
+	for row: Dictionary in rows:
+		var entry := VBoxContainer.new()
+		entry.add_theme_constant_override("separation", 6)
+		table.add_child(entry)
+		var line := _damage_line()
+		line.add_child(_damage_cell(str(row.get("label", "")), row.get("color", Color.WHITE), font_size,
+			DAMAGE_NAME_WIDTH, HORIZONTAL_ALIGNMENT_LEFT))
+		for kind in DamageStats.KINDS:
+			var value := int(row.get(String(kind), 0))
+			line.add_child(_damage_cell(damage_text(value), Color.WHITE if value > 0 else ZERO_COLOR,
+				font_size))
+		line.add_child(_damage_cell(damage_text(DamageStats.total(row)), POINTS_COLOR, font_size))
+		entry.add_child(line)
+		entry.add_child(_damage_bar(row, top))
+
+
+func _damage_line() -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", DAMAGE_COLUMN_GAP)
+	return line
+
+
+## One DAMAGE page cell: `width` wide, numbers lined up on the right.
+func _damage_cell(text: String, color: Color, font_size: int, width := DAMAGE_COLUMN_WIDTH,
+		align := HORIZONTAL_ALIGNMENT_RIGHT) -> Label:
+	var cell := _label(text, color, font_size, 10 if font_size < 60 else 14)
+	cell.custom_minimum_size.x = width
+	cell.horizontal_alignment = align
+	return cell
+
+
+## `row`'s damage as a bar across the table: a part per kind in its colour,
+## the whole as long as its total's share of `top` (on a dark track).
+func _damage_bar(row: Dictionary, top: int) -> Control:
+	var track := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = DAMAGE_BAR_TRACK
+	track.add_theme_stylebox_override("panel", style)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 0)
+	bar.custom_minimum_size.y = DAMAGE_BAR_HEIGHT
+	track.add_child(bar)
+	for kind in DamageStats.KINDS:
+		var value := int(row.get(String(kind), 0))
+		if value <= 0:
+			continue
+		var part := ColorRect.new()
+		part.color = DAMAGE_COLORS[kind]
+		part.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		part.size_flags_stretch_ratio = value
+		bar.add_child(part)
+	var rest := top - DamageStats.total(row)
+	if rest > 0:
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.size_flags_stretch_ratio = rest
+		bar.add_child(gap)
+	return track
+
+
+## A damage figure with thousands separators ("12,345"), or in millions past
+## a million ("1.23M"), so every column stays narrow.
+static func damage_text(amount: int) -> String:
+	if amount >= 1000000:
+		return "%.2fM" % (amount / 1000000.0)
+	var digits := str(maxi(amount, 0))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.right(3) + out
+		digits = digits.left(digits.length() - 3)
+	return digits + out
+
+
+## The biggest tab text size (from TAB_FONT_SIZE down) that keeps the tab bar
+## within TAB_BAR_MAX_WIDTH.
+func _tab_font_size() -> int:
+	var font_size := TAB_FONT_SIZE
+	while font_size > TAB_MIN_FONT_SIZE and _tab_bar_width(font_size) > TAB_BAR_MAX_WIDTH:
+		font_size -= 4
+	return font_size
+
+
+## About how wide the tab bar is with tab text `font_size` (the LB / RB
+## icons counted as 80 each).
+func _tab_bar_width(font_size: int) -> float:
+	var width := 2.0 * (80.0 + TAB_SEPARATION)
+	for page: Array in _pages:
+		width += UiFonts.BOLD.get_string_size(TAB_NAMES[page[1]], HORIZONTAL_ALIGNMENT_LEFT, -1,
+			font_size).x + 2.0 * roundi(font_size * TAB_MARGIN) + TAB_SEPARATION
+	return width + (_squads.size() - 1) * (TAB_SQUAD_GAP + TAB_SEPARATION)
 
 
 ## The end-of-run table:

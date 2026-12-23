@@ -105,7 +105,17 @@ script = ExtResource("3_gfvro")
 
 [node name="Vent2" type="Node2D" parent="." unique_id=715630334]
 z_index = -10
-position = Vector2(420, 60)
+position = Vector2(329, 59)
+script = ExtResource("3_gfvro")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=68937910]
+z_index = -10
+position = Vector2(449, 310)
+script = ExtResource("3_gfvro")
+
+[node name="Vent7" type="Node2D" parent="." unique_id=757750835]
+z_index = -10
+position = Vector2(976, 245)
 script = ExtResource("3_gfvro")
 
 [node name="Vent3" type="Node2D" parent="." unique_id=483263027]
@@ -115,7 +125,7 @@ script = ExtResource("3_gfvro")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=693191603]
 z_index = -10
-position = Vector2(900, 60)
+position = Vector2(898, 45)
 script = ExtResource("3_gfvro")
 
 [node name="Vent5" type="Node2D" parent="." unique_id=1567090837]

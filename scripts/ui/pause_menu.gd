@@ -1,16 +1,19 @@
 extends CanvasLayer
-## Pause menu for the game scene, in two pages:
+## Pause menu for the game scene, in three pages:
 ##   MENU  - where the game is (`location`, e.g. the act and chapter),
 ##           Resume, Master / Music / Effects volume (saved like the title
 ##           screen's settings), the title screen's Controls diagram
 ##           (scripts/ui/controls_menu.gd) and the way out.
 ##   STATS - every local player's stats (scripts/ui/player_stats.gd).
-## Both pages are padded to the same height and the tabs to the same width,
+##   MODS  - every local player's Class Mods at the stage they've reached,
+##           each with what it does now (as on the shop's MODS tab).
+## The pages are padded to the same height and the tabs to the same width,
 ## so the tabs stay put when the page changes.
 ## Start (any controller) / Escape / P opens it on MENU; Select (two squares) /
 ## Tab opens it on STATS. Pressing the button for the page that's showing
-## closes it; the other one switches page. LB / RB, the D-pad's left / right
-## and Q / E switch pages too. While open the scene tree and the music are
+## closes it; Start / Select on another page switches to theirs. LB / RB,
+## the D-pad's left / right and Q / E step through the pages (round from
+## the last to the first). While open the scene tree and the music are
 ## paused; this layer keeps running.
 ##
 ## In a squads game the other squads keep playing, so the menu doesn't pause
@@ -23,6 +26,7 @@ extends CanvasLayer
 ## plank buttons), like the title screen and character select.
 
 const PlayerStats := preload("res://scripts/ui/player_stats.gd")
+const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
 const ControlsMenu := preload("res://scripts/ui/controls_menu.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const Version := preload("res://scripts/version.gd")
@@ -36,8 +40,12 @@ const MUTED := Color(0.75, 0.7, 0.6)
 ## refreshed this often (seconds) while the menu is open.
 const STATS_REFRESH := 0.25
 
-enum Page { MENU, STATS }
-const PAGE_NAMES := ["MENU", "STATS"]
+enum Page { MENU, STATS, MODS }
+const PAGE_NAMES := ["MENU", "STATS", "MODS"]
+## MODS page: the width every player's card gives its text (texts wrap in
+## it), as wide as a card on the Class Mod picker.
+const MODS_TEXT_WIDTH := 560.0
+const MOD_TEXT_COLOR := Color(0.85, 0.85, 0.88)
 
 ## Set to false to block pausing (e.g. once the game is over).
 var enabled := true
@@ -57,6 +65,9 @@ var _page := Page.MENU
 var _tab_styles: Array[StyleBox] = []
 var _menu_page: Control
 var _stats_page: Control
+var _mods_page: Control
+## The MODS page's player cards go in here (_refresh_mods).
+var _mods_row: HBoxContainer
 var _resume_button: Button
 var _quit_button: Button
 var _location_label: Label
@@ -103,6 +114,7 @@ func open(page := Page.MENU) -> void:
 		get_tree().paused = true
 		Global.set_music_paused(true)
 	_refresh_stats()
+	_refresh_mods()
 	_master_slider.set_value_no_signal(Global.master_volume * 100.0)
 	_music_slider.set_value_no_signal(Global.music_volume * 100.0)
 	_sfx_slider.set_value_no_signal(Global.sfx_volume * 100.0)
@@ -120,7 +132,7 @@ func open(page := Page.MENU) -> void:
 ## one's width: the column stays the same height (so CenterContainer keeps
 ## the tabs in place) and the tabs don't change size when switching.
 func _match_sizes() -> void:
-	var pages: Array[Control] = [_menu_page, _stats_page]
+	var pages: Array[Control] = [_menu_page, _stats_page, _mods_page]
 	for group: Array[Control] in [pages, _tabs]:
 		for c in group:
 			c.custom_minimum_size = Vector2.ZERO
@@ -152,6 +164,7 @@ func _show_page(page: Page) -> void:
 	_hide_controls()
 	_menu_page.visible = page == Page.MENU
 	_stats_page.visible = page == Page.STATS
+	_mods_page.visible = page == Page.MODS
 	for i in _tab_styles.size():
 		(_tab_styles[i] as SlabStyle).look = SlabStyle.Look.HOVER if i == page else SlabStyle.Look.NORMAL
 	if page == Page.MENU:
@@ -202,7 +215,7 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("stats_menu"):
 		_press_page_button(Page.STATS)
 	elif _switch_direction(event) != 0:
-		_show_page(Page.STATS if _page == Page.MENU else Page.MENU)
+		_show_page(posmod(_page + _switch_direction(event), PAGE_NAMES.size()) as Page)
 	elif get_viewport().gui_get_focus_owner() == null and not _controls.visible \
 			and _page == Page.MENU and (event.is_action_pressed("ui_accept")
 			or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
@@ -284,6 +297,8 @@ func _build() -> void:
 	column.add_child(_menu_page)
 	_stats_page = _build_stats_page()
 	column.add_child(_stats_page)
+	_mods_page = _build_mods_page()
+	column.add_child(_mods_page)
 
 	_controls = ControlsMenu.new()
 	# The diagram is nearly screen-wide: the same sign board, slimmer margins.
@@ -300,7 +315,7 @@ func _build() -> void:
 	_root.add_child(_confirm)
 
 
-## LB  [MENU]  [STATS]  RB
+## LB  [MENU]  [STATS]  [MODS]  RB
 func _build_tabs() -> Control:
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -316,7 +331,7 @@ func _build_tabs() -> Control:
 		tab.gui_input.connect(func(event: InputEvent) -> void:
 			if event is InputEventMouseButton and event.pressed \
 					and event.button_index == MOUSE_BUTTON_LEFT:
-				_show_page(i))
+				_show_page(i as Page))
 		var label := Label.new()
 		label.text = PAGE_NAMES[i]
 		label.add_theme_font_size_override("font_size", 72)
@@ -406,15 +421,105 @@ func _build_stats_page() -> Control:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
 	vbox.add_child(row)
-	var ordered := players.duplicate()
-	ordered.sort_custom(func(a: Node, b: Node) -> bool: return a.player_index < b.player_index)
-	for player in ordered:
+	for player in _ordered_players():
 		var card := PlayerStats.new()
 		card.font = UiFonts.BOLD  # as on the shop's STATS page
 		row.add_child(card)
 		_cards.append([player, card])
 	vbox.add_child(ButtonPrompts.label("{B} Resume", MUTED, 56, 10))
 	return panel
+
+
+## This game's players in player order (P1 first).
+func _ordered_players() -> Array[Node]:
+	var ordered := players.duplicate()
+	ordered.sort_custom(func(a: Node, b: Node) -> bool: return a.player_index < b.player_index)
+	return ordered
+
+
+## The MODS page: a card per player, side by side like the STATS page's,
+## filled in each time the menu opens (_refresh_mods: picks come after boss
+## fights).
+func _build_mods_page() -> Control:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 32)
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(vbox)
+	_mods_row = HBoxContainer.new()
+	_mods_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_mods_row.add_theme_constant_override("separation", 40)
+	vbox.add_child(_mods_row)
+	vbox.add_child(ButtonPrompts.label("{B} Resume", MUTED, 56, 10))
+	return panel
+
+
+func _refresh_mods() -> void:
+	for child in _mods_row.get_children():
+		_mods_row.remove_child(child)
+		child.queue_free()
+	for player in _ordered_players():
+		if is_instance_valid(player):
+			_mods_row.add_child(_mods_card(player))
+
+
+## `player`'s Class Mods, framed in their colour like their STATS card: for
+## each, its weapon, its name and stage ("Rail II") and what it does now.
+func _mods_card(player: Node) -> Control:
+	var style := StyleBoxFlat.new()
+	style.bg_color = PlayerStats.CARD_BG
+	style.set_border_width_all(6)
+	style.border_color = (player.color as Color).darkened(0.3)
+	style.set_corner_radius_all(20)
+	style.set_content_margin_all(28)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", style)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 28)
+	card.add_child(vbox)
+	var header := _mods_label(player.display_name(), player.color, 64, 10)
+	header.custom_minimum_size.x = MODS_TEXT_WIDTH
+	vbox.add_child(header)
+	var mods := ClassMod.actives(player)
+	if mods.is_empty():
+		var why := "No Class Mods yet. They're picked after boss fights." \
+			if ClassMod.has_trees(player.class_id) \
+			else "No Class Mods for the %s yet." % str(player.class_id).capitalize()
+		vbox.add_child(_mods_label(why, PlayerStats.MUTED, 34, 0, true))
+	for a in mods:
+		var mod := {"branch": a["branch"], "level": a["level"]}
+		var gun: bool = a["slot"] == "gun"
+		var weapon: Dictionary = player.gun if gun else player.melee
+		var entry := VBoxContainer.new()
+		entry.add_theme_constant_override("separation", 4)
+		vbox.add_child(entry)
+		entry.add_child(_mods_label("%s: %s" % ["GUN" if gun else "MELEE", str(weapon.get("name", "")).to_upper()],
+			ClassMod.GUN_COLOR if gun else ClassMod.MELEE_COLOR, 30, 5))
+		entry.add_child(_mods_label(ClassMod.card_title(mod), Color.WHITE, 48, 8))
+		entry.add_child(_mods_label(ClassMod.card_text(mod), MOD_TEXT_COLOR, 34, 0, true))
+	return card
+
+
+## A bold, left-aligned label for the MODS page; `wrap` ones wrap at
+## MODS_TEXT_WIDTH.
+func _mods_label(text: String, color: Color, font_size: int, outline: int, wrap := false) -> Label:
+	var label := Label.new()
+	label.text = text
+	UiFonts.apply(label, font_size)
+	label.add_theme_font_override("font", UiFonts.BOLD)
+	label.add_theme_color_override("font_color", color)
+	if outline > 0:
+		label.add_theme_color_override("font_outline_color", Color.BLACK)
+		label.add_theme_constant_override("outline_size", outline)
+	if wrap:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = MODS_TEXT_WIDTH
+		# A wrapped label's height comes from its width, which one on a
+		# hidden page never gets from its container (and the pages are
+		# measured hidden: _match_sizes), so it gets it now.
+		label.size.x = MODS_TEXT_WIDTH
+	return label
 
 
 ## "Quit the game?" with Keep Playing (focused, so a stray A press is safe)

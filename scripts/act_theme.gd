@@ -23,7 +23,7 @@ extends RefCounted
 ## so new tiles can just be dropped in. Roles: "block" (wall blocks),
 ## "roof" and "store-mat" (checkpoint shop), "background" (the ground, also
 ## behind the shop), "fence" (32x32 tile for the panes of fences between
-## lanes; see optional_environment: plain drawn glass when there's none),
+## lanes; see optional_environment: a plain drawn pane when there's none),
 ## "store-sign" (24x24 tile for the shop's signs: assets/misc/store-sign.png
 ## when there's none),
 ## "wall" (64x16 tiles for the lane walls the level builds; see

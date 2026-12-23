@@ -23,8 +23,8 @@ extends Enemy
 ## (shooter-1a..c), that hops along on its pole (shooter-walk-1) while it
 ## moves, and fires thistle darts (shooter-dart-1a/b, see enemy_bullet.gd).
 ## Other themes: their ActTheme.ENEMY_LOOKS "shooter" art (a still image or
-## frames), firing glowing balls. Art faces right and is
-## mirrored to face its aim. The scene's ColorRect is only a fallback.
+## frames), firing glowing yellow orbs (shooter-orb-1..6). Art faces right
+## and is mirrored to face its aim. The scene's ColorRect is only a fallback.
 
 const ActTheme := preload("res://scripts/act_theme.gd")
 const EnemyBullet := preload("res://scripts/enemyai/enemy_bullet.gd")

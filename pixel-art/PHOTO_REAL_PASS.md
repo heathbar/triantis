@@ -305,7 +305,7 @@ go straight through.
   - Candidates: `braid_favour.gd` (favour / airstrike plates),
     `braid_turret.gd`, `braid_tide.gd`, `braid_spawn.gd`, `braid_strip.gd`,
     `braid_junction.gd`, `boss_intro.gd`, `boss_rampage.gd`, and
-    braid_block's glass/fence/seal styles.
+    braid_block's fence/seal styles.
   - Grade world colours, not UI or HUD colours.
   - The junkyard pass left the turrets and favour plates untouched. If you
     do them, ask whether the junkyard should get the same.

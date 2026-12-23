@@ -70,6 +70,21 @@ z_index = -10
 position = Vector2(200, 222)
 script = ExtResource("3_rw7k7")
 
+[node name="Vent5" type="Node2D" parent="." unique_id=977729229]
+z_index = -10
+position = Vector2(259, 58)
+script = ExtResource("3_rw7k7")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=866307290]
+z_index = -10
+position = Vector2(388, 317)
+script = ExtResource("3_rw7k7")
+
+[node name="Vent7" type="Node2D" parent="." unique_id=1419046340]
+z_index = -10
+position = Vector2(950, 129)
+script = ExtResource("3_rw7k7")
+
 [node name="Vent2" type="Node2D" parent="." unique_id=1191928254]
 z_index = -10
 position = Vector2(602, 42)

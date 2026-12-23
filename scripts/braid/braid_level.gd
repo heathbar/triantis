@@ -891,13 +891,13 @@ func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: D
 
 
 ## A gun port `x` along straight piece `p` in the wall between lanes `pair`
-## and `pair` + 1: a slit of glass with a turret seated in `lane` firing into
-## `target`.
+## and `pair` + 1: a fence-style slit (shots pass, bodies don't) under a
+## turret seated in `lane` firing into `target`.
 func _add_turret(p: Dictionary, pair: int, x: float, lane: int, target: int) -> void:
 	var top := (pair + 1) * BraidTuning.BAND_HEIGHT - BraidTuning.OUTER_WALL
 	var port := BraidTuning.TURRET_PORT
 	var r := _frame_rect(p["origin"], p["dir"], Rect2(x - port / 2.0, top, port, BraidTuning.SEPARATOR))
-	_block(r.position, r.size, "PortGlass", "glass")
+	_block(r.position, r.size, "Port", "fence")
 	var turret := BraidTurret.new()
 	turret.name = "Turret"
 	turret.lane = lane
@@ -1188,7 +1188,7 @@ func _rect_of(block: Node2D) -> Rect2:
 	return Rect2(block.get_relative_transform_to_parent(self).origin, block.size)
 
 
-## Every wall rectangle (blocks, glass, closed gates, seals).
+## Every wall rectangle (blocks, fences, gun ports, closed gates, seals).
 func wall_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	for block in _blocks():

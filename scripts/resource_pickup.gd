@@ -106,7 +106,7 @@ func _player_in_reach() -> Node2D:
 	return best
 
 
-## True unless a wall (or glass) in `blocked_by` stands between us and `player`.
+## True unless a wall (or fence) in `blocked_by` stands between us and `player`.
 func _clear_to(player: Node2D) -> bool:
 	if blocked_by == 0:
 		return true

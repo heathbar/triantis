@@ -42,7 +42,7 @@ var cosmetic_bounds := Rect2()
 ## shooter's trigger fired it (Player.trigger_pulls; every pellet of a
 ## shotgun blast shares one; -1 if none), how many times it has bounced off
 ## a wall (ModShot Ricochet), and the equipment that fired it ("turret",
-## "drone"; "" for a player's own gun).
+## "drone", "gun_port" for a Campaign wall turret; "" for a player's own gun).
 var trigger_pull := -1
 var bounces := 0
 var source_kind := ""
@@ -71,8 +71,10 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 		HitContext.push(&"shot", self)
+		DamageStats.push(damage_kind())
 		var left := deal_overkill(enemy, damage, shooter, direction * knockback, global_position,
 			from_equipment)
+		DamageStats.pop()
 		HitContext.pop()
 		if not overkill or left <= 0:
 			queue_free()
@@ -85,6 +87,13 @@ func _physics_process(delta: float) -> void:
 	_age += delta
 	if _age >= lifetime or (cosmetic_bounds.has_area() and not cosmetic_bounds.has_point(to)):
 		queue_free()
+
+
+## What its hits count as on the end-of-run DAMAGE page (DamageStats): its
+## shooter's gun, or equipment for a turret's or drone's shot or the
+## Campaign's wall turrets (`source_kind` set).
+func damage_kind() -> StringName:
+	return DamageStats.EQUIPMENT if from_equipment or source_kind != "" else DamageStats.GUN
 
 
 ## Deals `amount` to `enemy` (BossBody.deal) and returns the damage it

@@ -145,12 +145,17 @@ script = ExtResource("3_s2btb")
 
 [node name="Vent2" type="Node2D" parent="." unique_id=1191928254]
 z_index = -10
-position = Vector2(645, 313)
+position = Vector2(665, 273)
 script = ExtResource("3_s2btb")
 
 [node name="Vent3" type="Node2D" parent="." unique_id=1951194391]
 z_index = -10
 position = Vector2(1012, 315)
+script = ExtResource("3_s2btb")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=2011584392]
+z_index = -10
+position = Vector2(975, 52)
 script = ExtResource("3_s2btb")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=777845351]

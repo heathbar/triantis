@@ -7,6 +7,12 @@ extends CanvasLayer
 ## Emits `continued` when a player presses A / Enter / Space / Start or
 ## B / Escape (only B / Escape if `back_only`), after INPUT_DELAY, then
 ## removes itself. Clicking the prompt also continues. Runs while paused.
+##
+## With `can_go_back` (from the end-of-run screen), B / Escape goes back to
+## it instead: "{B} back" shows after the prompt (clickable too), and
+## `continued` comes with `went_back` set. Only A / Enter / Space / Start
+## go on then, and with no prompt (the screen seen again from character
+## select) nothing does.
 
 signal continued
 
@@ -30,11 +36,20 @@ const COLUMNS := ["#", "", "Player", "Class", "Points", ""]
 ## Player column fits a full-length name (ProfileService.MAX_NAME_LENGTH).
 const COLUMN_WIDTHS := [110, 84, 600, 340, 280, 160]
 
+## Room between the prompt and "{B} back".
+const PROMPT_GAP := 96
+
 ## True: only B / Escape continues. Set before show_table().
 var back_only := false
+## True: B / Escape goes back (see the top). Set before show_table().
+var can_go_back := false
+## Set when B left the screen (can_go_back): read it on `continued`.
+var went_back := false
 
-var _prompt: RichTextLabel
+var _prompt: HBoxContainer
 var _accepting := false
+## Whether A / Enter / Space / Start go on (see back_only, can_go_back).
+var _accept_continues := true
 
 
 func _init() -> void:
@@ -89,15 +104,15 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 	elif not new_ids.is_empty() and not placed:
 		vbox.add_child(_label("No new high scores this run", TEXT_COLOR, 56, 10))
 
-	_prompt = ButtonPrompts.label(prompt, TEXT_COLOR, 64, 12)
+	_accept_continues = prompt != "" if can_go_back else not back_only
+	_prompt = HBoxContainer.new()
+	_prompt.alignment = BoxContainer.ALIGNMENT_CENTER
+	_prompt.add_theme_constant_override("separation", PROMPT_GAP)
 	_prompt.modulate.a = 0.0
-	_prompt.mouse_filter = Control.MOUSE_FILTER_STOP
-	_prompt.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_prompt.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed \
-				and event.button_index == MOUSE_BUTTON_LEFT:
-			_prompt.accept_event()
-			_continue())
+	if prompt != "":
+		_prompt.add_child(_clickable(ButtonPrompts.label(prompt, TEXT_COLOR, 64, 12), _continue))
+	if can_go_back:
+		_prompt.add_child(_clickable(ButtonPrompts.label("{B} back", TEXT_COLOR, 64, 12), _go_back))
 	vbox.add_child(_prompt)
 
 	await get_tree().create_timer(INPUT_DELAY, true).timeout
@@ -141,12 +156,16 @@ func _add_row(grid: GridContainer, rank: int, entry: Dictionary, is_new: bool) -
 func _input(event: InputEvent) -> void:
 	if not _accepting:
 		return
-	var pressed: bool = event.is_action_pressed("escape") or (not back_only and (
-		event.is_action_pressed("ui_accept") or event.is_action_pressed("menu_start")))
-	if not pressed:
-		return
-	get_viewport().set_input_as_handled()
-	_continue()
+	if event.is_action_pressed("escape"):
+		get_viewport().set_input_as_handled()
+		if can_go_back:
+			_go_back()
+		else:
+			_continue()
+	elif _accept_continues and (event.is_action_pressed("ui_accept")
+			or event.is_action_pressed("menu_start")):
+		get_viewport().set_input_as_handled()
+		_continue()
 
 
 func _continue() -> void:
@@ -155,6 +174,25 @@ func _continue() -> void:
 	_accepting = false
 	continued.emit()
 	queue_free()
+
+
+func _go_back() -> void:
+	if not _accepting:
+		return
+	went_back = true
+	_continue()
+
+
+## `label` (a prompt) calls `on_click` when left-clicked.
+func _clickable(label: RichTextLabel, on_click: Callable) -> RichTextLabel:
+	label.mouse_filter = Control.MOUSE_FILTER_STOP
+	label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	label.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed \
+				and event.button_index == MOUSE_BUTTON_LEFT:
+			label.accept_event()
+			on_click.call())
+	return label
 
 
 func _label(text: String, color: Color, font_size: int, outline: int) -> Label:

@@ -57,6 +57,11 @@ z_index = -10
 position = Vector2(660, 300)
 script = ExtResource("3_lgy5g")
 
+[node name="Vent6" type="Node2D" parent="." unique_id=239934308]
+z_index = -10
+position = Vector2(1001, 309)
+script = ExtResource("3_lgy5g")
+
 [node name="Vent4" type="Node2D" parent="." unique_id=287386277]
 z_index = -10
 position = Vector2(900, 60)

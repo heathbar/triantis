@@ -1,9 +1,12 @@
 extends "res://tests/test_case.gd"
-## Global's music cross-fades and the sounds of a run's last hit.
+## Global's music cross-fades, the sounds of a run's last hit, and the cap on
+## turret and drone shot sounds.
 
 const MEADOW := "res://assets/meadow/environment/background.ogg"
 const OCEAN := "res://assets/ocean/environment/background.ogg"
 const HURT := preload("res://assets/player/hurt-1.ogg")
+const Turret := preload("res://scripts/equipment/turret.gd")
+const EquipmentData := preload("res://scripts/equipment.gd")
 
 
 ## Each test ends with this (not _exit_tree: the runner frees a test late,
@@ -80,3 +83,30 @@ func test_last_hit_sounds_play_through_the_end_of_run_pause() -> void:
 	get_tree().paused = false
 	sfx.queue_free()
 	_done()
+
+
+func test_turrets_and_drones_share_a_few_shot_sounds() -> void:
+	var t := 1_000_000
+	Turret._heard.clear()
+	var heard := 0
+	for i in 8:
+		heard += int(Turret.may_sound(t))
+	check_eq(heard, 1, "eight drones firing in step sound like one")
+	Turret._heard.clear()
+	heard = 0
+	for ms in range(0, Turret.SHARED_WINDOW_MS, 10):
+		heard += int(Turret.may_sound(t + ms))
+	check_eq(heard, Turret.SHARED_SHOTS, "a shot every 10 ms: only SHARED_SHOTS heard in a window")
+	check(Turret.may_sound(t + Turret.SHARED_WINDOW_MS), "the first one's window over, the next is heard")
+	# One drone at its fastest (Engineering +100) is heard every shot.
+	Turret._heard.clear()
+	var drone: Dictionary = {}
+	for item: Dictionary in EquipmentData.LIST:
+		if item["id"] == "drone":
+			drone = item
+	var every := int(1000.0 * float(drone["interval"]) / EquipmentData.ENGINEERING_POWER_MAX)
+	heard = 0
+	for i in 20:
+		heard += int(Turret.may_sound(t + 10_000 + i * every))
+	check_eq(heard, 20, "a lone drone at its fastest is always heard")
+	Turret._heard.clear()

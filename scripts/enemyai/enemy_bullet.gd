@@ -1,7 +1,8 @@
 extends Node2D
-## A Shooter's bullet (scripts/enemyai/shooter.gd): a slow glowing ball (or,
-## given `frames`, a picture pointing its way: the meadow's thistle dart) that
-## flies straight and hurts the first of our players it touches. Walls,
+## A Shooter's bullet (scripts/enemyai/shooter.gd): a slow glowing yellow orb
+## (ORB_FRAMES, gently pulsing, never turned) or, given `frames`, a picture
+## pointing its way (the meadow's thistle dart) that flies straight and hurts
+## the first of our players it touches. Walls,
 ## fences and solid structures stop it; it fades out after LIFETIME.
 ## Squads games: mirrors fire these too, so each squad's game hurts its own
 ## players (as the sprayer's stream and bomber blasts do).
@@ -11,10 +12,19 @@ const LIFETIME := 2.2
 ## A player's body counts as reaching this far from their centre (as the
 ## sprayer's stream sees them).
 const PLAYER_HALF := Vector2(13.0, 12.0)
-const CORE := Color(1.0, 0.95, 0.7)
-const GLOW := Color(1.0, 0.45, 0.15, 0.55)
-## Seconds per frame, drawn with `frames`.
+## Seconds per frame, for `frames` and the orb alike.
 const FRAME_TIME := 0.1
+## The orb's loop (pixel-art/shooter-orb/build.py): its glow breathes and a
+## fleck drifts round its rim. The light comes from the top left, so it's
+## drawn upright whichever way it flies.
+const ORB_FRAMES: Array[Texture2D] = [
+	preload("res://assets/misc/shooter-orb-1.png"),
+	preload("res://assets/misc/shooter-orb-2.png"),
+	preload("res://assets/misc/shooter-orb-3.png"),
+	preload("res://assets/misc/shooter-orb-4.png"),
+	preload("res://assets/misc/shooter-orb-5.png"),
+	preload("res://assets/misc/shooter-orb-6.png"),
+]
 const BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BARRICADES
 
 var direction := Vector2.RIGHT
@@ -26,11 +36,15 @@ var damage := 1
 var frames: Array = []
 
 var _age := 0.0
+## The orb's loop starts this many frames in, so an elite's fan of three
+## doesn't pulse in step.
+var _frame_start := 0
 
 
 func _ready() -> void:
 	add_to_group("enemy_bullets")
 	z_index = 10
+	_frame_start = randi() % ORB_FRAMES.size()
 
 
 func _physics_process(delta: float) -> void:
@@ -71,12 +85,13 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	# Fades over its last 0.3 s.
 	var fade := clampf((LIFETIME - _age) / 0.3, 0.0, 1.0)
-	if not frames.is_empty():
-		var texture: Texture2D = frames[int(_age / FRAME_TIME) % frames.size()]
-		var size := texture.get_size()
-		draw_set_transform(Vector2.ZERO, direction.angle(), Vector2.ONE)
-		draw_texture(texture, -(size / 2.0).floor(), Color(1.0, 1.0, 1.0, fade))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var step := int(_age / FRAME_TIME)
+	if frames.is_empty():
+		var orb: Texture2D = ORB_FRAMES[(step + _frame_start) % ORB_FRAMES.size()]
+		draw_texture(orb, -(orb.get_size() / 2.0).floor(), Color(1.0, 1.0, 1.0, fade))
 		return
-	draw_circle(Vector2.ZERO, RADIUS + 2.0, Color(GLOW, GLOW.a * fade))
-	draw_circle(Vector2.ZERO, RADIUS, Color(CORE, fade))
+	var texture: Texture2D = frames[step % frames.size()]
+	var size := texture.get_size()
+	draw_set_transform(Vector2.ZERO, direction.angle(), Vector2.ONE)
+	draw_texture(texture, -(size / 2.0).floor(), Color(1.0, 1.0, 1.0, fade))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

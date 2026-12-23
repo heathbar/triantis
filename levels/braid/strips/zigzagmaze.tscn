@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://v7uccf5oewge"]
+[gd_scene format=3 uid="uid://dihl7cyuylx8k"]
 
 [ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_2sosm"]
 [ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_pfgyb"]
@@ -74,6 +74,11 @@ position = Vector2(72, 312)
 script = ExtResource("3_pfgyb")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=974963063]
+z_index = -10
+position = Vector2(391, 231)
+script = ExtResource("3_pfgyb")
+
+[node name="Vent5" type="Node2D" parent="." unique_id=792506726]
 z_index = -10
 position = Vector2(391, 231)
 script = ExtResource("3_pfgyb")

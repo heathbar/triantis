@@ -130,7 +130,7 @@ const CLASSES := {
 		"description": "Orbs through the crowd, frail",
 		"attributes": {
 			"lives": 3, "range": 0, "speed": 5, "harvesting": 10,
-			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": -10, "engineering": 25, "armor": -20,
+			"ranged_damage": 0, "fire_rate": 0, "melee_damage": -20, "knockback": 0, "engineering": 10, "armor": -10,
 		},
 	},
 	"medic": {

@@ -14,6 +14,9 @@ extends Control
 ##   Start              - same as A; once everyone is ready, A / Start begins
 ##   Y / R              - switch profile or sign out (the profile picker); a
 ##                        ready player un-readies doing it
+##   View / Tab         - anyone: the last game's end-of-run screen again
+##                        (Global.last_run), B / View to close it. Only once
+##                        a game has ended this session (else not in the hint)
 ##
 ## Players are who they signed in as (Global.profiles: on the title screen,
 ## or here): each card shows their profile's name, and score screens use it.
@@ -80,6 +83,7 @@ const ModifiersMenu := preload("res://scripts/ui/modifiers_menu.gd")
 const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 const ProfilePicker := preload("res://scripts/profiles/profile_picker.gd")
+const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
 ## After starting a dummy squad, its button waits this long (seconds) for it
 ## to join before another can be added.
 const DUMMY_JOIN_WAIT := 4.0
@@ -107,6 +111,13 @@ const NEGATIVE_COLOR := AttributeBar.NEGATIVE_COLOR
 const TAB_MUTED := Color(0.55, 0.55, 0.55)
 ## A card waiting for its controller to come back.
 const WARN_COLOR := Color(1, 0.5, 0.4)
+## The hint under the cards: its text size, and the widest its text may get
+## (inside its tablet, on the layout's narrowest screen, 2880 wide). A longer
+## hint (a Squads Campaign lobby's, with {VIEW}) shrinks a step at a time
+## (whole pixels of the font) down to HINT_MIN_FONT_SIZE.
+const HINT_FONT_SIZE := 56
+const HINT_MAX_WIDTH := 2780.0
+const HINT_MIN_FONT_SIZE := 40
 
 
 @onready var background: TextureRect = %Background
@@ -136,6 +147,8 @@ var sandbox_editor: Control
 var sandbox_slot := -1
 ## The Campaign modifiers page while it's open (else null).
 var modifiers_menu: Control
+## {VIEW}: the last game's end-of-run screen while it's open (else null).
+var last_game_screen: CanvasLayer
 ## Hosting with the sandbox on: the "+ Dummy squad" button (else null), and
 ## seconds left waiting for the last one started to join. In a Campaign, the
 ## "+ Dummy teammate" button too.
@@ -269,9 +282,9 @@ func _setup_squads() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# The sandbox loadout screen (or the modifiers page) takes all input
-	# while it's open.
-	if sandbox_editor or modifiers_menu:
+	# The sandbox loadout screen (or the modifiers page, or the last game's
+	# screen) takes all input while it's open.
+	if sandbox_editor or modifiers_menu or last_game_screen:
 		return
 	# The keyboard player typing a new profile's name gets every key.
 	var kb := _slot_of(Global.KEYBOARD)
@@ -279,6 +292,11 @@ func _input(event: InputEvent) -> void:
 			and views[kb]["picker"].is_typing():
 		get_viewport().set_input_as_handled()
 		views[kb]["picker"].type_key(event)
+		return
+	if event.is_action_pressed("stats_menu") and not event.is_echo() \
+			and not Global.last_run.is_empty():
+		get_viewport().set_input_as_handled()
+		_open_last_game()
 		return
 	var press := menu_input.read(event)
 	if press.is_empty():
@@ -371,6 +389,17 @@ func _handle(device: int, intent: String) -> void:
 					if _open_modifiers() or Squads.start_game():
 						return
 	_refresh()
+
+
+## {VIEW}: the last game's end-of-run screen (Global.last_run) over this
+## one, every page there to flip through, until B / View closes it. Nothing
+## here changes meanwhile (in a Squads game the others carry on, and the host
+## starting still starts us).
+func _open_last_game() -> void:
+	last_game_screen = WaveSummary.new()
+	add_child(last_game_screen)
+	last_game_screen.continued.connect(func() -> void: last_game_screen = null)
+	last_game_screen.show_replay(Global.last_run)
 
 
 ## Back to the menu this screen was opened from (the title screen puts it
@@ -873,7 +902,7 @@ func _refresh_dummy_button() -> void:
 func _process(delta: float) -> void:
 	# Up / down held repeats (MenuInput), unless something else has the
 	# input: the sandbox / modifiers screens, or the keyboard player typing.
-	if sandbox_editor or modifiers_menu:
+	if sandbox_editor or modifiers_menu or last_game_screen:
 		menu_input.release_all()
 	else:
 		for press in menu_input.held_repeats(delta):
@@ -1326,7 +1355,20 @@ func _refresh() -> void:
 	if Squads.is_active():
 		var move := "     {X} change squad" if Squads.sharing_allowed() and _can_move_anywhere() else ""
 		hint = "%s mode     %s%s" % [_mode_name(), hint, move]
-	ButtonPrompts.set_text(hint_label, hint)
+	if not Global.last_run.is_empty():
+		hint += "     {VIEW} last game"
+	_set_hint(hint)
+
+
+## Shows `hint` under the cards, shrunk to fit if it's too long.
+func _set_hint(hint: String) -> void:
+	var font_size := HINT_FONT_SIZE
+	while true:
+		hint_label.add_theme_font_size_override("normal_font_size", font_size)
+		ButtonPrompts.set_text(hint_label, hint)
+		if font_size <= HINT_MIN_FONT_SIZE or hint_label.get_content_width() <= HINT_MAX_WIDTH:
+			return
+		font_size -= 8
 
 
 ## Squads game: true if this screen's players could move to some other squad.

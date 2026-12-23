@@ -182,6 +182,7 @@ func award(player: Node, id: String) -> void:
 func round_started(untouchable: bool) -> void:
 	active = _counts()
 	HitContext.clear()
+	DamageStats.clear()
 	_untouchable_round = untouchable
 	_chains.clear()
 	_splits.clear()

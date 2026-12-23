@@ -185,7 +185,9 @@ func _first_on(a: Vector2, b: Vector2) -> Variant:
 ## can't be moved).
 func _catch(target: Node2D) -> void:
 	HitContext.push(StringName(kind), self)
+	DamageStats.push(DamageStats.EQUIPMENT)
 	BossBody.deal(target, int(stats.get("damage", 6)), credit(), Vector2.ZERO, global_position, true)
+	DamageStats.pop()
 	HitContext.pop()
 	Global.play_sfx(CATCH_SOUND, CATCH_VOLUME)
 	_caught = target

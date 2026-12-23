@@ -62,7 +62,7 @@ const HIT_FLASH_STRENGTH := 0.8
 ## (_ease_crowd_apart). In a big wave that costs far less than SOLID, where
 ## they bump into each other in the physics, and crowds flow through doors
 ## instead of jamming. OFF: they pass through each other and pile up.
-## Players, walls, glass, solid structures, boss bodies and nests stop them
+## Players, walls, fences, solid structures, boss bodies and nests stop them
 ## whichever it is.
 enum Crowding { SOLID, SOFT, OFF }
 ## SOFT: the pull (pixels per second) easing two enemies apart when they're
@@ -189,9 +189,13 @@ var unstick_planned := -1000
 var _stuck_from := Vector2.INF
 var _stuck_clock := 0.0
 var _stuck_want := 0.0
-## Braid mode: damage it takes is multiplied by this (a Spotter's mark,
-## scripts/class_mods/class_mod.gd). Always 1 in the arena game.
+## Damage it takes is multiplied by this (Class Mod marks and shred,
+## scripts/class_mods/class_mod_fx.gd _refresh_taken).
 var damage_taken_multiplier := 1.0
+## Whose marks and shred those are, {player: weight}: the extra they make it
+## take goes to them on the DAMAGE page (DamageStats.credit_bonus). Empty
+## for another squad's mark: nobody here gets its extra.
+var damage_taken_by := {}
 ## Where it last saw the player it was after, while that player is out of
 ## sight (an Invisibility Cloak: scripts/equipment/invisibility_cloak.gd):
 ## it walks there and then waits. INF: nowhere. _lost_marker is a top-level
@@ -323,9 +327,16 @@ func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) ->
 	if is_dead():
 		return
 	apply_knockback(knockback)
+	var base := amount
 	if damage_taken_multiplier != 1.0:
 		amount = maxi(roundi(amount * damage_taken_multiplier), 1)
-	_credit_damage(source, mini(amount, health))
+	# The hit's own damage goes to its dealer; what a mark or shred added
+	# on top, to whose Class Mod that is.
+	var dealt := mini(amount, health)
+	var extra := clampi(dealt - base, 0, dealt)
+	_credit_damage(source, dealt - extra)
+	if extra > 0:
+		DamageStats.credit_bonus(damage_taken_by, extra)
 	health = maxi(health - amount, 0)
 	if is_dead():
 		_die(source)
@@ -333,11 +344,10 @@ func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) ->
 		flash_hit()
 
 
-## Counts `amount` toward `source`'s debug DPS if a player dealt it (overkill
-## left out).
+## Counts `amount` toward `source`'s damage if a player dealt it (overkill
+## left out), as whatever is dealing it (DamageStats).
 static func _credit_damage(source: Node, amount: int) -> void:
-	if is_instance_valid(source) and source is Player:
-		source.record_damage(amount)
+	DamageStats.credit(source, amount)
 
 
 ## Washes its sprites red for a moment, then fades back (as a hurt player

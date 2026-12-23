@@ -111,6 +111,11 @@ z_index = -10
 position = Vector2(781, 261)
 script = ExtResource("3_kylq4")
 
+[node name="Vent5" type="Node2D" parent="." unique_id=1977801154]
+z_index = -10
+position = Vector2(847, 46)
+script = ExtResource("3_kylq4")
+
 [node name="Vent6" type="Node2D" parent="." unique_id=810321838]
 z_index = -10
 position = Vector2(1160, 180)

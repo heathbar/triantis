@@ -123,7 +123,17 @@ size = Vector2(24, 48)
 
 [node name="Vent1" type="Node2D" parent="." unique_id=497458743]
 z_index = -10
-position = Vector2(640, 180)
+position = Vector2(565, 178)
+script = ExtResource("3_spawn")
+
+[node name="Vent4" type="Node2D" parent="." unique_id=1495813560]
+z_index = -10
+position = Vector2(701, 177)
+script = ExtResource("3_spawn")
+
+[node name="Vent5" type="Node2D" parent="." unique_id=1143088457]
+z_index = -10
+position = Vector2(237, 312)
 script = ExtResource("3_spawn")
 
 [node name="Vent2" type="Node2D" parent="." unique_id=774016489]
@@ -134,6 +144,11 @@ script = ExtResource("3_spawn")
 [node name="Vent3" type="Node2D" parent="." unique_id=47554244]
 z_index = -10
 position = Vector2(1050, 300)
+script = ExtResource("3_spawn")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=700275323]
+z_index = -10
+position = Vector2(1099, 38)
 script = ExtResource("3_spawn")
 
 [node name="Decal1" type="Node2D" parent="." unique_id=50799874]

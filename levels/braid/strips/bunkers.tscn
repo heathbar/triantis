@@ -63,6 +63,16 @@ z_index = -10
 position = Vector2(390, 320)
 script = ExtResource("3_spawn")
 
+[node name="Vent5" type="Node2D" parent="." unique_id=196217822]
+z_index = -10
+position = Vector2(363, 132)
+script = ExtResource("3_spawn")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=448540957]
+z_index = -10
+position = Vector2(994, 74)
+script = ExtResource("3_spawn")
+
 [node name="Vent2" type="Node2D" parent="." unique_id=1793864092]
 z_index = -10
 position = Vector2(650, 60)

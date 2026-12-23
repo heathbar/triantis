@@ -169,7 +169,100 @@ func test_boss_barriers_stop_orbs() -> void:
 	check_eq(walled[2], 1, "the boss hears of the hit once (its sparks)")
 	var open: Array = await _orb_at_boss_body(false)
 	check(open[0] >= 10, "a plain boss body is pierced like any enemy (got %d)" % open[0])
-	check_eq(open[1], 0, "and the orb doesn't pop there")
+	check_eq(open[1], 8, "and the orb pops where it touches it, too")
+	check_eq(open[2], 2, "so the boss takes the hit and the pop")
+
+
+## A Storm orb flying through the middle of a boss the Lighthouse's size,
+## with a barrier body on the same spot (its logs, all sunk).
+func test_storm_reaches_a_boss_by_its_edge() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var boss := _Boss.new()
+	fx.game.add_child(boss)
+	var logs := BossBody.new()
+	logs.boss = _Boss.new()
+	logs.radius = 1.0
+	logs.blocks_shots = true
+	logs.position = Vector2(100, 0)
+	fx.game.add_child(logs.boss)
+	var body := BossBody.new()
+	body.boss = boss
+	body.radius = 36.0
+	body.position = Vector2(100, 0)
+	fx.game.add_child(logs)
+	fx.game.add_child(body)
+	var orb := ModShot.new()
+	orb.damage = 10
+	orb.storm_share = 0.3
+	orb.storm_reach = 40.0
+	fx.game.add_child(orb)
+	orb.set_physics_process(false)
+	orb.global_position = Vector2(20, 0)  # 80 from its centre, 49 from its edge
+	orb._zap()
+	check_eq(boss.hits, 0, "out of reach of its edge")
+	orb.global_position = Vector2(35, 0)  # 65 from its centre, 34 from its edge
+	orb._zap()
+	check_eq(boss.hits, 1, "zaps it by its edge")
+	check_eq(logs.boss.hits, 0, "never the barrier")
+	fx.game.free()
+	fx.free()
+
+
+func test_frost_slows_bosses_but_not_through_a_barrier() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var mage := _FakeShooter.new()
+	mage.class_id = "mage"
+	fx.game.add_child(mage)
+	fx._st[mage] = fx._new_state(mage)
+	var boss := _Boss.new()
+	fx.game.add_child(boss)
+	var body := BossBody.new()
+	body.boss = boss
+	fx.game.add_child(body)
+	var orb := ModShot.new()
+	orb.shooter = mage
+	orb.frost_mult = 0.6
+	orb.frost_secs = 2.0
+	orb.frost_freeze = 1.2
+	fx.game.add_child(orb)
+	orb.set_physics_process(false)
+	body.blocks_shots = true
+	fx.on_shot_hit(orb, body)
+	check_eq(boss.slows, [], "nothing through a barrier")
+	body.blocks_shots = false
+	fx.on_shot_hit(orb, body)
+	fx.on_shot_hit(orb, body)
+	check_eq(boss.slows, [0.6, 0.0], "slowed, then frozen (the boss weakens both)")
+	fx.game.free()
+	fx.free()
+
+
+## A long boss (the Crusher) hit on its end: its centre is out of the pop's
+## reach, but the pop still lands.
+func test_orb_pops_on_the_end_of_a_long_boss() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var boss := _Boss.new()
+	fx.game.add_child(boss)
+	var body := BossBody.new()
+	body.boss = boss
+	body.box_size = Vector2(200, 20)
+	body.radius = 10.0
+	body.position = Vector2(200, 0)
+	fx.game.add_child(body)
+	var orb := ModShot.new()
+	orb.damage = 10
+	orb.fx = fx
+	fx._gun_features(orb, Guns.shot_features(Guns.find("scrap_arcane_staff")))
+	fx.game.add_child(orb)
+	orb.set_physics_process(false)
+	orb.global_position = Vector2(105, 0)
+	orb._land(body)
+	check_eq(boss.hits, 2, "the hit and the pop")
+	fx.game.free()
+	fx.free()
 
 
 func test_cosmetic_orbs_stop_at_barriers_too() -> void:
@@ -232,6 +325,159 @@ func test_frost_slows_then_freezes() -> void:
 	fx._frost_hit(enemy, orb)
 	check_eq(enemy.slows, [0.6, 0.0], "frozen when hit again while slowed")
 	orb.free()
+	fx.game.free()
+	fx.free()
+
+
+## Frost I (2026-12-23): the orb's chill reaches enemies beside its path,
+## each once, and leaves frozen ones alone.
+func test_frost_chills_beside_the_path() -> void:
+	var fx := _fx_with_game()
+	var near := _Target.new()
+	near.position = Vector2(0, 20)
+	var far := _Target.new()
+	far.position = Vector2(0, 60)
+	var frozen := _Target.new()
+	frozen.position = Vector2(0, -10)
+	frozen.frozen = true
+	for e in [near, far, frozen]:
+		fx.game.add_child(e)
+	var orb := ModShot.new()
+	orb.fx = fx
+	orb.frost_aura = 24.0
+	orb.frost_mult = 0.7
+	orb.frost_secs = 2.0
+	fx.game.add_child(orb)
+	orb.set_physics_process(false)
+	orb._chill_around()
+	orb._chill_around()
+	check_eq(near.slows, [0.7], "chilled once, beside the path")
+	check_eq(far.slows, [], "out of reach")
+	check_eq(frozen.slows, [], "a frozen one is left alone (a slow would stretch its freeze)")
+	fx.game.free()
+	fx.free()
+
+
+## Frost II: an enemy an orb kills bursts into cold, freezing its neighbours.
+func test_frost_kill_bursts_into_cold() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var victim := _Mortal.new()
+	victim.health = 5
+	var neighbour := _Mortal.new()
+	neighbour.position = Vector2(15, 0)
+	var bystander := _Mortal.new()
+	bystander.position = Vector2(80, 0)
+	for e in [victim, neighbour, bystander]:
+		fx.game.add_child(e)
+	var orb := ModShot.new()
+	orb.fx = fx
+	orb.damage = 18
+	orb.frost_mult = 0.6
+	orb.frost_secs = 2.0
+	orb.frost_freeze = 1.2
+	orb.frost_burst = 20.0
+	fx.game.add_child(orb)
+	orb.set_physics_process(false)
+	orb._land(neighbour)
+	check_eq(bystander.slows, [], "a hit that doesn't kill doesn't burst")
+	neighbour.slows.clear()
+	orb._land(victim)
+	check(victim.is_dead(), "the orb killed it")
+	check_eq(neighbour.slows, [0.0], "its neighbour is frozen by the burst")
+	check_eq(bystander.slows, [], "out of reach")
+	fx.game.free()
+	fx.free()
+
+
+## Frost III: an enemy a Frost III Mage froze takes +50% damage, and when it
+## dies (to anyone) it shatters: neighbours are frozen, then hit.
+func test_frost_iii_frozen_enemies_take_more_and_shatter() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var mage := _FakeTank.new()
+	mage.class_id = "mage"
+	mage.class_mod_picks = {"frost": 3}
+	mage.damage = 10
+	fx.game.add_child(mage)
+	fx._st[mage] = fx._new_state(mage)
+	var frozen := _Mortal.new()
+	frozen.health = 4
+	var neighbour := _Mortal.new()
+	neighbour.health = 100
+	neighbour.position = Vector2(20, 0)
+	fx.game.add_child(frozen)
+	fx.game.add_child(neighbour)
+	fx._freeze(frozen, 1.2, mage)
+	check_near(frozen.damage_taken_multiplier, 1.5, "+50% damage while frozen")
+	frozen.take_damage(4, null)
+	fx.on_enemy_died(null, frozen.global_position, frozen)
+	await get_tree().process_frame
+	check_eq(neighbour.slows, [0.0], "the shatter freezes its neighbour")
+	check_eq(neighbour.taken, 15, "then hits it for the Mage's damage, +50% as it's frozen")
+	var other := _Mortal.new()
+	fx.game.add_child(other)
+	fx._freeze(other, 1.2, null)
+	check_near(other.damage_taken_multiplier, 1.0, "nobody's freeze: no extra damage")
+	fx.game.free()
+	fx.free()
+
+
+## Void II: each enemy an orb kills feeds it (up to 10): a harder, wider
+## pop, a bigger orb, slower (to half speed at most).
+func test_void_kills_feed_the_orb() -> void:
+	var orb := ModShot.new()
+	orb.damage = 20
+	orb.burst_mult = 0.75
+	orb.burst_radius = 20.0
+	orb.speed = 170.0
+	orb.size = Vector2(9, 9)
+	orb.void_feed = 10
+	orb.void_feed_pop = 0.1
+	orb.void_feed_radius = 2.0
+	orb.void_feed_slow = 0.08
+	var tough := _Mortal.new()
+	tough.health = 999
+	add_child(tough)
+	orb._land(tough)
+	check_eq(orb.fed, 0, "a survivor feeds nothing")
+	var weak: Array = []
+	for i in 12:
+		var m := _Mortal.new()
+		m.health = 1
+		add_child(m)
+		weak.append(m)
+		orb._land(m)
+	check_eq(orb.fed, 10, "fed up to 10")
+	check_eq(orb.pop_damage(), 30, "pop +100%")
+	check_near(orb.pop_radius(), 40.0, "pop 20 px wider")
+	check_near(orb.speed, 85.0, "slowed, to half speed at most")
+	check(orb.size.x > 9.0, "grown")
+	for m in weak:
+		m.free()
+	tough.free()
+	orb.free()
+
+
+## Void III: the vortex collapses at its end, hitting what's in its middle.
+func test_void_vortex_collapses() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var mage := _FakeShooter.new()
+	fx.game.add_child(mage)
+	var caught := _Mortal.new()
+	caught.position = Vector2(10, 0)
+	var outside := _Mortal.new()
+	outside.position = Vector2(60, 0)
+	fx.game.add_child(caught)
+	fx.game.add_child(outside)
+	fx.add_vortex(Vector2.ZERO, 64.0, 0.05, 110.0, 28.0, 25, mage)
+	var frames := 0
+	while caught.taken == 0 and frames < 30:
+		frames += 1
+		await get_tree().physics_frame
+	check_eq(caught.taken, 25, "the middle is hit as hard as the pop")
+	check_eq(outside.taken, 0, "outside the collapse")
 	fx.game.free()
 	fx.free()
 
@@ -314,9 +560,22 @@ func test_arcane_staff_is_held_upright_and_fires_from_its_top() -> void:
 	check_near(gun.rotation, 0.0, "still upright facing left")
 	check(gun.flip_h, "mirrored")
 	check(gun.position.x + gun.offset.x + gun.texture.get_width() < 0.0, "in the left hand")
-	var left := gun.muzzle(Vector2.LEFT)
-	check_near(left.x, -(muzzle.x - down_right.x * PlayerGun.UPRIGHT_MUZZLE_OUT)
-		- PlayerGun.UPRIGHT_MUZZLE_OUT, "out of the crystal on the left")
+	# The crystal (muzzle less its step along the aim) mirrors across the
+	# body for mirrored aims, sits over the middle aiming straight up or
+	# down, and slides steadily between.
+	var crystal := func(angle: float) -> Vector2:
+		gun.aim(angle)
+		var d := Vector2.from_angle(angle)
+		return gun.muzzle(d) - d * PlayerGun.UPRIGHT_MUZZLE_OUT
+	check_near(crystal.call(PI).x, -crystal.call(0.0).x, "out of the crystal, mirrored on the left")
+	check_near(crystal.call(PI * 0.75).x, -crystal.call(PI * 0.25).x, "mirrored at a slant too")
+	check_near(crystal.call(PI / 2.0).x, 0.0, "centred on the body aiming down")
+	check_near(crystal.call(-PI / 2.0).x, 0.0, "and aiming up")
+	var last: float = crystal.call(0.0).x
+	for i in range(1, 9):
+		var x: float = crystal.call(PI * i / 8.0).x
+		check(x <= last and last - x <= 3.0, "slides across a little at a time (%d/8)" % i)
+		last = x
 	gun.show_gun("pistol")
 	gun.aim(0.3)
 	check_near(gun.rotation, 0.3, "other guns still point along the aim")
@@ -458,6 +717,7 @@ class _Target:
 	extends Node2D
 	var taken := 0
 	var slows: Array = []
+	var frozen := false
 
 	func _ready() -> void:
 		add_to_group("enemies")
@@ -468,20 +728,45 @@ class _Target:
 	func is_dead() -> bool:
 		return false
 
+	func is_frozen() -> bool:
+		return frozen
+
 	func apply_slow(mult: float, _secs: float) -> void:
 		slows.append(mult)
 
 
-## Stands in for a boss: counts the hits its bodies pass on.
+## A _Target that can die, with Enemy's damage multiplier.
+class _Mortal:
+	extends _Target
+	var health := 100
+	var damage_taken_multiplier := 1.0
+	var damage_taken_by := {}
+
+	func take_damage(amount: int, _source: Node, _knockback := Vector2.ZERO) -> void:
+		if health <= 0:
+			return
+		amount = maxi(roundi(amount * damage_taken_multiplier), 1)
+		taken += amount
+		health = maxi(health - amount, 0)
+
+	func is_dead() -> bool:
+		return health <= 0
+
+	func damage_to_kill() -> int:
+		return 0 if health <= 0 else ceili(health / damage_taken_multiplier)
+
+
+## Stands in for a boss: counts the hits and slows its bodies pass on.
 class _Boss:
 	extends Node2D
 	var hits := 0
+	var slows: Array = []
 
 	func on_body_hit(_body: Node, _amount: int, _source: Node, _at: Vector2, _from_equipment: bool) -> void:
 		hits += 1
 
-	func on_body_slow(_body: Node, _mult: float, _seconds: float) -> void:
-		pass
+	func on_body_slow(_body: Node, mult: float, _seconds: float) -> void:
+		slows.append(mult)
 
 	func on_body_pull(_body: Node, _pull: Vector2) -> void:
 		pass

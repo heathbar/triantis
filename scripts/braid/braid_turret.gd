@@ -1,7 +1,7 @@
 @tool
 extends Node2D
-## A mounted turret in a gun port: a slit of glass in the wall between two
-## lanes (scripts/braid/braid_level.gd builds both). It sits in the wall with
+## A mounted turret in a gun port: a fence-style slit in the wall between
+## two lanes (scripts/braid/braid_level.gd builds both). It sits in the wall with
 ## its seat in lane `lane` and fires into the neighbouring lane
 ## `target_lane`, at whichever squad's enemies are there.
 ##
@@ -193,6 +193,7 @@ func _shoot(aim: Vector2) -> void:
 	shot.size = BraidTuning.TURRET_SHOT_SIZE
 	shot.knockback = BraidTuning.TURRET_KNOCKBACK
 	shot.shooter = gunner
+	shot.source_kind = "gun_port"  # equipment, not the gunner's gun, on the DAMAGE page
 	shot.position = start  # before add_child
 	gunner.get_parent().add_child(shot)
 	var link: Variant = game.get("link") if game else null

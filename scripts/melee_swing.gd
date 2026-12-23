@@ -236,7 +236,9 @@ func _hit_between(a: float, b: float) -> void:
 		var outer: Node = Enemy.melee_striker
 		Enemy.melee_striker = attacker
 		HitContext.push(&"swing", self)
+		DamageStats.push(DamageStats.MELEE)
 		BossBody.deal(enemy, amount, attacker, away * knockback, centre)
+		DamageStats.pop()
 		HitContext.pop()
 		hit_enemy.emit(enemy)
 		Enemy.melee_striker = outer

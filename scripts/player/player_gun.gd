@@ -9,9 +9,13 @@ extends Sprite2D
 ## right with the grip at the left end.
 ##
 ## An "upright" gun (the Mage's Arcane Staff) is instead held standing up in
-## the front hand like a staff: it never turns, only swaps sides with the
-## way the player faces, and its shots come out of its top (muzzle()). Its
+## the front hand like a staff: it never turns, only slides across the body
+## with the aim's left-right part (beside the front hand aiming straight
+## left or right, in front of the body aiming straight up or down), and its
+## shots come out of its top (muzzle()). Its
 ## image is drawn standing, the tip at the top (see the UPRIGHT_ numbers).
+## Since it never turns, a small triangle circles its crystal, pointing
+## along the aim (_draw()).
 
 const Guns := preload("res://scripts/guns.gd")
 
@@ -72,10 +76,11 @@ const BACK := -3.0
 const SHOULDER := Vector2(0, -2)
 ## How far along the aim from SHOULDER shots appear (out of the barrel).
 const MUZZLE_DISTANCE := 17.0
-## An upright gun, facing right (mirrored facing left), relative to the
-## player's centre: its image's left edge is UPRIGHT_LEFT px right of it
+## An upright gun aimed straight right (mirrored aimed left), relative to
+## the player's centre: its image's left edge is UPRIGHT_LEFT px right of it
 ## (the shaft just outside the front hand) and its bottom edge UPRIGHT_FOOT
-## px below (on the ground, by the feet).
+## px below (on the ground, by the feet). Between, its middle sits at that
+## spot's x times the aim's cosine: centred on the body aiming up or down.
 const UPRIGHT_LEFT := 4.0
 const UPRIGHT_FOOT := 16.0
 ## Where an upright gun's shots come from, in its image (from the top-left
@@ -83,6 +88,14 @@ const UPRIGHT_FOOT := 16.0
 ## from there along the aim, so they leave its side toward where it aims.
 const UPRIGHT_TIP := Vector2(5, 4.5)
 const UPRIGHT_MUZZLE_OUT := 2.0
+## The aim triangle round an upright gun's crystal (UPRIGHT_TIP): its base
+## AIM_MARK_IN px out from the crystal's centre (just clear of its 4 px
+## radius), its point AIM_MARK_OUT px out, AIM_MARK_HALF px either side of
+## the aim at the base. Crystal-bright, half see-through, no outline.
+const AIM_MARK_IN := 6.0
+const AIM_MARK_OUT := 9.5
+const AIM_MARK_HALF := 2.5
+const AIM_MARK_FILL := Color(Color8(168, 244, 255), 0.5)
 
 
 var _sound := AudioStreamPlayer.new()
@@ -97,6 +110,10 @@ var _fade := 0.0
 ## left (the same split as the character art).
 var _upright := false
 var _left := false
+## An upright gun's image's left edge, from the player's centre (_place()).
+var _staff_left := UPRIGHT_LEFT
+## The aim (radians), for an upright gun's aim triangle.
+var _aim := 0.0
 
 
 func _init() -> void:
@@ -117,6 +134,7 @@ func show_gun(type_id: String) -> void:
 	if _upright:
 		rotation = 0.0
 	_place()
+	queue_redraw()
 	if type_id != _sound_type:
 		# (Only on a change: a new stream cuts off shots still ringing.)
 		_sound_type = type_id
@@ -219,11 +237,14 @@ func set_dimmed(dimmed: bool) -> void:
 
 
 ## Points the gun along `angle` (radians, like the player square's rotation);
-## an upright gun just moves to the hand on that side.
+## an upright gun just slides across the body (see UPRIGHT_LEFT).
 func aim(angle: float) -> void:
 	# Same left/right split as the character art (player_sprite.gd's face()).
 	_left = cos(angle) < -0.01
 	rotation = 0.0 if _upright else angle
+	if _upright and not is_equal_approx(angle, _aim):
+		queue_redraw()
+	_aim = angle
 	_place()
 
 
@@ -232,9 +253,28 @@ func aim(angle: float) -> void:
 func muzzle(direction: Vector2) -> Vector2:
 	if not _upright:
 		return SHOULDER + direction * MUZZLE_DISTANCE
-	var x := UPRIGHT_LEFT + UPRIGHT_TIP.x
-	var tip := Vector2(-x if _left else x, UPRIGHT_FOOT - texture.get_height() + UPRIGHT_TIP.y)
-	return tip + direction * UPRIGHT_MUZZLE_OUT
+	return _crystal() + direction * UPRIGHT_MUZZLE_OUT
+
+
+## An upright gun's crystal (UPRIGHT_TIP), relative to the player's centre.
+func _crystal() -> Vector2:
+	var tip_x := texture.get_width() - UPRIGHT_TIP.x if flip_h else UPRIGHT_TIP.x
+	return Vector2(_staff_left + tip_x, UPRIGHT_FOOT - texture.get_height() + UPRIGHT_TIP.y)
+
+
+## An upright gun's aim triangle, circling its crystal on the aim's side.
+## (Drawn over the image, in this node's unrotated space, so flip_h doesn't
+## touch it.)
+func _draw() -> void:
+	if not _upright:
+		return
+	var dir := Vector2.from_angle(_aim)
+	var side := dir.orthogonal()
+	var centre := _crystal() - SHOULDER
+	var point := centre + dir * AIM_MARK_OUT
+	var base := centre + dir * AIM_MARK_IN
+	var tri := PackedVector2Array([point, base + side * AIM_MARK_HALF, base - side * AIM_MARK_HALF])
+	draw_colored_polygon(tri, AIM_MARK_FILL)
 
 
 ## Lays the image out for the gun shown and the way the player faces.
@@ -245,10 +285,13 @@ func _place() -> void:
 		flip_v = _left  # never upside down
 		offset = Vector2(BACK, -floorf(texture.get_height() / 2.0))
 		return
-	# Standing in the front hand: mirrored to the other side facing left.
-	# (Offsets are from SHOULDER, where this node sits.)
+	# Standing in the front hand, sliding across the body as the aim swings
+	# from one side to the other (mirrored facing left). Whole pixels, so the
+	# art stays crisp as it slides. (Offsets are from SHOULDER, where this
+	# node sits.)
 	flip_v = false
 	flip_h = _left
 	var size := texture.get_size()
-	var left := -UPRIGHT_LEFT - size.x if _left else UPRIGHT_LEFT
-	offset = Vector2(left, UPRIGHT_FOOT - size.y) - SHOULDER
+	var reach := UPRIGHT_LEFT + size.x / 2.0
+	_staff_left = roundf(cos(_aim) * reach - size.x / 2.0)
+	offset = Vector2(_staff_left, UPRIGHT_FOOT - size.y) - SHOULDER

@@ -250,17 +250,24 @@ const TREES := {
 					"every": 0.3, "reach": 56.0, "share": 0.3},
 				{"text": "Your orbs zap every 0.3 s (56 px, 30% damage), and when one pops, lightning jumps from it to 4 enemies nearby for 60% of its damage.",
 					"every": 0.3, "reach": 56.0, "share": 0.3, "chain": 4, "chain_share": 0.6}]},
+			# Frost and Void (reworked 2026-12-23): orbs kill most enemies they
+			# touch, so both work on what's beside the path and feed on kills
+			# instead of needing their target to survive.
 			{"id": "frost", "name": "Frost", "mechanic": "frost", "stages": [
-				{"text": "Enemies your orbs pass through are slowed 30% for 2 s.", "mult": 0.7, "secs": 2.0},
-				{"text": "Enemies your orbs pass through are slowed 40% for 2 s. An orb that hits an enemy already slowed by Frost freezes it for 1.2 s.",
-					"mult": 0.6, "secs": 2.0, "freeze": 1.2},
-				{"text": "Orbs slow enemies 40% for 2 s and freeze ones already slowed. Frozen enemies you kill shatter, hurting everything within 36 px.",
-					"mult": 0.6, "secs": 2.0, "freeze": 1.2, "shatter": 36.0}]},
+				{"text": "Your orbs chill everything within 24 px of their path, slowing it 30% for 2 s.",
+					"mult": 0.7, "secs": 2.0, "aura": 24.0},
+				{"text": "Orbs chill within 24 px (40% slow) and freeze chilled enemies they hit for 1.2 s. Each enemy an orb kills bursts into cold, freezing everything within 20 px.",
+					"mult": 0.6, "secs": 2.0, "aura": 24.0, "freeze": 1.2, "burst": 20.0},
+				{"text": "As Frost II, and enemies you freeze take +50% damage from everyone. One that dies frozen shatters, hurting and freezing everything within 36 px.",
+					"mult": 0.6, "secs": 2.0, "aura": 24.0, "freeze": 1.2, "burst": 20.0, "taken": 1.5,
+					"shatter": 36.0}]},
 			{"id": "void", "name": "Void", "mechanic": "void", "stages": [
-				{"text": "Your orbs drag enemies within 28 px along with them.", "reach": 28.0, "pull": 70.0},
-				{"text": "Your orbs drag enemies within 40 px along with them, harder.", "reach": 40.0, "pull": 100.0},
-				{"text": "Your orbs drag enemies within 40 px along with them, and where one pops it leaves a vortex for 1.5 s that drags in everything within 56 px.",
-					"reach": 40.0, "pull": 100.0, "vortex": 56.0, "vortex_secs": 1.5}]},
+				{"text": "Your orbs drag enemies within 48 px into their path.", "reach": 48.0, "pull": 110.0},
+				{"text": "Orbs drag within 48 px. Each enemy an orb kills feeds it (up to 10): it grows and slows, and its pop hits 10% harder and 2 px wider.",
+					"reach": 48.0, "pull": 110.0, "feed": 10, "feed_pop": 0.1, "feed_radius": 2.0, "feed_slow": 0.08},
+				{"text": "As Void II, and where an orb pops it leaves a vortex that drags in everything within 64 px for 1.5 s, then collapses as hard as the pop.",
+					"reach": 48.0, "pull": 110.0, "feed": 10, "feed_pop": 0.1, "feed_radius": 2.0, "feed_slow": 0.08,
+					"vortex": 64.0, "vortex_secs": 1.5, "crush": 28.0}]},
 			{"id": "focus", "name": "Focus", "mechanic": "focus", "stages": [
 				{"text": "The first enemy each orb hits takes +50% damage.", "first": 0.5},
 				{"text": "The first enemy each orb hits takes +100% damage, and your orbs fly 25% faster.",

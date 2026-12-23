@@ -27,7 +27,7 @@ extends RefCounted
 ## in every wall between lanes that isn't inside a junction (the junction
 ## slot's other walls too, looking into the junction rooms). Any slot but
 ## an opener gets it over one half (fence_half), the halves alternating
-## from wall to wall and from slot to slot, so there's glass somewhere all
+## from wall to wall and from slot to slot, so there's a fence somewhere all
 ## the way along and every wall keeps a plain half for gun ports and doors.
 ## An opener (a screen long, too short for half a fence) has a fence its
 ## whole length in every other wall, alternating, and plain wall in the rest.

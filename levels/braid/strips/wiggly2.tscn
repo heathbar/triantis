@@ -91,7 +91,17 @@ size = Vector2(24, 96)
 
 [node name="Vent1" type="Node2D" parent="." unique_id=2084473691]
 z_index = -10
-position = Vector2(283, 295)
+position = Vector2(156, 316)
+script = ExtResource("3_67lvc")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=1078771449]
+z_index = -10
+position = Vector2(1140, 318)
+script = ExtResource("3_67lvc")
+
+[node name="Vent5" type="Node2D" parent="." unique_id=189752084]
+z_index = -10
+position = Vector2(247, 68)
 script = ExtResource("3_67lvc")
 
 [node name="Vent2" type="Node2D" parent="." unique_id=1191928254]
@@ -101,7 +111,14 @@ script = ExtResource("3_67lvc")
 
 [node name="Vent3" type="Node2D" parent="." unique_id=1951194391]
 z_index = -10
-position = Vector2(929, 184)
+position = Vector2(1065, 135.00002)
+rotation = 2.4388673
+script = ExtResource("3_67lvc")
+
+[node name="Vent7" type="Node2D" parent="." unique_id=31596979]
+z_index = -10
+position = Vector2(843, 69.000015)
+rotation = 2.4388673
 script = ExtResource("3_67lvc")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=777845351]

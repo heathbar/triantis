@@ -72,7 +72,7 @@ func test_fences_all_along() -> void:
 						# (Openers alternate whole fences and plain wall.)
 						if slot.has("corner") or slot.get("slice", false) or slot.get("opener", false):
 							continue
-						# Every other straight slot: glass over half of every wall
+						# Every other straight slot: a fence over half of every wall
 						# that isn't inside a junction.
 						for pair in lanes - 1:
 							var seam: String = slot["seams"][pair]

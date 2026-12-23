@@ -34,6 +34,9 @@ extends Node2D
 ## It also keeps what those leave behind: marks and shred on enemies,
 ## poison / fire / bleed, spike traps, burning lines, Void vortexes, and
 ## heals for our players (and other squads', through the link).
+## Damage a Class Mod deals itself, rather than through the weapon's own shot
+## or swing, pushes DamageStats.CLASS_MOD (scripts/damage_stats.gd) so the
+## end-of-run DAMAGE page counts it as the mod's.
 
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
@@ -125,6 +128,11 @@ var _spikes := {}
 var _hazards: Array[Node] = []
 ## Frost: enemies an orb slowed, instance id -> time the slow wears off.
 var _chilled := {}
+## Frost III: our enemies frozen by a player with it, instance id ->
+## {"enemy", "until", "by" (that player), "taken" (x damage while frozen),
+## "shatter" (px)}. They take more damage until then, and shatter if they
+## die before it (whoever kills them).
+var _frozen := {}
 ## Attribute boosts: "player id:kind" -> {"player", "key" (the boost's
 ## source object), "effects"}.
 var _boosts := {}
@@ -172,6 +180,12 @@ func _physics_process(delta: float) -> void:
 			_shred.erase(id)
 			if is_instance_valid(sh["enemy"]):
 				_refresh_taken(sh["enemy"])
+	for id in _frozen.keys():
+		var fr: Dictionary = _frozen[id]
+		if not is_instance_valid(fr["enemy"]) or _time >= fr["until"]:
+			_frozen.erase(id)
+			if is_instance_valid(fr["enemy"]):
+				_refresh_taken(fr["enemy"])
 	for player in _st.keys():
 		if is_instance_valid(player):
 			_tick_player(player, delta)
@@ -424,6 +438,7 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		st = ev["grenade"]
 		s.burst_radius = st["radius"]
 		s.burst_mult = st["dmg"]
+		s.burst_by_mod = true
 		s.bomblets = int(st.get("bomblets", 0))
 		s.size = Vector2(5, 5)
 		s.tint = TINTS["grenade"]
@@ -460,12 +475,19 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.frost_mult = st["mult"]
 		s.frost_secs = st["secs"]
 		s.frost_freeze = st.get("freeze", 0.0)
+		s.frost_aura = st.get("aura", 0.0)
+		s.frost_burst = st.get("burst", 0.0)
 	if ev.has("void"):
 		st = ev["void"]
 		s.void_reach = st["reach"]
 		s.void_pull = st["pull"]
+		s.void_feed = int(st.get("feed", 0))
+		s.void_feed_pop = st.get("feed_pop", 0.0)
+		s.void_feed_radius = st.get("feed_radius", 0.0)
+		s.void_feed_slow = st.get("feed_slow", 0.0)
 		s.vortex_radius = st.get("vortex", 0.0)
 		s.vortex_secs = st.get("vortex_secs", 0.0)
+		s.vortex_crush = st.get("crush", 0.0)
 	if ev.has("focus"):
 		st = ev["focus"]
 		s.focus_first = st["first"]
@@ -571,7 +593,12 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 	var ev := ClassMod.mechanics(p)
 	if shot.volley >= 0 and (ev.has("close") or ev.has("pump")):
 		_volley_hit(shot, enemy, p, ev)
-	if not is_instance_valid(enemy) or enemy is BossBody or enemy.is_dead():
+	if not is_instance_valid(enemy) or enemy.is_dead():
+		return
+	if enemy is BossBody:
+		# Of these only Frost works on a boss (never through its barrier).
+		if shot.frost_secs > 0.0 and not enemy.blocks_shots:
+			_frost_hit(enemy, shot)
 		return
 	if ev.has("slow") and ev["slow"].has("stun_hits"):
 		var st: Dictionary = ev["slow"]
@@ -587,9 +614,12 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 	if ev.has("shred"):
 		_shred_hit(enemy, ev["shred"], p, shot.damage)
 	if ev.has("burn"):
+		# Incendiary's fire is the mod's (the Flamethrower's own, below, is the gun's).
 		var st: Dictionary = ev["burn"]
+		DamageStats.push(DamageStats.CLASS_MOD)
 		poison(enemy, maxf(shot.damage * st["dps"], 1.0), st["secs"], 0.0, p, false, "burn",
 			st.get("explode", 0.0), int(st.get("stacks", 1)))
+		DamageStats.pop()
 	if shot.burn_secs > 0.0:
 		# The Flamethrower's fire (small numbers: no 1-a-second floor).
 		var explode: float = ev["burn"].get("explode", 0.0) if ev.has("burn") else 0.0
@@ -602,15 +632,89 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 
 
 ## Frost: an orb slows what it hits; one already slowed by Frost freezes
-## (Frost II), and the slow is kept count of here.
+## (Frost II), and the slow is kept count of here. A boss feels either as a
+## slow at boss strength (Boss.boss_slow): 30% off is 9%, frozen is 30%.
 func _frost_hit(enemy: Node, shot: Node) -> void:
 	var id := enemy.get_instance_id()
 	if shot.frost_freeze > 0.0 and _time < float(_chilled.get(id, -INF)):
-		enemy.apply_slow(0.0, shot.frost_freeze)
-		Visuals.ring(game, enemy.global_position, 10.0, TINTS["frost"])
+		_freeze(enemy, shot.frost_freeze, shot.shooter)
+		# (On a boss, where the orb struck: its own art would hide it.)
+		Visuals.ring(game, shot.global_position if enemy is BossBody else enemy.global_position,
+			10.0, TINTS["frost"])
 	else:
 		enemy.apply_slow(shot.frost_mult, shot.frost_secs)
 	_chilled[id] = _time + shot.frost_secs
+
+
+## Frost: an orb's chill reached `enemy` as it flew past (ModShot
+## frost_aura). It's slowed, and counts as chilled for Frost II's freeze;
+## a frozen one is left alone (a slow would stretch its freeze).
+func frost_chill(shot: Node, enemy: Node) -> void:
+	if not is_instance_valid(enemy) or enemy.is_dead() or not enemy.has_method("apply_slow"):
+		return
+	if enemy.has_method("is_frozen") and enemy.is_frozen():
+		return
+	enemy.apply_slow(shot.frost_mult, shot.frost_secs)
+	var id := enemy.get_instance_id()
+	_chilled[id] = maxf(float(_chilled.get(id, -INF)), _time + shot.frost_secs)
+
+
+## Frost II: an orb killed an enemy at `at`; the cold bursts out of it,
+## freezing every enemy within frost_burst (not bosses).
+func frost_burst(shot: Node, at: Vector2) -> void:
+	var r: float = shot.frost_burst
+	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if e is BossBody or not e.has_method("apply_slow") or e.is_dead():
+			continue
+		var reach: float = r + (e.half_extent() if e.has_method("half_extent") else 8.0)
+		if e.global_position.distance_squared_to(at) <= reach * reach:
+			_freeze(e, shot.frost_freeze, shot.shooter)
+			_chilled[e.get_instance_id()] = _time + shot.frost_secs
+	Visuals.ring(game, at, r, TINTS["frost"])
+
+
+## Freezes `enemy` for `secs`, by our player `by` (or null). With Frost III
+## (`by`'s "taken" / "shatter") our own enemy (not a boss or another squad's)
+## takes more damage while frozen and shatters if it dies so.
+func _freeze(enemy: Node, secs: float, by: Node) -> void:
+	enemy.apply_slow(0.0, secs)
+	if enemy is BossBody or enemy.get("is_mirror") or not "damage_taken_multiplier" in enemy \
+			or not is_instance_valid(by) or not _st.has(by):
+		return
+	var st: Dictionary = ClassMod.mechanics(by).get("frost", {})
+	if not st.has("shatter"):
+		return
+	var id := enemy.get_instance_id()
+	var fr: Dictionary = _frozen.get(id, {"enemy": enemy, "until": 0.0})
+	fr["until"] = maxf(fr["until"], _time + secs)
+	fr["by"] = by
+	fr["taken"] = st.get("taken", 1.0)
+	fr["shatter"] = st["shatter"]
+	_frozen[id] = fr
+	_refresh_taken(enemy)
+
+
+## Frost III: a frozen enemy died at `at`: it shatters, freezing everything
+## within `radius` and then hitting it for `by`'s damage (so the freeze's
+## extra damage counts, and a frozen enemy it kills shatters in turn).
+## Deferred: it happens inside the hit that killed it.
+func _shatter(at: Vector2, radius: float, by: Node) -> void:
+	Visuals.ring(game, at, radius, TINTS["frost"])
+	ModArt.play(game, "ice_shatter", at, 0.05)
+	call_deferred("_shatter_now", at, radius, by)
+
+
+func _shatter_now(at: Vector2, radius: float, by: Node) -> void:
+	if not is_instance_valid(by):
+		return
+	var secs: float = ClassMod.mechanics(by).get("frost", {}).get("freeze", 1.2)
+	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if e is BossBody or not e.has_method("apply_slow") or e.is_dead():
+			continue
+		var reach: float = radius + (e.half_extent() if e.has_method("half_extent") else 8.0)
+		if e.global_position.distance_squared_to(at) <= reach * reach:
+			_freeze(e, secs, by)
+	_area(at, radius, maxi(int(by.damage), 1), by)
 
 
 ## True if `enemy` is on fire (a "burn" Dot: Incendiary or the
@@ -663,10 +767,13 @@ func _shred_hit(enemy: Node, st: Dictionary, p: Node, shot_damage: int) -> void:
 	sh["stacks"] = mini(sh["stacks"] + 1, int(st["max"]))
 	sh["per"] = st["per"]
 	sh["until"] = _time + SHRED_SECS
+	sh["by"] = p  # (the last to shred it gets its extra damage: DamageStats)
 	_shred[id] = sh
 	_refresh_taken(enemy)
 	if sh["stacks"] >= int(st["max"]) and st.has("bleed"):
+		DamageStats.push(DamageStats.CLASS_MOD)
 		poison(enemy, maxf(shot_damage * st["bleed"], 1.0), 3.0, 0.0, p, false, "bleed")
+		DamageStats.pop()
 
 
 ## Bulldozer III: a shoved enemy that runs into a wall is stunned.
@@ -822,7 +929,7 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 		if st["stun"] > 0.0:
 			enemy.apply_slow(0.02, st["stun"])
 		if st.has("mark"):
-			mark(enemy, st["mark"], st["mark_secs"])
+			mark(enemy, st["mark"], st["mark_secs"], 0.0, 0, player)
 
 
 ## Searing III: a melee hit on burning `enemy` blows its `fire` out: a hit
@@ -830,6 +937,7 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 func _sear_spread(enemy: Node, fire: Node, radius: float, amount: int, player: Node) -> void:
 	var at: Vector2 = enemy.global_position
 	var per: float = fire.per_stack
+	DamageStats.push(DamageStats.CLASS_MOD)
 	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 		if e == enemy or e is BossBody or not e.has_method("take_damage") or e.is_dead():
 			continue
@@ -840,6 +948,7 @@ func _sear_spread(enemy: Node, fire: Node, radius: float, amount: int, player: N
 		if is_instance_valid(e) and not e.is_dead():
 			for k in SEAR_STACKS:
 				poison(e, per, SEAR_SECS, 0.0, player, false, "burn", 0.0, 10)
+	DamageStats.pop()
 	Visuals.blast(game, at, radius)
 
 
@@ -867,6 +976,7 @@ func _vent(p: Node, st: Dictionary) -> void:
 	var per := maxf(p.damage * float(fire.get("dps", 0.25)), 0.1)
 	var secs := float(fire.get("secs", 2.5))
 	var cap := int(fire.get("stacks", 10))
+	DamageStats.push(DamageStats.CLASS_MOD)
 	for e in caught:
 		if not is_instance_valid(e):
 			continue
@@ -874,6 +984,7 @@ func _vent(p: Node, st: Dictionary) -> void:
 		if is_instance_valid(e) and not e is BossBody and not e.is_dead():
 			for k in int(st["stacks"]):
 				poison(e, per, secs, 0.0, p, false, "burn", 0.0, cap)
+	DamageStats.pop()
 	ModArt.play(game, "fire_vent", at, VENT_FRAME)
 
 func _on_melee_kill(enemy: Node, player: Node, ev: Dictionary) -> void:
@@ -909,7 +1020,7 @@ func _lunge(player: Node, st: Dictionary, facing: Vector2) -> void:
 			if st.has("stun"):
 				e.apply_slow(0.02, st["stun"])
 			if st.has("mark"):
-				mark(e, st["mark"], st["mark_secs"])
+				mark(e, st["mark"], st["mark_secs"], 0.0, 0, player)
 
 
 ## Anesthesia: puts `enemy` to sleep (and, at stage III, every enemy within
@@ -939,11 +1050,11 @@ func _dead_eye(enemy: Node, amount: int) -> int:
 	return amount * 2
 
 
-## Whirlwind III: the spin hits again.
+## Whirlwind III: the spin hits again (the katana's own hit: melee damage).
 func _second_spin(player: Node, reach: float) -> void:
 	if not is_instance_valid(player) or player.is_dead() or not game.is_wave_running():
 		return
-	_area(player.global_position, reach, player.melee_damage, player, 0.0, true)
+	_area(player.global_position, reach, player.melee_damage, player, 0.0, true, DamageStats.MELEE)
 	Visuals.ring(game, player.global_position, reach, TINTS["wave"])
 
 
@@ -953,6 +1064,12 @@ func _second_spin(player: Node, reach: float) -> void:
 ## `first`, each zapping an enemy too. Enemies in `done` (ids: the swing's
 ## hits and zaps so far) are skipped, and the ones zapped are added to it.
 func _chain(first: Node, amount: int, jumps: int, done: Dictionary, source: Node, gadgets: bool) -> void:
+	DamageStats.push(DamageStats.CLASS_MOD)
+	_chain_zaps(first, amount, jumps, done, source, gadgets)
+	DamageStats.pop()
+
+
+func _chain_zaps(first: Node, amount: int, jumps: int, done: Dictionary, source: Node, gadgets: bool) -> void:
 	var origin: Vector2 = first.global_position
 	var at := origin
 	for i in jumps:
@@ -1051,17 +1168,23 @@ func on_resource_collected(collector: Node) -> void:
 ## Bulwark III: every enemy touching `p` takes melee damage x `share`.
 func _thorns(p: Node, share: float) -> void:
 	var amount := maxi(roundi(p.melee_damage * share), 1)
+	DamageStats.push(DamageStats.CLASS_MOD)
 	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 		if e is BossBody or not e.has_method("take_damage"):
 			continue
 		var r: float = e.half_extent() if e.has_method("half_extent") else 8.0
 		if e.global_position.distance_to(p.global_position) <= r + 11.0:
 			BossBody.deal(e, amount, p, Vector2.ZERO, e.global_position)
+	DamageStats.pop()
 
 
 ## `amount` damage (and a `stun`) to every enemy within `radius` of `at`.
-## With `melee`, each hit counts as `source`'s melee hit (Bulwark).
-func _area(at: Vector2, radius: float, amount: int, source: Node, stun := 0.0, melee := false) -> void:
+## With `melee`, each hit counts as `source`'s melee hit (Bulwark). `kind`:
+## what it counts as on the DAMAGE page (DamageStats); rings, quakes,
+## shatters and bomblets are their Class Mod's.
+func _area(at: Vector2, radius: float, amount: int, source: Node, stun := 0.0, melee := false,
+		kind := DamageStats.CLASS_MOD) -> void:
+	DamageStats.push(kind)
 	var outer: Node = Enemy.melee_striker
 	if melee:
 		Enemy.melee_striker = source
@@ -1077,6 +1200,7 @@ func _area(at: Vector2, radius: float, amount: int, source: Node, stun := 0.0, m
 		if melee:
 			_on_melee_hit(e, source, null)
 	Enemy.melee_striker = outer
+	DamageStats.pop()
 
 
 # --- Blocks, kills, pickups ---------------------------------------------------------
@@ -1108,8 +1232,10 @@ func _filter_hit(_amount: int, _at: Vector2, player: Node) -> bool:
 		if best:
 			var outer: Node = Enemy.melee_striker
 			Enemy.melee_striker = player
+			DamageStats.push(DamageStats.CLASS_MOD)
 			BossBody.deal(best, maxi(roundi(player.melee_damage * st["counter"]), 1), player,
 				player.global_position.direction_to(best.global_position) * 16.0, player.global_position)
+			DamageStats.pop()
 			Enemy.melee_striker = outer
 	if st.has("stun"):
 		for e: Node2D in get_tree().get_nodes_in_group("enemies"):
@@ -1131,12 +1257,20 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 		if m["spread"] > 0.0:
 			for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 				if e != enemy and not e is BossBody and e.global_position.distance_to(at) <= m["spread"]:
-					mark(e, m["mult"], 3.0, m["spread"], m["drop"])
+					mark(e, m["mult"], 3.0, m["spread"], m["drop"],
+						m["by"] if is_instance_valid(m.get("by")) else null)
 		if m["drop"] > 0:
 			game._drop_resources(at, m["drop"])
 	_shred.erase(id)
 	_suppress.erase(id)
 	_chilled.erase(id)
+	# Frost III: frozen by one of ours, it shatters whoever killed it.
+	var frozen: Dictionary = _frozen.get(id, {})
+	_frozen.erase(id)
+	var shattered := false
+	if not frozen.is_empty() and _time < frozen["until"] and is_instance_valid(frozen["by"]):
+		_shatter(at, frozen["shatter"], frozen["by"])
+		shattered = true
 	if not is_instance_valid(killer) or not _st.has(killer):
 		return
 	var ev := ClassMod.mechanics(killer)
@@ -1151,13 +1285,11 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 			Visuals.ring(game, killer.global_position, 12.0, TINTS["recycler"])
 			if st.has("guard"):
 				killer.extend_invulnerability(st["guard"])
-	if ev.has("frost") and ev["frost"].has("shatter") and enemy.has_method("is_frozen") \
-			and enemy.is_frozen():
-		# Frost III: frozen solid (by anything), it shatters.
-		var r: float = ev["frost"]["shatter"]
-		call_deferred("_area", at, r, maxi(int(killer.damage), 1), killer)
-		Visuals.ring(game, at, r, TINTS["frost"])
-		ModArt.play(game, "ice_shatter", at, 0.05)
+	if not shattered and ev.has("frost") and ev["frost"].has("shatter") \
+			and enemy.has_method("is_frozen") and enemy.is_frozen():
+		# Frost III: frozen solid by anything else (a Freeze Ray...), it
+		# shatters when we kill it.
+		_shatter(at, ev["frost"]["shatter"], killer)
 
 
 ## Salvage III: picking up resources speeds the gun up for a moment.
@@ -1180,8 +1312,10 @@ func on_tide_pickups(count: int) -> void:
 ## Marks `enemy`: it takes x `mult` damage for `secs`. A marked enemy that
 ## dies passes its mark on to enemies within `spread` px, and drops `drop`
 ## extra resources. Another squad's enemy (a mirror) is marked in its own
-## game: we tell that squad (just the multiplier and time).
-func mark(enemy: Node, mult: float, secs: float, spread := 0.0, drop := 0) -> void:
+## game: we tell that squad (just the multiplier and time). `by`: whose mark
+## it is (the strongest mark's marker gets the extra damage it makes the
+## enemy take: DamageStats), null for another squad's.
+func mark(enemy: Node, mult: float, secs: float, spread := 0.0, drop := 0, by: Node = null) -> void:
 	if enemy.get("is_mirror"):
 		if game.link and game.link.has_method("send_mark"):
 			game.link.send_mark(enemy, mult, secs)
@@ -1190,7 +1324,9 @@ func mark(enemy: Node, mult: float, secs: float, spread := 0.0, drop := 0) -> vo
 		return
 	var id := enemy.get_instance_id()
 	var m: Dictionary = _marks.get(id, {"enemy": enemy, "until": 0.0, "reticle": null,
-		"mult": 1.0, "spread": 0.0, "drop": 0})
+		"mult": 1.0, "spread": 0.0, "drop": 0, "by": null})
+	if mult >= m["mult"]:
+		m["by"] = by
 	m["mult"] = maxf(m["mult"], mult)
 	m["until"] = maxf(m["until"], _time + secs)
 	m["spread"] = maxf(m["spread"], spread)
@@ -1213,15 +1349,31 @@ func _unmark(id: int) -> void:
 		_refresh_taken(m["enemy"])
 
 
-## An enemy's damage multiplier: its mark times its shred.
+## An enemy's damage multiplier: its mark times its shred times Frost III's
+## freeze. Whose they are goes with it, weighted by how much each adds
+## (Enemy.damage_taken_by).
 func _refresh_taken(enemy: Node) -> void:
 	var id := enemy.get_instance_id()
 	var mult := 1.0
+	var by := {}
 	if _marks.has(id):
 		mult *= _marks[id]["mult"]
+		_weigh(by, _marks[id].get("by"), _marks[id]["mult"] - 1.0)
 	if _shred.has(id):
-		mult *= 1.0 + _shred[id]["per"] * _shred[id]["stacks"]
+		var shred: float = _shred[id]["per"] * _shred[id]["stacks"]
+		mult *= 1.0 + shred
+		_weigh(by, _shred[id].get("by"), shred)
+	if _frozen.has(id) and _time < _frozen[id]["until"]:
+		mult *= _frozen[id]["taken"]
+		_weigh(by, _frozen[id].get("by"), _frozen[id]["taken"] - 1.0)
 	enemy.damage_taken_multiplier = mult
+	if "damage_taken_by" in enemy:
+		enemy.damage_taken_by = by
+
+
+static func _weigh(by: Dictionary, player: Variant, weight: float) -> void:
+	if weight > 0.0 and is_instance_valid(player):
+		by[player] = float(by.get(player, 0.0)) + weight
 
 
 ## Poisons (or burns, or bleeds: `kind`) `enemy`: `dps` damage a second for
@@ -1250,6 +1402,9 @@ func poison(enemy: Node, dps: float, secs: float, spread: float, source: Node, h
 	d.heals = heals
 	d.explode = explode
 	d.source = source
+	# The gun's own fire (the Flamethrower's) or a Class Mod's, by whatever is
+	# dealing damage now (its callers push CLASS_MOD for theirs).
+	d.credit_as = DamageStats.current()
 	d.fx = self
 	enemy.add_child(d)
 
@@ -1316,9 +1471,11 @@ func add_hazard(a: Vector2, b: Vector2, radius: float, secs: float, damage: int,
 
 
 ## Void III: a vortex at `at` for `secs`, dragging enemies within `radius`
-## into it at up to `pull` px a second (kept with the burning lines, so a
-## new round clears it).
-func add_vortex(at: Vector2, radius: float, secs: float, pull: float) -> void:
+## into it at up to `pull` px a second, then collapsing: `crush_damage` to
+## everything within `crush` px of its middle, by `source` (kept with the
+## burning lines, so a new round clears it).
+func add_vortex(at: Vector2, radius: float, secs: float, pull: float, crush := 0.0,
+		crush_damage := 0, source: Node = null) -> void:
 	if not game.is_wave_running():
 		return
 	var v := Vortex.new()
@@ -1326,6 +1483,10 @@ func add_vortex(at: Vector2, radius: float, secs: float, pull: float) -> void:
 	v.radius = radius
 	v.left = secs
 	v.pull = pull
+	v.crush = crush
+	v.crush_damage = crush_damage
+	v.source = source
+	v.fx = self
 	game.add_child(v)
 	_hazards = _hazards.filter(func(x) -> bool: return is_instance_valid(x))
 	_hazards.append(v)
@@ -1411,6 +1572,11 @@ func clear() -> void:
 			_refresh_taken(e)
 	_suppress.clear()
 	_chilled.clear()
+	for id in _frozen.keys():
+		var e: Variant = _frozen[id]["enemy"]
+		_frozen.erase(id)
+		if is_instance_valid(e):
+			_refresh_taken(e)
 	_volleys.clear()
 	_shoved.clear()
 	_revive_hits.clear()
@@ -1492,6 +1658,8 @@ class Dot extends Node2D:
 	var heals := false
 	var explode := 0.0
 	var source: Node
+	## What its damage counts as on the DAMAGE page (DamageStats).
+	var credit_as := DamageStats.CLASS_MOD
 	var fx: Node
 	var _tick := 0.0
 	var _owed := 0.0
@@ -1511,7 +1679,9 @@ class Dot extends Node2D:
 			var amount := floori(_owed)
 			_owed -= amount
 			if host.has_method("take_damage") and not host.is_dead():
+				DamageStats.push(credit_as)
 				host.take_damage(amount, source if is_instance_valid(source) else null)
+				DamageStats.pop()
 		queue_redraw()
 		if left <= 0.0:
 			queue_free()
@@ -1521,9 +1691,11 @@ class Dot extends Node2D:
 			return
 		var src: Node = source if is_instance_valid(source) else null
 		if spread > 0.0:
+			DamageStats.push(credit_as)
 			for e: Node2D in fx.get_tree().get_nodes_in_group("enemies"):
 				if e != get_parent() and not e is BossBody and e.global_position.distance_to(at) <= spread:
 					fx.poison(e, dps, maxf(left, 2.0), spread, src, heals, kind, explode)
+			DamageStats.pop()
 		if heals:
 			fx.heal_nearest(at, src)
 		if explode > 0.0:
@@ -1574,6 +1746,7 @@ class Spike extends Node2D:
 		_tick -= delta
 		if _tick <= 0.0 and not cosmetic:
 			_tick = SPIKE_TICK
+			DamageStats.push(DamageStats.CLASS_MOD)
 			for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 				if e is BossBody or not e.has_method("take_damage"):
 					continue
@@ -1582,6 +1755,7 @@ class Spike extends Node2D:
 					e.take_damage(damage, source if is_instance_valid(source) else null)
 					if slow < 1.0 and is_instance_valid(e) and not e.is_dead():
 						e.apply_slow(slow, SPIKE_TICK + 0.1)
+			DamageStats.pop()
 		if left <= 0.0:
 			queue_free()
 
@@ -1600,7 +1774,9 @@ class Spike extends Node2D:
 
 
 ## A Void vortex (Void III): drags enemies within `radius` into its middle
-## until it's spent, drawn as the Gravity Well's swirl, small and fading.
+## until it's spent, then collapses (crush_damage within `crush` of its
+## middle, through the effects node's _area: the mod's damage), drawn as
+## the Gravity Well's swirl, small and fading.
 class Vortex extends Node2D:
 	const TEXTURE := preload("res://assets/weapons/equipment/gravity_well.png")
 	## The middle, where the pull eases off (as the Gravity Well's CORE).
@@ -1609,6 +1785,11 @@ class Vortex extends Node2D:
 	var radius := 56.0
 	var left := 1.5
 	var pull := 100.0
+	var crush := 0.0
+	var crush_damage := 0
+	var source: Node
+	## The effects node (its _area deals the collapse).
+	var fx: Node
 	## Another game's vortex, shown here (braid_link.gd): it pulls nothing.
 	var cosmetic := false
 	var _life := 1.5
@@ -1623,6 +1804,8 @@ class Vortex extends Node2D:
 		_age += delta
 		queue_redraw()
 		if left <= 0.0:
+			if not cosmetic:
+				_collapse()
 			queue_free()
 			return
 		if cosmetic:
@@ -1635,6 +1818,15 @@ class Vortex extends Node2D:
 			if dist > radius or dist < 1.0:
 				continue
 			e.apply_pull(to_me / dist * pull * minf(dist / CORE, 1.0))
+
+	## Void III's end: what it dragged in takes the pop's damage again.
+	func _collapse() -> void:
+		if crush <= 0.0 or crush_damage <= 0 or not is_instance_valid(fx) \
+				or not is_instance_valid(source):
+			return
+		fx._area(global_position, crush, crush_damage, source)
+		Visuals.ring(get_parent(), global_position, crush, TINTS["void"])
+		ModArt.play(get_parent(), "arcane_pop", global_position, 0.05)
 
 	func _draw() -> void:
 		# Grows in fast, fades over the last third.
@@ -1671,12 +1863,14 @@ class Hazard extends Node2D:
 			_tick = TICK
 			var a := global_position
 			var b := global_position + to
+			DamageStats.push(DamageStats.CLASS_MOD)
 			for e: Node2D in get_tree().get_nodes_in_group("enemies"):
 				if e is BossBody or not e.has_method("take_damage"):
 					continue
 				var reach: float = radius + (e.half_extent() if e.has_method("half_extent") else 8.0)
 				if Geometry2D.get_closest_point_to_segment(e.global_position, a, b).distance_to(e.global_position) <= reach:
 					e.take_damage(damage, source if is_instance_valid(source) else null)
+			DamageStats.pop()
 		queue_redraw()
 		if left <= 0.0:
 			queue_free()

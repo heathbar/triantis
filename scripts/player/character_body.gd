@@ -50,7 +50,7 @@ const EQUIPMENT_TRIGGER_RELEASE := 0.3
 ## Seconds a dash keeps the player safe after it ends.
 const DASH_GRACE := 0.15
 ## Players walk through each other (PLAYERS is off their collision mask, so
-## walls, glass and enemies still stop them as before). Instead, two players
+## walls, fences and enemies still stop them as before). Instead, two players
 ## whose centres are closer than PLAYER_SPACE are eased apart at up to
 ## PLAYER_PUSH pixels per second, falling to 0 as they come apart (see
 ## _player_spacing). The Hurtbox is untouched: this only changes bumping.
@@ -347,8 +347,13 @@ var _toss := {}
 ## damage this player dealt over the last this many seconds.
 const DPS_WINDOW := 5.0
 ## Damage this player has dealt to enemies and bosses this run (every source
-## credited to them: guns, swings, equipment, class mods).
+## credited to them: guns, swings, equipment, class mods, and the extra their
+## marks and shred made enemies take).
 var damage_total := 0.0
+## damage_total split by what dealt it (DamageStats kind -> damage), for the
+## end-of-run DAMAGE page. The extra an enemy takes from this player's mark
+## or shred is theirs (CLASS_MOD), whoever's hit it was.
+var damage_by_kind := {}
 ## [seconds, amount] for each hit inside DPS_WINDOW, oldest first.
 var _damage_log: Array[Vector2] = []
 
@@ -1310,10 +1315,12 @@ func take_hit(amount: int = 1, hit_position: Vector2 = global_position) -> void:
 		_die(hit_position)
 
 
-## This player dealt `amount` damage (for the debug DPS readout).
-func record_damage(amount: float) -> void:
+## This player dealt `amount` damage as `kind` (a DamageStats kind: see
+## DamageStats.credit) for the debug DPS readout and the DAMAGE page.
+func record_damage(amount: float, kind := DamageStats.EQUIPMENT) -> void:
 	if amount <= 0.0:
 		return
+	damage_by_kind[kind] = float(damage_by_kind.get(kind, 0.0)) + amount
 	damage_total += amount
 	_damage_log.append(Vector2(Time.get_ticks_msec() / 1000.0, amount))
 	_prune_damage_log()

@@ -124,6 +124,11 @@ var players: Array[Dictionary] = []
 ## can put them back where they were (a guest's class and skin, the NPCs)
 ## when it next opens. This session only.
 var last_lineup: Array[Dictionary] = []
+## The last finished run's end-of-run screen (victory or game over), as plain
+## data, for character select's {VIEW} (WaveSummary.show_replay; written by
+## GameBase._show_final_summary). {} before the first this session. Never
+## saved.
+var last_run := {}
 
 ## Player profiles and who's signed in on which controller
 ## (scripts/profiles/profile_service.gd).

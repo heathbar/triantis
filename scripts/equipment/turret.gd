@@ -19,6 +19,19 @@ const SHOT_SPEED := 480.0
 const SOUND_TYPE := "minigun"
 ## Overlapping shot sounds allowed (Engineering makes it fire faster).
 const SOUND_POLYPHONY := 3
+## Every turret and drone together sounds at most SHARED_SHOTS shots in any
+## SHARED_WINDOW_MS (about the loud part of the shot), and never two closer
+## than SHOT_GAP_MS: drones round one player see an enemy at the same moment
+## and fire in step, and the same sound started together just adds up
+## louder. Shots past that fire silently. One alone, even at its fastest
+## (Engineering +100), is always heard.
+const SHARED_SHOTS := 3
+const SHARED_WINDOW_MS := 250
+const SHOT_GAP_MS := 60
+
+## When (Time.get_ticks_msec) the turret and drone shots heard in the last
+## SHARED_WINDOW_MS started, oldest first: shared by them all.
+static var _heard: Array[int] = []
 
 var _cooldown := 0.0
 var _aim := 0.0
@@ -87,8 +100,22 @@ func _fire() -> void:
 	shot.source_kind = kind
 	shot.position = global_position + _muzzle()  # before add_child
 	get_parent().add_child(shot)
-	_sound.play()
+	if may_sound(Time.get_ticks_msec()):
+		_sound.play()
 	_flash = FLASH_TIME
+
+
+## Whether a turret or drone shot at `now` (msec) is heard (see SHARED_SHOTS);
+## if it is, it counts against the rest.
+static func may_sound(now: int) -> bool:
+	while not _heard.is_empty() and now - _heard[0] >= SHARED_WINDOW_MS:
+		_heard.pop_front()
+	if _heard.size() >= SHARED_SHOTS:
+		return false
+	if not _heard.is_empty() and now - _heard[-1] < SHOT_GAP_MS:
+		return false
+	_heard.append(now)
+	return true
 
 
 ## Where shots start, from the turret's position (the Drone has its own).

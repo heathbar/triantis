@@ -118,7 +118,7 @@ The Tank's Afterburner Class Mod (2026-12-19, replaced Juggernaut) works on it: 
 
 ### Arcane Staff
 
-The Mage's (2026-12-18). Held upright like a staff; orbs leave its crystal and fly the way you aim. Same at every tier: orb speed 170 px/s. Each orb goes through every enemy in its path, hitting each once, and pops where it stops (at the end of its range, on a wall, or against a boss's barrier: the Lighthouse's risen logs, the Vault's wall) for 75% of its damage to everything within 20 px. The DPS columns count one hit on one enemy.
+The Mage's (2026-12-18). Held upright like a staff; orbs leave its crystal and fly the way you aim. Same at every tier: orb speed 170 px/s. Each orb goes through every enemy in its path, hitting each once, and pops where it stops (at the end of its range, on a wall, or against a boss's barrier: the Lighthouse's risen logs, the Vault's wall) for 75% of its damage to everything within 20 px. It also pops on every boss it touches, then flies on, so a clean hit on a boss does 175%. The DPS columns count one hit on one enemy.
 
 | Tier | Damage | Shots/s | DPS | Range | Knockback | Damage +4 | Shots/s +4 | DPS +4 | Range +4 | Price | Promote | Kit costs |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|

@@ -1662,7 +1662,7 @@ func _prepare_enemy(enemy: Enemy) -> void:
 ## a group just out of a vent) are pushed apart by the physics without regard
 ## to walls, sometimes hard enough to shove one right through a lane's thin
 ## wall: into the void, where it's stuck for good, or the next lane. Undoes any
-## move that took its middle through a wall or glass, or out of the level.
+## move that took its middle through a wall or fence, or out of the level.
 func _confine(enemy: Enemy, from: Vector2) -> void:
 	var at := enemy.global_position
 	var grid := level.grid
@@ -1681,7 +1681,7 @@ func _confine(enemy: Enemy, from: Vector2) -> void:
 		enemy.global_position = back if grid.is_free_at(back) else level.nearest_open(from)
 
 
-## True if the straight line `from` -> `to` touches a wall or glass.
+## True if the straight line `from` -> `to` touches a wall or fence.
 func _wall_between(enemy: Enemy, from: Vector2, to: Vector2) -> bool:
 	if from.is_equal_approx(to):
 		return _in_wall(enemy, to)

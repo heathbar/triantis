@@ -62,7 +62,7 @@ size = Vector2(32, 24)
 
 [node name="Block7" type="StaticBody2D" parent="." unique_id=60469966]
 texture_repeat = 2
-position = Vector2(387, 21)
+position = Vector2(440, 21)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_dcxfp")
@@ -70,7 +70,7 @@ variant = 2
 
 [node name="Block8" type="StaticBody2D" parent="." unique_id=287051434]
 texture_repeat = 2
-position = Vector2(708, 256)
+position = Vector2(732, 272)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_dcxfp")
@@ -90,6 +90,16 @@ z_index = -10
 position = Vector2(180, 180)
 script = ExtResource("3_yob4g")
 
+[node name="Vent5" type="Node2D" parent="." unique_id=173629516]
+z_index = -10
+position = Vector2(388, 58)
+script = ExtResource("3_yob4g")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=1272004460]
+z_index = -10
+position = Vector2(640, 38)
+script = ExtResource("3_yob4g")
+
 [node name="Vent2" type="Node2D" parent="." unique_id=1412715414]
 z_index = -10
 position = Vector2(500, 290)
@@ -97,7 +107,12 @@ script = ExtResource("3_yob4g")
 
 [node name="Vent3" type="Node2D" parent="." unique_id=18596741]
 z_index = -10
-position = Vector2(820, 70)
+position = Vector2(891, 48)
+script = ExtResource("3_yob4g")
+
+[node name="Vent7" type="Node2D" parent="." unique_id=2066510928]
+z_index = -10
+position = Vector2(845, 298)
 script = ExtResource("3_yob4g")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=893012405]

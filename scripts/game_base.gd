@@ -91,6 +91,10 @@ var render_scale := 1.0
 var _squad_results := {}
 ## The end-of-run summary while it's up (else null).
 var _final_summary: WaveSummary
+## Once the run's over: its end-of-run screen as plain data, also kept as
+## Global.last_run (character select's {VIEW}). Other squads' results that
+## come in later go in it too. {} until then.
+var _last_run := {}
 ## Squads game: the campfire scene while we wait for the other squads (else
 ## null).
 var _campfire: CampfireWait
@@ -601,12 +605,15 @@ func _on_resource_collected(collector: Node = null) -> void:
 ## points. Returns what the summary screen needs to animate it, as plain data
 ## so it can be sent to the other squads:
 ## {"players": [{"label", "slot", "color", "kills", "deaths", "resources" (cashed in),
-##   "points_before"}, ...], "stats": [PlayerStats.snapshot(), ...]}.
+##   "points_before"}, ...], "stats": [PlayerStats.snapshot(), ...],
+##  "damage": [DamageStats.snapshot(), ...]}.
 func _cash_in_resources() -> Dictionary:
 	var players := []
 	var stats := []
+	var damage := []
 	for player in all_players:
 		stats.append(PlayerStats.snapshot(player))
+		damage.append(DamageStats.snapshot(player))
 		var leftover: int = player.resources
 		players.append({
 			"label": player.display_name(),
@@ -619,7 +626,7 @@ func _cash_in_resources() -> Dictionary:
 		})
 		player.spend_resources(leftover, false)
 		player.add_points(leftover * POINTS_PER_LEFTOVER_RESOURCE)
-	return {"players": players, "stats": stats}
+	return {"players": players, "stats": stats, "damage": damage}
 
 
 ## Cashes in everyone's resources and opens the end-of-run summary. In a
@@ -660,12 +667,20 @@ func _show_final_summary(title: String, title_color: Color, subtitle: String,
 	else:
 		pages.append({"squad": -1, "name": "", "color": Color.WHITE, "results": results})
 
+	var high_scores := _record_high_scores()
+	var points_per_resource := POINTS_PER_LEFTOVER_RESOURCE * score_multiplier()
+	# A copy for character select to show again (this session only).
+	_last_run = {"title": title, "title_color": title_color, "subtitle": subtitle,
+		"bonus": bonus, "points_per_resource": points_per_resource,
+		"squads": pages.duplicate(true), "high_scores": high_scores.duplicate(true)}
+	Global.last_run = _last_run
+
 	var summary := WaveSummary.new()
 	summary.back_only = back_only
 	add_child(summary)
 	_final_summary = summary
 	summary.show_final(title, title_color, subtitle, bonus, prompt,
-		POINTS_PER_LEFTOVER_RESOURCE * score_multiplier(), pages, _record_high_scores())
+		points_per_resource, pages, high_scores)
 	return summary
 
 
@@ -702,6 +717,8 @@ func _record_high_scores() -> Dictionary:
 
 func _on_squad_final_results(squad: int, results: Dictionary) -> void:
 	_squad_results[squad] = results
+	if not _last_run.is_empty():
+		WaveSummary.add_results_to(_last_run["squads"], squad, results.duplicate(true))
 	if is_instance_valid(_final_summary):
 		_final_summary.add_results(squad, results)
 
