@@ -194,17 +194,30 @@ func test_pump_action_cuts_the_wait_once_per_volley() -> void:
 	var player := _FakeShooter.new()
 	player.class_id = "brawler"
 	player.class_mod_picks = {"pump": 3}
-	var enemy := _FakeEnemy.new()
-	enemy.dead = true
-	add_child(enemy)
+	var dead := _FakeEnemy.new()
+	dead.dead = true
+	add_child(dead)
+	var alive := _FakeEnemy.new()
+	add_child(alive)
 	var ev := ClassMod.mechanics(player)
-	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
-	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
-	check_eq(player.cuts, [0.45] as Array[float], "one kill cut (50% of 0.9 s) per volley")
-	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
-	fx._volley_hit(_pellet(1, 1), enemy, player, ev)
-	check_eq(player.cuts, [0.45, INF] as Array[float], "the 4th pellet landed loads the next shot")
-	enemy.free()
+	# Volley 1 kills with its first pellet, then lands 4: still one cut.
+	for i in 4:
+		fx._volley_hit(_pellet(1, 1), dead, player, ev)
+	check_eq(player.cuts, [0.45] as Array[float], "a kill and 4 pellets in one volley cut once (50% of 0.9 s)")
+	# Volley 2 lands 4 pellets on something it doesn't kill (a boss, say).
+	for i in 3:
+		fx._volley_hit(_pellet(2, 1), alive, player, ev)
+	check_eq(player.cuts, [0.45] as Array[float], "3 pellets on a live enemy don't cut")
+	fx._volley_hit(_pellet(2, 1), alive, player, ev)
+	check_eq(player.cuts, [0.45, 0.45] as Array[float], "the 4th pellet landed cuts 50%, not the whole wait")
+	# Stage 2: kills only.
+	player.class_mod_picks = {"pump": 2}
+	ev = ClassMod.mechanics(player)
+	for i in 5:
+		fx._volley_hit(_pellet(3, 1), alive, player, ev)
+	check_eq(player.cuts.size(), 2, "Pump II: pellets alone don't cut")
+	dead.free()
+	alive.free()
 	player.free()
 	fx.game.free()
 	fx.free()

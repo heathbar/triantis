@@ -108,8 +108,8 @@ var _shred := {}
 ## Suppression: enemy instance id -> [hit times].
 var _suppress := {}
 ## Volley hits (Point Blank III, Pump Action): "player id:volley" ->
-## {"at", "hits" (pellets landed), "per" ({enemy id: pellets}), "killed",
-## "full" (Pump III used)}.
+## {"at", "hits" (pellets landed), "per" ({enemy id: pellets}), "cut"
+## (Pump Action's cut used)}.
 var _volleys := {}
 ## Bulldozer III: [{"enemy", "until", "stun"}] watched for hitting a wall.
 var _shoved: Array[Dictionary] = []
@@ -631,25 +631,22 @@ static func burn_of(enemy: Node) -> Node:
 
 ## Point Blank III and Pump Action: counts `shot`'s hit toward its volley.
 ## Every pellet of a volley on one enemy knocks it down (Point Blank III);
-## the volley's first kill takes some of the wait off the next shot, and
-## 4+ pellets landed loads it at once (Pump Action).
+## the volley's first kill (or, Pump III, its 4th pellet landed) takes some
+## of the wait off the next shot, once per volley (Pump Action).
 func _volley_hit(shot: Node, enemy: Node, p: Node, ev: Dictionary) -> void:
 	var key := "%d:%d" % [p.get_instance_id(), shot.volley]
 	if not _volleys.has(key):
-		_volleys[key] = {"at": _time, "hits": 0, "per": {}, "killed": false, "full": false}
+		_volleys[key] = {"at": _time, "hits": 0, "per": {}, "cut": false}
 	var v: Dictionary = _volleys[key]
 	var alive: bool = is_instance_valid(enemy) and not enemy.is_dead()
 	v["hits"] += shot.pellet_weight
 	if ev.has("pump"):
 		var st: Dictionary = ev["pump"]
-		if not alive and not v["killed"]:
-			v["killed"] = true
+		var landed: bool = st.has("cut_hits") and v["hits"] >= int(st["cut_hits"])
+		if not v["cut"] and (not alive or landed):
+			v["cut"] = true
 			p.shorten_fire_cooldown(p.fire_interval * st["cut"])
 			Visuals.ring(game, p.global_position, 8.0, TINTS["pump"])
-		if st.has("full_hits") and not v["full"] and v["hits"] >= int(st["full_hits"]):
-			v["full"] = true
-			p.shorten_fire_cooldown(INF)
-			Visuals.ring(game, p.global_position, 12.0, TINTS["pump"])
 	if ev.has("close") and ev["close"].has("knockdown") and alive and shot.pellet_weight > 0 \
 			and not enemy is BossBody and enemy.has_method("apply_slow"):
 		var id := enemy.get_instance_id()

@@ -144,9 +144,6 @@ const TREES := {
 					"reach": 1.1, "kill_drop": 1}]},
 		],
 	},
-	# A wrench brawler (melee main since 2026-12-15): Torque and Overclock
-	# tie the wrench to whatever equipment is held, Linker's lightning moved
-	# from the rivets to the wrench, and Nailer stayed on the rivet gun.
 	"engineer": {
 		"main": "melee",
 		"melee": [
@@ -155,10 +152,6 @@ const TREES := {
 				{"text": "The wrench swings all the way round and reaches 40% further.", "reach": 1.4},
 				{"text": "The wrench swings all the way round and reaches 40% further, and each resource you pick up takes 0.3 s off your equipment's cooldown.",
 					"reach": 1.4, "pickup_cd": 0.3}]},
-			# "per": melee damage added per step; "max": steps (x per = the
-			# most it adds); "miss": steps a swing that hits nothing takes
-			# off (99: all of them). III: the swing that reaches the top
-			# lets out a ring and drops back to "reset" steps.
 			{"id": "ratchet", "name": "Ratchet", "mechanic": "ratchet", "stages": [
 				{"text": "Each swing that lands adds +10% melee damage, up to +30%. A swing that hits nothing resets it.",
 					"per": 0.1, "max": 3, "miss": 99},
@@ -166,8 +159,6 @@ const TREES := {
 					"per": 0.1, "max": 6, "miss": 1},
 				{"text": "Each swing that lands adds +10% melee damage, up to +60%. Reaching +60% lets out a shock ring (40 px) that stuns for 0.5 s, then drops back to +30%.",
 					"per": 0.1, "max": 6, "miss": 1, "ring": 40.0, "stun": 0.5, "reset": 3}]},
-			# Counted once per swing, not per enemy, so a spin through a crowd
-			# doesn't empty the cooldown at once.
 			{"id": "overclock", "name": "Overclock", "mechanic": "overclock", "stages": [
 				{"text": "Each swing that lands takes 0.5 s off your equipment's cooldown.", "per_swing": 0.5},
 				{"text": "Each swing that lands takes 0.8 s off your equipment's cooldown.", "per_swing": 0.8},
@@ -296,8 +287,8 @@ const TREES := {
 			{"id": "pump", "name": "Pump Action", "mechanic": "pump", "stages": [
 				{"text": "A shot that kills cuts 30% off the wait before your next shot.", "cut": 0.3},
 				{"text": "A shot that kills cuts 50% off the wait before your next shot.", "cut": 0.5},
-				{"text": "A shot that kills cuts 50% off the wait, and a shot that lands 4 or more pellets loads the next one instantly.",
-					"cut": 0.5, "full_hits": 4}]},
+				{"text": "A shot that kills or lands 4 or more pellets cuts 50% off the wait before your next shot.",
+					"cut": 0.5, "cut_hits": 4}]},
 			{"id": "choke", "name": "Choke", "mechanic": "choke", "stages": [
 				{"text": "Pellets spread 30% less and fly 20% further.", "spread": 0.7, "range": 1.2},
 				{"text": "Pellets spread 50% less and fly 40% further.", "spread": 0.5, "range": 1.4},
