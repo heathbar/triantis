@@ -1,0 +1,245 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_root"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_block"]
+[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_spawn"]
+[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://scripts/braid/braid_decal.gd" id="4_decal"]
+
+[node name="Hourglass" type="Node2D"]
+script = ExtResource("1_root")
+difficulty = 4
+
+[node name="Block1" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(336, 16)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 80)
+
+[node name="Block2" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(400, 16)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(80, 128)
+
+[node name="Block3" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(480, 16)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 80)
+
+[node name="Block4" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(336, 264)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 80)
+
+[node name="Block5" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(400, 216)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(80, 128)
+
+[node name="Block6" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(480, 264)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 80)
+
+[node name="Block7" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(608, 148)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 64)
+variant = 2
+
+[node name="Block8" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(736, 16)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 136)
+
+[node name="Block9" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(800, 16)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(80, 184)
+
+[node name="Block10" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(880, 16)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 136)
+
+[node name="Block11" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(736, 304)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 40)
+
+[node name="Block12" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(800, 272)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(80, 72)
+
+[node name="Block13" type="StaticBody2D" parent="."]
+texture_repeat = 2
+position = Vector2(880, 304)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(64, 40)
+
+[node name="Vent1" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(200, 60)
+script = ExtResource("3_spawn")
+
+[node name="Vent2" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(200, 300)
+script = ExtResource("3_spawn")
+
+[node name="Vent3" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(640, 60)
+script = ExtResource("3_spawn")
+
+[node name="Vent4" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(640, 300)
+script = ExtResource("3_spawn")
+
+[node name="Vent5" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(1080, 80)
+script = ExtResource("3_spawn")
+
+[node name="Vent6" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(1080, 290)
+script = ExtResource("3_spawn")
+
+[node name="Decal1" type="Node2D" parent="."]
+position = Vector2(170, 239)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal2" type="Node2D" parent="."]
+position = Vector2(1182, 112)
+script = ExtResource("4_decal")
+variant = 3
+
+[node name="Decal3" type="Node2D" parent="."]
+position = Vector2(932, 226)
+script = ExtResource("4_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal4" type="Node2D" parent="."]
+position = Vector2(984, 67)
+script = ExtResource("4_decal")
+variant = 3
+
+[node name="Decal5" type="Node2D" parent="."]
+position = Vector2(1135, 137)
+script = ExtResource("4_decal")
+variant = 4
+
+[node name="Decal6" type="Node2D" parent="."]
+position = Vector2(1017, 218)
+script = ExtResource("4_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal7" type="Node2D" parent="."]
+position = Vector2(710, 228)
+script = ExtResource("4_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal8" type="Node2D" parent="."]
+position = Vector2(289, 321)
+script = ExtResource("4_decal")
+variant = 5
+
+[node name="Decal9" type="Node2D" parent="."]
+position = Vector2(1243, 161)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal10" type="Node2D" parent="."]
+position = Vector2(1100, 235)
+script = ExtResource("4_decal")
+variant = 2
+flip_h = true
+
+[node name="Decal11" type="Node2D" parent="."]
+position = Vector2(756, 219)
+script = ExtResource("4_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal12" type="Node2D" parent="."]
+position = Vector2(155, 290)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal13" type="Node2D" parent="."]
+position = Vector2(276, 165)
+script = ExtResource("4_decal")
+variant = 3
+
+[node name="Decal14" type="Node2D" parent="."]
+position = Vector2(149, 115)
+script = ExtResource("4_decal")
+flip_h = true
+
+[node name="Decal15" type="Node2D" parent="."]
+position = Vector2(679, 59)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal16" type="Node2D" parent="."]
+position = Vector2(571, 208)
+script = ExtResource("4_decal")
+variant = 2
+flip_h = true
+
+[node name="Decal17" type="Node2D" parent="."]
+position = Vector2(617, 101)
+script = ExtResource("4_decal")
+variant = 7
+flip_h = true
+
+[node name="Decal18" type="Node2D" parent="."]
+position = Vector2(1180, 51)
+script = ExtResource("4_decal")
+variant = 3
+flip_h = true

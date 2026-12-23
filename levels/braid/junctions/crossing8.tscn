@@ -7,6 +7,7 @@
 
 [node name="Crossing" type="Node2D" unique_id=1944192971]
 script = ExtResource("1_tu1gw")
+seal_x = 1088.0
 difficulty = 3
 
 [node name="Block1" type="StaticBody2D" parent="." unique_id=724239315]
@@ -19,15 +20,15 @@ size = Vector2(64, 32)
 
 [node name="Block2" type="StaticBody2D" parent="." unique_id=1278132381]
 texture_repeat = 2
-position = Vector2(920, 344)
+position = Vector2(1023, 344)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
-size = Vector2(360, 32)
+size = Vector2(256, 32)
 
 [node name="Block4" type="StaticBody2D" parent="." unique_id=934899282]
 texture_repeat = 2
-position = Vector2(480, 150)
+position = Vector2(544, 112)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -35,7 +36,7 @@ size = Vector2(80, 24)
 
 [node name="Block12" type="StaticBody2D" parent="." unique_id=2091226912]
 texture_repeat = 2
-position = Vector2(360, 312)
+position = Vector2(480, 312)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -43,7 +44,7 @@ size = Vector2(160, 24)
 
 [node name="Block13" type="StaticBody2D" parent="." unique_id=2128115998]
 texture_repeat = 2
-position = Vector2(624, 408)
+position = Vector2(760, 408)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -59,7 +60,7 @@ size = Vector2(24, 64)
 
 [node name="Block14" type="StaticBody2D" parent="." unique_id=1577082046]
 texture_repeat = 2
-position = Vector2(472, 520)
+position = Vector2(600, 520)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -75,7 +76,7 @@ size = Vector2(24, 64)
 
 [node name="Block15" type="StaticBody2D" parent="." unique_id=2095640024]
 texture_repeat = 2
-position = Vector2(544, 568)
+position = Vector2(672, 568)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -83,7 +84,7 @@ size = Vector2(24, 64)
 
 [node name="Block5" type="StaticBody2D" parent="." unique_id=950857126]
 texture_repeat = 2
-position = Vector2(168, 232)
+position = Vector2(152, 232)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -91,7 +92,7 @@ size = Vector2(80, 24)
 
 [node name="Block6" type="StaticBody2D" parent="." unique_id=1196333031]
 texture_repeat = 2
-position = Vector2(200, 200)
+position = Vector2(184, 200)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -99,7 +100,7 @@ size = Vector2(80, 24)
 
 [node name="Block7" type="StaticBody2D" parent="." unique_id=1587475348]
 texture_repeat = 2
-position = Vector2(232, 168)
+position = Vector2(216, 168)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -107,7 +108,7 @@ size = Vector2(80, 24)
 
 [node name="Block8" type="StaticBody2D" parent="." unique_id=342866758]
 texture_repeat = 2
-position = Vector2(168, 384)
+position = Vector2(232, 384)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -115,7 +116,7 @@ size = Vector2(80, 24)
 
 [node name="Block9" type="StaticBody2D" parent="." unique_id=1909319312]
 texture_repeat = 2
-position = Vector2(200, 416)
+position = Vector2(264, 416)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -123,7 +124,7 @@ size = Vector2(80, 24)
 
 [node name="Block10" type="StaticBody2D" parent="." unique_id=813236431]
 texture_repeat = 2
-position = Vector2(232, 448)
+position = Vector2(296, 448)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_7ibni")
@@ -146,7 +147,7 @@ script = ExtResource("3_rifjh")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=723029609]
 z_index = -10
-position = Vector2(640, 620)
+position = Vector2(768, 620)
 script = ExtResource("3_rifjh")
 
 [node name="Vent5" type="Node2D" parent="." unique_id=1260635230]
@@ -180,7 +181,7 @@ flip_h = true
 [node name="Decal4" type="Node2D" parent="." unique_id=1789963220]
 z_index = -1110
 z_as_relative = false
-position = Vector2(306, 405)
+position = Vector2(370, 405)
 script = ExtResource("4_jd3pq")
 variant = 4
 flip_h = true
@@ -196,7 +197,7 @@ flip_h = true
 [node name="Decal6" type="Node2D" parent="." unique_id=2024126120]
 z_index = -1110
 z_as_relative = false
-position = Vector2(359, 486)
+position = Vector2(423, 486)
 script = ExtResource("4_jd3pq")
 variant = 3
 
@@ -383,7 +384,7 @@ flip_h = true
 [node name="Decal31" type="Node2D" parent="." unique_id=19681491]
 z_index = -1110
 z_as_relative = false
-position = Vector2(699, 615)
+position = Vector2(827, 615)
 script = ExtResource("4_jd3pq")
 variant = 6
 

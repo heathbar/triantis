@@ -19,9 +19,12 @@ const STRIP_LENGTH := 1280.0
 const DOOR_SLOT := Vector2(120.0, 240.0)
 ## How far in from each end a strip must keep the door slot clear.
 const DOOR_DEPTH := 32.0
-## The narrowest a strip's way through may be (players are 26 px, elites
-## bigger): checked by BraidStrip.problems and BraidLevel.check.
-const MIN_CORRIDOR := 64.0
+## The narrowest a strip's way through may be: checked by BraidStrip.problems
+## and BraidLevel.check. A player (26 px) gets 7 px either side, and enemy
+## pathing (FLOW_CELL cells, walls padded FLOW_WALL_PAD) always finds a cell
+## through a gap this wide. Big enemies (brutes, elites) may not fit: they
+## steer round to another way or get stuck-nudged.
+const MIN_CORRIDOR := 40.0
 
 ## Physics layer bit of Braid walls (PhysicsLayers.WALLS). Players and
 ## enemies get it added to their collision masks in Braid; nothing in the

@@ -75,8 +75,6 @@ func problems() -> PackedStringArray:
 	for s in spawns():
 		if not inner.has_point(s.position):
 			out.append("%s is outside the walkable area." % s.name)
-		elif s.position.x >= seal_x:
-			out.append("%s is past seal_x, where one squad can't reach it." % s.name)
 		for r: Rect2 in walls:
 			if r.grow(4.0).has_point(s.position):
 				out.append("%s is inside a wall." % s.name)

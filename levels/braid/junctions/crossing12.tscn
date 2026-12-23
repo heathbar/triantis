@@ -1,0 +1,393 @@
+[gd_scene format=3 uid="uid://bjjdg1o4ros2y"]
+
+[ext_resource type="Script" uid="uid://dpwgdn1kr3u22" path="res://scripts/braid/braid_junction.gd" id="1_root"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_block"]
+[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_spawn"]
+[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://scripts/braid/braid_decal.gd" id="4_decal"]
+
+[node name="Crossing" type="Node2D" unique_id=788099506]
+script = ExtResource("1_root")
+seal_x = 928.0
+difficulty = 4
+
+[node name="Block1" type="StaticBody2D" parent="." unique_id=1868174571]
+texture_repeat = 2
+position = Vector2(0, 344)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(544, 32)
+
+[node name="Block4" type="StaticBody2D" parent="." unique_id=672003850]
+texture_repeat = 2
+position = Vector2(720, 344)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(560, 32)
+
+[node name="Block5" type="StaticBody2D" parent="." unique_id=964991840]
+texture_repeat = 2
+position = Vector2(608, 171)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+variant = 2
+
+[node name="Block6" type="StaticBody2D" parent="." unique_id=897776598]
+texture_repeat = 2
+position = Vector2(608, 482)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+variant = 2
+
+[node name="Block7" type="StaticBody2D" parent="." unique_id=731337171]
+texture_repeat = 2
+position = Vector2(400, 120)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(48, 48)
+variant = 3
+
+[node name="Block8" type="StaticBody2D" parent="." unique_id=1823034364]
+texture_repeat = 2
+position = Vector2(832, 552)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_block")
+size = Vector2(48, 48)
+variant = 3
+
+[node name="Vent1" type="Node2D" parent="." unique_id=2145595845]
+z_index = -10
+position = Vector2(200, 60)
+script = ExtResource("3_spawn")
+
+[node name="Vent2" type="Node2D" parent="." unique_id=1625596175]
+z_index = -10
+position = Vector2(200, 660)
+script = ExtResource("3_spawn")
+
+[node name="Vent3" type="Node2D" parent="." unique_id=1481245082]
+z_index = -10
+position = Vector2(480, 260)
+script = ExtResource("3_spawn")
+
+[node name="Vent4" type="Node2D" parent="." unique_id=1244118771]
+z_index = -10
+position = Vector2(800, 120)
+script = ExtResource("3_spawn")
+
+[node name="Vent5" type="Node2D" parent="." unique_id=553782422]
+z_index = -10
+position = Vector2(800, 600)
+script = ExtResource("3_spawn")
+
+[node name="Vent6" type="Node2D" parent="." unique_id=1975476244]
+z_index = -10
+position = Vector2(480, 460)
+script = ExtResource("3_spawn")
+
+[node name="Decal1" type="Node2D" parent="." unique_id=1129024571]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1163, 654)
+script = ExtResource("4_decal")
+variant = 7
+
+[node name="Decal2" type="Node2D" parent="." unique_id=501806706]
+z_index = -1110
+z_as_relative = false
+position = Vector2(142, 420)
+script = ExtResource("4_decal")
+variant = 5
+flip_h = true
+
+[node name="Decal3" type="Node2D" parent="." unique_id=851472069]
+z_index = -1110
+z_as_relative = false
+position = Vector2(684, 117)
+script = ExtResource("4_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal4" type="Node2D" parent="." unique_id=1264301340]
+z_index = -1110
+z_as_relative = false
+position = Vector2(580, 148)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal5" type="Node2D" parent="." unique_id=736415424]
+z_index = -1110
+z_as_relative = false
+position = Vector2(71, 88)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal6" type="Node2D" parent="." unique_id=1048242460]
+z_index = -1110
+z_as_relative = false
+position = Vector2(932, 267)
+script = ExtResource("4_decal")
+
+[node name="Decal7" type="Node2D" parent="." unique_id=166073868]
+z_index = -1110
+z_as_relative = false
+position = Vector2(991, 418)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal8" type="Node2D" parent="." unique_id=1883063863]
+z_index = -1110
+z_as_relative = false
+position = Vector2(794, 668)
+script = ExtResource("4_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal9" type="Node2D" parent="." unique_id=1440647026]
+z_index = -1110
+z_as_relative = false
+position = Vector2(735, 465)
+script = ExtResource("4_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal10" type="Node2D" parent="." unique_id=988334716]
+z_index = -1110
+z_as_relative = false
+position = Vector2(912, 419)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal11" type="Node2D" parent="." unique_id=554899788]
+z_index = -1110
+z_as_relative = false
+position = Vector2(820, 151)
+script = ExtResource("4_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal12" type="Node2D" parent="." unique_id=298358312]
+z_index = -1110
+z_as_relative = false
+position = Vector2(433, 567)
+script = ExtResource("4_decal")
+variant = 3
+
+[node name="Decal13" type="Node2D" parent="." unique_id=1854035244]
+z_index = -1110
+z_as_relative = false
+position = Vector2(179, 96)
+script = ExtResource("4_decal")
+flip_h = true
+
+[node name="Decal14" type="Node2D" parent="." unique_id=1924287384]
+z_index = -1110
+z_as_relative = false
+position = Vector2(375, 407)
+script = ExtResource("4_decal")
+variant = 7
+flip_h = true
+
+[node name="Decal15" type="Node2D" parent="." unique_id=249683946]
+z_index = -1110
+z_as_relative = false
+position = Vector2(442, 274)
+script = ExtResource("4_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal16" type="Node2D" parent="." unique_id=1822545595]
+z_index = -1110
+z_as_relative = false
+position = Vector2(707, 172)
+script = ExtResource("4_decal")
+variant = 2
+flip_h = true
+
+[node name="Decal17" type="Node2D" parent="." unique_id=1261335261]
+z_index = -1110
+z_as_relative = false
+position = Vector2(992, 495)
+script = ExtResource("4_decal")
+variant = 7
+flip_h = true
+
+[node name="Decal18" type="Node2D" parent="." unique_id=249707850]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1156, 420)
+script = ExtResource("4_decal")
+variant = 7
+
+[node name="Decal19" type="Node2D" parent="." unique_id=1822016752]
+z_index = -1110
+z_as_relative = false
+position = Vector2(244, 671)
+script = ExtResource("4_decal")
+
+[node name="Decal20" type="Node2D" parent="." unique_id=996495246]
+z_index = -1110
+z_as_relative = false
+position = Vector2(546, 47)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal21" type="Node2D" parent="." unique_id=385750313]
+z_index = -1110
+z_as_relative = false
+position = Vector2(875, 670)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal22" type="Node2D" parent="." unique_id=1694368900]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1240, 523)
+script = ExtResource("4_decal")
+variant = 4
+flip_h = true
+
+[node name="Decal23" type="Node2D" parent="." unique_id=1931099056]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1223, 279)
+script = ExtResource("4_decal")
+variant = 3
+
+[node name="Decal24" type="Node2D" parent="." unique_id=1130097107]
+z_index = -1110
+z_as_relative = false
+position = Vector2(279, 644)
+script = ExtResource("4_decal")
+variant = 7
+flip_h = true
+
+[node name="Decal25" type="Node2D" parent="." unique_id=1650584548]
+z_index = -1110
+z_as_relative = false
+position = Vector2(303, 99)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal26" type="Node2D" parent="." unique_id=1088157741]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1027, 198)
+script = ExtResource("4_decal")
+variant = 5
+flip_h = true
+
+[node name="Decal27" type="Node2D" parent="." unique_id=157258987]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1134, 323)
+script = ExtResource("4_decal")
+variant = 4
+
+[node name="Decal28" type="Node2D" parent="." unique_id=430626218]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1124, 565)
+script = ExtResource("4_decal")
+variant = 7
+flip_h = true
+
+[node name="Decal29" type="Node2D" parent="." unique_id=1935548050]
+z_index = -1110
+z_as_relative = false
+position = Vector2(875, 302)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal30" type="Node2D" parent="." unique_id=1556767692]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1048, 451)
+script = ExtResource("4_decal")
+variant = 3
+
+[node name="Decal31" type="Node2D" parent="." unique_id=1920943415]
+z_index = -1110
+z_as_relative = false
+position = Vector2(399, 300)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal32" type="Node2D" parent="." unique_id=1314180423]
+z_index = -1110
+z_as_relative = false
+position = Vector2(1044, 103)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal33" type="Node2D" parent="." unique_id=1051547385]
+z_index = -1110
+z_as_relative = false
+position = Vector2(444, 398)
+script = ExtResource("4_decal")
+variant = 7
+flip_h = true
+
+[node name="Decal34" type="Node2D" parent="." unique_id=1684449041]
+z_index = -1110
+z_as_relative = false
+position = Vector2(342, 656)
+script = ExtResource("4_decal")
+variant = 2
+flip_h = true
+
+[node name="Decal35" type="Node2D" parent="." unique_id=1331809695]
+z_index = -1110
+z_as_relative = false
+position = Vector2(326, 399)
+script = ExtResource("4_decal")
+variant = 6
+flip_h = true
+
+[node name="Decal36" type="Node2D" parent="." unique_id=556255763]
+z_index = -1110
+z_as_relative = false
+position = Vector2(45, 279)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal37" type="Node2D" parent="." unique_id=948862193]
+z_index = -1110
+z_as_relative = false
+position = Vector2(213, 601)
+script = ExtResource("4_decal")
+variant = 3
+flip_h = true
+
+[node name="Decal38" type="Node2D" parent="." unique_id=1980206691]
+z_index = -1110
+z_as_relative = false
+position = Vector2(867, 145)
+script = ExtResource("4_decal")
+variant = 6
+
+[node name="Decal39" type="Node2D" parent="." unique_id=1786790811]
+z_index = -1110
+z_as_relative = false
+position = Vector2(402, 621)
+script = ExtResource("4_decal")
+variant = 2
+flip_h = true
+
+[node name="Decal40" type="Node2D" parent="." unique_id=1453107628]
+z_index = -1110
+z_as_relative = false
+position = Vector2(645, 567)
+script = ExtResource("4_decal")
+variant = 6

@@ -1161,8 +1161,8 @@ func check() -> PackedStringArray:
 	var end_s: float = room_start + BraidTuning.ROOM_LENGTH - BraidTuning.MIN_CORRIDOR if room.has_area() \
 		else (gate_x(segments.size() - 1) - 8.0 if not segments.is_empty() else pieces[-1]["s0"][0])
 	# Coarse cells (a whole level at the fine default takes seconds): this
-	# lets gaps a bit under MIN_CORRIDOR through, but each strip and junction
-	# has already had the exact check in its own problems().
+	# lets gaps up to 2 cells under MIN_CORRIDOR through, but each strip and
+	# junction has already had the exact check in its own problems().
 	for lane in lanes:
 		if not BraidGrid.new().has_way_through(bounds, walls, lane_point(lane, BraidTuning.MIN_CORRIDOR),
 				lane_point(lane, end_s), BraidTuning.FLOW_CELL):

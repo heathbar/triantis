@@ -99,7 +99,7 @@ script = ExtResource("3_43cgv")
 
 [node name="Vent3" type="Node2D" parent="." unique_id=1224287769]
 z_index = -10
-position = Vector2(781, 261)
+position = Vector2(855, 292)
 script = ExtResource("3_43cgv")
 
 [node name="Vent6" type="Node2D" parent="." unique_id=810321838]
@@ -131,7 +131,7 @@ variant = 4
 [node name="Decal4" type="Node2D" parent="." unique_id=1915050221]
 z_index = -1110
 z_as_relative = false
-position = Vector2(840, 331)
+position = Vector2(903, 334)
 script = ExtResource("4_grwr3")
 variant = 4
 flip_h = true
