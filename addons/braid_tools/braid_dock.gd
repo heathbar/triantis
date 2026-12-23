@@ -11,6 +11,10 @@ extends EditorDock
 ##     art and boss, at act 1's difficulty), Play strip draws the strip in
 ##     that act's art (scripts/act_theme.gd), to look at it. Either plays
 ##     with every connected controller, or the keyboard if there are none.
+##   Play junction: a Squads game hosted from the editor with dummy squads
+##     (scripts/net/dummy_squad.gd) in the other lanes, so a junction can be
+##     crossed: one act with that junction in every chapter, in the "Act"'s
+##     art (scripts/braid/braid_junction_test.gd).
 
 const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 const BraidGenerator := preload("res://scripts/braid/braid_generator.gd")
@@ -19,15 +23,21 @@ const BraidStrip := preload("res://scripts/braid/braid_strip.gd")
 
 const PREVIEW_SCENE := "res://levels/braid/_preview.tscn"
 const GAME_SCENE := "res://scenenodethings/braid/braid_game.tscn"
+const JUNCTION_TEST_SCENE := "res://scenenodethings/braid/braid_junction_test.tscn"
+const BraidJunction := preload("res://scripts/braid/braid_junction.gd")
 ## Same file and keys as braid_game.gd DEBUG_FILE.
 const DEBUG_FILE := "user://braid_test.cfg"
 const SEEDS_TO_CHECK := 20
 const OPEN_SCENE_ITEM := "(the strip open in the editor)"
+const OPEN_JUNCTION_ITEM := "(the junction open in the editor)"
+const SEED_JUNCTIONS_ITEM := "(any: the seed's own)"
 
 var _seed: SpinBox
 var _segments: SpinBox
 var _lanes: SpinBox
 var _strips: OptionButton
+var _junctions: OptionButton
+var _test_lanes: SpinBox
 var _act: SpinBox
 var _out: RichTextLabel
 
@@ -86,7 +96,7 @@ func _build_ui() -> void:
 	_act.value = 1
 	_act.tooltip_text = "Play seed starts the run at this act (act 1 difficulty); Play strip draws the strip in this act's art."
 	row.add_child(_act)
-	row.add_child(_text("(Play seed / Play strip)"))
+	row.add_child(_text("(Play seed / strip / junction)"))
 
 	box.add_child(HSeparator.new())
 	box.add_child(_heading("Strip test"))
@@ -98,6 +108,28 @@ func _build_ui() -> void:
 	row.add_child(_button("Refresh", _refresh_strips))
 	row.add_child(_button("Play strip", _play_strip))
 	_refresh_strips()
+
+	box.add_child(HSeparator.new())
+	box.add_child(_heading("Junction test"))
+	row = HBoxContainer.new()
+	box.add_child(row)
+	_junctions = OptionButton.new()
+	_junctions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_junctions)
+	row.add_child(_button("Refresh", _refresh_junctions))
+	row = HBoxContainer.new()
+	box.add_child(row)
+	row.add_child(_text("Lanes"))
+	_test_lanes = SpinBox.new()
+	_test_lanes.min_value = 2
+	_test_lanes.max_value = BraidTuning.MAX_LANES
+	_test_lanes.value = 2
+	_test_lanes.tooltip_text = "Your squad plus a dummy squad in each other lane."
+	row.add_child(_test_lanes)
+	var play_junction := _button("Play junction", _play_junction)
+	play_junction.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(play_junction)
+	_refresh_junctions()
 
 	box.add_child(HSeparator.new())
 	_out = RichTextLabel.new()
@@ -252,13 +284,32 @@ func _play_strip() -> void:
 		% [strip_name, int(_act.value)])
 
 
-func _play(test: Dictionary) -> void:
+func _play_junction() -> void:
+	var junction := _junctions.get_item_text(_junctions.selected) if _junctions.selected >= 0 else ""
+	if junction == OPEN_JUNCTION_ITEM:
+		var root := EditorInterface.get_edited_scene_root()
+		if root == null or root.get_script() != BraidJunction:
+			_say("[color=red]The scene open in the editor isn't a Braid junction.[/color]")
+			return
+		junction = root.scene_file_path.get_file().get_basename()
+		EditorInterface.save_scene()  # Every game loads the junction from disk.
+	elif junction == SEED_JUNCTIONS_ITEM:
+		junction = ""
+	var lanes := int(_test_lanes.value)
+	_play({"junction": junction, "act": int(_act.value), "lanes": lanes}, JUNCTION_TEST_SCENE)
+	_say(("Playing [b]%s[/b] in every chapter, in act %d's art, with %d dummy squad%s "
+		+ "(their windows open on the right; they take a few seconds to join). "
+		+ "Stop the game to end it.") % [junction if not junction.is_empty() else "the seed's junctions",
+		int(_act.value), lanes - 1, "s" if lanes > 2 else ""])
+
+
+func _play(test: Dictionary, scene := GAME_SCENE) -> void:
 	var cfg := ConfigFile.new()
 	for key in test:
 		cfg.set_value("test", key, test[key])
 	cfg.set_value("test", "written", Time.get_unix_time_from_system())
 	cfg.save(DEBUG_FILE)
-	EditorInterface.play_custom_scene(GAME_SCENE)
+	EditorInterface.play_custom_scene(scene)
 
 
 func _refresh_strips() -> void:
@@ -270,6 +321,19 @@ func _refresh_strips() -> void:
 	for i in _strips.item_count:
 		if _strips.get_item_text(i) == keep:
 			_strips.select(i)
+
+
+func _refresh_junctions() -> void:
+	var keep := _junctions.get_item_text(_junctions.selected) if _junctions.selected >= 0 else ""
+	_junctions.clear()
+	_junctions.add_item(OPEN_JUNCTION_ITEM)
+	_junctions.add_item(SEED_JUNCTIONS_ITEM)
+	for j in BraidGenerator.junction_catalog(true):
+		_junctions.add_item(j["name"])
+	_junctions.select(1)
+	for i in _junctions.item_count:
+		if _junctions.get_item_text(i) == keep:
+			_junctions.select(i)
 
 
 func _say(text: String) -> void:

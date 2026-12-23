@@ -333,6 +333,23 @@ static func _corner(way: String, lanes: int) -> Dictionary:
 	return slot
 
 
+## A junction test's act (the Braid dock's "Play junction"): act 1's layout
+## for `run_seed` with `lanes` lanes, without its vertical slices (so the
+## junctions come sooner), and every junction made of `junction` (a scene in
+## JUNCTION_DIR; "" keeps the seed's own picks).
+static func junction_test_layout(run_seed: int, junction: String, lanes: int) -> Dictionary:
+	var layout := act_layout(run_seed, 0, BraidTuning.SEGMENTS_PER_ACT, maxi(lanes, 2))
+	for segment: Dictionary in layout["segments"]:
+		segment["slots"] = segment["slots"].filter(func(slot: Dictionary) -> bool:
+			return not slot.get("slice", false))
+		if junction.is_empty():
+			continue
+		for slot: Dictionary in segment["slots"]:
+			for pair in slot["junctions"]:
+				slot["junctions"][pair] = junction
+	return layout
+
+
 ## A one-lane layout from strip names, one array per segment (strip tests).
 static func single_lane(segments_of_names: Array) -> Dictionary:
 	var info := {}

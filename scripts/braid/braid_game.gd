@@ -64,6 +64,12 @@ extends GameBase
 ## writes DEBUG_FILE and runs this scene, which then plays one strip over and
 ## over (or one seed, optionally from a later act), restarting itself when
 ## the run ends.
+## Junction test (the dock's "Play junction"): a Squads game the editor hosts
+## with dummy squads in the other lanes (scripts/braid/braid_junction_test.gd),
+## its test in Squads.custom_settings["braid_test"] so every game builds the
+## same act: one act of the chosen junction in every chapter
+## (BraidGenerator.junction_test_layout). Its end goes back to character
+## select, still set up for the test, to go again.
 ##
 ## Vertical slices: twice an act the lanes turn up (once) and down (once)
 ## for a stretch and back (scripts/braid/braid_level.gd). Places along a lane
@@ -233,11 +239,15 @@ func _ready() -> void:
 		lane_order = Squads.teams_present()
 		start_lane = maxi(lane_order.find(my_team), 0)
 
-	# Strip tests only come from the Braid dock, in the editor.
-	_debug = _read_debug_file() if OS.has_feature("editor") and not squads_game else {}
+	# Strip tests only come from the Braid dock, in the editor; a junction
+	# test (a Squads game) comes with the session.
+	if squads_game:
+		_debug = Squads.custom_settings.get("braid_test", {}).duplicate()
+	else:
+		_debug = _read_debug_file() if OS.has_feature("editor") else {}
 	run_seed = int(_debug.get("seed", Global.run_seed))
 	mods = Global.current_modifiers().duplicate()
-	if not _debug.get("strip", "").is_empty():
+	if _one_act_test():
 		acts = 1
 	print_verbose("Braid: seed %d, %d lane(s), we're in lane %d" % [
 		run_seed, lane_order.size(), start_lane + 1])
@@ -334,7 +344,7 @@ func _build_act(a: int) -> void:
 	# Before the level is built: its pieces, and the act's enemies, take
 	# their art from the act's theme (act 2: ocean).
 	# A strip test is one act, drawn in the art of the act the dock picked.
-	ActTheme.set_act(int(_debug.get("act", 1)) - 1 if _debug.has("strip") else a)
+	ActTheme.set_act(int(_debug.get("act", 1)) - 1 if _one_act_test() else a)
 	# The next act (after its shop): the last act's track cross-fades into it.
 	Global.play_theme_music(ActTheme.current, false, Global.ACT_MUSIC_FADE if a > _start_act else 0.0)
 	if level:
@@ -345,6 +355,8 @@ func _build_act(a: int) -> void:
 	add_child(level)
 	move_child(level, 0)
 	var layout := _debug_layout(_debug.get("strip", ""))
+	if _debug.has("junction"):
+		layout = BraidGenerator.junction_test_layout(run_seed, str(_debug["junction"]), lane_order.size())
 	if layout.is_empty():
 		layout = BraidGenerator.act_layout(run_seed, a, BraidTuning.SEGMENTS_PER_ACT, lane_order.size())
 	for problem in level.build(layout, acts > 1 or _debug.is_empty()):
@@ -1955,6 +1967,12 @@ static func _write_debug_file(test: Dictionary) -> void:
 		cfg.set_value("test", key, test[key])
 	cfg.set_value("test", "written", Time.get_unix_time_from_system())
 	cfg.save(DEBUG_FILE)
+
+
+## A strip or junction test: one act, drawn in the art of the act the dock
+## picked.
+func _one_act_test() -> bool:
+	return not str(_debug.get("strip", "")).is_empty() or _debug.has("junction")
 
 
 ## A strip test's lane: every segment is `strip` repeated (after the start

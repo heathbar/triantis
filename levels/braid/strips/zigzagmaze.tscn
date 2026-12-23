@@ -7,20 +7,19 @@
 
 [node name="Zigzagmaze" type="Node2D" unique_id=1036853447]
 script = ExtResource("1_2sosm")
-length = 640.0
 difficulty = 4
 
 [node name="Block5" type="StaticBody2D" parent="." unique_id=2143594199]
 texture_repeat = 2
-position = Vector2(123, 16)
+position = Vector2(320, 128)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_pfgyb")
-size = Vector2(32, 224)
+size = Vector2(32, 216)
 
 [node name="Block6" type="StaticBody2D" parent="." unique_id=27540767]
 texture_repeat = 2
-position = Vector2(123, 240)
+position = Vector2(320, 96)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_pfgyb")
@@ -28,7 +27,7 @@ size = Vector2(224, 32)
 
 [node name="Block7" type="StaticBody2D" parent="." unique_id=1229668032]
 texture_repeat = 2
-position = Vector2(297, 88)
+position = Vector2(672, 232)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_pfgyb")
@@ -36,15 +35,23 @@ size = Vector2(224, 32)
 
 [node name="Block8" type="StaticBody2D" parent="." unique_id=1181114596]
 texture_repeat = 2
-position = Vector2(489, 120)
+position = Vector2(864, 16)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_pfgyb")
-size = Vector2(32, 224)
+size = Vector2(32, 216)
 
 [node name="Block9" type="StaticBody2D" parent="." unique_id=962182082]
 texture_repeat = 2
-position = Vector2(583, 284)
+position = Vector2(993, 86)
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_pfgyb")
+variant = 2
+
+[node name="Block10" type="StaticBody2D" parent="." unique_id=1935163800]
+texture_repeat = 2
+position = Vector2(812, 181)
 collision_layer = 16
 collision_mask = 0
 script = ExtResource("2_pfgyb")
@@ -53,12 +60,12 @@ variant = 3
 
 [node name="Vent1" type="Node2D" parent="." unique_id=1505908383]
 z_index = -10
-position = Vector2(209, 100)
+position = Vector2(1022, 50)
 script = ExtResource("3_pfgyb")
 
 [node name="Vent2" type="Node2D" parent="." unique_id=1195677929]
 z_index = -10
-position = Vector2(565, 44)
+position = Vector2(820, 42)
 script = ExtResource("3_pfgyb")
 
 [node name="Vent3" type="Node2D" parent="." unique_id=456247699]
@@ -68,7 +75,7 @@ script = ExtResource("3_pfgyb")
 
 [node name="Vent4" type="Node2D" parent="." unique_id=974963063]
 z_index = -10
-position = Vector2(432, 257)
+position = Vector2(391, 231)
 script = ExtResource("3_pfgyb")
 
 [node name="Decal1" type="Node2D" parent="." unique_id=25413063]
@@ -81,14 +88,14 @@ variant = 3
 [node name="Decal2" type="Node2D" parent="." unique_id=1857931841]
 z_index = -1110
 z_as_relative = false
-position = Vector2(95, 295)
+position = Vector2(267, 316)
 script = ExtResource("9_decal")
 variant = 3
 
 [node name="Decal3" type="Node2D" parent="." unique_id=1790081512]
 z_index = -1110
 z_as_relative = false
-position = Vector2(349, 48)
+position = Vector2(345, 54)
 script = ExtResource("9_decal")
 variant = 4
 flip_h = true
@@ -111,7 +118,7 @@ flip_h = true
 [node name="Decal6" type="Node2D" parent="." unique_id=1235356672]
 z_index = -1110
 z_as_relative = false
-position = Vector2(389, 147)
+position = Vector2(429, 195)
 script = ExtResource("9_decal")
 variant = 7
 flip_h = true

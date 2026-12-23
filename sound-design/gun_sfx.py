@@ -410,8 +410,9 @@ def rivet_gun(rng):
     d = place(d, thump(95, 42, 0.03, 0.045, 0.25), 0.0, 1.3)
     d = place(d, blast(rng, 90, 900, 0.018, 0.12, 2.0, tilt=1.5), 0.0, 0.5)
     d = place(d, crack(rng, 0.003, 3500), 0.0, 0.45)
-    d = place(d, modes(rng, [2140, 3390, 5230, 7010], [0.11, 0.08, 0.05, 0.035], 0.35,
-                       [1.0, 0.7, 0.45, 0.3]), 0.004, 0.22)
+    # The ring sits low and dies fast so it doesn't grate when fired nonstop.
+    d = place(d, modes(rng, [1180, 1860, 2880, 3860], [0.045, 0.032, 0.022, 0.015], 0.2,
+                       [1.0, 0.65, 0.35, 0.2]), 0.004, 0.08)
     d = place(d, hiss(rng, 0.3, 0.07), 0.012, 0.2)
     d = place(d, click(rng, 1500, 0.05, 0.01, 0.5), 0.09, 0.08)
     return outdoors(rng, d, tail=0.6, mix=0.024, cutoff=1200, gap=0.06)
