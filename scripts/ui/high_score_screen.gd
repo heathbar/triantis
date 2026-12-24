@@ -5,8 +5,10 @@ extends CanvasLayer
 ## class and points. Entries from the run just played are highlighted.
 ##
 ## Emits `continued` when a player presses A / Enter / Space / Start or
-## B / Escape (only B / Escape if `back_only`), after INPUT_DELAY, then
-## removes itself. Clicking the prompt also continues. Runs while paused.
+## B / Escape (only B / Escape if `back_only`), then removes itself. Input
+## counts straight away, with the prompt shown from the start: the press that
+## opened the screen was handled by the screen before, so it can't count here
+## too. Clicking the prompt also continues. Runs while paused.
 ##
 ## With `can_go_back` (from the end-of-run screen), B / Escape goes back to
 ## it instead: "{B} back" shows after the prompt (clickable too), and
@@ -22,7 +24,6 @@ const CharacterClasses := preload("res://scripts/character_classes.gd")
 const PlayerSkins := preload("res://scripts/player/player_skins.gd")
 const PlayerSprite := preload("res://scripts/player/player_sprite.gd")
 
-const INPUT_DELAY := 1.0
 const TITLE_COLOR := Color(1, 0.85, 0.3)
 const POINTS_COLOR := Color(1, 0.85, 0.3)
 const HEADING_COLOR := Color(0.7, 0.7, 0.7)
@@ -108,18 +109,12 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 	_prompt = HBoxContainer.new()
 	_prompt.alignment = BoxContainer.ALIGNMENT_CENTER
 	_prompt.add_theme_constant_override("separation", PROMPT_GAP)
-	_prompt.modulate.a = 0.0
 	if prompt != "":
 		_prompt.add_child(_clickable(ButtonPrompts.label(prompt, TEXT_COLOR, 64, 12), _continue))
 	if can_go_back:
 		_prompt.add_child(_clickable(ButtonPrompts.label("{B} back", TEXT_COLOR, 64, 12), _go_back))
 	vbox.add_child(_prompt)
-
-	await get_tree().create_timer(INPUT_DELAY, true).timeout
-	if not is_inside_tree():
-		return
 	_accepting = true
-	create_tween().tween_property(_prompt, "modulate:a", 1.0, 0.3)
 
 
 func _add_row(grid: GridContainer, rank: int, entry: Dictionary, is_new: bool) -> void:

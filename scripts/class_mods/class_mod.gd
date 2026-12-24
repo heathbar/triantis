@@ -121,7 +121,8 @@ const TREES := {
 			{"id": "salvage", "name": "Salvage", "mechanic": "salvage", "stages": [
 				{"text": "Your kills have a 10% chance to drop an extra resource.", "chance": 0.1},
 				{"text": "Your kills have a 20% chance to drop an extra resource.", "chance": 0.2},
-				{"text": "Resources the tide swallows go to you instead of being lost.", "tide": true}]},
+				{"text": "Your kills have a 20% chance to drop an extra resource, and resources the tide swallows go to you instead of being lost.",
+					"chance": 0.2, "tide": true}]},
 			{"id": "shredder", "name": "Shredder", "mechanic": "shred", "stages": [
 				{"text": "Each hit makes the enemy take +5% damage from everyone (up to 5 times, for 4 s).", "per": 0.05, "max": 5},
 				{"text": "Each hit makes the enemy take +8% damage from everyone (up to 8 times, for 4 s).", "per": 0.08, "max": 8},

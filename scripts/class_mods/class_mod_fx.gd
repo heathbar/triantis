@@ -1275,7 +1275,7 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 		return
 	var ev := ClassMod.mechanics(killer)
 	var s: Dictionary = _st[killer]
-	if ev.has("salvage") and randf() < ev["salvage"]["chance"]:
+	if ev.has("salvage") and randf() < ev["salvage"].get("chance", 0.0):
 		game._drop_resources(at, 1)
 	if ev.has("recycler"):
 		var st: Dictionary = ev["recycler"]
@@ -1292,8 +1292,7 @@ func on_enemy_died(killer: Node, at: Vector2, enemy: Node) -> void:
 		_shatter(at, ev["frost"]["shatter"], killer)
 
 
-## Salvage III: picking up resources speeds the gun up for a moment.
-## Campaign: the tide swallowed `count` of our pickups (braid_tide.gd).
+## Salvage III, Campaign: the tide swallowed `count` of our pickups (braid_tide.gd).
 ## Each of our players with Salvage III collects them, scaled by their
 ## harvesting like any pickup, knocked out or not (like the squad's shared
 ## copies); nobody else gets a copy.

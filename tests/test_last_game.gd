@@ -47,7 +47,8 @@ func test_high_scores_b_goes_back_to_the_end_screen() -> void:
 	check(_has_text(screen, "back"), "and {B} back")
 	check_eq(summary._high_score_prompt, "Press {A} to return to character select",
 		"whose {B} became {A} (B goes back there)")
-	await _wait(HighScoreScreen.INPUT_DELAY)
+	check(screen != null and screen._accepting and screen._prompt.modulate.a == 1.0,
+		"taking input straight away, the prompt shown (no wait, no fade)")
 	_press(0, JOY_BUTTON_B)
 	check(summary.visible, "B there comes back to the end-of-run screen")
 	check(not done[0], "without going on")
@@ -57,7 +58,6 @@ func test_high_scores_b_goes_back_to_the_end_screen() -> void:
 	_press(0, JOY_BUTTON_B)
 	screen = _high_score_screen(self)
 	check(screen != null, "B opens the high scores again")
-	await _wait(HighScoreScreen.INPUT_DELAY)
 	_press(0, JOY_BUTTON_A)
 	check(done[0], "A there goes on")
 
@@ -95,7 +95,6 @@ func test_view_shows_the_last_game_on_character_select() -> void:
 	check(high_scores != null, "A opens its high scores")
 	if high_scores != null:
 		check(not _has_text(high_scores, "Press "), "with no going on from them")
-		await _wait(HighScoreScreen.INPUT_DELAY)
 		_press(0, JOY_BUTTON_A)
 		check(not high_scores.is_queued_for_deletion(), "A does nothing there")
 		_press(0, JOY_BUTTON_B)
