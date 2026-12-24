@@ -265,12 +265,7 @@ func _refresh() -> void:
 
 
 func _label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, font_size)
-	label.add_theme_font_override("font", UiFonts.BOLD)
-	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label := UiFonts.label("", color, font_size, -1, UiFonts.BOLD)
+	label.add_theme_constant_override("outline_size", 6)  # in the theme's outline colour
 	add_child(label)
 	return label

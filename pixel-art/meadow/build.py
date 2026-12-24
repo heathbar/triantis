@@ -2,8 +2,8 @@
 
   grade.py      the act's colour grade every file goes through (full colour)
   harmonize.py  grades the original art (orig/) into the act's look, with
-                the photo-real passes (upgrade.py) for the user's props,
-                enemies and the Fruit Bowl
+                the photo-real passes (upgrade.py) for the user's props
+                and enemies
   ground.py     draws the photo-real ground (background-1.png, ~50 s)
   bricks_hd.py  draws the wall stones (block-1a..f)
   walls_hd.py   draws the lane walls' hedgerow (wall-1a..e)

@@ -76,13 +76,13 @@ const FLASH_HOLD := 0.1
 ## deflects a hit (the white flash), at these volumes (0-1, of the Effects
 ## volume).
 const HURT_SOUNDS: Array[AudioStream] = [
-	preload("res://assets/player/hurt-1.ogg"),
-	preload("res://assets/player/hurt-2.ogg"),
-	preload("res://assets/player/hurt-3.ogg"),
-	preload("res://assets/player/hurt-4.ogg"),
+	preload("res://assets/player/hurt-1.wav"),
+	preload("res://assets/player/hurt-2.wav"),
+	preload("res://assets/player/hurt-3.wav"),
+	preload("res://assets/player/hurt-4.wav"),
 ]
 const HURT_VOLUME := 0.5
-const DODGE_SOUND := preload("res://assets/player/dodge.ogg")
+const DODGE_SOUND := preload("res://assets/player/dodge.wav")
 const DODGE_VOLUME := 1.0
 const FLASH_FADE := 0.2
 const DeathMarker := preload("res://scripts/death_marker.gd")
@@ -97,28 +97,28 @@ const Items := preload("res://scripts/items.gd")
 const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
 
 ## Melee swing sounds, one picked at random per swing: QUICK ones for swings
-## at least every QUICK_SWING_INTERVAL seconds (knife, machete, chainsaw, or
-## any weapon sped up that far by tier, tune-ups and fire rate), SLOW ones
+## at least every QUICK_SWING_INTERVAL seconds (knife, machete, or any
+## weapon sped up that far by tier, tune-ups and fire rate), SLOW ones
 ## for heavier swings (wrench, katana, spiked bat, sledgehammer).
 const QUICK_SWING_SOUNDS: Array[AudioStream] = [
-	preload("res://assets/weapons/melee/melee-whoosh-01.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-02.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-03.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-04.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-05.ogg"),
+	preload("res://assets/weapons/melee/melee-whoosh-01.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-02.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-03.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-04.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-05.wav"),
 ]
 const SLOW_SWING_SOUNDS: Array[AudioStream] = [
-	preload("res://assets/weapons/melee/melee-whoosh-06.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-07.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-08.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-09.ogg"),
-	preload("res://assets/weapons/melee/melee-whoosh-10.ogg"),
+	preload("res://assets/weapons/melee/melee-whoosh-06.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-07.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-08.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-09.wav"),
+	preload("res://assets/weapons/melee/melee-whoosh-10.wav"),
 ]
 const QUICK_SWING_INTERVAL := 0.55
 ## Swing sounds play at this fraction of the Effects volume (gun shots set
 ## theirs per gun: player_gun.gd SHOT_SOUNDS).
 const SWING_VOLUME := 0.2
-## Overlapping swing sounds allowed (a chainsaw swings every 0.12s).
+## Overlapping swing sounds allowed (a fast weapon's swings overlap).
 const SWING_POLYPHONY := 3
 ## Speed (x normal) while carrying something (a Hot Potato).
 const CARRY_SPEED := 0.55
@@ -254,6 +254,11 @@ var melee_arc := 0.0
 var melee_knockback := 0.0
 ## Resources gained per pickup (fractions carry over between pickups).
 var harvest_rate := 1.0
+## How far this player's resource magnet reaches, times its base reach
+## (scripts/resource_pickup.gd): the square root of the harvesting multiplier
+## on the full stat range (0.2x .. 4x). harvest_rate's own range is much
+## narrower (it caps income), and the magnet isn't held to it.
+var magnet_reach := 1.0
 
 var _harvest_carry := 0.0
 ## Temporary attribute bonuses (an Adrenaline Shot): source instance id ->
@@ -309,9 +314,14 @@ var _dash_left := 0.0
 ## Riot Shield or Invisibility Cloak, scripts/equipment/). Bosses still do.
 var _contact_shields := {}
 ## Optional: func(amount, hit_position) -> bool. An enemy attack it returns
-## true for is blocked (like armor does). Unset in the arena game; Braid
-## Class Mods use it.
+## true for is blocked (like armor does). Class Mods use it.
 var hit_filter := Callable()
+## Optional, set by the Class Mod effects (scripts/class_mods/mod_fx_guns.gd):
+## shot_script() -> the Script a new shot is made from (null: a plain
+## Projectile), and shot_prepare(shot) -> false to drop the shot, called once
+## its flight is set and before it's added (Class Mods go on it there).
+var shot_script := Callable()
+var shot_prepare := Callable()
 ## Objective waves: what this player is carrying (a Hot Potato,
 ## scripts/objectives/hot_potato.gd), or null. Carrying slows them and stops
 ## them shooting, swinging and using equipment; B (Q on the keyboard) drops
@@ -339,13 +349,21 @@ var dummy := false
 ## the controller's.
 var bot: Node = null
 ## Thrown through the air (the Vault blasting players out of its wall,
-## scripts/bosses/vault.gd), or empty: {"from", "to", "time", "left",
-## "height"}. Set it with toss().
-var _toss := {}
+## scripts/bosses/vault.gd), or null. Set it with toss().
+var _toss: Toss = null
+## Siege mode: true while the player is in build mode (scripts/siege/
+## siege_builder.gd): their gun, melee weapon and equipment stay quiet.
+var weapons_held := false
+## Every point this player earns is multiplied by this (the Campaign's
+## modifiers raise it: scripts/braid/braid_modifiers.gd).
+var score_multiplier := 1.0
 
 ## The debug menu's DPS readout (scripts/ui/health_hud.gd) averages the
 ## damage this player dealt over the last this many seconds.
 const DPS_WINDOW := 5.0
+## The window is kept as slices this long (damage per slice), so a hit costs
+## one addition however many land.
+const DPS_SLICE := 0.25
 ## Damage this player has dealt to enemies and bosses this run (every source
 ## credited to them: guns, swings, equipment, class mods, and the extra their
 ## marks and shred made enemies take).
@@ -354,8 +372,10 @@ var damage_total := 0.0
 ## end-of-run DAMAGE page. The extra an enemy takes from this player's mark
 ## or shred is theirs (CLASS_MOD), whoever's hit it was.
 var damage_by_kind := {}
-## [seconds, amount] for each hit inside DPS_WINDOW, oldest first.
-var _damage_log: Array[Vector2] = []
+## Damage dealt in each of the last DPS_WINDOW / DPS_SLICE slices of time,
+## at slice number % size, and the slice number each one is for.
+var _dps_damage := PackedFloat64Array()
+var _dps_slice := PackedInt64Array()
 
 ## The player's square: invisible now, but it still sets the size and its
 ## rotation is the facing direction.
@@ -365,6 +385,18 @@ var _damage_log: Array[Vector2] = []
 ## The gun, drawn over the character and pointing along the aim.
 @onready var gun_sprite: Sprite2D = $Gun
 @onready var hurtbox: Area2D = $Hurtbox
+
+
+## A throw through the air (see toss()).
+class Toss:
+	var from: Vector2
+	var to: Vector2
+	var time: float
+	var left: float
+	var height: float
+	## Where the sprite and gun sat before the throw, under its lift.
+	var sprite_at: Vector2
+	var gun_at: Vector2
 
 
 func _ready() -> void:
@@ -402,11 +434,6 @@ func _ready() -> void:
 
 func is_dead() -> bool:
 	return health <= 0
-
-
-## Siege mode: true while the player is in build mode (scripts/siege/
-## siege_builder.gd): their gun, melee weapon and equipment stay quiet.
-var weapons_held := false
 
 
 func _physics_process(delta: float) -> void:
@@ -617,39 +644,46 @@ func toss(to: Vector2, seconds: float, height: float, grace: float) -> void:
 		_end_dash()
 	velocity = Vector2.ZERO
 	_recoil_velocity = Vector2.ZERO
-	if not _toss.is_empty():
+	if _toss:
 		_toss_step(INF)  # Already in the air: land that toss first.
-	_toss = {"from": global_position, "to": to, "time": maxf(seconds, 0.01), "left": seconds,
-		"height": height, "sprite": sprite.position, "gun": gun_sprite.position}
+	_toss = Toss.new()
+	_toss.from = global_position
+	_toss.to = to
+	_toss.time = maxf(seconds, 0.01)
+	_toss.left = seconds
+	_toss.height = height
+	_toss.sprite_at = sprite.position
+	_toss.gun_at = gun_sprite.position
 	extend_invulnerability(seconds + grace)
 
 
 func is_tossed() -> bool:
-	return not _toss.is_empty()
+	return _toss != null
 
 
 ## The landing spot of the toss this player is in the air for.
 func toss_target() -> Vector2:
-	return _toss.get("to", global_position)
+	return _toss.to if _toss else global_position
 
 
 ## How high off the ground a tossed player is (0 on the ground).
 func toss_height() -> float:
-	if _toss.is_empty():
+	if not _toss:
 		return 0.0
-	var k := 1.0 - float(_toss["left"]) / float(_toss["time"])
-	return 4.0 * float(_toss["height"]) * k * (1.0 - k)
+	# Clamped: landing a toss early (_toss_step(INF)) must lift by 0, not inf.
+	var k := clampf(1.0 - _toss.left / _toss.time, 0.0, 1.0)
+	return 4.0 * _toss.height * k * (1.0 - k)
 
 
 func _toss_step(delta: float) -> void:
-	_toss["left"] = float(_toss["left"]) - delta
-	var k := clampf(1.0 - float(_toss["left"]) / float(_toss["time"]), 0.0, 1.0)
-	global_position = (_toss["from"] as Vector2).lerp(_toss["to"], k)
+	_toss.left -= delta
+	var k := clampf(1.0 - _toss.left / _toss.time, 0.0, 1.0)
+	global_position = _toss.from.lerp(_toss.to, k)
 	var lift := Vector2(0, -toss_height())
-	sprite.position = (_toss["sprite"] as Vector2) + lift
-	gun_sprite.position = (_toss["gun"] as Vector2) + lift
+	sprite.position = _toss.sprite_at + lift
+	gun_sprite.position = _toss.gun_at + lift
 	if k >= 1.0:
-		_toss.clear()
+		_toss = null
 		stay_in_bounds()
 
 
@@ -923,7 +957,8 @@ func _shoot(aim: Vector2) -> void:
 		elif shot_spread > 0.0:
 			angle = randf_range(-shot_spread / 2.0, shot_spread / 2.0)
 		var direction := aim.rotated(angle)
-		var shot := Projectile.new()
+		var script: Script = shot_script.call() if shot_script.is_valid() else null
+		var shot: Projectile = script.new() if script else Projectile.new()
 		shot.direction = direction
 		shot.damage = damage
 		shot.lifetime = shot_lifetime
@@ -934,6 +969,9 @@ func _shoot(aim: Vector2) -> void:
 		shot.shooter = self
 		shot.trigger_pull = trigger_pulls
 		shot.position = muzzle_position(direction)  # before add_child
+		if shot_prepare.is_valid() and not shot_prepare.call(shot):
+			shot.free()
+			continue
 		get_parent().add_child(shot)
 		shot_fired.emit(shot)
 
@@ -1117,11 +1155,6 @@ func gun_stats(of_gun: Dictionary, level: int = 0) -> Dictionary:
 	}
 
 
-## Every point this player earns is multiplied by this (the Campaign's
-## modifiers raise it: scripts/braid/braid_modifiers.gd).
-var score_multiplier := 1.0
-
-
 func add_points(amount: int) -> void:
 	points += roundi(amount * score_multiplier)
 	points_changed.emit(points)
@@ -1222,6 +1255,7 @@ func _recalculate_stats() -> void:
 	melee_arc = melee_now["arc"]
 	melee_knockback = melee_now["knockback"]
 	harvest_rate = _stat_mult("harvesting")
+	magnet_reach = sqrt(CharacterClasses.stat_multiplier(boosted_attribute("harvesting")))
 	block_chance = CharacterClasses.block_chance(boosted_attribute("armor"))
 	extra_damage_chance = CharacterClasses.extra_damage_chance(boosted_attribute("armor"))
 
@@ -1322,26 +1356,33 @@ func record_damage(amount: float, kind := DamageStats.EQUIPMENT) -> void:
 		return
 	damage_by_kind[kind] = float(damage_by_kind.get(kind, 0.0)) + amount
 	damage_total += amount
-	_damage_log.append(Vector2(Time.get_ticks_msec() / 1000.0, amount))
-	_prune_damage_log()
+	var now := _dps_now()
+	var i := now % _dps_damage.size()
+	if _dps_slice[i] != now:
+		_dps_slice[i] = now
+		_dps_damage[i] = 0.0
+	_dps_damage[i] += amount
 
 
 ## Damage per second over the last DPS_WINDOW seconds.
 func dps() -> float:
-	_prune_damage_log()
+	var now := _dps_now()
 	var sum := 0.0
-	for hit in _damage_log:
-		sum += hit.y
+	for i in _dps_damage.size():
+		if now - _dps_slice[i] < _dps_damage.size():
+			sum += _dps_damage[i]
 	return sum / DPS_WINDOW
 
 
-func _prune_damage_log() -> void:
-	var cutoff := Time.get_ticks_msec() / 1000.0 - DPS_WINDOW
-	var drop := 0
-	while drop < _damage_log.size() and _damage_log[drop].x < cutoff:
-		drop += 1
-	if drop > 0:
-		_damage_log = _damage_log.slice(drop)
+## The current DPS slice number (sizing the slices on first use).
+func _dps_now() -> int:
+	if _dps_damage.is_empty():
+		var count := roundi(DPS_WINDOW / DPS_SLICE)
+		_dps_damage.resize(count)
+		_dps_slice.resize(count)
+		_dps_slice.fill(-count)
+	@warning_ignore("integer_division")
+	return Time.get_ticks_msec() / roundi(DPS_SLICE * 1000.0)
 
 
 ## An enemy attack (a touch, a blast) worth `amount` half hearts: ignored
@@ -1416,9 +1457,9 @@ func _die(hit_position: Vector2) -> void:
 	velocity = Vector2.ZERO
 	if is_tossed():
 		# Knocked out in the air: down where they are.
-		sprite.position = _toss["sprite"]
-		gun_sprite.position = _toss["gun"]
-		_toss.clear()
+		sprite.position = _toss.sprite_at
+		gun_sprite.position = _toss.gun_at
+		_toss = null
 	remove_from_group("players")  # enemies stop chasing, camera stops tracking
 	# Nothing bumps into a knocked-out player (they'd block a keypad, a doorway...).
 	_live_collision_layer = collision_layer

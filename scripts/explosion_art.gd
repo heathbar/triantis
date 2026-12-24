@@ -39,7 +39,7 @@ const SMALL_SIZE := 42.0
 ## boss shells and mortars.
 const SMALL_MAX_RADIUS := 36.0
 
-const SMALL_SOUND := preload("res://assets/misc/small-explosion-1.ogg")
+const SMALL_SOUND := preload("res://assets/misc/small-explosion-1.wav")
 ## Quieter than the bomber's blast (0.35): the clip is louder, and small
 ## blasts come often.
 const SMALL_VOLUME := 0.2

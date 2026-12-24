@@ -118,8 +118,12 @@ func unlock(who: Dictionary, id: String) -> bool:
 	else:
 		var list := earned_by(profile).duplicate()
 		list[id] = int(Time.get_unix_time_from_system())
-		Global.profiles.set_value(profile, KEY_EARNED, list)
-		_flush_profile(profile)
+		# The new challenge and the counters so far, in one save.
+		var values := {KEY_EARNED: list}
+		_dirty.erase(profile)
+		if _progress.has(profile):
+			values[KEY_PROGRESS] = _progress[profile].duplicate()
+		Global.profiles.set_values(profile, values)
 	toast.show_challenge(str(who.get("name", "")), who.get("color", Color.WHITE), entry, guest)
 	earned.emit(who, id)
 	if id.begins_with("diploma_") and _has_every_diploma(who):

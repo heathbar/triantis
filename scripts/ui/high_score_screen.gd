@@ -78,8 +78,8 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 12)
 	box.add_child(vbox)
-	vbox.add_child(_label("HIGH SCORES", TITLE_COLOR, 160, 24))
-	vbox.add_child(_label(subtitle, TEXT_COLOR, 64, 12))
+	vbox.add_child(UiFonts.label("HIGH SCORES", TITLE_COLOR, 160, 24))
+	vbox.add_child(UiFonts.label(subtitle, TEXT_COLOR, 64, 12))
 
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS.size()
@@ -88,7 +88,7 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 	for i in COLUMNS.size():
-		var heading := _label(COLUMNS[i], HEADING_COLOR, 52, 10)
+		var heading := UiFonts.label(COLUMNS[i], HEADING_COLOR, 52, 10)
 		heading.custom_minimum_size.x = COLUMN_WIDTHS[i]
 		if i == 2:
 			heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -101,9 +101,9 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 		placed = placed or is_new
 		_add_row(grid, rank, entry, is_new)
 	if table.is_empty():
-		vbox.add_child(_label("No scores yet", TEXT_COLOR, 56, 10))
+		vbox.add_child(UiFonts.label("No scores yet", TEXT_COLOR, 56, 10))
 	elif not new_ids.is_empty() and not placed:
-		vbox.add_child(_label("No new high scores this run", TEXT_COLOR, 56, 10))
+		vbox.add_child(UiFonts.label("No new high scores this run", TEXT_COLOR, 56, 10))
 
 	_accept_continues = prompt != "" if can_go_back else not back_only
 	_prompt = HBoxContainer.new()
@@ -119,7 +119,7 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 
 func _add_row(grid: GridContainer, rank: int, entry: Dictionary, is_new: bool) -> void:
 	var color: Color = entry.get("color", Color.WHITE)
-	var rank_label := _label("%d" % (rank + 1), NEW_COLOR if is_new else TEXT_COLOR, ROW_FONT, 14)
+	var rank_label := UiFonts.label("%d" % (rank + 1), NEW_COLOR if is_new else TEXT_COLOR, ROW_FONT, 14)
 	grid.add_child(rank_label)
 
 	# The skin, palette-swapped to the character's colour (as in game).
@@ -133,14 +133,14 @@ func _add_row(grid: GridContainer, rank: int, entry: Dictionary, is_new: bool) -
 	skin.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	grid.add_child(skin)
 
-	var name_label := _label(str(entry.get("name", "?")), color, ROW_FONT, 14)
+	var name_label := UiFonts.label(str(entry.get("name", "?")), color, ROW_FONT, 14)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	grid.add_child(name_label)
 	var class_name_text := CharacterClasses.class_name_of(str(entry.get("class", "")))
-	grid.add_child(_label(class_name_text, Color.WHITE, ROW_FONT, 14))
-	grid.add_child(_label(str(int(entry.get("points", 0))), POINTS_COLOR, ROW_FONT, 14))
+	grid.add_child(UiFonts.label(class_name_text, Color.WHITE, ROW_FONT, 14))
+	grid.add_child(UiFonts.label(str(int(entry.get("points", 0))), POINTS_COLOR, ROW_FONT, 14))
 
-	var tag := _label("NEW!" if is_new else "", NEW_COLOR, 52, 10)
+	var tag := UiFonts.label("NEW!" if is_new else "", NEW_COLOR, 52, 10)
 	grid.add_child(tag)
 	if is_new:
 		var pulse := tag.create_tween().set_loops()
@@ -187,15 +187,4 @@ func _clickable(label: RichTextLabel, on_click: Callable) -> RichTextLabel:
 				and event.button_index == MOUSE_BUTTON_LEFT:
 			label.accept_event()
 			on_click.call())
-	return label
-
-
-func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", outline)
 	return label

@@ -16,7 +16,7 @@ const BOMB_GAP := 0.08
 const START_OFFSET := 40.0
 ## The big blast sound (the bomber's, as on Campaign airstrike pads), played
 ## on every other bomb so the run doesn't stack into a roar.
-const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.ogg")
+const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 const BLAST_VOLUME := 0.3
 
 ## Where each bomb lands (world), in order.

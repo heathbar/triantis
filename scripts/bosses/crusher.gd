@@ -79,7 +79,7 @@ const CrusherFire := preload("res://scripts/bosses/crusher_fire.gd")
 const CrusherGarage := preload("res://scripts/bosses/crusher_garage.gd")
 const CrusherWreck := preload("res://scripts/bosses/crusher_wreck.gd")
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
-const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.ogg")
+const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 const BLAST_VOLUME := 0.45
 
 const DEFAULT_HEALTH := 3600

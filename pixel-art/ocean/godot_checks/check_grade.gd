@@ -66,7 +66,7 @@ func _process(_delta: float) -> bool:
 			print("  FAIL: junkyard floor shadow ink changed")
 		b.free()
 	for path in ["res://scripts/braid/braid_shop_building.gd", "res://scripts/braid/braid_door.gd",
-			"res://scripts/bosses/fruit_bowl.gd", "res://scripts/bosses/crusher.gd",
+			"res://scripts/bosses/mole.gd", "res://scripts/bosses/crusher.gd",
 			"res://scripts/bosses/lighthouse.gd", "res://scripts/bosses/lighthouse_fence.gd"]:
 		var s: Script = load(path)
 		if s == null or not s.can_instantiate():

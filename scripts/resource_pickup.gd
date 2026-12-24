@@ -19,9 +19,11 @@ const RADIUS := 3.0
 ## Drawn size of the art (assets/misc/resource.png, via ResourceIcon), px.
 const ART_SIZE := 8.0
 const ResourceIcon := preload("res://scripts/ui/resource_icon.gd")
+const FrameGroups := preload("res://scripts/frame_groups.gd")
 ## Magnet reach (pixels, from the player's centre) at average harvesting. It
-## scales with the square root of the player's harvest rate: about 16px at
-## -100 harvesting, 51px at +50, 72px at +100.
+## scales with the player's magnet_reach (the square root of their harvesting
+## multiplier on the full 0.2x .. 4x range): about 16px at -100 harvesting,
+## 51px at +50, 72px at +100.
 const MAGNET_RADIUS := 36.0
 ## A caught pickup starts at this speed (px/s) and keeps speeding up, so it
 ## always catches even a fast player running away.
@@ -96,10 +98,10 @@ func _caught(_by: Node2D) -> void:
 func _player_in_reach() -> Node2D:
 	var best: Node2D = null
 	var best_dist := INF
-	for player: Node2D in get_tree().get_nodes_in_group("players"):
-		var rate: float = player.harvest_rate if player is Player else 1.0
+	for player: Node2D in FrameGroups.nodes(get_tree(), &"players"):
+		var reach: float = player.magnet_reach if player is Player else 1.0
 		var dist := global_position.distance_to(player.global_position)
-		if dist <= MAGNET_RADIUS * sqrt(maxf(rate, 0.0)) and dist < best_dist \
+		if dist <= MAGNET_RADIUS * reach and dist < best_dist \
 				and _clear_to(player):
 			best = player
 			best_dist = dist

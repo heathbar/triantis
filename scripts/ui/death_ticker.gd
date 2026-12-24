@@ -23,7 +23,7 @@ const BOTTOM := 170.0
 const TEXT_COLOR := Color(1, 1, 1)
 const OUT_COLOR := Color(1.0, 0.55, 0.45)
 const UP_COLOR := Color(0.55, 1.0, 0.6)
-const ALERT_PATH := "res://assets/misc/alert.ogg"
+const ALERT_PATH := "res://assets/misc/alert.wav"
 const ALERT_VOLUME := 0.7
 
 var _box: VBoxContainer

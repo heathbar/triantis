@@ -5,7 +5,7 @@
                 from the user's drawing (src/brute-1.png)
   harmonize.py  grades the original art (orig/) into the act's look, with
                 the photo-real passes (upgrade.py) for the user's props,
-                enemies and the Fruit Bowl
+                enemies and the Lighthouse
   ground.py     draws the photo-real ground (background-1.png, ~50 s)
   bricks_hd.py  draws the wall stones (block-1a..f)
   walls_hd.py   draws the lane walls' coral reef (wall-1a..e)

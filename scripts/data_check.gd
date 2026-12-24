@@ -1,6 +1,7 @@
 extends RefCounted
 ## Checks the game's hand-written data tables (guns, melee weapons, equipment,
-## shop items, classes, characters, bosses, objectives and the standard run)
+## shop items, classes, characters, bosses, objectives, the standard run,
+## Class Mod trees, challenges, Campaign modifiers and BraidTuning's tables)
 ## for the mistakes a typo makes: a missing or misspelled key, an id that
 ## names nothing, a script path that doesn't exist. They're plain
 ## Dictionaries, so nothing else catches those until the game trips over
@@ -15,6 +16,10 @@ const Equipment := preload("res://scripts/equipment.gd")
 const Items := preload("res://scripts/items.gd")
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const PlayerGun := preload("res://scripts/player/player_gun.gd")
+const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
+const ChallengeList := preload("res://scripts/challenges/challenge_list.gd")
+const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
+const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 const STANDARD_RUN := "res://data/waves/standard_run.tres"
 
 ## Keys every entry of each table must have, and the type of their values
@@ -34,6 +39,12 @@ const BOSS_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "epithet": TYPE_STRI
 	"color": TYPE_COLOR, "script": TYPE_STRING, "summary": TYPE_STRING}
 const OBJECTIVE_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "color": TYPE_COLOR,
 	"script": TYPE_STRING, "summary": TYPE_STRING}
+const CLASS_MOD_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "mechanic": TYPE_STRING,
+	"stages": TYPE_ARRAY}
+const CHALLENGE_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "section": TYPE_STRING,
+	"text": TYPE_STRING}
+const MODIFIER_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "score": TYPE_FLOAT,
+	"blurb": TYPE_STRING}
 
 
 ## Every problem found, as readable lines ([] if the data is fine).
@@ -111,7 +122,101 @@ static func problems() -> PackedStringArray:
 			for group in wave.enemy_groups:
 				if group == null or group.enemy_scene == null:
 					out.append("Standard run wave %d: an enemy group has no enemy scene" % (i + 1))
+		_check_braid_tuning(out, run)
+
+	_check_class_mods(out)
+	_check_challenges(out)
+	_check_table(out, "Modifier", BraidModifiers.LIST, MODIFIER_KEYS)
+	_check_positive(out, "Modifier", BraidModifiers.LIST, ["score"])
+	for modifier: Dictionary in BraidModifiers.LIST:
+		var id: String = modifier.get("id", "?")
+		if not ResourceLoader.exists(BraidModifiers.ICON_DIR % id):
+			out.append("Modifier %s: no icon %s" % [id, BraidModifiers.ICON_DIR % id])
 	return out
+
+
+## Each class's tree: a real class, a "main" slot it has, and every branch
+## with an id (unique across all classes), a name, a mechanic and one stage
+## per STAGE_SUFFIX, each with its card text.
+static func _check_class_mods(out: PackedStringArray) -> void:
+	var seen := {}
+	for class_id: String in ClassMod.TREES:
+		var tree: Dictionary = ClassMod.TREES[class_id]
+		var what := "Class Mods %s" % class_id
+		if not CharacterClasses.CLASSES.has(class_id):
+			out.append("%s: no such class" % what)
+		var main: String = tree.get("main", "")
+		if main not in ["gun", "melee"] or not tree.has(main):
+			out.append("%s: \"main\" should be a slot it has (gun or melee)" % what)
+		for slot: String in tree:
+			if slot == "main":
+				continue
+			if slot not in ["gun", "melee"]:
+				out.append("%s: unknown slot \"%s\"" % [what, slot])
+				continue
+			for branch: Dictionary in tree[slot]:
+				var id: String = str(branch.get("id", "?"))
+				_check_keys(out, "Class Mod %s" % id, branch, CLASS_MOD_KEYS)
+				if seen.has(id):
+					out.append("Class Mods: id \"%s\" is used twice" % id)
+				seen[id] = true
+				var stages: Array = branch.get("stages", [])
+				if stages.size() != ClassMod.STAGE_SUFFIX.size():
+					out.append("Class Mod %s: %d stages, not %d" % [id, stages.size(),
+						ClassMod.STAGE_SUFFIX.size()])
+				for i in stages.size():
+					var text: Variant = stages[i].get("text") if stages[i] is Dictionary else null
+					if not text is String or text.is_empty():
+						out.append("Class Mod %s: stage %d has no text" % [id, i + 1])
+
+
+## Every challenge has its keys, a section from SECTIONS and a unique id;
+## the diplomas' classes exist.
+static func _check_challenges(out: PackedStringArray) -> void:
+	_check_table(out, "Challenge", ChallengeList.all(), CHALLENGE_KEYS)
+	_check_positive(out, "Challenge", ChallengeList.all(), ["goal", "per"])
+	for entry: Dictionary in ChallengeList.all():
+		if entry.get("section", "") not in ChallengeList.SECTIONS:
+			out.append("Challenge %s: no section \"%s\"" % [entry.get("id", "?"),
+				entry.get("section", "")])
+	for class_id: String in ChallengeList.DIPLOMA_CLASSES:
+		if not CharacterClasses.CLASSES.has(class_id):
+			out.append("Challenge diplomas: no class \"%s\"" % class_id)
+
+
+## The Campaign borrows standard-run waves: BOSS_WAVES (one per act) must be
+## boss waves and SEGMENT_WAVES (one per segment) mustn't; its Braid bosses
+## must be real bosses with scripts.
+static func _check_braid_tuning(out: PackedStringArray, run: WaveSet) -> void:
+	if BraidTuning.BOSS_WAVES.size() != BraidTuning.ACTS:
+		out.append("BraidTuning.BOSS_WAVES: %d, one per act (%d)" % [
+			BraidTuning.BOSS_WAVES.size(), BraidTuning.ACTS])
+	for i in BraidTuning.BOSS_WAVES:
+		if i < 0 or i >= run.waves.size() or run.waves[i] == null or not run.waves[i].is_boss_wave():
+			out.append("BraidTuning.BOSS_WAVES: standard run wave %d isn't a boss wave" % (i + 1))
+	var segments := BraidTuning.ACTS * BraidTuning.SEGMENTS_PER_ACT
+	if BraidTuning.SEGMENT_WAVES.size() != segments:
+		out.append("BraidTuning.SEGMENT_WAVES: %d, one per segment (%d)" % [
+			BraidTuning.SEGMENT_WAVES.size(), segments])
+	for i in BraidTuning.SEGMENT_WAVES:
+		if i < 0 or i >= run.waves.size() or run.waves[i] == null or run.waves[i].is_boss_wave():
+			out.append("BraidTuning.SEGMENT_WAVES: standard run wave %d isn't a plain wave" % (i + 1))
+	for boss_id: String in BraidTuning.BRAID_BOSSES:
+		if not Boss.exists(boss_id):
+			out.append("BraidTuning.BRAID_BOSSES: no boss \"%s\"" % boss_id)
+		_check_script(out, "BraidTuning.BRAID_BOSSES %s" % boss_id, BraidTuning.BRAID_BOSSES[boss_id])
+	if not BraidTuning.BRAID_BOSSES.has(BraidTuning.FALLBACK_BOSS):
+		out.append("BraidTuning.FALLBACK_BOSS \"%s\" has no Braid version" % BraidTuning.FALLBACK_BOSS)
+	for boss_id: String in BraidTuning.BOSS_ADD_MULTIPLIER:
+		if not Boss.exists(boss_id):
+			out.append("BraidTuning.BOSS_ADD_MULTIPLIER: no boss \"%s\"" % boss_id)
+	if BraidTuning.SLICE_STRIPS_BY_LANES.size() != BraidTuning.MAX_LANES:
+		out.append("BraidTuning.SLICE_STRIPS_BY_LANES: one per lane count (%d)" % BraidTuning.MAX_LANES)
+	if BraidTuning.BEHIND_SPAWN_SHARE + BraidTuning.DOOR_SPAWN_SHARE > 1.0:
+		out.append("BraidTuning: BEHIND_SPAWN_SHARE + DOOR_SPAWN_SHARE is over 1")
+	for spot: float in BraidTuning.DOOR_SPOTS_TOP + BraidTuning.DOOR_SPOTS_BOTTOM:
+		if spot < 0.0 or spot > 1.0:
+			out.append("BraidTuning door spot %s: not a fraction of the slot (0-1)" % spot)
 
 
 ## Every entry has `keys` (of the right types) and ids are unique.

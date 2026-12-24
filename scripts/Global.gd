@@ -59,13 +59,16 @@ const UNSEEN_MAX_FPS := 60
 
 const MUSIC_BUS := &"Music"
 const SFX_BUS := &"SFX"
-## Group of the one-shot sound effect players play_sfx makes.
+## Group of the one-shot sound effect players play_sfx makes (while playing).
 const SFX_GROUP := &"one_shot_sfx"
+## Most idle play_sfx players kept for reuse.
+const SFX_POOL_MAX := 48
 
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const DummySquad := preload("res://scripts/net/dummy_squad.gd")
 const ProfileService := preload("res://scripts/profiles/profile_service.gd")
 const ChallengeService := preload("res://scripts/challenges/challenge_service.gd")
+const SafeConfig := preload("res://scripts/safe_config.gd")
 
 ## Device id used for the keyboard player (joypad ids are always >= 0).
 const KEYBOARD := -1
@@ -187,6 +190,8 @@ var _music: AudioStreamPlayer
 var _music_out: AudioStreamPlayer
 ## The cross-fade in progress (play_music's `fade`), or null.
 var _music_fade: Tween
+## play_sfx players done playing, ready for the next sound.
+var _idle_sfx: Array[AudioStreamPlayer] = []
 
 
 func _ready() -> void:
@@ -462,20 +467,33 @@ func play_theme_music(theme: String, boss := false, fade := 0.0) -> void:
 
 
 ## Plays `stream` once on the Effects bus at `volume` (0-1, linear), from a
-## player that frees itself when done, so the sound outlives whatever made
-## it (a bomber that's just blown up). It pauses with the game unless
-## `while_paused` (a countdown over the paused world).
+## player of Global's own, so the sound outlives whatever made it (a bomber
+## that's just blown up). It pauses with the game unless `while_paused` (a
+## countdown over the paused world). Players are kept for the next sound
+## when done (up to SFX_POOL_MAX idle), not made for every gunshot and hit.
 func play_sfx(stream: AudioStream, volume := 1.0, while_paused := false) -> void:
-	var sfx := AudioStreamPlayer.new()
+	var sfx: AudioStreamPlayer
+	if _idle_sfx.is_empty():
+		sfx = AudioStreamPlayer.new()
+		sfx.bus = SFX_BUS
+		sfx.finished.connect(_on_sfx_finished.bind(sfx))
+		add_child(sfx)
+	else:
+		sfx = _idle_sfx.pop_back()
 	sfx.stream = stream
-	sfx.bus = SFX_BUS
 	sfx.volume_linear = volume
-	if while_paused:
-		sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	sfx.process_mode = Node.PROCESS_MODE_ALWAYS if while_paused else Node.PROCESS_MODE_INHERIT
 	sfx.add_to_group(SFX_GROUP)
-	sfx.finished.connect(sfx.queue_free)
-	add_child(sfx)
 	sfx.play()
+
+
+func _on_sfx_finished(sfx: AudioStreamPlayer) -> void:
+	sfx.remove_from_group(SFX_GROUP)
+	sfx.stream = null
+	if _idle_sfx.size() < SFX_POOL_MAX:
+		_idle_sfx.append(sfx)
+	else:
+		sfx.queue_free()
 
 
 ## Lets every play_sfx sound already started play out even though the game
@@ -557,15 +575,15 @@ func save_settings() -> void:
 	config.set_value("audio", "sfx_volume", sfx_volume)
 	if not custom_loadout.is_empty():
 		config.set_value("sandbox", "loadout", custom_loadout)
-	config.save(SETTINGS_PATH)
+	SafeConfig.save_config(config, SETTINGS_PATH)
 
 
 func load_settings() -> void:
-	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
+	if not FileAccess.file_exists(SETTINGS_PATH) and not FileAccess.file_exists(SETTINGS_PATH + ".tmp"):
 		return
-	master_volume = clampf(config.get_value("audio", "master_volume", master_volume), 0.0, 1.0)
-	fullscreen = config.get_value("video", "fullscreen", fullscreen)
+	var config := SafeConfig.load_config(SETTINGS_PATH)
+	master_volume = clampf(float(config.get_value("audio", "master_volume", master_volume)), 0.0, 1.0)
+	fullscreen = bool(config.get_value("video", "fullscreen", fullscreen))
 	squads_last_address = str(config.get_value("squads", "last_address", squads_last_address))
 	show_objective_tutorials = bool(config.get_value("gameplay", "objective_tutorials",
 		show_objective_tutorials))

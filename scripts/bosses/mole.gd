@@ -1,7 +1,6 @@
 extends Boss
 ## The Great Mole (boss of wave 5, Campaign act 1): a huge mole that tunnels
-## under the meadow. Built 2026-12-12 to replace the Fruit Bowl here (which
-## stays in the game for Boss Test).
+## under the meadow.
 ##
 ## Underground it can't be hurt; all that shows is a mound of earth heaving
 ## along over it, leaving a trail of crumbs. It burrows at TRAVEL_SPEED

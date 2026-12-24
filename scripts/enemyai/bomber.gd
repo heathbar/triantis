@@ -23,7 +23,7 @@ const ActTheme := preload("res://scripts/act_theme.gd")
 
 ## Played as it blows up (every act's bombers, and other squads' bombers
 ## blowing up on our map), at this volume (0-1, of the Effects volume).
-const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.ogg")
+const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 const BLAST_VOLUME := 0.35
 ## Lights the fuse when its target is this close (centre to centre).
 const FUSE_RANGE := 52.0

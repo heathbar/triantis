@@ -174,7 +174,6 @@ Damage per second against one enemy (damage × swings per second), no attributes
 | Machete | 24 | 36 | 53.2 | 76.7 | 115.1 | 144.8 |
 | Spiked Bat | 21.3 | 32 | 46.6 | 68.2 | 103.1 | 129.6 |
 | Katana | 30 | 46 | 65.3 | 96 | 147.1 | 186.5 |
-| Chainsaw | 50 | 80 | 104.7 | 160 | 238.8 | 309 |
 | Sledgehammer | 29.2 | 44.3 | 63.5 | 93.5 | 142.7 | 180 |
 
 ## Melee by tier
@@ -242,18 +241,6 @@ The Mage's (2026-12-18): weak on purpose, with more reach and push than the Knif
 | Legit | 28 | 2.33 | 65.3 | 33.6 | 144° | 16.8 | 31 | 2.68 | 83.1 | 38.6 | 32 | 24 | 13 / 22 / 32 / 42 |
 | Legendary | 36 | 2.67 | 96 | 39.2 | 168° | 18.9 | 40 | 3.07 | 122.7 | 45.1 | 56 | 42 | 18 / 31 / 45 / 58 |
 | Mythic | 49 | 3 | 147.1 | 56 | 192° | 21 | 54 | 3.45 | 186.5 | 64.4 | 80 | 60 | 26 / 45 / 64 / 83 |
-
-### Chainsaw
-
-No class starts with it since the Mage replaced the Scout (2026-12-18). It's still in the code and art, unused.
-
-| Tier | Damage | Swings/s | DPS | Reach | Arc | Knockback | Damage +4 | Swings/s +4 | DPS +4 | Reach +4 | Price | Promote | Kit costs |
-|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| Scrap | 6 | 8.33 | 50 | 16 | 60° | 6 | 7 | 9.58 | 67.1 | 18.4 | 18 | — | 7 / 13 / 18 / 23 |
-| Solid | 8 | 10 | 80 | 17.6 | 66° | 6.6 | 9 | 11.5 | 103.5 | 20.2 | 27 | 20 | 10 / 18 / 25 / 33 |
-| Legit | 9 | 11.63 | 104.7 | 19.2 | 72° | 7.2 | 10 | 13.37 | 133.7 | 22.1 | 36 | 27 | 14 / 25 / 36 / 47 |
-| Legendary | 12 | 13.33 | 160 | 22.4 | 84° | 8.1 | 13 | 15.33 | 199.3 | 25.8 | 63 | 47 | 20 / 35 / 50 / 66 |
-| Mythic | 16 | 14.93 | 238.8 | 32 | 96° | 9 | 18 | 17.16 | 309 | 36.8 | 90 | 68 | 29 / 50 / 72 / 94 |
 
 ### Sledgehammer
 

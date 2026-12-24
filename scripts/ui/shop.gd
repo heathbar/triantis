@@ -130,13 +130,8 @@ const TAB_NAMES := ["SHOP", "STATS", "MODS"]
 ## the column.
 const PAGE_HEIGHT := 870
 
-## One per player: {"player", "tab", "cursor", "ready", "offer" (item ids),
-## "sold" / "banked" (bools, one per offer slot), "price_waves" (waves-done
-## each slot is priced at; see _waves_done), "rerolls" (re-rolls bought
-## this wave), and UI node references}.
-## Cursor rows on the SHOP tab: the offered items, the gun's and the melee
-## weapon's UPGRADE KIT, then READY.
-var _seats: Array[Dictionary] = []
+## One per player (see Seat).
+var _seats: Array[Seat] = []
 var _menu_input := MenuInput.new()
 var _hint: RichTextLabel
 ## Holds the shop's contents; scaled down to fit the screen (FitToScreen).
@@ -147,13 +142,56 @@ var bg: TextureRect  # the act floor behind the shop
 var _done := false
 ## Waves played before this shop (1 for the first shop); sets item prices
 ## (Items.price). A banked item keeps the price from the shop it was banked
-## in instead (seat "price_waves").
+## in instead (Seat.price_waves).
 var _waves_done := 1
 ## The same for the last shop of the game, the priciest.
 var _last_waves_done := 1
 ## Item details heights _tallest_description has measured, kept from shop to
 ## shop: Vector2(width, font size) -> {text: height}.
 static var _measured_heights := {}
+
+
+## One player's column of the shop.
+class Seat:
+	var player: Node
+	var tab := 0  # a Tab; SHOP
+	## Cursor rows on the SHOP tab: the offered items, the gun's and the melee
+	## weapon's UPGRADE KIT, then READY.
+	var cursor := 0
+	var ready := false
+	## The offered item ids, whether each slot is sold or banked, and the
+	## waves-done each slot is priced at (see _waves_done).
+	var offer: Array[String] = []
+	var sold: Array[bool] = []
+	var banked: Array[bool] = []
+	var price_waves: Array[int] = []
+	## Re-rolls bought this visit.
+	var rerolls := 0
+	var gift_tween: Tween
+	# The column's nodes (_build_column, _build_mods_page).
+	var style: StyleBox  # a ChalkStyle
+	var resources: Label
+	var gift: Label
+	var tab_labels: Array[PanelContainer] = []
+	var shop_page: VBoxContainer
+	var stats_page: VBoxContainer
+	var mods_page: VBoxContainer
+	var rows: Array[PanelContainer] = []
+	var names: Array[Label] = []
+	var tags: Array[Label] = []
+	var costs: Array[Label] = []
+	var description: RichTextLabel
+	var reroll: HBoxContainer
+	var reroll_cost: Label
+	var stats: PanelContainer  # a PlayerStats
+	var mod_kinds := []
+	var mod_texts := []
+	# Sizes kept so the column never shrinks (_refresh_seat, _align_prices).
+	var price_width := 0.0
+	var page_width := 0.0
+	var page_height := 0.0
+	var measured_width := -1.0
+	var description_height := 0.0
 
 
 func _init() -> void:
@@ -239,11 +277,12 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 			banked.append(was_banked)
 			slot_waves.append(mini(int(player.banked_price_waves.get(id, _waves_done)), _waves_done)
 				if was_banked else _waves_done)
-		var seat := {
-			"player": player, "tab": Tab.SHOP, "cursor": 0, "ready": false,
-			"offer": offer, "sold": sold, "banked": banked, "price_waves": slot_waves,
-			"rerolls": 0,
-		}
+		var seat := Seat.new()
+		seat.player = player
+		seat.offer = offer
+		seat.sold = sold
+		seat.banked = banked
+		seat.price_waves = slot_waves
 		# An NPC teammate (scripts/player/player_bot.gd) buys one gun Upgrade
 		# Kit or promotion a visit, when it can afford it.
 		if player.bot != null:
@@ -254,7 +293,7 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		# they're measured again (before the refresh these signals also cause).
 		for kit_changed: Signal in [player.gun_changed, player.melee_changed,
 				player.equipment_changed, player.attributes_changed]:
-			kit_changed.connect(func(_x) -> void: seat["measured_width"] = -1.0)
+			kit_changed.connect(func(_x) -> void: seat.measured_width = -1.0)
 		player.resources_changed.connect(_on_player_changed.unbind(1))
 		player.attributes_changed.connect(_on_player_changed.unbind(1))
 		player.gun_changed.connect(_on_player_changed.unbind(1))
@@ -284,7 +323,7 @@ func _process(delta: float) -> void:
 	# Up / down held: the cursor keeps moving (MenuInput).
 	for press in _menu_input.held_repeats(delta):
 		var seat := _seat_for(press["device"])
-		if not seat.is_empty():
+		if seat != null:
 			_handle(seat, press["intent"])
 	var was_left := _time_left
 	_time_left = maxf(_time_left - delta, 0.0)
@@ -295,7 +334,7 @@ func _process(delta: float) -> void:
 		_pop_timer(1.6 if ceili(_time_left) == int(SHOP_WARN) else 1.25)
 	if _time_left <= 0.0:
 		for seat in _seats:
-			seat["ready"] = true
+			seat.ready = true
 		_check_all_ready()
 
 
@@ -345,30 +384,30 @@ func _input(event: InputEvent) -> void:
 	if press.is_empty():
 		return
 	var seat := _seat_for(press["device"])
-	if seat.is_empty():
+	if seat == null:
 		return
 	get_viewport().set_input_as_handled()
 	_handle(seat, press["intent"])
 
 
-func _handle(seat: Dictionary, intent: String) -> void:
-	var cursor: int = seat["cursor"]
-	var on_shop: bool = seat["tab"] == Tab.SHOP and not seat["ready"]
+func _handle(seat: Seat, intent: String) -> void:
+	var cursor: int = seat.cursor
+	var on_shop: bool = seat.tab == Tab.SHOP and not seat.ready
 	match intent:
 		"prev_tab", "next_tab":
 			var step := -1 if intent == "prev_tab" else 1
-			seat["tab"] = posmod(seat["tab"] + step, seat["tab_labels"].size())
+			seat.tab = posmod(seat.tab + step, seat.tab_labels.size())
 		"up", "down":
 			if on_shop:
 				var step := -1 if intent == "up" else 1
 				# Stops at the top and bottom (no wrapping round).
-				seat["cursor"] = clampi(cursor + step, 0, _row_count(seat) - 1)
+				seat.cursor = clampi(cursor + step, 0, _row_count(seat) - 1)
 		"accept":
-			if seat["ready"]:
+			if seat.ready:
 				pass
-			elif seat["tab"] != Tab.SHOP or cursor == _ready_row(seat):
+			elif seat.tab != Tab.SHOP or cursor == _ready_row(seat):
 				# Off the SHOP tab, READY UP is the only row.
-				seat["ready"] = true
+				seat.ready = true
 			elif cursor == _tune_row(seat):
 				_buy_tune(seat)
 			elif cursor == _melee_tune_row(seat):
@@ -376,94 +415,94 @@ func _handle(seat: Dictionary, intent: String) -> void:
 			else:
 				_buy_item(seat, cursor)
 		"bank":
-			if on_shop and cursor < seat["offer"].size():
+			if on_shop and cursor < seat.offer.size():
 				_toggle_bank(seat, cursor)
 		"reroll":
 			if on_shop:
 				_reroll(seat)
 		"start":
-			seat["ready"] = true
+			seat.ready = true
 		"back":
-			seat["ready"] = false
+			seat.ready = false
 	_refresh()
 	_check_all_ready()
 
 
 ## SHOP tab rows: one per offered item, the two UPGRADE KITs, then READY.
-func _row_count(seat: Dictionary) -> int:
-	return seat["offer"].size() + 3
+func _row_count(seat: Seat) -> int:
+	return seat.offer.size() + 3
 
 
-func _tune_row(seat: Dictionary) -> int:
-	return seat["offer"].size()
+func _tune_row(seat: Seat) -> int:
+	return seat.offer.size()
 
 
-func _melee_tune_row(seat: Dictionary) -> int:
-	return seat["offer"].size() + 1
+func _melee_tune_row(seat: Seat) -> int:
+	return seat.offer.size() + 1
 
 
-func _ready_row(seat: Dictionary) -> int:
+func _ready_row(seat: Seat) -> int:
 	return _row_count(seat) - 1
 
 
-func _buy_tune(seat: Dictionary) -> void:
-	var row: PanelContainer = seat["rows"][_tune_row(seat)]
-	_flash(row, Color(0.5, 1.0, 0.5) if Items.buy_tune(seat["player"], _waves_done) else Color(1.0, 0.4, 0.4))
+func _buy_tune(seat: Seat) -> void:
+	var row: PanelContainer = seat.rows[_tune_row(seat)]
+	_flash(row, Color(0.5, 1.0, 0.5) if Items.buy_tune(seat.player, _waves_done) else Color(1.0, 0.4, 0.4))
 
 
-func _buy_melee_tune(seat: Dictionary) -> void:
-	var row: PanelContainer = seat["rows"][_melee_tune_row(seat)]
-	_flash(row, Color(0.5, 1.0, 0.5) if Items.buy_melee_tune(seat["player"], _waves_done)
+func _buy_melee_tune(seat: Seat) -> void:
+	var row: PanelContainer = seat.rows[_melee_tune_row(seat)]
+	_flash(row, Color(0.5, 1.0, 0.5) if Items.buy_melee_tune(seat.player, _waves_done)
 		else Color(1.0, 0.4, 0.4))
 
 
-func _buy_item(seat: Dictionary, slot: int) -> void:
-	var row: PanelContainer = seat["rows"][slot]
-	if seat["sold"][slot] or not Items.buy(seat["player"], Items.find(seat["offer"][slot]),
-			seat["price_waves"][slot]):
+func _buy_item(seat: Seat, slot: int) -> void:
+	var row: PanelContainer = seat.rows[slot]
+	if seat.sold[slot] or not Items.buy(seat.player, Items.find(seat.offer[slot]),
+			seat.price_waves[slot]):
 		_flash(row, Color(1.0, 0.4, 0.4))
 		return
-	seat["sold"][slot] = true
-	seat["banked"][slot] = false  # bought, so no longer held for later
+	seat.sold[slot] = true
+	seat.banked[slot] = false  # bought, so no longer held for later
 	_flash(row, Color(0.5, 1.0, 0.5))
 
 
 ## Replaces every unbanked item (bought ones too) with a new random one, not
 ## one already on offer. Fails, at no cost, if everything is banked or the
 ## player can't afford it.
-func _reroll(seat: Dictionary) -> void:
-	var player: Node = seat["player"]
-	var row: Control = seat["reroll"]
-	var cost := Items.reroll_cost(seat["rerolls"], _waves_done, player)
+func _reroll(seat: Seat) -> void:
+	var player: Node = seat.player
+	var row: Control = seat.reroll
+	var cost := Items.reroll_cost(seat.rerolls, _waves_done, player)
 	var slots: Array[int] = []
-	for slot in seat["offer"].size():
-		if not seat["banked"][slot]:
+	for slot in seat.offer.size():
+		if not seat.banked[slot]:
 			slots.append(slot)
 	if slots.is_empty() or player.resources < cost:
 		_flash(row, Color(1.0, 0.4, 0.4))
 		return
 	var keep: Array[String] = []
-	for slot in seat["offer"].size():
-		if seat["banked"][slot]:
-			keep.append(seat["offer"][slot])
-	var fresh := Items.roll_random(player, slots.size(), seat["offer"])
+	for slot in seat.offer.size():
+		if seat.banked[slot]:
+			keep.append(seat.offer[slot])
+	var fresh := Items.roll_random(player, slots.size(), seat.offer)
 	if fresh.size() < slots.size():
 		# Not enough unseen items: allow the replaced ones back.
 		fresh.append_array(Items.roll_random(player, slots.size() - fresh.size(), keep + fresh))
 	player.spend_resources(cost)
-	seat["rerolls"] += 1
+	seat.rerolls += 1
 	for i in mini(slots.size(), fresh.size()):
-		seat["offer"][slots[i]] = fresh[i]
-		seat["sold"][slots[i]] = false
-		seat["price_waves"][slots[i]] = _waves_done
+		seat.offer[slots[i]] = fresh[i]
+		seat.sold[slots[i]] = false
+		seat.price_waves[slots[i]] = _waves_done
 	_flash(row, Color(0.5, 1.0, 0.5))
 
 
-func _toggle_bank(seat: Dictionary, slot: int) -> void:
-	if seat["sold"][slot]:
+func _toggle_bank(seat: Seat, slot: int) -> void:
+	if seat.sold[slot]:
 		return
-	seat["banked"][slot] = not seat["banked"][slot]
-	_flash(seat["rows"][slot], BANK_COLOR)
+	seat.banked[slot] = not seat.banked[slot]
+	_flash(seat.rows[slot], BANK_COLOR)
 
 
 ## Remembers each player's banked (unsold) items for the next shop, each
@@ -472,17 +511,17 @@ func _save_banks() -> void:
 	for seat in _seats:
 		var kept: Array[String] = []
 		var locked := {}
-		for slot in seat["offer"].size():
-			if seat["banked"][slot] and not seat["sold"][slot]:
-				kept.append(seat["offer"][slot])
-				locked[seat["offer"][slot]] = seat["price_waves"][slot]
-		seat["player"].banked_items = kept
-		seat["player"].banked_price_waves = locked
+		for slot in seat.offer.size():
+			if seat.banked[slot] and not seat.sold[slot]:
+				kept.append(seat.offer[slot])
+				locked[seat.offer[slot]] = seat.price_waves[slot]
+		seat.player.banked_items = kept
+		seat.player.banked_price_waves = locked
 
 
 func _check_all_ready() -> void:
 	for seat in _seats:
-		if not seat["ready"]:
+		if not seat.ready:
 			return
 	_done = true
 	_save_banks()
@@ -490,20 +529,20 @@ func _check_all_ready() -> void:
 	queue_free()
 
 
-func _seat_for(device: int) -> Dictionary:
+func _seat_for(device: int) -> Seat:
 	for seat in _seats:
-		if seat["player"].device == device:
+		if seat.player.device == device:
 			return seat
-	return {}
+	return null
 
 
 ## A player whose controller is unplugged can't ready up, so don't wait on them.
 func _ready_up_disconnected() -> void:
 	var connected := Input.get_connected_joypads()
 	for seat in _seats:
-		var device: int = seat["player"].device
+		var device: int = seat.player.device
 		if device != Global.KEYBOARD and device not in connected:
-			seat["ready"] = true
+			seat.ready = true
 
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
@@ -522,65 +561,65 @@ func _on_player_changed() -> void:
 
 ## Another player bought a Gift: "+16 from Sam" in this player's header for
 ## a moment (the resources are already theirs).
-func _show_gift(amount: int, from: String, seat: Dictionary) -> void:
+func _show_gift(amount: int, from: String, seat: Seat) -> void:
 	if _done:
 		return
-	var label: Label = seat["gift"]
+	var label: Label = seat.gift
 	label.text = "+%d from %s" % [amount, from]
 	label.modulate.a = 1.0
-	var old: Variant = seat.get("gift_tween")
+	var old: Variant = seat.gift_tween
 	if old is Tween and old.is_valid():
 		old.kill()
 	var fade := label.create_tween()
 	fade.tween_interval(GIFT_SHOW)
 	fade.tween_property(label, "modulate:a", 0.0, GIFT_FADE)
-	seat["gift_tween"] = fade
-	_flash(seat["resources"], Color(0.6, 1.0, 0.6))
+	seat.gift_tween = fade
+	_flash(seat.resources, Color(0.6, 1.0, 0.6))
 
 
 # --- Mouse (keyboard player's column only) ----------------------------------
 
-func _on_row_mouse(event: InputEvent, seat: Dictionary, slot: int) -> void:
+func _on_row_mouse(event: InputEvent, seat: Seat, slot: int) -> void:
 	if _done:
 		return
 	if event is InputEventMouseMotion:
-		if not seat["ready"] and seat["cursor"] != slot:
-			seat["cursor"] = slot
+		if not seat.ready and seat.cursor != slot:
+			seat.cursor = slot
 			_refresh()
 		return
 	if not (event is InputEventMouseButton and event.pressed):
 		return
 	match event.button_index:
 		MOUSE_BUTTON_LEFT:
-			if seat["ready"]:
+			if seat.ready:
 				# Clicking READY! again un-readies.
 				if slot == _ready_row(seat):
 					_handle(seat, "back")
 			else:
-				seat["cursor"] = slot
+				seat.cursor = slot
 				_handle(seat, "accept")
 		MOUSE_BUTTON_RIGHT:
-			if not seat["ready"]:
-				seat["cursor"] = slot
+			if not seat.ready:
+				seat.cursor = slot
 				_handle(seat, "bank")
 		_:
 			return
 	get_viewport().set_input_as_handled()
 
 
-func _on_reroll_mouse(event: InputEvent, seat: Dictionary) -> void:
-	if _done or seat["ready"] or not (event is InputEventMouseButton and event.pressed
+func _on_reroll_mouse(event: InputEvent, seat: Seat) -> void:
+	if _done or seat.ready or not (event is InputEventMouseButton and event.pressed
 			and event.button_index == MOUSE_BUTTON_LEFT):
 		return
 	_handle(seat, "reroll")
 	get_viewport().set_input_as_handled()
 
 
-func _on_tab_mouse(event: InputEvent, seat: Dictionary, tab: int) -> void:
+func _on_tab_mouse(event: InputEvent, seat: Seat, tab: int) -> void:
 	if _done or not (event is InputEventMouseButton and event.pressed
 			and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	seat["tab"] = tab
+	seat.tab = tab
 	_refresh()
 	get_viewport().set_input_as_handled()
 
@@ -595,8 +634,8 @@ func _make_clickable(control: Control) -> void:
 
 # --- UI ---------------------------------------------------------------------
 
-func _build_column(seat: Dictionary, parent: Node) -> void:
-	var player: Node = seat["player"]
+func _build_column(seat: Seat, parent: Node) -> void:
+	var player: Node = seat.player
 
 	# The player's board: slate in a pine frame, rimmed in their colour.
 	var style := ChalkStyle.make(ChalkStyle.Piece.PANEL, 56, 52)
@@ -668,7 +707,7 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 	var names: Array[Label] = []
 	var tags: Array[Label] = []
 	var costs: Array[Label] = []
-	for slot in seat["offer"].size() + 3:
+	for slot in seat.offer.size() + 3:
 		var r := _build_row(shop_page)
 		rows.append(r[0])
 		names.append(r[1])
@@ -724,13 +763,21 @@ func _build_column(seat: Dictionary, parent: Node) -> void:
 		_make_clickable(reroll)
 		reroll.gui_input.connect(_on_reroll_mouse.bind(seat))
 
-	seat.merge({
-		"style": style, "resources": resources, "gift": gift, "tab_labels": tab_labels,
-		"shop_page": shop_page, "stats_page": stats_page, "mods_page": mods_page,
-		"rows": rows, "names": names, "tags": tags, "costs": costs, "description": description,
-		"reroll": reroll, "reroll_cost": reroll_cost,
-		"stats": stats,
-	})
+	seat.style = style
+	seat.resources = resources
+	seat.gift = gift
+	seat.tab_labels = tab_labels
+	seat.shop_page = shop_page
+	seat.stats_page = stats_page
+	seat.mods_page = mods_page
+	seat.rows = rows
+	seat.names = names
+	seat.tags = tags
+	seat.costs = costs
+	seat.description = description
+	seat.reroll = reroll
+	seat.reroll_cost = reroll_cost
+	seat.stats = stats
 
 
 ## Inner margin of a MODS page card.
@@ -740,10 +787,10 @@ const MOD_CARD_MARGIN := 18
 ## MODS page: one card per Class Mod `player` has, at the stage they've
 ## reached. Their texts wrap, so _refresh_seat sets their heights (a
 ## wrapping label measured while its page is hidden would be far too tall).
-func _build_mods_page(seat: Dictionary, page: VBoxContainer) -> void:
-	var player: Node = seat["player"]
-	seat["mod_kinds"] = []
-	seat["mod_texts"] = []
+func _build_mods_page(seat: Seat, page: VBoxContainer) -> void:
+	var player: Node = seat.player
+	seat.mod_kinds = []
+	seat.mod_texts = []
 	for a in ClassMod.actives(player):
 		var card := {"slot": a["slot"], "branch": a["branch"], "level": a["level"]}
 		var gun: bool = a["slot"] == "gun"
@@ -757,7 +804,7 @@ func _build_mods_page(seat: Dictionary, page: VBoxContainer) -> void:
 		var kind := _label("", ClassMod.GUN_COLOR if gun else ClassMod.MELEE_COLOR, 30, 5)
 		kind.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		inner.add_child(kind)
-		seat["mod_kinds"].append([kind, gun])
+		seat.mod_kinds.append([kind, gun])
 		var title := _label(ClassMod.card_title(card), Color.WHITE, 48, 8)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		inner.add_child(title)
@@ -769,22 +816,22 @@ func _build_mods_page(seat: Dictionary, page: VBoxContainer) -> void:
 		text.add_theme_color_override("default_color", MUTED)
 		text.text = ClassMod.card_text(card)
 		inner.add_child(text)
-		seat["mod_texts"].append(text)
+		seat.mod_texts.append(text)
 
 
 ## The MODS page's weapon names (they change if the player buys a weapon).
-func _refresh_mods_page(seat: Dictionary) -> void:
-	var player: Node = seat["player"]
-	for k in seat["mod_kinds"]:
+func _refresh_mods_page(seat: Seat) -> void:
+	var player: Node = seat.player
+	for k in seat.mod_kinds:
 		var weapon: Dictionary = player.gun if k[1] else player.melee
 		k[0].text = "%s: %s" % ["GUN" if k[1] else "MELEE", str(weapon.get("name", "")).to_upper()]
 
 
 ## Gives each MODS card text the height its wrapped text needs at page
 ## width `width`.
-func _size_mod_texts(seat: Dictionary, width: float) -> void:
+func _size_mod_texts(seat: Seat, width: float) -> void:
 	var text_width := width - 2 * MOD_CARD_MARGIN
-	for text: RichTextLabel in seat["mod_texts"]:
+	for text: RichTextLabel in seat.mod_texts:
 		var measure: RichTextLabel = text.duplicate()
 		measure.visible = false
 		add_child(measure)
@@ -870,15 +917,15 @@ func _build_row(parent: Node) -> Array:
 ## column: every price gets the width of the board's longest (the numbers
 ## right-aligned in it, digits under digits). Never narrower than before,
 ## so buying something never shifts the column.
-func _align_prices(seat: Dictionary) -> void:
-	var costs: Array = seat["costs"]
+func _align_prices(seat: Seat) -> void:
+	var costs: Array = seat.costs
 	var font := (costs[0] as Label).get_theme_font("font")
-	var width: float = seat.get("price_width", 0.0)
+	var width: float = seat.price_width
 	for cost_label: Label in costs:
 		if cost_label.text.is_valid_int():
 			width = maxf(width, font.get_string_size(cost_label.text, HORIZONTAL_ALIGNMENT_LEFT,
 				-1, PRICE_FONT_SIZE).x)
-	seat["price_width"] = width
+	seat.price_width = width
 	for cost_label: Label in costs:
 		cost_label.custom_minimum_size.x = ceilf(width)
 
@@ -900,7 +947,7 @@ func _refresh() -> void:
 	var ready_count := 0
 	for seat in _seats:
 		_refresh_seat(seat)
-		if seat["ready"]:
+		if seat.ready:
 			ready_count += 1
 	if _hint:
 		ButtonPrompts.set_text(_hint, HINT + "          Ready: %d / %d" % [ready_count, _seats.size()])
@@ -914,62 +961,62 @@ func _fit_to_screen() -> void:
 		FitToScreen.fit(_center)
 
 
-func _refresh_seat(seat: Dictionary) -> void:
-	var player: Node = seat["player"]
-	var is_ready: bool = seat["ready"]
-	seat["resources"].text = str(player.resources)
-	seat["style"].rim_color = player.color if is_ready else BORDER_IDLE.lerp(player.color, 0.4)
-	seat["style"].accent = chalk_tint(player.color)
+func _refresh_seat(seat: Seat) -> void:
+	var player: Node = seat.player
+	var is_ready: bool = seat.ready
+	seat.resources.text = str(player.resources)
+	seat.style.rim_color = player.color if is_ready else BORDER_IDLE.lerp(player.color, 0.4)
+	seat.style.accent = chalk_tint(player.color)
 
-	for t in seat["tab_labels"].size():
-		var tab_panel: PanelContainer = seat["tab_labels"][t]
-		var active: bool = t == seat["tab"]
+	for t in seat.tab_labels.size():
+		var tab_panel: PanelContainer = seat.tab_labels[t]
+		var active: bool = t == seat.tab
 		var tab_style: StyleBox = tab_panel.get_theme_stylebox("panel")
 		tab_style.lit = active
 		tab_style.tint = chalk_tint(player.color)
 		_set_label_color(tab_panel.get_child(0), TITLE_COLOR if active else TAB_IDLE_COLOR)
-	seat["shop_page"].visible = seat["tab"] == Tab.SHOP
-	seat["stats_page"].visible = seat["tab"] == Tab.STATS
-	seat["mods_page"].visible = seat["tab"] == Tab.MODS
+	seat.shop_page.visible = seat.tab == Tab.SHOP
+	seat.stats_page.visible = seat.tab == Tab.STATS
+	seat.mods_page.visible = seat.tab == Tab.MODS
 
 	_refresh_shop_page(seat)
 	_refresh_stats_page(seat)
 	_refresh_mods_page(seat)
 	# Every page shares one size, big enough for any of them, and it never
 	# shrinks, so switching tabs (or buying) never resizes the column.
-	var stats_size: Vector2 = seat["stats"].get_combined_minimum_size()
+	var stats_size: Vector2 = seat.stats.get_combined_minimum_size()
 	var width := maxf(stats_size.x, _widest_row(seat))
-	for page in ["shop_page", "mods_page"]:
-		for child: Control in seat[page].get_children():
+	for page: Control in [seat.shop_page, seat.mods_page]:
+		for child: Control in page.get_children():
 			width = maxf(width, child.get_combined_minimum_size().x)
-	width = maxf(width, seat.get("page_width", 0.0))
+	width = maxf(width, seat.page_width)
 	# The item details box is always as tall as the tallest details any row
 	# could show (any item in the game, either Upgrade Kit), so moving the
 	# cursor, buying or re-rolling never changes the shop's height.
-	if seat.get("measured_width", -1.0) != width:
-		seat["measured_width"] = width
-		seat["description_height"] = maxf(seat.get("description_height", 0.0),
+	if seat.measured_width != width:
+		seat.measured_width = width
+		seat.description_height = maxf(seat.description_height,
 			_tallest_description(seat, width))
-	seat["description"].custom_minimum_size.y = seat["description_height"]
+	seat.description.custom_minimum_size.y = seat.description_height
 	_size_mod_texts(seat, width)
 	# get_minimum_size(): what a page's contents need, not its last size.
-	var height := maxf(PAGE_HEIGHT, maxf(stats_size.y, seat.get("page_height", 0.0)))
-	for page in ["shop_page", "stats_page", "mods_page"]:
-		height = maxf(height, seat[page].get_minimum_size().y)
-	seat["page_width"] = width
-	seat["page_height"] = height
+	var height := maxf(PAGE_HEIGHT, maxf(stats_size.y, seat.page_height))
+	for page: Control in [seat.shop_page, seat.stats_page, seat.mods_page]:
+		height = maxf(height, page.get_minimum_size().y)
+	seat.page_width = width
+	seat.page_height = height
 	var page_size := Vector2(width, height)
-	seat["shop_page"].custom_minimum_size = page_size
-	seat["stats_page"].custom_minimum_size = page_size
-	seat["mods_page"].custom_minimum_size = page_size
+	seat.shop_page.custom_minimum_size = page_size
+	seat.stats_page.custom_minimum_size = page_size
+	seat.mods_page.custom_minimum_size = page_size
 
 
 ## Height of the tallest item details the SHOP page could show `seat`'s
 ## player at this width: every item in the game (bought or not), and both
 ## Upgrade Kits as they stand. Measured on a hidden copy of the details box.
-func _tallest_description(seat: Dictionary, width: float) -> float:
-	var player: Node = seat["player"]
-	var description: RichTextLabel = seat["description"]
+func _tallest_description(seat: Seat, width: float) -> float:
+	var player: Node = seat.player
+	var description: RichTextLabel = seat.description
 	var texts: PackedStringArray = [_tune_description(player), _melee_tune_description(player),
 		"Waiting for others..."]
 	for item in Items.all():
@@ -1007,46 +1054,46 @@ func _tallest_description(seat: Dictionary, width: float) -> float:
 ## anything reaches (in the last shop). The column is
 ## at least this wide, so it doesn't change width from wave to wave. (A
 ## BANKED tag can still trim a long name.)
-func _widest_row(seat: Dictionary) -> float:
-	var name_label: Label = seat["names"][0]
+func _widest_row(seat: Seat) -> float:
+	var name_label: Label = seat.names[0]
 	var font := name_label.get_theme_font("font")
 	var font_size := name_label.get_theme_font_size("font_size")
-	var cost: Label = seat["costs"][0]
+	var cost: Label = seat.costs[0]
 	var longest := 0.0
 	var priciest := maxf(cost.custom_minimum_size.x,
 		FONT.get_string_size("SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, PRICE_FONT_SIZE).x)
 	for item in Items.all():
 		longest = maxf(longest, font.get_string_size(item["name"], HORIZONTAL_ALIGNMENT_LEFT,
 			-1, font_size).x)
-		priciest = maxf(priciest, FONT.get_string_size(str(Items.price(item, _last_waves_done, seat["player"])),
+		priciest = maxf(priciest, FONT.get_string_size(str(Items.price(item, _last_waves_done, seat.player)),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, PRICE_FONT_SIZE).x)
 	# Everything in the row besides the name and price: margins, border,
 	# separations, the (empty) tag. The name label itself only asks for an
 	# ellipsis' width.
-	var rest: float = seat["rows"][0].get_combined_minimum_size().x \
+	var rest: float = seat.rows[0].get_combined_minimum_size().x \
 		- name_label.get_combined_minimum_size().x - cost.get_combined_minimum_size().x
 	return ceilf(longest + priciest + rest)
 
 
-func _refresh_shop_page(seat: Dictionary) -> void:
-	var player: Node = seat["player"]
-	var is_ready: bool = seat["ready"]
+func _refresh_shop_page(seat: Seat) -> void:
+	var player: Node = seat.player
+	var is_ready: bool = seat.ready
 
-	for slot in seat["offer"].size():
-		var item := Items.find(seat["offer"][slot])
-		var name_label: Label = seat["names"][slot]
-		var tag_label: Label = seat["tags"][slot]
-		var cost_label: Label = seat["costs"][slot]
-		var sold: bool = seat["sold"][slot]
+	for slot in seat.offer.size():
+		var item := Items.find(seat.offer[slot])
+		var name_label: Label = seat.names[slot]
+		var tag_label: Label = seat.tags[slot]
+		var cost_label: Label = seat.costs[slot]
+		var sold: bool = seat.sold[slot]
 		name_label.text = item["name"]
 		name_label.add_theme_color_override("font_color",
 			MUTED if sold else item.get("color", Color.WHITE))
-		tag_label.text = "BANKED" if seat["banked"][slot] else ""
+		tag_label.text = "BANKED" if seat.banked[slot] else ""
 		name_label.get_child(0).struck = sold
 		if sold:
 			_set_price(cost_label, "SOLD", PRICE_MUTED)
 		else:
-			var price_waves: int = seat["price_waves"][slot]
+			var price_waves: int = seat.price_waves[slot]
 			_set_price(cost_label, str(Items.price(item, price_waves, player)),
 				PRICE_COLOR if Items.can_buy(player, item, price_waves) else PRICE_TOO_EXPENSIVE)
 
@@ -1054,51 +1101,51 @@ func _refresh_shop_page(seat: Dictionary) -> void:
 	_refresh_melee_tune_row(seat)
 	_align_prices(seat)
 
-	var reroll_cost := Items.reroll_cost(seat["rerolls"], _waves_done, player)
-	seat["reroll_cost"].text = str(reroll_cost)
-	_set_label_color(seat["reroll_cost"],
+	var reroll_cost := Items.reroll_cost(seat.rerolls, _waves_done, player)
+	seat.reroll_cost.text = str(reroll_cost)
+	_set_label_color(seat.reroll_cost,
 		RESOURCE_COLOR if player.resources >= reroll_cost else TOO_EXPENSIVE)
-	seat["reroll"].modulate = Color(0.45, 0.45, 0.45) if is_ready else Color.WHITE
+	seat.reroll.modulate = Color(0.45, 0.45, 0.45) if is_ready else Color.WHITE
 
-	var ready_label: Label = seat["names"][_ready_row(seat)]
+	var ready_label: Label = seat.names[_ready_row(seat)]
 	ready_label.text = "READY!" if is_ready else "READY UP"
 	ready_label.add_theme_color_override("font_color", player.color if is_ready else Color.WHITE)
 
-	for i in seat["rows"].size():
-		var style: StyleBox = seat["rows"][i].get_theme_stylebox("panel")
-		var selected: bool = not is_ready and (i == seat["cursor"]
-			if seat["tab"] == Tab.SHOP else i == _ready_row(seat))
-		var banked: bool = i < seat["offer"].size() and seat["banked"][i]
+	for i in seat.rows.size():
+		var style: StyleBox = seat.rows[i].get_theme_stylebox("panel")
+		var selected: bool = not is_ready and (i == seat.cursor
+			if seat.tab == Tab.SHOP else i == _ready_row(seat))
+		var banked: bool = i < seat.offer.size() and seat.banked[i]
 		if selected:
 			style.rim_color = chalk_tint(player.color)
 		else:
 			style.rim_color = BANKED_RIM if banked else Color(1, 1, 1, 0)
 
-	var cursor: int = seat["cursor"]
-	var description: RichTextLabel = seat["description"]
+	var cursor: int = seat.cursor
+	var description: RichTextLabel = seat.description
 	if is_ready:
 		description.text = "Waiting for others..."
-	elif cursor < seat["offer"].size():
+	elif cursor < seat.offer.size():
 		description.text = _item_description(seat, cursor)
 	elif cursor == _tune_row(seat):
-		description.text = _tune_description(seat["player"])
+		description.text = _tune_description(seat.player)
 	elif cursor == _melee_tune_row(seat):
-		description.text = _melee_tune_description(seat["player"])
+		description.text = _melee_tune_description(seat.player)
 	else:
 		description.text = "Done shopping"
 
 
 ## The gun's UPGRADE KIT row.
-func _refresh_tune_row(seat: Dictionary) -> void:
-	var player: Node = seat["player"]
+func _refresh_tune_row(seat: Seat) -> void:
+	var player: Node = seat.player
 	var offer := Items.tune_offer(player, _waves_done)
 	_show_tune_row(seat, _tune_row(seat), "Gun", offer, Guns.tier_of(offer["gun"]),
 		player.gun_level, Guns.MAX_LEVEL)
 
 
 ## The melee weapon's UPGRADE KIT row.
-func _refresh_melee_tune_row(seat: Dictionary) -> void:
-	var player: Node = seat["player"]
+func _refresh_melee_tune_row(seat: Seat) -> void:
+	var player: Node = seat.player
 	var offer := Items.melee_tune_offer(player, _waves_done)
 	_show_tune_row(seat, _melee_tune_row(seat), "Melee", offer, Melee.tier_of(offer["weapon"]),
 		player.melee_level, Melee.MAX_LEVEL)
@@ -1108,12 +1155,12 @@ func _refresh_melee_tune_row(seat: Dictionary) -> void:
 ## "<what> tier upgrade" (a promotion, in the new tier's colour), or
 ## "<what> Maxed". `next_tier` is the
 ## rarity tier of the weapon after buying.
-func _show_tune_row(seat: Dictionary, slot: int, what: String, offer: Dictionary,
+func _show_tune_row(seat: Seat, slot: int, what: String, offer: Dictionary,
 		next_tier: Dictionary, level: int, max_level: int) -> void:
-	var player: Node = seat["player"]
-	var name_label: Label = seat["names"][slot]
-	var tag_label: Label = seat["tags"][slot]
-	var cost_label: Label = seat["costs"][slot]
+	var player: Node = seat.player
+	var name_label: Label = seat.names[slot]
+	var tag_label: Label = seat.tags[slot]
+	var cost_label: Label = seat.costs[slot]
 	match offer["kind"]:
 		"tune":
 			name_label.text = "%s Upgrade Kit" % what
@@ -1219,10 +1266,10 @@ func _promote_line(now_name: String, new_name: String, tier: Dictionary) -> Stri
 
 
 ## The item's effects, one per line: buffs in green, then debuffs in red.
-func _item_description(seat: Dictionary, slot: int) -> String:
-	var item := Items.find(seat["offer"][slot])
-	return _describe_item(seat["player"], item, seat["sold"][slot],
-		Items.price(item, seat["price_waves"][slot], seat["player"]))
+func _item_description(seat: Seat, slot: int) -> String:
+	var item := Items.find(seat.offer[slot])
+	return _describe_item(seat.player, item, seat.sold[slot],
+		Items.price(item, seat.price_waves[slot], seat.player))
 
 
 ## `paid`: what it costs in this slot (a Gift says what everyone gets); -1
@@ -1328,8 +1375,8 @@ func _damage_text(stats: Dictionary) -> String:
 	return PlayerStats.damage_text(stats["damage"], stats["pellets"])
 
 
-func _refresh_stats_page(seat: Dictionary) -> void:
-	seat["stats"].show_stats(PlayerStats.snapshot(seat["player"]))
+func _refresh_stats_page(seat: Seat) -> void:
+	seat.stats.show_stats(PlayerStats.snapshot(seat.player))
 
 
 func _flash(row: Control, color: Color) -> void:
@@ -1342,12 +1389,4 @@ func _set_label_color(label: Label, color: Color) -> void:
 
 
 func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, font_size)
-	label.add_theme_font_override("font", FONT)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", outline)
-	return label
+	return UiFonts.label(text, color, font_size, outline, FONT)

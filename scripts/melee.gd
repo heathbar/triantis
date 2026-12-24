@@ -56,8 +56,6 @@ const TYPES := [
 		"damage": 20, "interval": 0.6, "range": 24, "arc": 130, "knockback": 60},
 	{"id": "katana", "name": "Katana", "cost": 16,
 		"damage": 18, "interval": 0.6, "range": 28, "arc": 120, "knockback": 35},
-	{"id": "chainsaw", "name": "Chainsaw", "cost": 18,
-		"damage": 6, "interval": 0.12, "range": 16, "arc": 60, "knockback": 15},
 	{"id": "sledgehammer", "name": "Sledgehammer", "cost": 18,
 		"damage": 38, "interval": 1.3, "range": 26, "arc": 150, "knockback": 60},
 ]

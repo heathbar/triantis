@@ -182,7 +182,7 @@ const LIGHT := Color(1.0, 0.92, 0.55)
 const ActThemeArt := preload("res://scripts/act_theme.gd")
 ## The lighthouse's shadow on the ground: its own outline in the act's ink,
 ## down and right (light from the top left; the art never turns), drawn
-## twice for a soft edge (as the Fruit Bowl's), at this alpha.
+## twice for a soft edge, at this alpha.
 const SHADOW_OFFSET := Vector2(4, 5)
 const SHADOW_ALPHA := 0.3
 ## Sinking once it's beaten (seconds): shuddering, going under, bubbles.

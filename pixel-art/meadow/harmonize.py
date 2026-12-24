@@ -138,10 +138,7 @@ RECIPES = [
     ("enemies/brute-*.png", {"actor": {"spec": 0.3}}),              # mossy stone golem
     ("enemies/swarmling-*.png", {"actor": SMALL}),                  # wasp
     ("enemies/*.png", {"actor": FUR}),                              # rabbit, ram, mole, scarecrow
-    # The Fruit Bowl: glossy ceramic and fruit, the boss grade.
-    ("boss/bowl-*.png", {"actor": {"spec": 1.0, "grime": 0.015, "texture": 0.01, "relief": 0.25, "base_dirt": 0.05},
-                         "loud": True}),                               # smooth glazed ceramic
-    ("boss/cabbage*.png", {"actor": {"spec": 0.0}, "loud": True}),
+    # Boss art: the boss grade. (The Great Mole is drawn by mole_hd.py.)
     ("boss/*.png", {"actor": {"spec": 0.5}, "loud": True}),
     # Anything else just goes through the act's grade.
     ("*", {}),

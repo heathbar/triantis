@@ -413,17 +413,11 @@ func _box(bg: Color, border: Color, width: int) -> StyleBoxFlat:
 
 ## `width` > 0: the label is exactly that wide and wraps its text.
 func _label(text: String, color: Color, font_size: int, outline: int, center := true, width := 0.0) -> Label:
-	var label := Label.new()
+	# Bold reads better, like the shop. outline 0 keeps the theme's.
+	var label := UiFonts.label(text, color, font_size, outline if outline > 0 else -1, UiFonts.BOLD)
+	if not center:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if width > 0.0:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size = Vector2(width, 0)
-	label.text = text
-	UiFonts.apply(label, font_size)
-	label.add_theme_font_override("font", UiFonts.BOLD)  # bold reads better, like the shop
-	label.add_theme_color_override("font_color", color)
-	if outline > 0:
-		label.add_theme_color_override("font_outline_color", Color.BLACK)
-		label.add_theme_constant_override("outline_size", outline)
-	if center:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label

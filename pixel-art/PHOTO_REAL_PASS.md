@@ -120,7 +120,7 @@ numpy, scipy and Pillow.
 
 | Act | Theme | Boss (art / code) | Notes |
 |---|---|---|---|
-| 1 | meadow (`""`) | Fruit Bowl: `assets/meadow/boss/bowl-top`, `bowl-bottom`, cabbage/cantaloupe/jackfruit/watermelon + `_smashed` / `scripts/bosses/fruit_bowl.gd` | **Meadow-only:** block-1a..e, 2a..e, 3a..b; animated enemies from the user's sheet (beetle, rabbit, wasp, golem, ram, puffball, frog, mole, scarecrow); sprayer spray frames; charger dust; bomber cloud and fuse. **Shared:** its files are the fallback for every act and the title menu's ground (see above), so changes reach the menu and other acts. |
+| 1 | meadow (`""`) | Great Mole: `assets/meadow/boss/mole-*` (drawn by `mole_hd.py`) / `scripts/bosses/mole.gd` | **Meadow-only:** block-1a..e, 2a..e, 3a..b; animated enemies from the user's sheet (beetle, rabbit, wasp, golem, ram, puffball, frog, mole, scarecrow); sprayer spray frames; charger dust; bomber cloud and fuse. **Shared:** its files are the fallback for every act and the title menu's ground (see above), so changes reach the menu and other acts. |
 | 2 | ocean | Lighthouse: `assets/ocean/boss/lighthouse.png`, `fence-log.png` / `lighthouse.gd` (lamp, beam, code colours), `lighthouse_fence.gd` | Several enemies are single images. No sprayer art. The tide (`scripts/braid/braid_tide.gd`) is drawn in code. |
 | 4 | robot | Vault: many sheets (`vault_closed`, `vault_rise`, `vault_walk_*`, `vault_stand_*`, `gate`, `keypad`) / `vault.gd` (~48 code colours), `vault_lasers.gd` | Has its own source pipeline: `pixel-art/vault-boss/`. Has the `"wall"` role (`wall-1a..e`, 64x16 lane walls) and `ROBOT_OUTLINE` (dropped automatically once photo-real). Only one block-1 tile. |
 

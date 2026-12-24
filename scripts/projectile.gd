@@ -111,6 +111,18 @@ static func deal_overkill(enemy: Node, amount: int, source: Node, push: Vector2,
 	return maxi(amount - needed, 0)
 
 
+## The enemy this shot would hit first going from `from` to `to`, or null
+## (scripts/braid/braid_shot_walls.gd: is there one before the wall?).
+func enemy_between(from: Vector2, to: Vector2) -> Node:
+	return _find_hit(from, to)
+
+
+## This shot reached a wall at `at` (facing `normal`): true if it carries on
+## (a modded shot bouncing: mod_shot.gd), false to stop it there.
+func on_wall(_at: Vector2, _normal: Vector2) -> bool:
+	return false
+
+
 ## Sweep the projectile's full rectangle along this frame's path, so that:
 ## - fast shots can't skip past an enemy between frames,
 ## - shots that start inside an enemy (point-blank, enemy touching the

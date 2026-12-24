@@ -57,8 +57,8 @@ func test_salvage_three_takes_what_the_tide_swallows() -> void:
 	var squadmate := _FakePlayer.new()
 	squadmate.class_id = "scavenger"
 	squadmate.class_mod_picks = {"salvage": 2}
-	fx._st[scavenger] = {}
-	fx._st[squadmate] = {}
+	fx._st[scavenger] = fx._new_state(scavenger)
+	fx._st[squadmate] = fx._new_state(squadmate)
 	fx.on_tide_pickups(3)
 	check_eq(scavenger.harvested, 3, "Salvage III collects the swallowed pickups")
 	check_eq(squadmate.harvested, 0, "Salvage II (and the rest of the squad) gets none")
@@ -255,7 +255,7 @@ func test_overclock_three_charges_swings_on_equipment_use() -> void:
 	player.class_mod_picks = {"overclock": 3}
 	fx._st[player] = fx._new_state(player)
 	fx._on_equipment_used(null, player)
-	check_eq(fx._st[player]["charged"], 3, "next 3 swings charged")
+	check_eq(fx._st[player].charged, 3, "next 3 swings charged")
 	player.free()
 	fx.game.free()
 	fx.free()
@@ -265,22 +265,22 @@ func test_ratchet_winds_up_and_down() -> void:
 	var fx := _fx_with_game()
 	var player := _FakeMelee.new()
 	player.class_mod_picks = {"ratchet": 2}
-	var s: Dictionary = fx._new_state(player)
+	var s: Object = fx._new_state(player)
 	fx._st[player] = s
 	var st: Dictionary = ClassMod.mechanics(player)["ratchet"]
 	for i in 8:
 		var swing := Node.new()
 		fx._on_melee_hit(null, player, swing)
 		swing.free()
-	check_eq(s["ratchet"], 6, "stops at +60%")
-	s["landed"] = false
-	s["swing_at"] = fx._time
+	check_eq(s.ratchet, 6, "stops at +60%")
+	s.landed = false
+	s.swing_at = fx._time
 	fx._ratchet_wind_down(s, st)
-	check_eq(s["ratchet"], 5, "a miss takes one step off at stage II")
-	s["swing_at"] = fx._time - 10.0
-	s["landed"] = true
+	check_eq(s.ratchet, 5, "a miss takes one step off at stage II")
+	s.swing_at = fx._time - 10.0
+	s.landed = true
 	fx._ratchet_wind_down(s, st)
-	check_eq(s["ratchet"], 0, "idle winds it all the way down")
+	check_eq(s.ratchet, 0, "idle winds it all the way down")
 	player.free()
 	fx.game.free()
 	fx.free()
@@ -292,13 +292,13 @@ func test_ratchet_three_rings_and_drops_back() -> void:
 	player.class_mod_picks = {"ratchet": 3}
 	add_child(fx)
 	fx.add_child(player)
-	var s: Dictionary = fx._new_state(player)
+	var s: Object = fx._new_state(player)
 	fx._st[player] = s
 	for i in 6:
 		var swing := Node.new()
 		fx._on_melee_hit(null, player, swing)
 		swing.free()
-	check_eq(s["ratchet"], 3, "reaching +60% lets out the ring and drops to +30%")
+	check_eq(s.ratchet, 3, "reaching +60% lets out the ring and drops to +30%")
 	fx.game.free()
 	fx.free()
 
@@ -334,6 +334,39 @@ func test_torque_three_pickups_cut_the_cooldown() -> void:
 	fx.on_resource_collected(player)
 	check_near(player.equipment_cooldown, 0.7, "0.3 s off per pickup")
 	player.free()
+	fx.game.free()
+	fx.free()
+
+
+func test_modded_shots_are_built_as_mod_shots_and_slugs_fold_the_volley() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	fx.set_physics_process(false)  # (the fake game has no waves to tick in)
+	var player: Node = load("res://scenenodethings/player.tscn").instantiate()
+	player.class_id = "brawler"
+	fx.game.add_child(player)
+	player.equip_gun("scrap_shotgun")
+	fx.watch(player)
+	var fired: Array[Node] = []
+	player.shot_fired.connect(func(shot: Node) -> void: fired.append(shot))
+	player._shoot(Vector2.RIGHT)
+	var pellets: int = player.shot_pellets
+	check(pellets > 1, "the shotgun fires several pellets")
+	check(fired.all(func(s: Node) -> bool: return s.get_script() != ModShot),
+		"no Class Mod: plain shots")
+	fired.clear()
+	player.class_mod_picks = {"choke": 3}
+	for volley in 4:
+		await get_tree().physics_frame  # (one volley a physics frame)
+		player._shoot(Vector2.RIGHT)
+	check_eq(fired.size(), pellets * 3 + 1, "three volleys of pellets, then one slug")
+	check(fired.all(func(s: Node) -> bool: return s.get_script() == ModShot and s.fx == fx),
+		"each shot was built as a ModShot, set up by the effects node")
+	var slug: Node = fired[fired.size() - 1]
+	check_eq(slug.damage, player.damage * pellets, "the slug hits as hard as every pellet")
+	check_eq(slug.pierce_left, 99, "and goes through everything")
+	var shots: Array = fx.game.get_children().filter(func(n: Node) -> bool: return n.get_script() == ModShot)
+	check_eq(shots.size(), fired.size(), "the dropped pellets were never added")
 	fx.game.free()
 	fx.free()
 

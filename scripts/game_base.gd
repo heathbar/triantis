@@ -589,7 +589,7 @@ func _on_resource_collected(collector: Node = null) -> void:
 	if all_players.is_empty():
 		return
 	if collector != null and collector in all_players and class_mod_fx:
-		class_mod_fx.on_resource_collected(collector)  # Torque III
+		class_mod_fx.on_resource_collected(collector)  # Torque III, Recycler
 	if collector != null and collector in all_players and challenges:
 		challenges.pickup(collector)
 	if collector == null or collector not in all_players:

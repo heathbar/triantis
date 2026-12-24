@@ -19,7 +19,7 @@ extends RefCounted
 ## are in that 128-px frame.
 
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
-const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.ogg")
+const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 const ART := preload("res://assets/robot/boss/vault_stand_s.png")
 const CELL := 128.0
 const ANCHOR := Vector2(64, 76)

@@ -20,7 +20,7 @@ const WIDTH := 1300.0
 const ACCENT := Color(1, 0.86, 0.5)
 const MUTED := Color(1, 1, 1, 0.72)
 ## Two rising notes (the countdown's tone, pitched up).
-const DING := preload("res://assets/misc/tone.ogg")
+const DING := preload("res://assets/misc/tone.wav")
 const DING_PITCHES := [1.5, 2.0]
 const DING_GAP := 0.11
 const DING_VOLUME := 0.5
@@ -142,14 +142,7 @@ func _ding() -> void:
 
 
 func _label(parent: Node, font_size: int, color: Color, bold: bool) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiFonts.apply(label, font_size)
-	if bold:
-		label.add_theme_font_override("font", UiFonts.BOLD)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("outline_size", 8)
+	var label := UiFonts.label("", color, font_size, 8, UiFonts.BOLD if bold else null)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	parent.add_child(label)
 	return label

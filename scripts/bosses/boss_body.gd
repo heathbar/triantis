@@ -1,10 +1,10 @@
 extends StaticBody2D
-## A boss's body in the world (scripts/bosses/boss.gd): the Lighthouse, or
-## the Fruit Bowl's bowl and each of its fruit. It's shot, swung at and hit by
-## equipment like an enemy (it's in the "enemies" group, on the enemy layer),
-## hurts players who touch it (contact_damage), and blocks players and
-## enemies. It holds no health itself: every hit goes to its boss, which
-## decides what it's worth (`boss.on_body_hit`).
+## A boss's body in the world (scripts/bosses/boss.gd): the boss itself, or
+## a part of it (the Vault's drones, the Lighthouse's sharks). It's shot,
+## swung at and hit by equipment like an enemy (it's in the "enemies" group,
+## on the enemy layer), hurts players who touch it (contact_damage), and
+## blocks players and enemies. It holds no health itself: every hit goes to
+## its boss, which decides what it's worth (`boss.on_body_hit`).
 ##
 ## Where a hit came from matters to some bosses (the Lighthouse's armoured
 ## front), so damage dealers call BossBody.deal() instead of take_damage():
@@ -40,8 +40,8 @@ var blocks_shots := false
 var painter := Callable()
 ## Seconds left of the red flash from the last hit.
 var flash := 0.0
-## Out of the fight (a smashed Fruit Bowl fruit): shots pass through, it
-## doesn't hurt to touch, and nothing targets it.
+## Out of the fight (a Vault drone that's down, a shark under water): shots
+## pass through, it doesn't hurt to touch, and nothing targets it.
 var dormant := false:
 	set(value):
 		dormant = value

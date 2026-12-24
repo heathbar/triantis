@@ -787,12 +787,4 @@ func _pop_scores(views: Array) -> void:
 
 
 func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, font_size)
-	label.add_theme_font_override("font", UiFonts.BOLD)  # bold reads better, like the shop
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", outline)
-	return label
+	return UiFonts.label(text, color, font_size, outline, UiFonts.BOLD)  # bold reads better, like the shop

@@ -26,7 +26,7 @@ const BOMB_DARK := Color(0.16, 0.15, 0.18)
 ## The X bubble sits this far above the pad.
 const PROMPT_OFFSET := Vector2(0, -24)
 ## Played as each column of bombs lands.
-const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.ogg")
+const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 const BLAST_VOLUME := 0.3
 
 ## The lane it's in, and the lane it calls the strike on.

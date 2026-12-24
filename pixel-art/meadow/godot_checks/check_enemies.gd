@@ -40,10 +40,10 @@ func _process(_delta: float) -> bool:
 				fails += 1
 				print("    FAIL: shadow")
 			e.free()
-	var crusher: Script = load("res://scripts/bosses/fruit_bowl.gd")
-	if crusher == null or not crusher.can_instantiate():
+	var boss: Script = load("res://scripts/bosses/mole.gd")
+	if boss == null or not boss.can_instantiate():
 		fails += 1
-		print("  FAIL: fruit_bowl.gd")
+		print("  FAIL: mole.gd")
 	print("ENEMY CHECK: ", "PASS" if fails == 0 else "FAIL (%d)" % fails)
 	quit(1 if fails else 0)
 	return true

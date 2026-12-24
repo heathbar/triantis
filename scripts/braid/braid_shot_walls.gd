@@ -6,10 +6,15 @@ extends Node
 
 const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 
+## One ray query, reused for every shot.
+var _query := PhysicsRayQueryParameters2D.new()
+
 
 func _ready() -> void:
 	# Before the projectiles' own _physics_process (lower runs first).
 	process_physics_priority = -100
+	_query.collision_mask = BraidTuning.WALL_LAYER
+	_query.hit_from_inside = true  # fired with the muzzle in a wall
 
 
 func _physics_process(delta: float) -> void:
@@ -22,17 +27,16 @@ func _physics_process(delta: float) -> void:
 		if shot.get("through_walls"):
 			continue
 		var from := shot.global_position
-		var to: Vector2 = from + shot.direction * shot.speed * delta
-		var query := PhysicsRayQueryParameters2D.create(from, to, BraidTuning.WALL_LAYER)
-		query.hit_from_inside = true  # fired with the muzzle in a wall
-		var hit := space.intersect_ray(query)
+		_query.from = from
+		_query.to = from + shot.direction * shot.speed * delta
+		var hit := space.intersect_ray(_query)
 		if hit.is_empty():
 			continue
 		# An enemy in front of the wall still gets hit (the shot does that itself).
-		if shot.has_method("_find_hit") and shot._find_hit(from, hit["position"]) != null:
+		if shot.enemy_between(from, hit["position"]) != null:
 			continue
 		# A modded shot may bounce (or leave something where it stops).
-		if shot.has_method("on_wall") and shot.on_wall(hit["position"], hit["normal"]):
+		if shot.on_wall(hit["position"], hit["normal"]):
 			continue
 		shot.set_physics_process(false)
 		shot.remove_from_group("projectiles")

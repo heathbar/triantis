@@ -10,6 +10,8 @@ extends RefCounted
 ## "class": String (class id, scripts/character_classes.gd), "skin": int
 ## (scripts/player/player_skins.gd), "color": Color, "time": int (unix)}.
 
+const SafeConfig := preload("res://scripts/safe_config.gd")
+
 const SAVE_PATH := "user://high_scores.cfg"
 const MAX_ENTRIES := 10
 const SECTION := "scores"
@@ -17,9 +19,7 @@ const SECTION := "scores"
 
 ## The table for `mode` (a Global.MODE_* id), best first.
 static func load_table(mode: String) -> Array:
-	var config := ConfigFile.new()
-	if config.load(SAVE_PATH) != OK:
-		return []
+	var config := SafeConfig.load_config(SAVE_PATH)
 	var stored: Variant = config.get_value(SECTION, mode, [])
 	var table := []
 	if stored is Array:
@@ -46,10 +46,9 @@ static func record(mode: String, entries: Array) -> Array:
 	_sort(table)
 	table.resize(mini(table.size(), MAX_ENTRIES))
 
-	var config := ConfigFile.new()
-	config.load(SAVE_PATH)  # keep the other modes' tables (fine if missing)
+	var config := SafeConfig.load_config(SAVE_PATH)  # keeps the other modes' tables
 	config.set_value(SECTION, mode, table)
-	config.save(SAVE_PATH)
+	SafeConfig.save_config(config, SAVE_PATH)
 	return ids
 
 

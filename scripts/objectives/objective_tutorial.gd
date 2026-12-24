@@ -155,14 +155,7 @@ func _rule(text: String, color: Color, size: int) -> Control:
 
 
 func _label(text: String, color: Color, size: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", 8)
-	return label
+	return UiFonts.label(text, color, size, 8)
 
 
 func _process(delta: float) -> void:

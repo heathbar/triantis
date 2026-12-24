@@ -29,6 +29,11 @@ const STAGE_SUFFIX := ["", " II", " III"]
 const GUN_COLOR := Color(1.0, 0.75, 0.35)
 const MELEE_COLOR := Color(0.6, 0.85, 1.0)
 
+## mechanics() results by player instance id: [class id, picks' hash, result].
+## Cleared when it holds this many.
+const MECHANICS_CACHE_SIZE := 32
+static var _mechanics_cache := {}
+
 ## Shared stage lists (several classes use the same mechanic and numbers).
 const _RICOCHET := [
 	{"text": "Shots bounce off walls once.", "bounces": 1, "gain": 0.0},
@@ -62,7 +67,7 @@ const TREES := {
 			# Each stage covers one more of the Sniper's weak spots (fire rate,
 			# then speed, then armor) while the laser is on an enemy.
 			{"id": "laser", "name": "Laser Sight", "mechanic": "laser", "stages": [
-				{"text": "A laser sight shows your line of fire. While it's on an enemy you fire 25% faster.",
+				{"text": "A laser sight shows your line of fire. While it's on an enemy you fire 10% faster.",
 					"rate": 0.10},
 				{"text": "While your laser is on an enemy you fire 20% faster and move 20% faster.",
 					"rate": 0.2, "speed": 0.2},
@@ -133,9 +138,9 @@ const TREES := {
 				{"text": "Every other shot is a burst of 2.", "extra": 1, "every": 2},
 				{"text": "Every other shot is a burst of 2, and every bullet goes through 1 enemy.", "extra": 1, "every": 2, "pierce": 1}]},
 			{"id": "recycler", "name": "Recycler", "mechanic": "recycler", "stages": [
-				{"text": "Every 25 kills heal you half a heart.", "kills": 25},
-				{"text": "Every 15 kills heal you half a heart.", "kills": 15},
-				{"text": "Every 15 kills heal you half a heart and make you immune to damage for 1 s.", "kills": 15, "guard": 1.0}]},
+				{"text": "Every 30 resources you pick up heal you half a heart.", "pickups": 30},
+				{"text": "Every 20 resources you pick up heal you half a heart.", "pickups": 20},
+				{"text": "Every 20 resources you pick up heal you half a heart and make you immune to damage for 1 s.", "pickups": 20, "guard": 1.0}]},
 		],
 		"melee": [
 			{"id": "clearcut", "name": "Clear-Cut", "mechanic": "spin", "stages": [
@@ -416,14 +421,25 @@ static func actives(player: Node) -> Array[Dictionary]:
 
 
 ## `player`'s current stage numbers by mechanic: {mechanic: stage dict}.
-## A stage dict also carries "level" (1..3) and "slot".
+## A stage dict also carries "level" (1..3) and "slot". It's asked for on
+## every frame, shot, hit and kill, so it's kept until the player's class or
+## picks change: don't change what it returns.
 static func mechanics(player: Node) -> Dictionary:
+	var id := player.get_instance_id()
+	var class_id: String = player.class_id
+	var picks_hash: int = picks(player).hash()
+	var cached: Variant = _mechanics_cache.get(id)
+	if cached != null and cached[0] == class_id and cached[1] == picks_hash:
+		return cached[2]
 	var out := {}
 	for a in actives(player):
 		var stage: Dictionary = a["stage"].duplicate()
 		stage["level"] = a["level"]
 		stage["slot"] = a["slot"]
 		out[a["branch"]["mechanic"]] = stage
+	if _mechanics_cache.size() >= MECHANICS_CACHE_SIZE:
+		_mechanics_cache.clear()  # (players come and go: start over)
+	_mechanics_cache[id] = [class_id, picks_hash, out]
 	return out
 
 

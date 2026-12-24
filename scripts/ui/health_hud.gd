@@ -213,6 +213,11 @@ var _timer_warn := false
 var _banner: VBoxContainer
 var _banner_tween: Tween
 var _notice: Label
+## The notice that stays up (show_notice with no seconds), which a brief one
+## covers until it's done; and a count that tells a brief one's timer whether
+## its notice is still the one showing.
+var _notice_lasting := ""
+var _notice_token := 0
 var _objective_name: Label
 var _objective_status: Label
 var _boss_bar: BossBar
@@ -252,14 +257,33 @@ func _build_wave_panel() -> void:
 	box.add_child(_notice)
 
 
-## A message under the wave timer that stays up until hide_notice().
-func show_notice(text: String) -> void:
+## A message under the wave timer. It stays up until hide_notice(), or, given
+## `seconds`, for that long (of play: not while paused), after which the
+## lasting notice it covered, if any, comes back.
+func show_notice(text: String, seconds := 0.0) -> void:
+	_notice_token += 1
+	if seconds <= 0.0:
+		_notice_lasting = text
+	else:
+		get_tree().create_timer(seconds, false).timeout.connect(
+			_on_brief_notice_done.bind(_notice_token))
 	_notice.text = text
 	_notice.show()
 
 
 func hide_notice() -> void:
+	_notice_token += 1
+	_notice_lasting = ""
 	_notice.hide()
+
+
+func _on_brief_notice_done(token: int) -> void:
+	if token != _notice_token:
+		return  # Another notice has come up since.
+	if _notice_lasting.is_empty():
+		_notice.hide()
+	else:
+		_notice.text = _notice_lasting
 
 
 ## Objective mode: the wave's objective, under the timer.

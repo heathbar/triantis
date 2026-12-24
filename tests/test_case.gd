@@ -4,6 +4,9 @@ extends Node
 ## stopping, so one run reports everything that's wrong.
 
 var failures: PackedStringArray = []
+## Parts of errors this test means to cause (expect_error): the runner fails
+## a test for any other error logged while it runs.
+var _expected_errors: PackedStringArray = []
 
 ## The real profiles file and session, kept while any test (of any file) is
 ## using a test profiles file. One count for every file: the runner frees a
@@ -40,6 +43,20 @@ func release_test_profiles(path: String) -> bool:
 	for i in profiles.session.size():
 		profiles.session[i] = _real_session[i]
 	return true
+
+
+## The test is about to cause an error whose text contains `part`: it
+## doesn't fail the test.
+func expect_error(part: String) -> void:
+	_expected_errors.append(part)
+
+
+## True if `error` (as the runner logged it) is one expect_error() allowed.
+func expected_error(error: String) -> bool:
+	for part in _expected_errors:
+		if part in error:
+			return true
+	return false
 
 
 func check(condition: bool, message: String) -> void:

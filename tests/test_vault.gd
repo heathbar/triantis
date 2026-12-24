@@ -212,3 +212,22 @@ func test_note_flies_out_and_settles_full_screen() -> void:
 			flipped = true
 	check(flipped, "it turns over on the way")
 	note.free()
+
+
+func test_a_second_toss_lands_the_first_one_on_the_ground() -> void:
+	# The Vault blasting a player out of its wall while they're still in the air.
+	var player: Player = load("res://scenenodethings/player.tscn").instantiate()
+	add_child(player)
+	player.set_physics_process(false)
+	var rest := player.sprite.position
+	player.toss(Vector2(100, 0), 1.0, 40.0, 0.0)
+	player._toss_step(0.5)
+	check(player.sprite.position.y < rest.y, "lifted mid-air")
+	player.toss(Vector2(200, 0), 1.0, 40.0, 0.0)
+	check(player.global_position.is_equal_approx(Vector2(100, 0)), "the first toss landed")
+	check(player.sprite.position.is_equal_approx(rest), "on the ground between them")
+	player._toss_step(INF)
+	check(player.sprite.position.is_equal_approx(rest), "back on the ground after the second")
+	check(player.global_position.is_equal_approx(Vector2(200, 0)), "where the second was going")
+	check(not player.is_tossed(), "landed")
+	player.free()

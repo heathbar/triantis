@@ -19,7 +19,7 @@ const TITLE_OUTLINE := 14
 const POP_SCALE := 1.6
 const POP := 0.25
 const FADE := 0.25
-const TONE := preload("res://assets/misc/tone.ogg")
+const TONE := preload("res://assets/misc/tone.wav")
 const TONE_VOLUME := 1.0
 
 var _number: Label
@@ -39,21 +39,10 @@ func _ready() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(box)
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.add_child(_label(TITLE, Color.WHITE, TITLE_SIZE, TITLE_OUTLINE))
-	_number = _label(str(SECONDS), NUMBER_COLOR, NUMBER_SIZE, NUMBER_OUTLINE)
+	box.add_child(UiFonts.label(TITLE, Color.WHITE, TITLE_SIZE, TITLE_OUTLINE))
+	_number = UiFonts.label(str(SECONDS), NUMBER_COLOR, NUMBER_SIZE, NUMBER_OUTLINE)
 	box.add_child(_number)
 	_show()
-
-
-func _label(text: String, color: Color, size: int, outline: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", outline)
-	return label
 
 
 func _process(delta: float) -> void:

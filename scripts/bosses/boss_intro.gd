@@ -98,12 +98,12 @@ func play(world: Node2D, camera: Camera2D, boss_id: String, at: Vector2, subtitl
 	_place_band()
 	_root.add_child(band)
 
-	var tag := _label(subtitle.to_upper() + "  -  BOSS", Color(1, 1, 1, 0.9), TAG_SIZE, 10)
-	var title := _label(String(info.get("name", "")).to_upper(), Color.WHITE, NAME_SIZE, 30)
+	var tag := UiFonts.label(subtitle.to_upper() + "  -  BOSS", Color(1, 1, 1, 0.9), TAG_SIZE, 10)
+	var title := UiFonts.label(String(info.get("name", "")).to_upper(), Color.WHITE, NAME_SIZE, 30)
 	title.add_theme_color_override("font_shadow_color", color.darkened(0.5))
 	title.add_theme_constant_override("shadow_offset_x", 12)
 	title.add_theme_constant_override("shadow_offset_y", 12)
-	var epithet := _label(String(info.get("epithet", "")), color.lightened(0.35), EPITHET_SIZE, 14)
+	var epithet := UiFonts.label(String(info.get("epithet", "")), color.lightened(0.35), EPITHET_SIZE, 14)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -138,18 +138,6 @@ func play(world: Node2D, camera: Camera2D, boss_id: String, at: Vector2, subtitl
 	intro.tween_property(epithet, "modulate:a", 1.0, 0.35)
 	intro.tween_interval(HOLD - 0.8)
 	intro.tween_callback(_finish)
-
-
-func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", outline)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
 
 
 func _process(delta: float) -> void:

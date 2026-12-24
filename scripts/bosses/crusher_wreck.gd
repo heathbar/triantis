@@ -35,7 +35,7 @@ const SCRAP_ART: Array[Texture2D] = [
 	preload("res://assets/junkyard/boss/crusher-scrap-4.png"),
 ]
 const SMOKE := preload("res://assets/junkyard/environment/tide-smoke-1c.png")
-const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.ogg")
+const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 
 ## Seconds from its death to the end of the wave.
 const TIME := 4.0

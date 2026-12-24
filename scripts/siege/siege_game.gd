@@ -286,6 +286,8 @@ func _start_wave() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# The camera follows at the rate the players move (see game.gd).
+	_update_camera(1.0 - exp(-CAMERA_SPEED * delta))
 	targeting.advance(delta)
 	if _flow_dirty:
 		_flow_timer -= delta
@@ -368,16 +370,14 @@ func _check_gates() -> void:
 		var low: bool = not gate.is_dead() and gate.hp < gate.max_hp * SiegeTuning.GATE_WARN
 		if low and not _gate_warned.get(gate, false):
 			_gate_warned[gate] = true
-			hud.show_notice("%s GATE UNDER ATTACK" % LANE_NAMES[gate.lane])
-			get_tree().create_timer(3.0).timeout.connect(hud.hide_notice)
+			hud.show_notice("%s GATE UNDER ATTACK" % LANE_NAMES[gate.lane], 3.0)
 
 
 func _on_gate_destroyed(gate: Node) -> void:
 	gate.set_broken(true)
 	flow.set_occupied(gate.rect(), null)
 	_flow_dirty = true
-	hud.show_notice("%s GATE BROKEN!" % LANE_NAMES[gate.lane])
-	get_tree().create_timer(3.0).timeout.connect(hud.hide_notice)
+	hud.show_notice("%s GATE BROKEN!" % LANE_NAMES[gate.lane], 3.0)
 
 
 func _on_defense_destroyed(defense: Node) -> void:
@@ -729,8 +729,7 @@ func _pickup_blocked_by() -> int:
 
 # --- Camera and HUD -------------------------------------------------------------
 
-func _process(delta: float) -> void:
-	_update_camera(1.0 - exp(-CAMERA_SPEED * delta))
+func _process(_delta: float) -> void:
 	_update_wave_hud()
 
 

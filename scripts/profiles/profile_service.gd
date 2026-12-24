@@ -43,6 +43,7 @@ signal profile_lost(slot: int)
 signal slots_moved(moves: Dictionary)
 
 const XboxProfiles := preload("res://scripts/profiles/xbox_profiles.gd")
+const SafeConfig := preload("res://scripts/safe_config.gd")
 
 const SAVE_PATH := "user://profiles.cfg"
 ## SAVE_PATH's section for things about the file rather than a profile.
@@ -100,14 +101,13 @@ func _ready() -> void:
 
 
 func load_profiles() -> void:
-	_config = ConfigFile.new()
-	_config.load(save_path)  # (fine if it isn't there yet)
+	_config = SafeConfig.load_config(save_path)  # (fine if it isn't there yet)
 
 
 func _save() -> void:
 	if Global.dummy_squad:
 		return
-	_config.save(save_path)
+	SafeConfig.save_config(_config, save_path)
 
 
 # --- Profiles -----------------------------------------------------------------
@@ -202,9 +202,16 @@ func get_value(id: String, key: String, default: Variant = null) -> Variant:
 
 ## Keeps `value` for profile `id` (and saves). Does nothing for a guest.
 func set_value(id: String, key: String, value: Variant) -> void:
-	if not has_profile(id) or key in ["kind", "name"]:
+	set_values(id, {key: value})
+
+
+## Keeps every key -> value in `values` for profile `id`, saving once.
+func set_values(id: String, values: Dictionary) -> void:
+	if not has_profile(id):
 		return
-	_config.set_value(id, key, value)
+	for key: String in values:
+		if key not in ["kind", "name"]:
+			_config.set_value(id, key, values[key])
 	_save()
 
 

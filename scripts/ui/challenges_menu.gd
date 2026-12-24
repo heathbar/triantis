@@ -332,12 +332,6 @@ func _make_row(parent: Node) -> Dictionary:
 
 
 func _label(parent: Node, font_size: int, color: Color, bold: bool) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiFonts.apply(label, font_size)
-	if bold:
-		label.add_theme_font_override("font", UiFonts.BOLD)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label := UiFonts.label("", color, font_size, -1, UiFonts.BOLD if bold else null)
 	parent.add_child(label)
 	return label

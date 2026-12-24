@@ -33,3 +33,20 @@ static func for_size(font_size: int) -> Font:
 static func apply(control: Control, font_size: int) -> void:
 	control.add_theme_font_size_override("font_size", font_size)
 	control.add_theme_font_override("font", for_size(font_size))
+
+
+## A centred Label in the font for `font_size` (or `font`, if given), coloured
+## `color`, with a black outline `outline` pixels wide. outline -1 keeps the
+## theme's outline; 0 turns it off. Most screens build their text with this.
+static func label(text: String, color: Color, font_size: int, outline := -1, font: Font = null) -> Label:
+	var made := Label.new()
+	made.text = text
+	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	apply(made, font_size)
+	if font:
+		made.add_theme_font_override("font", font)
+	made.add_theme_color_override("font_color", color)
+	if outline >= 0:
+		made.add_theme_color_override("font_outline_color", Color.BLACK)
+		made.add_theme_constant_override("outline_size", outline)
+	return made

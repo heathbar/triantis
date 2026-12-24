@@ -220,8 +220,7 @@ static var melee_striker: Node = null
 
 ## Every enemy looks for its targets each physics frame. The groups it reads
 ## are fetched once per physics frame for all of them (see _group).
-static var _group_frame := -1
-static var _group_cache := {}
+const FrameGroups := preload("res://scripts/frame_groups.gd")
 ## Our players and other squads' players on our map ("players", then
 ## "remote_players"), as one list per physics frame (see _chase_targets).
 static var _chase_frame := -1
@@ -882,12 +881,4 @@ func _chase_targets() -> Array:
 ## with free() may be invalid: callers check. (Untyped, so a freed node can
 ## be looped over and checked.)
 func _group(group: StringName) -> Array:
-	var frame := Engine.get_physics_frames()
-	if frame != _group_frame:
-		_group_frame = frame
-		_group_cache.clear()
-	var nodes: Variant = _group_cache.get(group)
-	if nodes == null:
-		nodes = Array(get_tree().get_nodes_in_group(group))
-		_group_cache[group] = nodes
-	return nodes
+	return FrameGroups.nodes(get_tree(), group)

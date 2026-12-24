@@ -749,8 +749,14 @@ func _game_over(subtitle: String, prompt: String = "Press {B} to return to chara
 		Global.go_to_title()  # Joiners leave the squads game.
 
 
-func _process(delta: float) -> void:
+## The camera follows the players at the rate they move (the physics rate):
+## moved every rendered frame instead, it glides on between their steps on a
+## screen faster than that, and they judder against it.
+func _physics_process(delta: float) -> void:
 	_update_camera(1.0 - exp(-CAMERA_SPEED * delta))
+
+
+func _process(delta: float) -> void:
 	if state == State.WAVE:
 		_update_wave_hud()
 		if squads_game and Squads.is_host():

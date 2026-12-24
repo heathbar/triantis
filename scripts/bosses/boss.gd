@@ -42,10 +42,6 @@ const BOSSES := {
 		"epithet": "It's right beneath you", "color": Color(0.85, 0.6, 0.34),
 		"script": "res://scripts/bosses/mole.gd",
 		"summary": "Step away when the ground cracks. Hit it while it's dazed."},
-	"fruit_bowl": {"id": "fruit_bowl", "name": "The Fruit Bowl",
-		"epithet": "Part of a balanced diet", "color": Color(0.36, 0.52, 0.95),
-		"script": "res://scripts/bosses/fruit_bowl.gd",
-		"summary": "Break the bowl, then smash all four fruit."},
 	"vault": {"id": "vault", "name": "The Vault",
 		"epithet": "Nothing gets in", "color": Color(0.4, 0.95, 0.75),
 		"script": "res://scripts/bosses/vault.gd",
@@ -155,8 +151,8 @@ func tick(delta: float) -> void:
 
 ## Players walk through enemies (they only get hurt touching them), but
 ## standing inside a boss would dodge its rings and beam, so our players are
-## pushed back out to its edge: whether they walked in, a Fruit Bowl fruit
-## drifted onto them or the boss appeared on top of them. Runs after the
+## pushed back out to its edge: whether they walked in, a boss part moved
+## onto them or the boss appeared on top of them. Runs after the
 ## players have moved (process_physics_priority), so nobody is drawn inside.
 func _keep_players_out() -> void:
 	for body in bodies:
