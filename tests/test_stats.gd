@@ -63,15 +63,19 @@ func test_weapons_are_never_sold() -> void:
 			"%s: every class keeps its starting weapons" % item.get("id", "?"))
 
 
-func test_healing_bubble_speeds_up_to_half_a_second() -> void:
+func test_healing_bubble_speeds_up_with_the_wave() -> void:
 	const Equipment := preload("res://scripts/equipment.gd")
 	var bubble := Equipment.find("healing_bubble")
 	var base: float = bubble["heal_time"]
+	var speedup: Dictionary = Equipment.WAVE_SPEEDUP["heal_time"]
 	check_near(Equipment.stats(bubble, 0, 1.0)["heal_time"], base, "wave 1 heals at its base rate")
 	var w10: float = Equipment.stats(bubble, 0, 2.23)["heal_time"]
-	check(w10 < base and w10 > 0.5, "wave 10 is faster, not yet the fastest: %.2f" % w10)
-	check_near(Equipment.stats(bubble, 0, 5.63)["heal_time"], 0.5, "wave 20 heals every 0.5s", 0.01)
-	check_near(Equipment.stats(bubble, 0, 12.0)["heal_time"], 0.5, "and never faster")
+	check(w10 < base and w10 > speedup["floor"], "wave 10 is faster, not yet the fastest: %.2f" % w10)
+	# Wave 20 (enemy health x5.63): base / (1 + weight x 4.63), ~0.59s from 1.3s.
+	var w20: float = maxf(base / (1.0 + speedup["weight"] * 4.63), speedup["floor"])
+	check_near(Equipment.stats(bubble, 0, 5.63)["heal_time"], w20, "wave 20 heals faster still", 0.01)
+	check(w20 < w10, "faster at wave 20 than wave 10")
+	check_near(Equipment.stats(bubble, 0, 12.0)["heal_time"], speedup["floor"], "never faster than its floor")
 
 
 func test_shop_shows_what_an_item_really_adds_past_the_caps() -> void:

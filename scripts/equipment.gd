@@ -59,9 +59,9 @@ const ENGINEERING_POWER_MAX := 1.75
 const WAVE_SCALING := {"damage": 0.8, "ramp": 0.8, "health": 0.6, "lives": 0.4, "pull": 0.12}
 ## Times that shorten with the wave, the same way: each is divided by 1 +
 ## weight x (the enemy health multiplier - 1), but never below its floor
-## (seconds). The Healing Bubble heals faster as the run goes on: 1.1s at
-## first, ~0.83s at wave 10, ~0.65s at wave 15 and 0.5s at wave 20 (enemy
-## health x5.63 there), which is as fast as it gets.
+## (seconds). The Healing Bubble heals faster as the run goes on: 1.3s at
+## first, ~0.98s at wave 10, ~0.77s at wave 15 and ~0.59s at wave 20 (enemy
+## health x5.63 there); 0.5s is as fast as it ever gets.
 const WAVE_SPEEDUP := {"heal_time": {"weight": 0.26, "floor": 0.5}}
 
 ## A player's equipment_tuning retunes their equipment: {item id or "*":
@@ -153,8 +153,8 @@ const LIST := [
 	# keep their distance into flame and hammer reach.
 	{"id": "chain_hook", "name": "Chain Hook", "cost": 35, "instant": true,
 		"cooldown": 8.0,
-		"blurb": "Throws a hook where you aim. It drags the first enemy it catches in front of you and stuns it. A block or a boss pulls you to it instead",
-		"range": 160.0, "damage": 6, "stun": 0.8,
+		"blurb": "Throws a hook at the nearest enemy where you aim. It drags the first enemy it catches in front of you and stuns it. A block or a boss pulls you to it instead",
+		"range": 160.0, "damage": 12, "stun": 0.8,
 		"scales": ["range", "stun"]},
 ]
 

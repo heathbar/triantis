@@ -1,9 +1,13 @@
 extends Deployable
 ## Chain Hook (the Tank's, 2026-12-19; replaced the Barricade): a hook on a
 ## chain, thrown where its owner faces at THROW_SPEED, out to `range` px.
-##   - The first enemy it catches takes `damage` and is yanked back to
-##     LAND_GAP px short of its owner's hurtbox (in reach of a swing, not
-##     touching), stunned for `stun` s. The yank is one hard shove
+## Auto-aim: if an enemy in reach is within AUTO_AIM_ARC either side of
+## that (with no block between), it's thrown straight at the closest one.
+##   - Each enemy it catches takes `damage`. One the bite kills, it pierces
+##     and flies on (asked 2026-12-25), to the end of its reach or the next
+##     enemy it doesn't kill.
+##   - That enemy is yanked back (or shoved out) to LAND_GAP px short of
+##     its owner's hurtbox, clear of touching it, stunned for `stun` s. The yank is one hard shove
 ##     (Enemy.apply_knockback, sized by knockback_for so it lands where it
 ##     should), so walls and fences still stop it, and another squad's enemy
 ##     is moved by its own game.
@@ -46,9 +50,11 @@ const HAND := 8.0
 const OWNER_HURT_HALF := Vector2(15.0, 14.5)
 const OWNER_BODY_HALF := Vector2(13.0, 12.5)
 ## The gap a caught enemy lands at, from its edge to its owner's hurtbox, so
-## it doesn't hurt them the moment it lands (and is still in reach of the
-## shortest melee weapon).
-const LAND_GAP := 10.0
+## it doesn't hurt them the moment it lands (asked 2026-12-25: 30 px).
+const LAND_GAP := 30.0
+## Auto-aim: enemies this far either side of where its owner aims pull the
+## throw onto the closest of them (asked 2026-12-25: 30 degrees).
+const AUTO_AIM_ARC := PI / 6.0
 ## The gap its owner is pulled up to, short of a block or a boss.
 const PULL_GAP := 1.0
 ## Seconds the chain stays taut on a caught enemy as it flies in.
@@ -70,6 +76,8 @@ var _from := Vector2.ZERO
 var _travelled := 0.0
 ## What it caught (YANK, PULL), and when.
 var _caught: Node2D = null
+## Enemies it has bitten and killed on the way out (never caught again).
+var _pierced: Array[Node] = []
 var _caught_at := 0.0
 var _clock := 0.0
 var _sweep_shape: RectangleShape2D
@@ -84,6 +92,7 @@ func _ready() -> void:
 	if is_instance_valid(owner_player):
 		_dir = Vector2.from_angle(owner_player.body.rotation)
 	_from = global_position
+	_dir = _auto_aim(_dir)
 	global_position += _dir * HAND
 	Global.play_sfx(THROW_SOUND, THROW_VOLUME)
 
@@ -139,9 +148,13 @@ func _fly_out(delta: float) -> void:
 	if blocked != Vector2.INF:
 		b = blocked
 	var hit: Variant = _first_on(a, b)
-	if hit is Node2D:
-		_catch(hit)
-		return
+	while hit is Node2D:
+		if _catch(hit):
+			return
+		# The bite killed it: on through where it was, along this frame's stretch.
+		var length := a.distance_to(b)
+		a += _dir * clampf((hit.global_position - a).dot(_dir), 0.0, length)
+		hit = _first_on(a, b)
 	global_position = b
 	_travelled += step
 	if hit != null:
@@ -150,6 +163,32 @@ func _fly_out(delta: float) -> void:
 		_bite_block()
 	elif _travelled >= reach - 0.01:
 		phase = Phase.BACK
+
+
+## `aim`, or the way to the closest enemy within AUTO_AIM_ARC of it that the
+## hook can reach: alive, in range, no block in the way, not a boss's
+## barrier, a sleeping boss part or an objective structure (a nest).
+func _auto_aim(aim: Vector2) -> Vector2:
+	var reach: float = stats.get("range", 160.0) + HAND
+	var best_d := INF
+	var best := aim
+	for e: Node in get_tree().get_nodes_in_group("enemies"):
+		if not e is Node2D or not e.has_method("take_damage") or e.is_dead() \
+				or e.is_in_group("objective_structures"):
+			continue
+		if e is BossBody and (e.blocks_shots or e.dormant):
+			continue
+		var to: Vector2 = (e as Node2D).global_position - _from
+		var d := to.length()
+		if d > reach + _enemy_reach(e, -to / d if d > 0.0 else Vector2.ZERO) or d < 0.01 or d >= best_d:
+			continue
+		if absf(aim.angle_to(to)) > AUTO_AIM_ARC:
+			continue
+		if _wall_between(_from, (e as Node2D).global_position) != Vector2.INF:
+			continue
+		best_d = d
+		best = to / d
+	return best
 
 
 ## The nearest enemy the hook's stretch a -> b touches (a Node2D), `true` if
@@ -167,7 +206,8 @@ func _first_on(a: Vector2, b: Vector2) -> Variant:
 	var barrier := false
 	for result in get_world_2d().direct_space_state.intersect_shape(_sweep_query, 32):
 		var c: Node2D = result.collider
-		if not c.is_in_group("enemies") or not c.has_method("take_damage") or c.is_dead():
+		if not c.is_in_group("enemies") or not c.has_method("take_damage") or c.is_dead() \
+				or c in _pierced:
 			continue
 		if c is BossBody and c.blocks_shots:
 			barrier = true
@@ -182,8 +222,8 @@ func _first_on(a: Vector2, b: Vector2) -> Variant:
 
 
 ## Bites `target`: the hit, then the yank (or the pull, for something that
-## can't be moved).
-func _catch(target: Node2D) -> void:
+## can't be moved), and true. False if the bite killed it (it flies on).
+func _catch(target: Node2D) -> bool:
 	HitContext.push(StringName(kind), self)
 	DamageStats.push(DamageStats.EQUIPMENT)
 	BossBody.deal(target, int(stats.get("damage", 6)), credit(), Vector2.ZERO, global_position, true)
@@ -193,25 +233,29 @@ func _catch(target: Node2D) -> void:
 	_caught = target
 	_caught_at = _clock
 	if not _caught_still_there():
-		phase = Phase.BACK  # The bite killed it.
-		return
+		# The bite killed it: the hook flies on (_fly_out).
+		_pierced.append(target)
+		_caught = null
+		return false
 	var unmovable := target is BossBody or target.is_in_group("objective_structures") \
 		or not target.has_method("apply_knockback")
 	if unmovable:
 		_pull_owner()
-		return
+		return true
 	var to_owner: Vector2 = owner_player.global_position - target.global_position
 	var dist := to_owner.length()
 	var along := to_owner / dist if dist > 0.0 else -_dir
 	var land := reach_along(owner_player.get_node_or_null("Hurtbox/CollisionShape2D"), along, OWNER_HURT_HALF) \
 		+ _enemy_reach(target, along) + LAND_GAP
-	if dist > land:
-		# A shove carries an enemy knockback / mass pixels: this lands it.
+	if absf(dist - land) > 1.0:
+		# A shove carries an enemy knockback / mass pixels: this lands it
+		# (in from further out, or out from closer in).
 		var mass: Variant = target.get("mass")
 		target.apply_knockback(along * knockback_for(dist - land) * (float(mass) if mass != null else 1.0))
 	if target.has_method("apply_slow"):
 		target.apply_slow(0.02, YANK_TIME + float(stats.get("stun", 0.8)))
 	phase = Phase.YANK
+	return true
 
 
 ## A block caught it: it bites in and pulls its owner up to it.
