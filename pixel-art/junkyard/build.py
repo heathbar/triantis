@@ -10,6 +10,7 @@
                 and the enemies
   boss_hd.py    rebuilds the Crusher photo-real (a lit height field)
   props_hd.py   renders the new props (block-2e..g, block-3e..g) with pixr.py
+  props2_hd.py  renders more props (block-2h..i, block-3h..i), scaled to fill
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
   garage_hd.py  renders the Crusher's garage and propane tanks with pixr.py
@@ -23,7 +24,7 @@ python3 build.py --install  -> also copies out/ into assets/junkyard/
 import os, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, walls_hd, props_hd, decals_hd, misc_hd, boss_hd, tide_hd, grenadier_hd, garage_hd, acid_hd
+import harmonize, ground, bricks_hd, walls_hd, props_hd, props2_hd, decals_hd, misc_hd, boss_hd, tide_hd, grenadier_hd, garage_hd, acid_hd
 from palette import RAMPS, PALETTE, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,6 +65,7 @@ if __name__ == "__main__":
     boss_hd.main()
     for make in props_hd.PROPS.values():
         make()
+    props2_hd.main()
     decals_hd.preview([decals_hd.decal_weeds(), decals_hd.decal_flowers(), decals_hd.decal_oil(),
                        decals_hd.decal_scrap(), decals_hd.decal_dry_grass()])
     tide_hd.build()

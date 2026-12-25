@@ -4,10 +4,12 @@
   harmonize.py  grades the original art (orig/) into the act's look, with
                 the photo-real passes (upgrade.py) for the user's props
                 and enemies
+  grass_tufts.py  grows grass round the boulder pile's foot (block-2b)
   ground.py     draws the photo-real ground (background-1.png, ~50 s)
   bricks_hd.py  draws the wall stones (block-1a..f)
   walls_hd.py   draws the lane walls' hedgerow (wall-1a..e)
   misc_hd.py    draws the lane door, shop roof, doormat, sign board, fence
+  props_hd.py   renders the new props (block-2f..g, block-3c..d) with pixr.py
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's wildfire: flames, smoke, embers, burnt ground
   grenadier_hd.py, mole_hd.py  the Grenadier squirrel and the Great Mole boss
@@ -23,7 +25,7 @@ python3 build.py --install  -> also copies out/ into assets/meadow/
 import glob, os, shutil, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, walls_hd, misc_hd, decals_hd, tide_hd, grenadier_hd, mole_hd
+import harmonize, grass_tufts, ground, bricks_hd, walls_hd, misc_hd, props_hd, decals_hd, tide_hd, grenadier_hd, mole_hd
 from palette import RAMPS, PALETTE, PALETTE_NAME, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,12 +57,14 @@ def palette_files():
 if __name__ == "__main__":
     install = "--install" in sys.argv
     harmonize.main()
+    grass_tufts.main()  # after harmonize: on its graded block-2b
     if "--no-ground" not in sys.argv:
         sys.argv = [a for a in sys.argv if a not in ("--install", "--no-ground")]
         ground.main()
     bricks_hd.main()
     walls_hd.main()
     misc_hd.main()
+    props_hd.main()
     decals_hd.main()
     tide_hd.build()  # after ground.py: the ash is the ground burnt
     grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)

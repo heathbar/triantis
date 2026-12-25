@@ -42,15 +42,14 @@ extends RefCounted
 const DEFAULT_DURATION := 12.0
 
 ## Cooldown at 0, +100 and -100 engineering. Exponential on each side of 0,
-## like the other attributes (e.g. +50 -> ~10s, -50 -> ~34s). (Was 60/10/120;
-## durations were 20: Braid's quicker, shorter-lived tuning, now in both modes.)
+## like the other attributes (e.g. +50 -> ~10s, -50 -> ~34s).
 const COOLDOWN_DEFAULT := 24.0
-const COOLDOWN_AT_MAX := 4.0
-const COOLDOWN_AT_MIN := 48.0
+const COOLDOWN_AT_MAX := 6.0
+const COOLDOWN_AT_MIN := 40.0
 ## Multiplier on durations and "scales" stats at -100 and +100 engineering
 ## (exponential: +50 -> ~1.41x).
 const ENGINEERING_POWER_MIN := 0.5
-const ENGINEERING_POWER_MAX := 2.0
+const ENGINEERING_POWER_MAX := 1.75
 
 ## Stats that grow with the wave, so equipment stays useful against tougher
 ## enemies: each is multiplied by 1 + weight x (the wave's enemy health
@@ -81,7 +80,7 @@ const LIST := [
 		"scales": ["range", "interval"]},	
 	{"id": "healing_bubble", "name": "Healing Bubble", "cost": 40,
 		"blurb": "Revives fallen players inside it. Staying in it heals hearts",
-		"radius": 140.0, "heal_time": 1.1,
+		"radius": 140.0, "heal_time": 1.3,
 		"scales": ["radius"]},
 	{"id": "land_mine", "name": "Land Mine", "cost": 25, "duration": 0.0, "cooldown": 12.0,
 		"blurb": "Blows up when an enemy steps on it, hurting all enemies nearby",

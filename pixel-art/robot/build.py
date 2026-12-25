@@ -7,6 +7,7 @@
   ground.py     draws the photo-real concrete floor (background-1.png, ~50 s)
   bricks_hd.py  draws the floor grates (block-1a..f) and lane walls (wall-1a..e)
   misc_hd.py    draws the lane door, shop roof, mat, sign board, laser fence
+  props_hd.py   renders the new props (block-2d..e, block-3d..e) with pixr.py
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
   palette files palette.png (1px per colour), palette_swatch.png (labelled),
@@ -21,7 +22,7 @@ python3 build.py --install  -> also copies out/ into assets/robot/
 import glob, os, shutil, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, misc_hd, decals_hd, tide_hd, grenadier_hd
+import harmonize, ground, bricks_hd, misc_hd, props_hd, decals_hd, tide_hd, grenadier_hd
 from palette import RAMPS, PALETTE, PALETTE_NAME, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,6 +59,7 @@ if __name__ == "__main__":
         ground.main()
     bricks_hd.main()
     misc_hd.main()
+    props_hd.main()
     decals_hd.main()
     tide_hd.build()
     grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)

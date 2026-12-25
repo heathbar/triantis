@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yo4i3hf25to"
-path="res://.godot/imported/block-2f.png-5679c1e4574d615f04317e7565ce0102.ctex"
+uid="uid://c15xkmwr3bwga"
+path="res://.godot/imported/block-3d.png-80cd82a4afdedf1c2572062fcd3fddf8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/junkyard/environment/block-2f.png"
-dest_files=["res://.godot/imported/block-2f.png-5679c1e4574d615f04317e7565ce0102.ctex"]
+source_file="res://assets/robot/environment/block-3d.png"
+dest_files=["res://.godot/imported/block-3d.png-80cd82a4afdedf1c2572062fcd3fddf8.ctex"]
 
 [params]
 

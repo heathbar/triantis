@@ -120,7 +120,8 @@ RECIPES = [
     ("environment/store-mat-1.png", {"skip": True}),
     ("environment/fence-1.png", {"skip": True}),
     # The user's props (bush, boulders, trees, sunflowers, rocks): photo pass.
-    ("environment/block-2a.png", {"photo": {"grain": 0.14, "grain_sigma": (0.6, 0.6)}}),          # bush
+    # The user's bright bush was replaced by props_hd.py's dark shrubs (asked 2026-12-25).
+    ("environment/block-2a.png", {"skip": True}),
     ("environment/block-2[ce].png", {"photo": {"grain": 0.18, "grain_sigma": (2.2, 0.45), "relief": 0.45}}),  # trees
     ("environment/block-3?.png", {"photo": {"grain": 0.08, "grain_sigma": (0.7, 0.7)}}),          # rocks
     ("environment/block-[23]?.png", {"photo": True}),
