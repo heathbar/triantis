@@ -268,6 +268,8 @@ const DRONE_ARMOR := 0.25
 const DRONE_ORBIT := 48.0
 const DRONE_SPIN := 1.3
 const DRONE_RADIUS := 7.0
+## How high up they fly, going by their shadows (px).
+const DRONE_HEIGHT := 14.0
 ## Seconds a new drone takes to fly out to its orbit.
 const DRONE_LAUNCH := 0.5
 ## Boss body part numbers for the drones (DRONE_PART + n).
@@ -294,6 +296,7 @@ const MortarShell := preload("res://scripts/mortar_shell.gd")
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
 const VaultWreck := preload("res://scripts/bosses/vault_wreck.gd")
 const VaultArt := preload("res://scripts/bosses/vault_art.gd")
+const SunShadows := preload("res://scripts/sun_shadows.gd")
 const SHELL_FLIGHT := 1.6
 const ENRAGED_SHELL_FLIGHT := 1.2
 const SHELL_DAMAGE := 2
@@ -422,6 +425,8 @@ var _wander_from := 0.0
 var _host_walk := Vector2.ZERO
 var _host_walk_at := -1.0
 
+## Draws everything's shadow on the ground, under the players.
+var _ground: Node2D
 var _ui: CanvasLayer
 var _ui_canvas: Control
 ## Once it's beaten: its blowing apart (vault_wreck.gd), and whether the note
@@ -441,6 +446,7 @@ func boss_begin() -> void:
 	drone_hp.resize(DRONES)
 	drone_hp.fill(0)
 	body = add_body(0, shared_centre(), RADIUS, _paint)
+	_ground = _layer(-6, _draw_ground)
 	wall_cells = wall_cells_for(map_rect())
 	wall_half = Vector2(wall_cells) * WALL_CELL / 2.0
 	rise_at = elapsed + START_WARN
@@ -562,6 +568,7 @@ func boss_tick(delta: float) -> void:
 			if not hazards.has(id):
 				cache.erase(id)
 	_ui_canvas.queue_redraw()
+	_ground.queue_redraw()
 	queue_redraw()
 
 
@@ -1695,13 +1702,6 @@ func _draw() -> void:
 		var k := (elapsed - _blast_at) / BLAST_RING
 		var reach := lerpf(RADIUS, wall_half.length(), k)
 		draw_arc(centre, reach, 0.0, TAU, 64, Color(1.0, 0.85, 0.6, 0.8 * (1.0 - k)), 3.0)
-	# Shadows under our players in the air.
-	for player in game.all_players:
-		if _in_air(player):
-			var at: Vector2 = player.global_position - global_position + Vector2(0, PLAYER_HALF - 2.0)
-			draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
-			draw_circle(Vector2.ZERO, 10.0, Color(ActTheme.shadow_ink() if ActTheme.photo_real() else Color.BLACK, 0.35))
-			draw_set_transform(Vector2.ZERO)
 	lasers.draw(self, elapsed)
 	# Tethers from the walker to its drones.
 	for i in _drone_bodies.size():
@@ -1738,29 +1738,63 @@ func _draw_rise_warning(centre: Vector2) -> void:
 			VaultLasers.draw_warning(self, beam[0], beam[1], k, left, elapsed)
 
 
+## The shadows: the Vault's, then its wall's or its drones'. (Players carry
+## their own, which stays on the ground when they're blasted into the air.)
+func _draw_ground() -> void:
+	_ground.draw_set_transform(body.global_position - global_position)
+	if is_defeated():
+		if elapsed - defeated_at < VaultWreck.BLOW_AT:
+			VaultArt.draw_shadow(_ground, VaultArt.STAND_SHADOW[0], 0)
+		return
+	if not is_walking():
+		VaultArt.draw_shadow(_ground, VaultArt.CLOSED_SHADOW, 0)
+		VaultArt.paint_wall_shadow(_ground, wall_half, _wall)
+		return
+	var frame := _walker_frame()
+	VaultArt.draw_shadow(_ground, frame[1], frame[2])
+	var cast := SunShadows.actor_shadow(Vector2i.ONE * int(DRONE_RADIUS * 2.0))
+	for drone in _drone_bodies:
+		if drone.visible:
+			var under := drone.global_position - body.global_position + Vector2(DRONE_HEIGHT * 0.5, DRONE_HEIGHT)
+			_ground.draw_texture(cast[0], under.round() + cast[1], ActTheme.shadow_ink())
+
+
+## Seconds since it started getting up, or -1 before that.
+func _up_for() -> float:
+	return elapsed - (walk_from - TRANSFORM_TIME) if walk_from >= 0.0 else -1.0
+
+
+## Standing still before a charge.
+func _winding_up() -> bool:
+	var charge := _charge()
+	return not charge.is_empty() and elapsed < float(charge["go"])
+
+
+## Which way it's facing: the nearest player, or up.
+func _aim() -> Vector2:
+	var target := _nearest_player()
+	return body.global_position.direction_to(target.global_position) if target else Vector2.UP
+
+
+## The frame of the walker's art to show now (VaultArt.walker_frame).
+func _walker_frame() -> Array:
+	var moving := elapsed - _moved_at < WALK_HOLD
+	var face := _heading if moving else _aim()
+	if _winding_up():
+		# Facing down its lane, legs churning.
+		face = _charge()["dir"]
+		moving = true
+	return VaultArt.walker_frame(body.age, face, _walked, _up_for(), moving)
+
+
 func _paint(b: BossBody) -> void:
 	if is_defeated():
 		VaultWreck.draw(b, elapsed - defeated_at, b.global_position, map_rect(), b.age)
 		return
-	var aim := Vector2.UP
-	var target := _nearest_player()
-	if target:
-		aim = b.global_position.direction_to(target.global_position)
 	if is_walking():
-		var since := -1.0
-		if walk_from >= 0.0:
-			since = elapsed - (walk_from - TRANSFORM_TIME)
-		var moving := elapsed - _moved_at < WALK_HOLD
-		var face := _heading if moving else aim
-		var glow := false
-		var charge := _charge()
-		if not charge.is_empty() and elapsed < float(charge["go"]):
-			# Winding up: facing down its lane, legs churning, flashing.
-			face = charge["dir"]
-			moving = true
-			glow = fmod(elapsed * CHARGE_FLASH_RATE, 1.0) < 0.5
-		VaultArt.paint_walker(b, b.age, face, _walked, since, moving, drones_up(),
-			b.flash > 0.0 and not is_standing_up(), glow)
+		var since := _up_for()
+		var glow := _winding_up() and fmod(elapsed * CHARGE_FLASH_RATE, 1.0) < 0.5
+		VaultArt.paint_walker(b, b.age, _walker_frame(), drones_up(), b.flash > 0.0 and not is_standing_up(), glow)
 		if since >= 0.0:
 			# The door blowing off as it starts to get up.
 			ExplosionArt.draw(b, DOOR_AT, since, 24.0)
@@ -1768,7 +1802,7 @@ func _paint(b: BossBody) -> void:
 	var cell := Vector2i(-1, -1)
 	if _has_station() and station_side >= 0:
 		cell = side_cell(wall_cells, station_side, station_index)
-	VaultArt.paint_vault(b, b.age, aim, _wall, b.flash > 0.0, wall_half, cell,
+	VaultArt.paint_vault(b, b.age, _wall, b.flash > 0.0, wall_half, cell,
 		GATE_ART if stage() == 0 else KEYPAD_ART)
 
 
@@ -1783,7 +1817,8 @@ func _nearest_player() -> Node2D:
 
 ## (Without its wall: that stands up after the intro.)
 static func paint_preview(c: CanvasItem, age: float) -> void:
-	VaultArt.paint_vault(c, age, Vector2.from_angle(-PI / 2.0 + sin(age * 0.7) * 0.6), 0.0, false)
+	VaultArt.draw_shadow(c, VaultArt.CLOSED_SHADOW, 0)
+	VaultArt.paint_vault(c, age, 0.0, false)
 
 
 ## Stand-in art for a shield drone: a little disc with a light and rotors.

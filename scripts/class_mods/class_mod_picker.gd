@@ -15,33 +15,39 @@ extends CanvasLayer
 ## X (keyboard X) inspects the highlighted card: that player's column swaps to
 ## all three stages of the mod, stage 1 -> 2 -> 3, until B / Escape (or X
 ## again) goes back to the cards. Right-clicking a card inspects it too.
+##
+## Looks like the shop (scripts/ui/shop.gd, scripts/ui/chalk_style.gd): each
+## column a slate board in a pine frame, rimmed in the player's colour, the
+## cards written on it with a chalk rule under each, a chalk box round the one
+## the cursor's on and a fainter one round the one that's selected.
 
 signal all_ready
 
 const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
 const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
-## For its READY UP button, so the two screens' buttons look identical.
+## For its READY UP button and colours, so the two screens look alike.
 const Shop := preload("res://scripts/ui/shop.gd")
+const ActFloor := preload("res://scripts/ui/act_floor.gd")
+const ChalkStyle := preload("res://scripts/ui/chalk_style.gd")
 const FitToScreen := preload("res://scripts/ui/fit_to_screen.gd")
 
 ## Every player's column is exactly this wide (all text wraps inside it), and
 ## every card is as tall as the tallest card on the screen, so all players'
 ## boxes are the same size whatever their mods say.
 const COLUMN_WIDTH := 620.0
-## A card's text width: COLUMN_WIDTH minus the 20 px side margins.
-const INNER_WIDTH := COLUMN_WIDTH - 40.0
+## Inside a card, round its text; and the text's width.
+const CARD_MARGIN_X := 20.0
+const CARD_MARGIN_Y := 16.0
+const INNER_WIDTH := COLUMN_WIDTH - 2.0 * CARD_MARGIN_X
 const CARD_MIN_HEIGHT := 200.0
-# Colours match the shop (scripts/ui/shop.gd): each player's column is a
-# panel framed in their colour (the class colour they picked), faint until
-# they're ready, solid once they are.
-const COLUMN_BG := Color(0.08, 0.08, 0.08, 0.95)
-const COLUMN_BORDER_IDLE := Color(0.35, 0.4, 0.35)
-# Grey, so the only colour on a card is the player's own.
-const CARD_BG := Color(0.13, 0.13, 0.13)
-## How far a highlighted or selected card's background leans to the player's colour.
-const CARD_TINT := 0.3
-const MUTED := Color(0.55, 0.55, 0.55)
+const TEXT_COLOR := Color(0.88, 0.88, 0.9)
+const MUTED := Color(0.6, 0.62, 0.6)
+## The chalk box round the selected card, while the cursor's somewhere else:
+## this much of the cursor's.
+const SELECTED_RIM := 0.6
+## The other cards, once a player's ready.
+const PASSED_OVER := Color(0.45, 0.45, 0.45)
 const STAGE_NAMES := ["STAGE 1", "STAGE 2", "STAGE 3"]
 
 ## [{"player", "cards", "cursor" (cards.size() = the READY UP button),
@@ -59,18 +65,23 @@ func _init() -> void:
 
 ## Builds the screen for `players`; `rng_seed` makes the cards repeatable.
 func open(players: Array[Node], rng_seed: int, title := "CLASS MODS") -> void:
-	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.03, 0.05, 0.92)
+	var bg := ActFloor.new()
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bg)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 20)  # sizes match the shop
 	center.add_child(vbox)
-	vbox.add_child(_label(title, Color(0.6, 1.0, 0.7), 120, 20))
+	# The title on a plank sign.
+	var sign_board := PanelContainer.new()
+	sign_board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sign_board.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.PLAQUE, 80, 18))
+	var title_label := _label(title, Shop.TITLE_COLOR, 120, 20)
+	title_label.add_theme_color_override("font_outline_color", Shop.TITLE_OUTLINE)
+	sign_board.add_child(title_label)
+	vbox.add_child(sign_board)
 	vbox.add_child(_label("Pick one Class Mod each: it changes how that weapon works for the rest of the run.",
 		Color(0.85, 0.85, 0.85), 44, 8))
 	var columns := HBoxContainer.new()
@@ -79,8 +90,10 @@ func open(players: Array[Node], rng_seed: int, title := "CLASS MODS") -> void:
 	vbox.add_child(columns)
 	# Controller icons only (ButtonPrompts): no keyboard text.
 	var hint := ButtonPrompts.label("{UP}{DOWN} choose      {A} select      {X} inspect      {B} back",
-		MUTED, 40, 6)
+		Shop.MUTED, 44, 8)
 	hint.add_theme_font_override("normal_font", UiFonts.BOLD)
+	hint.add_theme_stylebox_override("normal", ChalkStyle.make(ChalkStyle.Piece.STRIP, 40, 14))
+	hint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vbox.add_child(hint)
 
 	var ordered := players.duplicate()
@@ -124,12 +137,9 @@ func _equalize_cards(content: Control) -> void:
 
 func _build_column(seat: Dictionary, parent: Control) -> void:
 	var player: Node = seat["player"]
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = COLUMN_BG
-	frame.set_border_width_all(8)
-	frame.border_color = COLUMN_BORDER_IDLE.lerp(player.color, 0.4)
-	frame.set_corner_radius_all(24)
-	frame.set_content_margin_all(32)
+	var frame := ChalkStyle.make(ChalkStyle.Piece.PANEL, 56, 52)
+	frame.content_margin_bottom = 64  # clear of the eraser on the tray
+	frame.accent = Shop.chalk_tint(player.color)
 	seat["frame"] = frame
 	var framed := PanelContainer.new()
 	framed.add_theme_stylebox_override("panel", frame)
@@ -146,7 +156,7 @@ func _build_column(seat: Dictionary, parent: Control) -> void:
 		col.add_child(_label(why, MUTED, 44, 6, true, COLUMN_WIDTH))
 		return
 	var cards_box := VBoxContainer.new()
-	cards_box.add_theme_constant_override("separation", 14)
+	cards_box.add_theme_constant_override("separation", 20)
 	col.add_child(cards_box)
 	seat["cards_box"] = cards_box
 	var inspect_box := VBoxContainer.new()
@@ -158,6 +168,7 @@ func _build_column(seat: Dictionary, parent: Control) -> void:
 		var card: Dictionary = seat["cards"][i]
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(COLUMN_WIDTH, CARD_MIN_HEIGHT)
+		panel.add_theme_stylebox_override("panel", _card_style())
 		var inner := VBoxContainer.new()
 		inner.add_theme_constant_override("separation", 6)
 		panel.add_child(inner)
@@ -166,11 +177,11 @@ func _build_column(seat: Dictionary, parent: Control) -> void:
 		var kind := "%s: %s" % ["GUN" if gun else "MELEE", str(weapon.get("name", "")).to_upper()]
 		inner.add_child(_label(kind, ClassMod.GUN_COLOR if gun else ClassMod.MELEE_COLOR, 36, 6, false, INNER_WIDTH))
 		inner.add_child(_label(ClassMod.card_title(card), Color.WHITE, 48, 8, false, INNER_WIDTH))
-		var text := _label(ClassMod.card_text(card), Color(0.88, 0.88, 0.9), 34, 0, false, INNER_WIDTH)
+		var text := _label(ClassMod.card_text(card), TEXT_COLOR, 34, 0, false, INNER_WIDTH)
 		text.size_flags_vertical = Control.SIZE_EXPAND_FILL  # pushes the badge to the bottom
 		inner.add_child(text)
 		# Always laid out (hidden by alpha), so selecting doesn't change the card's height.
-		var badge := _label("SELECTED", player.color, 36, 6, false, INNER_WIDTH)
+		var badge := _label("SELECTED", Shop.chalk_tint(player.color), 36, 6, false, INNER_WIDTH)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		inner.add_child(badge)
 		seat["badges"].append(badge)
@@ -277,7 +288,8 @@ func _set_inspecting(seat: Dictionary, on: bool) -> void:
 
 
 ## Fills the inspect view: the mod's three stages, top to bottom, joined by
-## arrows. The stage this card offers is outlined; earlier ones are owned.
+## arrows. The stage this card offers has a chalk box round it; earlier ones
+## are owned.
 func _build_inspect(seat: Dictionary) -> void:
 	var box: VBoxContainer = seat["inspect_box"]
 	for child in box.get_children():
@@ -296,15 +308,9 @@ func _build_inspect(seat: Dictionary) -> void:
 		var level := i + 1
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(COLUMN_WIDTH, 0)
-		var style := StyleBoxFlat.new()
-		style.bg_color = CARD_BG.lerp(seat["player"].color, CARD_TINT) if level == offered else CARD_BG
-		style.set_border_width_all(6 if level == offered else 2)
-		style.border_color = seat["player"].color if level == offered else CARD_BG
-		style.set_corner_radius_all(14)
-		style.content_margin_left = 20
-		style.content_margin_right = 20
-		style.content_margin_top = 10
-		style.content_margin_bottom = 12
+		var style := _card_style()
+		if level == offered:
+			style.rim_color = Shop.chalk_tint(seat["player"].color)
 		panel.add_theme_stylebox_override("panel", style)
 		var inner := VBoxContainer.new()
 		inner.add_theme_constant_override("separation", 4)
@@ -318,7 +324,7 @@ func _build_inspect(seat: Dictionary) -> void:
 			ClassMod.card_title({"branch": branch, "level": level}), tag],
 			Color.WHITE if level >= offered else MUTED, 44, 8, false, INNER_WIDTH)
 		inner.add_child(head)
-		var text := _label(str(stages[i]["text"]), Color(0.88, 0.88, 0.9) if level >= offered else MUTED, 34, 0, false,
+		var text := _label(str(stages[i]["text"]), TEXT_COLOR if level >= offered else MUTED, 34, 0, false,
 			INNER_WIDTH)
 		inner.add_child(text)
 		box.add_child(panel)
@@ -365,15 +371,14 @@ func _refresh() -> void:
 		var panels: Array = seat["panels"]
 		var color: Color = seat["player"].color
 		var is_ready: bool = seat["ready"]
-		seat["frame"].border_color = color if is_ready else COLUMN_BORDER_IDLE.lerp(color, 0.4)
+		seat["frame"].rim_color = color if is_ready else Shop.BORDER_IDLE.lerp(color, 0.4)
 		for i in panels.size():
 			var chosen: bool = seat["selected"] == i
-			var hovered: bool = not is_ready and seat["cursor"] == i
-			var style := _box(CARD_BG.lerp(color, CARD_TINT) if (chosen or hovered) else CARD_BG,
-				color if hovered else (color.darkened(0.35) if chosen else CARD_BG),
-				6 if hovered else (4 if chosen else 2))
-			panels[i].add_theme_stylebox_override("panel", style)
-			panels[i].modulate.a = 0.45 if is_ready and not chosen else 1.0
+			var chalk: Color = Shop.chalk_tint(color)
+			if is_ready or seat["cursor"] != i:
+				chalk.a = SELECTED_RIM if chosen else 0.0
+			panels[i].get_theme_stylebox("panel").rim_color = chalk
+			panels[i].modulate = PASSED_OVER if is_ready and not chosen else Color.WHITE
 			seat["badges"][i].modulate.a = 1.0 if chosen else 0.0
 		var button: PanelContainer = seat["ready_button"]
 		if button:
@@ -398,17 +403,10 @@ func _check_done() -> void:
 	queue_free()
 
 
-func _box(bg: Color, border: Color, width: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.set_border_width_all(width)
-	style.border_color = border
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	return style
+## A card's style: a chalk rule under it, and (once it's given a rim_color) a
+## chalk box round it.
+func _card_style() -> StyleBox:
+	return ChalkStyle.make(ChalkStyle.Piece.ROW, CARD_MARGIN_X, CARD_MARGIN_Y)
 
 
 ## `width` > 0: the label is exactly that wide and wraps its text.

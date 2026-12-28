@@ -397,6 +397,7 @@ func _on_wave_finished(index: int, failed := false) -> void:
 		return
 
 	var summary := WaveSummary.new()
+	summary.earned = challenges.take_earned()
 	add_child(summary)
 	if not boss_note.is_empty():
 		summary.show_summary("BOSS DEFEATED", Color(1.0, 0.85, 0.3),
@@ -813,8 +814,7 @@ func place_players(at: Vector2) -> void:
 	var area := grass_bounds.grow(-40.0)
 	for player in all_players:
 		var offset: Vector2 = SPAWN_OFFSETS[player.player_index] if all_players.size() > 1 else Vector2.ZERO
-		player.global_position = (at + offset).clamp(area.position, area.end)
-		player.velocity = Vector2.ZERO
+		player.place_at((at + offset).clamp(area.position, area.end))
 	_update_camera(1.0)
 
 

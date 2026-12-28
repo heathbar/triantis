@@ -1,9 +1,9 @@
 extends SceneTree
 ## Scratch check (not part of the project; adapted from the ocean's):
 ## ActTheme.grade matches pixel-art/robot/grade.py for the robot (act 4) and
-## still matches the meadow's, ocean's and junkyard's grade.py; walls cast
-## floor shadows in every act now, in the act's ink; the shop signs and roof
-## pick the right art; the Vault scripts still load.
+## still matches the meadow's, ocean's and junkyard's grade.py; the shop signs
+## and roof pick the right art; the Vault scripts still load. (Shadows are
+## checked in tests/test_sun_shadows.gd.)
 
 var _ran := false
 
@@ -34,35 +34,9 @@ func _process(_delta: float) -> bool:
 		print("  worst channel off %.2f / 255" % worst)
 	# No theme at all (menus, tests) is the meadow.
 	ActTheme.reset()
-	print("  no theme: current '%s', photo_real %s" % [ActTheme.current, ActTheme.photo_real()])
-	if not ActTheme.photo_real():
+	print("  no theme: current '%s'" % ActTheme.current)
+	if ActTheme.current != "":
 		fails += 1
-	# Floor shadows: every act's walls get one now.
-	var Block = load("res://scripts/braid/braid_block.gd")
-	for act in [0, 1, 2, 3]:
-		ActTheme.set_act(act)
-		var b: StaticBody2D = Block.new()
-		root.add_child(b)
-		var shadows := b.get_children(true).filter(func(n: Node) -> bool: return not (n is CollisionShape2D))
-		var ink := ""
-		if not shadows.is_empty():
-			ink = shadows[0].color.to_html(false)
-		print("  act %d wall: %d floor shadow nodes %s" % [act + 1, shadows.size(), ink])
-		if shadows.size() != 1:
-			fails += 1
-		if act == 0 and ink != "1a2019":
-			fails += 1
-			print("  FAIL: meadow floor shadow ink")
-		if act == 1 and ink != "0f1726":
-			fails += 1
-			print("  FAIL: ocean floor shadow ink")
-		if act == 3 and ink != "12131c":
-			fails += 1
-			print("  FAIL: robot floor shadow ink")
-		if act == 2 and ink != "1e1619":
-			fails += 1
-			print("  FAIL: junkyard floor shadow ink changed")
-		b.free()
 	for path in ["res://scripts/braid/braid_shop_building.gd", "res://scripts/braid/braid_door.gd",
 			"res://scripts/bosses/mole.gd", "res://scripts/bosses/crusher.gd",
 			"res://scripts/bosses/lighthouse.gd", "res://scripts/bosses/lighthouse_fence.gd",

@@ -22,8 +22,12 @@ extends RefCounted
 ## file for a role and falls back to the meadow art when there isn't one,
 ## so new tiles can just be dropped in. Roles: "block" (wall blocks),
 ## "roof" and "store-mat" (checkpoint shop), "background" (the ground, also
-## behind the shop), "fence" (32x32 tile for the panes of fences between
-## lanes; see optional_environment: a plain drawn pane when there's none),
+## behind the shop), "fence" (the panes of fences between lanes, 32 px tall
+## and tiling sideways; see optional_environment: a plain drawn pane when
+## there's none), "fence-side" (the same fence running up and down, 32 px wide
+## and tiling downward: "fence" turned on its side when there's none),
+## "fence-bed" (what that one stands on, where it's too slim to show how wide
+## it is to bump into; nothing when there's none),
 ## "store-sign" (24x24 tile for the shop's signs: assets/misc/store-sign.png
 ## when there's none),
 ## "wall" (64x16 tiles for the lane walls the level builds; see
@@ -38,6 +42,15 @@ extends RefCounted
 ## its `pick`. Blocks mix them (braid_block.gd: per 24px cell, or per
 ## picture for block-2). The plain file is only used when there are no
 ## lettered ones.
+##
+## More of them, all optional too, for lighting the act as one scene (SUNLIT),
+## made with the others by the scripts in pixel-art/<theme>: "tuft" (a row of
+## 16x12 tufts of grass or seagrass, or whatever else gathers at the foot of
+## walls there), "wall-edge" (the top edge of each "wall" tile where it meets
+## open ground), "block-front" (the front of a "block" wall, as wide as a
+## tile, along its bottom edge), and the shadows "block-shadow" (one for each
+## block-2 and block-3 picture), "fence-shadow" and "fence-side-shadow" (one
+## tile of fence each), and "wall-shadow" (see companion and braid_block.gd).
 
 ## Theme name per act (0-based); "" = default art.
 const ACT_THEMES: Array[String] = ["", "ocean", "junkyard", "robot"]
@@ -373,8 +386,7 @@ const THEMES := [
 ## hues: the act's colour families (OKLab hue, radians); l_ink/l_top: the
 ## lightness range; the tints are OKLab a/b that shadows and highlights lean
 ## toward. Optional: the grade's strengths (hue_pull, chroma_scale,
-## chroma_knee, tone; the junkyard's are the defaults, see _apply_grade) and
-## "ink", the act's darkest colour, which code-drawn shadows use (shadow_ink).
+## chroma_knee, tone; the junkyard's are the defaults, see _apply_grade).
 ## "" is the meadow (act 1, the default art): it applies whenever no act
 ## theme is set too (menus, an arena with no theme), as the meadow art does.
 const GRADES := {
@@ -388,31 +400,61 @@ const GRADES := {
 		"l_ink": 0.23486, "l_top": 0.92474,
 		"shadow_tint": Vector2(-0.02087, 0.02063), "highlight_tint": Vector2(-0.00964, 0.11942),
 		"hue_pull": 0.25, "chroma_scale": 0.95, "chroma_knee": 0.12, "tone": 0.45,
-		"ink": Color8(0x1a, 0x20, 0x19),
 	},
 	"ocean": {
 		"hues": [-1.80354, -2.87669, 1.51716, 2.40589, 0.55709, 1.38001, -0.92228, 0.97711],
 		"l_ink": 0.20493, "l_top": 0.94854,
 		"shadow_tint": Vector2(-0.00969, -0.05001), "highlight_tint": Vector2(-0.08082, 0.00051),
 		"hue_pull": 0.25, "chroma_scale": 0.95, "chroma_knee": 0.12, "tone": 0.5,
-		"ink": Color8(0x0f, 0x17, 0x26),
 	},
 	"robot": {
 		"hues": [-1.68660, 1.51165, 0.80797, 0.38690, 2.59280, -2.40626, -1.04468, 1.67234],
 		"l_ink": 0.19011, "l_top": 0.92284,
 		"shadow_tint": Vector2(0.00233, -0.02671), "highlight_tint": Vector2(-0.07469, -0.04121),
 		"hue_pull": 0.25, "chroma_scale": 0.95, "chroma_knee": 0.12, "tone": 0.45,
-		"ink": Color8(0x12, 0x13, 0x1c),
 	},
 }
-## The junkyard's INK: code-drawn shadows in an act whose grade names none.
-const DEFAULT_INK := Color8(0x1e, 0x16, 0x19)
 
-## Acts whose art is photo-real: their walls drop the outline and cast a
-## floor shadow (braid_block.gd), and enemies get a soft contact shadow
-## (add_contact_shadow), since their art has no shadow of its own. "" is the
-## meadow (and anything run with no act theme).
-const PHOTO_THEMES: Array[String] = ["junkyard", "", "ocean", "robot"]
+## Every act is lit as one scene, with one sun at the top left, as its art is
+## painted: walls, fences, props, shops, players and enemies all cast their
+## shadow the same way (scripts/sun_shadows.gd), walls get a lit side and a
+## shaded one with grass along their foot (braid_block.gd), and elites keep
+## their detail (elite_tint). "" is the meadow (and anything run with no act
+## theme). For each act:
+##   sun         the colour of its light, on the edges that face it
+##   shade       the colour of its shadows, about as dark as the act's INK but
+##               of its ground's hue: the ink itself turned the sea floor grey.
+##               (pixel-art/<theme>/cast_shadows.py has the same, for the
+##               art's.)
+##   course      its wall stones lie in rows this tall (px), which start at
+##               each wall's own corner so none is cut through (1: loose
+##               stones in no rows, which stay on the world grid)
+##   stone       how its stone walls catch the light, where it's not as
+##               braid_block.gd's STONE_LIGHT, which says what's in it
+##   fence_foot  the row of its fence art (px from the top) that stands on the
+##               ground, where the game draws its shadow (fence-shadow-1.png)
+##               and grass. (Its fence-side has its own shadow, and grass
+##               painted in.) Left out: the fence art is drawn as it is, with
+##               nothing added.
+const SUNLIT := {
+	"": {"sun": Color(1.0, 0.95, 0.76), "shade": Color8(0x1a, 0x20, 0x19), "course": 8.0, "fence_foot": 26.0},
+	"ocean": {"sun": Color(0.62, 0.88, 1.0), "shade": Color8(0x05, 0x15, 0x35), "course": 1.0},
+	"junkyard": {"sun": Color(1.0, 0.87, 0.64), "shade": Color8(0x14, 0x0d, 0x0e), "course": 6.0,
+		"stone": {"top": 0.5, "cap": 0.24, "left": 0.3, "right": 0.3, "front": 12.0, "front_shade": 0.34, "foot": 0.2}},
+	"robot": {"sun": Color(0.84, 0.93, 1.0), "shade": Color8(0x12, 0x13, 0x1c), "course": 24.0,
+		"stone": {"top": 0.45, "left": 0.28, "right": 0.3}},
+}
+const SunShadows := preload("res://scripts/sun_shadows.gd")
+
+## Enemies that don't stand on the ground: their look (its file, less the
+## frame's letter) -> how many px off it they are: their shadow falls that far
+## under them. FLOATS drift or fly just over it; SWIMS are the ocean's fish,
+## whose shadow is their own shape, flat on the sea floor.
+const FLOATS := {"meadow/swarmling-1": 7.0, "meadow/bomber-1": 4.0, "robot/runner-1": 5.0}
+const SWIMS := {
+	"ocean/grunt-1": 7.0, "ocean/grunt-2": 7.0, "ocean/runner-1": 8.0, "ocean/charger-1": 9.0,
+	"ocean/swarmling-1": 5.0, "ocean/swarmling-2": 5.0, "ocean/shooter-1": 6.0, "ocean/bomber-1": 8.0,
+}
 
 ## The current theme ("" = default art).
 static var current := ""
@@ -550,39 +592,57 @@ static func _lettered_textures(theme: String, role: String, variant: int) -> Arr
 	return _env_cache[key]
 
 
-## True in a photo-real act (PHOTO_THEMES).
-static func photo_real() -> bool:
-	return current in PHOTO_THEMES
+## The art made to go with the environment texture `art`: the file beside it
+## for `role` with the same number and letter (for "block-shadow",
+## block-2a.png's is block-shadow-2a.png), or null if there's none.
+static func companion(art: Texture2D, role: String) -> Texture2D:
+	var key := role + ":" + art.resource_path
+	if not _env_cache.has(key):
+		var which := art.resource_path.get_file().rsplit("-", true, 1)[-1]  # "2a.png"
+		var path := art.resource_path.get_base_dir().path_join("%s-%s" % [role, which])
+		_env_cache[key] = [load(path) if ResourceLoader.exists(path) else null]
+	return _env_cache[key][0]
 
 
-## A soft shadow on the ground under an enemy, drawn as a few stacked
-## ellipses at its feet, a little down and right (away from the light). It's
-## the enemy's child, so it follows it, but it isn't flipped with the sprite
-## and isn't part of its picture, so the hitbox (sized from the picture's
-## opaque pixels) doesn't change.
+## The current act's SUNLIT settings.
+static func sunlight() -> Dictionary:
+	return SUNLIT[current]
+
+
+## An enemy's shadow on the ground, from its feet (SunShadows). It's the
+## enemy's child, so it follows it, but it isn't flipped with the sprite and
+## isn't part of its picture, so the hitbox (sized from the picture's opaque
+## pixels) doesn't change.
 class ContactShadow extends Node2D:
 	## The sprite's opaque rectangle, in the enemy's space.
 	var feet := Rect2()
-	## The act's ink (shadow_ink()), set by add_contact_shadow.
-	var color := Color8(0x1e, 0x16, 0x19)
+	## The act's (shadow_ink()), set by add_contact_shadow.
+	var color := Color.BLACK
+	## The shadow it casts: [texture, its corner from the middle of the feet]
+	## (SunShadows.actor_shadow).
+	var cast: Array = []
+	## How far off the ground it is (px).
+	var height := 0.0
+	## The sprite of one that swims (SWIMS): its shadow is that sprite's own
+	## shape instead, so it turns with it and flicks its tail.
+	var swimmer: Sprite2D
 
 	func _draw() -> void:
-		var width := maxf(feet.size.x * 0.95, 6.0)
-		var depth := maxf(width * 0.3, 3.0)
-		var centre := Vector2(feet.get_center().x + 2.0, feet.end.y - depth * 0.2 + 1.0)
-		for i in 4:
-			var k := 1.0 - i * 0.2
-			draw_set_transform(centre, 0.0, Vector2(width * 0.5 * k, depth * 0.5 * k))
-			draw_circle(Vector2.ZERO, 1.0, Color(color, 0.11))
-		draw_set_transform(Vector2.ZERO)
+		# (Something off the ground has its shadow under it, away from the sun.)
+		var away := Vector2(height * 0.5, height).round()
+		if swimmer:
+			SunShadows.draw_swimmer(self, swimmer, feet, away, color)
+			return
+		var stands := Vector2(feet.get_center().x, feet.end.y - 2.0).round()
+		draw_texture(cast[0], stands + cast[1] + away, color)
 
 
 ## Gives `enemy` a ContactShadow under `sprite` (default: its "Sprite2D"
-## child; any sprite below it works), in a photo-real act. Once only: later
-## calls do nothing. Call it after the look is set (Enemy._ready does, for
-## enemies that set theirs before calling it).
+## child; any sprite below it works). Once only: later calls do nothing. Call
+## it after the look is set (Enemy._ready does, for enemies that set theirs
+## before calling it).
 static func add_contact_shadow(enemy: Node2D, sprite: Sprite2D = null) -> void:
-	if not photo_real() or enemy.has_node("ContactShadow"):
+	if enemy.has_node("ContactShadow"):
 		return
 	if sprite == null:
 		sprite = enemy.get_node_or_null("Sprite2D") as Sprite2D
@@ -599,14 +659,75 @@ static func add_contact_shadow(enemy: Node2D, sprite: Sprite2D = null) -> void:
 	shadow.name = "ContactShadow"
 	shadow.feet = Rect2(a.min(b), (b - a).abs())
 	shadow.color = shadow_ink()
+	var look := _look_of(sprite.texture)
+	if SWIMS.has(look):
+		shadow.swimmer = sprite
+		shadow.height = SWIMS[look]
+		sprite.draw.connect(shadow.queue_redraw)  # (it turned, or its next frame)
+	else:
+		shadow.cast = SunShadows.actor_shadow(Vector2i(shadow.feet.size.round()))
+		shadow.height = FLOATS.get(look, 0.0)
 	shadow.z_index = -1  # under the enemy, over the floor
 	enemy.add_child(shadow)
 
 
-## The current act's darkest colour (GRADES "ink"), for shadows drawn in
-## code; the junkyard's INK when the act's grade names none.
+## An enemy's look from its art's file: "ocean/grunt-1" for
+## assets/ocean/enemies/grunt-1a.png, whichever frame it is.
+static func _look_of(texture: Texture2D) -> String:
+	var path := texture.resource_path
+	return "%s/%s" % [path.get_slice("/", 3), path.get_file().get_basename().rstrip("abcdefghijklmnopqrstuvwxyz")]
+
+
+## A player's shadow. Players outlive acts, so it takes each act's colour by
+## itself.
+class PlayerShadow extends ContactShadow:
+	## ActTheme.shadow_ink (an inner class can't see it by itself).
+	var ink: Callable
+
+	func _process(_delta: float) -> void:
+		var now: Color = ink.call()
+		if now != color:
+			color = now
+			queue_redraw()
+
+
+## Gives `player` (or another squad's, a RemotePlayer) its shadow under
+## `sprite`, their art, or fits the one it has to the skin they wear now. It
+## stays on the ground while they're thrown through the air (Player.toss).
+static func add_player_shadow(player: Node2D, sprite: Sprite2D) -> void:
+	var shadow := player.get_node_or_null("PlayerShadow") as PlayerShadow
+	if shadow == null:
+		shadow = PlayerShadow.new()
+		shadow.name = "PlayerShadow"
+		shadow.z_index = -1  # under every player and enemy, over the floor
+		shadow.ink = shadow_ink
+		shadow.color = shadow_ink()
+		player.add_child(shadow)
+	var used := used_rect(sprite.texture)
+	shadow.feet = Rect2(sprite.position + sprite.offset + Vector2(used.position), Vector2(used.size))
+	shadow.cast = SunShadows.actor_shadow(used.size)
+	shadow.queue_redraw()
+
+
+## The colour of the current act's shadows, for those drawn in code: its
+## SUNLIT "shade".
 static func shadow_ink() -> Color:
-	return GRADES.get(current, {}).get("ink", DEFAULT_INK)
+	return sunlight()["shade"]
+
+
+## An elite's tint. The tints were picked for flat, bright art; over the acts'
+## darker, fully shaded art the deep ones (golem, ram, mole, scarecrow)
+## multiply out to a black shape. So those keep their hue but let the light
+## through: at least ELITE_LIGHT in the strongest channel, and ELITE_WHITE of
+## white mixed in.
+const ELITE_LIGHT := 0.9
+const ELITE_WHITE := 0.22
+static func elite_tint(c: Color) -> Color:
+	var most := maxf(c.r, maxf(c.g, c.b))
+	if most >= ELITE_LIGHT or most <= 0.0:
+		return c
+	var lit := Color(c.r, c.g, c.b) * (ELITE_LIGHT / most)
+	return Color(lit.lerp(Color.WHITE, ELITE_WHITE), c.a)
 
 
 ## `c` put through the current act's colour grade (GRADES), for colours

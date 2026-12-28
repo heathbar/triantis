@@ -104,6 +104,7 @@ const SKINS := [
 	{"name": "SpongeBob", "texture": preload("res://assets/player/spongebob.png")},
 	{"name": "Pac-Man", "texture": preload("res://assets/player/pacman.png")},
 	{"name": "Bluey", "texture": preload("res://assets/player/bluey.png")},
+	{"name": "Banana", "texture": preload("res://assets/player/bananagreen.png")},
 	
 ]
 

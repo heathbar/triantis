@@ -141,7 +141,7 @@ func test_replay_without_high_scores_only_goes_back() -> void:
 	summary.show_replay(run)
 	check(not _has_text(summary, "high scores"), "no high scores to offer")
 	check(_has_text(summary, "back"), "just {B} back")
-	summary._show_page(3)
+	summary._show_page(4)
 	check(_has_text(summary, "No results came from Bravo"), "a squad whose results never came says so")
 	await _wait(WaveSummary.REPLAY_INPUT_DELAY)
 	_press(0, JOY_BUTTON_A)

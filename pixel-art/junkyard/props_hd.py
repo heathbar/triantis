@@ -1,7 +1,7 @@
 """High-detail junkyard props, rendered with pixr.py in the act's palette.
 
+  block-2c  64x64  tyre stacks: two leaning stacks, two tyres painted
   block-2e  64x64  scrap bales: three crushed-car cubes, strapped
-  block-2f  64x64  tyre stacks: two leaning stacks, two tyres painted
   block-2g  64x64  junk heap: dirt mound full of scrap, girder, wheel, sign
   block-3e  48x48  cable spool: plank flanges, steel hub, wound cable
   block-3f  48x48  car seat: ripped blue vinyl, foam, a sprung coil
@@ -139,7 +139,7 @@ def tyre_stacks():
                          paint=tyre_paint(paints.get(i), seed=obj)))
             obj += 1
             y += TYRE["half_h"] * 2 - 0.3
-    return finish(sc, 64, 64, "block-2f")
+    return finish(sc, 64, 64, "block-2c")
 
 # ---------------------------------------------------------------------------
 # Scrap bales: crushed cars squashed into cubes.
@@ -556,7 +556,7 @@ PROPS = {
     "block-3g": cinder_blocks,
     "block-2g": junk_heap,
     "block-2e": scrap_bales,
-    "block-2f": tyre_stacks,
+    "block-2c": tyre_stacks,
 }
 
 

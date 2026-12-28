@@ -7,8 +7,9 @@ height field (bevelled bricks standing proud of recessed mortar, clay grain,
 pits, chipped corners) and a colour map (fired-clay reds and browns, mottled,
 iron spots, grit in the mortar), lit from the top left with shadows cast
 into the joints and ambient occlusion, all wrapping at the tile's edges,
-then put through the act's grade (grade.py). No outline: in the junkyard
-act the walls cast a soft shadow on the floor instead (braid_block.gd).
+then put through the act's grade (grade.py). No outline: the game lights
+their sunny edges, shades their fronts and casts their shadow on the ground
+(braid_block.gd).
 
 python3 bricks_hd.py -> out/environment/block-1?.png, previews/hd_bricks.png
 """
@@ -32,6 +33,7 @@ LIGHT /= np.linalg.norm(LIGHT)
 CLAY = [("#7c3c27", 5), ("#6c3424", 5), ("#84452b", 3), ("#5e3828", 3), ("#4a2c24", 2), ("#8e5232", 1),
         ("#5a2f2a", 2)]
 MORTAR = "#6e655b"
+DARKER = 0.8804   # the user's own: they darkened the finished tiles by this much (2026-12-25)
 
 
 def lin(hexcol):
@@ -160,7 +162,7 @@ def tile(letter, seed, feature=None):
     rgb = linear_to_srgb(albedo * light[..., None] * 1.08)
     rgb = grade(rgb.reshape(-1, 3)).reshape(T, T, 3)
     img = np.zeros((T, T, 4), np.uint8)
-    img[..., :3] = np.clip(np.round(rgb), 0, 255)
+    img[..., :3] = np.round(np.clip(np.round(rgb), 0, 255) * DARKER)
     img[..., 3] = 255
     os.makedirs(OUT, exist_ok=True)
     pixr.save(img, os.path.join(OUT, "block-1%s.png" % letter))

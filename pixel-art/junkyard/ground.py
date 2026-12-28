@@ -128,10 +128,12 @@ class Ground:
         self.sand_mask = m
 
     def damp_and_cracks(self):
-        field = self.fbm([120, 35]) - 0.2 * self.regions["big"]
-        m = self.mask(field, 1.0, 0.35) * (1 - self.sand_mask)
-        self.albedo *= (1 - 0.32 * m)[..., None]
-        self.albedo = self.albedo * (1 - 0.25 * m[..., None]) + rgb(E[0]) * 0.25 * m[..., None]
+        # (Crumbling at its edges and not very dark: a smooth dark shape on the
+        # ground reads as the shadow of something that isn't there.)
+        field = self.fbm([120, 35]) - 0.2 * self.regions["big"] + 0.42 * self.regions["mid"]
+        m = self.mask(field, 1.05, 0.3) * (1 - self.sand_mask)
+        self.albedo *= (1 - 0.17 * m)[..., None]
+        self.albedo = self.albedo * (1 - 0.14 * m[..., None]) + rgb(E[0]) * 0.14 * m[..., None]
         # Part of the damp ground has dried into cracked mud: plates and gaps.
         dried = m * self.mask(self.noise(60), 0.4, 0.6)
         _, _, d1, idx, d2 = self.worley(16)
@@ -223,10 +225,31 @@ class Ground:
         rust = rust * np.clip(0.55 + 0.45 * self.noise(1.2) + 0.3 * self.noise(5), 0, 1)
         rust_col = rgb(RU[0]) * 0.6 + rgb(RU[1]) * 0.4
         self.albedo = self.albedo * (1 - 0.4 * rust[..., None]) + rust_col * 0.4 * rust[..., None]
-        # Old oil soaked into the dirt.
-        oil = self.mask(self.fbm([30, 10]), 1.85, 0.35)
-        self.albedo *= (1 - 0.5 * oil)[..., None]
-        self.shine += 0.15 * oil
+        self.oil()
+
+    def oil(self):
+        """Old oil lying in the dirt. It fills the grain, so it's smoother
+        than the soil round it, the sky shines in patches of it, and it has
+        thin rainbow bands along its rim. (It used to be plain dark, and read
+        as the shadow of something that wasn't there: 2026-12-26.)"""
+        field = self.fbm([30, 10])
+        oil = self.mask(field, 1.85, 0.35)
+        own = np.random.default_rng(1851)      # (its own, so nothing after it moves)
+        def ripple(sigma):
+            n = ndimage.gaussian_filter(own.standard_normal((self.h, self.w)).astype(F), sigma, mode="wrap")
+            return (n - n.mean()) / (n.std() + 1e-9)
+        smooth = ndimage.gaussian_filter(self.height, 2.5, mode="wrap")
+        self.height = self.height * (1 - 0.75 * oil) + smooth * 0.75 * oil - 0.5 * oil
+        self.albedo *= (1 - 0.38 * oil)[..., None]
+        # How deep in the slick: 0 at its rim, 1 well inside.
+        deep = np.clip((field - 1.85) / 0.9 + 0.1 * ripple(9), 0, 1)
+        sky = oil * np.clip(0.2 + 0.17 * ripple((4, 12)), 0.0, 0.6)
+        self.albedo = self.albedo * (1 - sky[..., None]) + rgb("#706f74") * 0.85 * sky[..., None]
+        for at, wide, colour, strong in ((0.08, 0.05, "#96743c", 0.42), (0.18, 0.05, "#84506a", 0.4),
+                                         (0.28, 0.055, "#50628a", 0.36), (0.4, 0.06, "#4c7068", 0.24)):
+            band = oil * np.clip(1 - np.abs(deep - at) / wide, 0, 1) * strong * np.clip(0.75 + 0.35 * ripple(6), 0, 1)
+            self.albedo = self.albedo * (1 - band[..., None]) + rgb(colour) * band[..., None]
+        self.shine += 0.3 * oil
 
     def gravel(self):
         layers = [  # cell, density, rmin, rmax, height scale

@@ -127,9 +127,12 @@ static func problems() -> PackedStringArray:
 	_check_class_mods(out)
 	_check_challenges(out)
 	_check_table(out, "Modifier", BraidModifiers.LIST, MODIFIER_KEYS)
-	_check_positive(out, "Modifier", BraidModifiers.LIST, ["score"])
 	for modifier: Dictionary in BraidModifiers.LIST:
 		var id: String = modifier.get("id", "?")
+		# Below 0 is the share of the score a helpful one costs: never all of it.
+		var score := float(modifier.get("score", 0.0))
+		if score == 0.0 or score <= -1.0:
+			out.append("Modifier %s: \"score\" should be above -1 and not 0" % id)
 		if not ResourceLoader.exists(BraidModifiers.ICON_DIR % id):
 			out.append("Modifier %s: no icon %s" % [id, BraidModifiers.ICON_DIR % id])
 	return out

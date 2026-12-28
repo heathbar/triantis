@@ -475,6 +475,16 @@ func _draw() -> void:
 
 # --- Drawing helpers --------------------------------------------------------------
 
+## A canvas at absolute z `z` drawn by `painter`.
+func _layer(z: int, painter: Callable) -> Node2D:
+	var layer := Node2D.new()
+	layer.z_as_relative = false
+	layer.z_index = z
+	layer.draw.connect(painter)
+	add_child(layer)
+	return layer
+
+
 ## Text with a dark outline, centred on `at`.
 func draw_label(at: Vector2, text: String, size: int, color: Color) -> void:
 	var font := ThemeDB.fallback_font

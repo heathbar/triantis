@@ -22,6 +22,7 @@ extends Node2D
 
 const SiegeTuning := preload("res://scripts/siege/siege_tuning.gd")
 const BraidBlock := preload("res://scripts/braid/braid_block.gd")
+const SunShadows := preload("res://scripts/sun_shadows.gd")
 const ActTheme := preload("res://scripts/act_theme.gd")
 const FLOOR_TEXTURE := preload("res://assets/meadow/environment/background-1.png")
 
@@ -343,10 +344,20 @@ func _rebuild() -> void:
 	_build_walls()
 
 
+## floor_rects out to whole cells, as far as the walls start (_fill; the hub's
+## sides are half-way through one).
+func _floor_cells_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for r: Rect2 in floor_rects:
+		var from := (r.position / CELL).floor() * CELL
+		out.append(Rect2(from, (r.end / CELL).ceil() * CELL - from))
+	return out
+
+
 ## The act theme's ground under every floor rect, tiled on the world grid.
 func _build_floor() -> void:
 	var texture := ActTheme.environment("background", FLOOR_TEXTURE)
-	for r: Rect2 in floor_rects:
+	for r: Rect2 in _floor_cells_rects():
 		var ground := Sprite2D.new()
 		ground.texture = texture
 		ground.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -407,12 +418,18 @@ func _build_walls() -> void:
 				open[key] = Rect2(r.position, r.size + Vector2(0, CELL))
 			else:
 				open[key] = Rect2(origin + Vector2(run.x * CELL, cy * CELL), Vector2((run.y - run.x) * CELL, CELL))
+	var blocks := []
 	for r: Rect2 in wall_rects:
 		var block := BraidBlock.new()
 		block.position = r.position
 		block.size = r.size
+		block.own_shadow = false  # (light_walls, below)
 		add_child(block)
 		_built.append(block)
+		blocks.append(block)
+	var ground: Array = _floor_cells_rects()
+	var void_rects := SunShadows.outside(Rect2(origin, Vector2(cols, rows) * CELL), ground + wall_rects)
+	SunShadows.light_walls(self, blocks, [], ActTheme.shadow_ink(), BraidBlock.SHADOW_Z, void_rects)
 
 
 ## Whether a defense's footprint centred on `at` fits: on floor, clear of the

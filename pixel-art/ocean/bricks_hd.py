@@ -1,7 +1,7 @@
 """Photo-real wall cobbles for the ocean act: block-1a..f, 24x24, tiling.
 
 Keeps the user's design (their four block-1 tiles): loose, rounded
-blue-grey cobbles packed in dark joints, every tile the same layout with
+blue-grey cobbles packed close, every tile the same layout with
 its own tones. Here the layout is one wrapping set of 13 cobbles (shared by
 every letter, so any tile sits next to any other on the 24px world grid);
 each letter differs in its stones' tones and its sea wear.
@@ -10,11 +10,15 @@ Built like the ground (ground.py): a height field (rounded, water-worn
 cobbles standing proud of deep joints, pitted, grained) and a colour map
 (wet basalt and blue-grey granite, darker toward each stone's foot), lit
 from the top left with shadows cast into the joints, ambient occlusion and
-a wet specular sheen, all wrapping at the tile's edges, then put through
-the act's grade. Ocean wear on top: green algae film, barnacles, pink
-coralline crust, a tube worm, a periwinkle, silt in the joints. No
-outline: in a photo-real act the walls cast a soft shadow on the floor
-(braid_block.gd).
+a wet specular sheen, all wrapping at the tile's edges, then put under the
+water's veil (water.py) and through the act's grade. Ocean wear on top:
+green algae film, barnacles, pink coralline crust, a tube worm, a
+periwinkle, silt in the joints. No outline: in a photo-real act the walls
+cast a soft shadow on the floor (braid_block.gd).
+
+The walls stand on a strongly blue sea floor, a little lighter than it, so
+they need the water's blue in them and joints full of sand, not black ones
+(2026-12-26: dark grey, they looked cut out of another picture).
 
 python3 bricks_hd.py -> out/environment/block-1?.png, previews/hd_bricks.png
 """
@@ -25,6 +29,7 @@ from scipy import ndimage
 import pixr
 from palette import RAMPS, hex_rgb
 from grade import grade, srgb_to_linear, linear_to_srgb
+from water import veil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "environment")
@@ -37,7 +42,9 @@ LIGHT /= np.linalg.norm(LIGHT)
 # Wet stone: (colour, weight). Blue-grey basalt and granite, the odd
 # darker or lilac-tinted cobble (the user's tiles mix these).
 STONE = [("#4e5868", 5), ("#5a6474", 4), ("#444c5a", 4), ("#66707e", 2), ("#55546a", 2), ("#3c4452", 2)]
-JOINT = "#141c28"
+JOINT = "#5c5a50"          # sand, washed in between them
+VEIL = 0.35                # how much water is over them (the ground: 1)
+EXPOSURE = 2.1
 N_COBBLES = 13
 LAYOUT_SEED = 7
 
@@ -206,8 +213,8 @@ def tile(letter, seed, feature=None):
     half /= np.linalg.norm(half)
     spec = shine * np.clip((n * half).sum(-1), 0, 1) ** 30 * 0.35 * shadow
     light = 0.22 * ao + 0.9 * diff * shadow
-    rgb = linear_to_srgb(albedo * light[..., None] * 0.85 + spec[..., None] * lin(TE[2]))
-    rgb = grade(rgb.reshape(-1, 3)).reshape(T, T, 3)
+    rgb = linear_to_srgb(albedo * light[..., None] * EXPOSURE + spec[..., None] * lin(TE[2]))
+    rgb = grade(veil(rgb.reshape(-1, 3), VEIL)).reshape(T, T, 3)
     img = np.zeros((T, T, 4), np.uint8)
     img[..., :3] = np.clip(np.round(rgb), 0, 255)
     img[..., 3] = 255

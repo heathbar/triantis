@@ -1,6 +1,7 @@
 @tool
 extends StyleBox
-## The shop's chalkboard look (scripts/ui/shop.gd): a pine-framed slate board
+## The shop's chalkboard look (scripts/ui/shop.gd; the Class Mod picker,
+## scripts/class_mods/class_mod_picker.gd, has it too): a pine-framed slate board
 ## for each player's column with a chalk tray along the bottom (an eraser and
 ## a stick of chalk in the player's colour on it), item rows with a chalk box
 ## round the chosen one (nothing behind it), tab names with the active one
@@ -35,8 +36,8 @@ const PIECES := {
 ## (tinted with the player's colour).
 const LIT := {Piece.TAB: "tab-line"}
 ## A white rim, tinted rim_color: round the board (the player's colour, full
-## once they're ready) and the chalk box round a row.
-const RIM := {Piece.PANEL: "panel-rim", Piece.ITEM: "row-rim"}
+## once they're ready) and the chalk box round a row or card.
+const RIM := {Piece.PANEL: "panel-rim", Piece.ITEM: "row-rim", Piece.ROW: "row-rim"}
 const PATH := "res://assets/ui/shop/%s.png"
 ## The board's chalk tray (the bottom TRAY texels of a PANEL): things lie
 ## on its top, whose last row is TRAY_SURFACE texels up from the bottom.

@@ -1,5 +1,4 @@
-"""Photo-real robot pieces for the shop, the lane doors, the signs and the
-fences between lanes.
+"""Photo-real robot pieces for the shop, the lane doors and the signs.
 
 Each keeps the user's design, rebuilt at photo-real detail:
   door-1.png        28x16   lane door: the user's two dark leaves in a
@@ -16,10 +15,7 @@ Each keeps the user's design, rebuilt at photo-real detail:
                             plate, joints at its top and left edges so
                             tiles line up into one board, rivets
                             (the act had none: it used assets/misc/store-sign.png)
-  fence-1.png       32x32   the panes between lanes: the user's laser
-                            fence (same posts, feet and three beams), the
-                            posts as steel emitters, the beams glowing
-                            (left ungraded: they're light)
+The fences between lanes are in fences_hd.py.
 
 Each is a height field and a colour map, lit from the top left like the
 ground (ground.py), then put through the act's grade. The helpers (lin,
@@ -266,53 +262,8 @@ def store_sign():
     return save(render(height, albedo, wrap=True, shine=0.3), "store-sign-1")
 
 
-def fence():
-    """The user's laser fence, same layout: two posts (x 2-3, 28-29, y 8-22)
-    on wider feet (row 23), three beams (rows 10-11, 15-16, 20-21). The
-    posts become steel emitter columns, a lens at each beam; the beams a
-    hot core with a soft see-through glow (not graded: they're light)."""
-    rng = np.random.default_rng(85)
-    h = w = 32
-    y, x = np.mgrid[0:h, 0:w].astype(float)
-    post = ((x >= 2) & (x <= 3) | (x >= 28) & (x <= 29)) & (y >= 8) & (y <= 22)
-    foot = (y == 23) & (((x >= 1) & (x <= 4)) | ((x >= 27) & (x <= 30)))
-    solid = post | foot
-    # Each post a round column: lit on its left pixel.
-    height = np.where(solid, 1.5, 0.0)
-    height[post & ((x == 2) | (x == 28))] = 1.8
-    albedo = np.broadcast_to(lin(S[1]) * 0.8, (h, w, 3)).copy()
-    albedo *= brushed(rng, (h, w), (3.0, 0.3), 0.06, wrap=False)[..., None]
-    albedo[foot] = lin(S[0]) * 0.8
-    albedo[(y == 8) & post] = lin(S[3]) * 0.8                       # caps
-    beams = [10, 15, 20]
-    for by in beams:
-        lens = post & ((y == by) | (y == by + 1)) & ((x == 3) | (x == 28))
-        albedo[lens] = lin(RD[0]) * 0.9
-    img = render(height, albedo, wrap=False, shine=0.5, exposure=1.0, alpha=np.where(solid, 255, 0).astype(np.uint8))
-    # Beams: light, composited over (not graded). Hot pink-white core on
-    # the upper row, red on the lower, a faint glow a pixel above and below,
-    # flaring at the lenses.
-    hot = np.array(hex_rgb("#ffd6d6"), float)
-    red = np.array(hex_rgb("#ff2a2a"), float)
-    glow = np.array(hex_rgb("#ff3030"), float)
-    for by in beams:
-        for xx in range(4, 28):
-            flicker = 0.92 + 0.08 * rng.random()
-            img[by, xx, :3] = np.clip(hot * flicker, 0, 255)
-            img[by, xx, 3] = 255
-            img[by + 1, xx, :3] = np.clip(red * flicker, 0, 255)
-            img[by + 1, xx, 3] = 255
-            for gy, a in ((by - 1, 70), (by + 2, 55)):
-                img[gy, xx, :3] = glow
-                img[gy, xx, 3] = a
-        for xx in (4, 27):          # flare at the lenses
-            img[by - 1, xx, 3] = 120
-            img[by + 2, xx, 3] = 100
-    return save(img, "fence-1")
-
-
 def main():
-    imgs = [door(), fence(), store_sign(), store_mat(), roof()]
+    imgs = [door(), store_sign(), store_mat(), roof()]
     scale = lambda img: 4 if img.shape[0] <= 32 else 2 if img.shape[0] <= 100 else 1
     sheet = np.zeros((340, 4 + sum(i.shape[1] * scale(i) + 8 for i in imgs), 4), np.uint8)
     sheet[..., :3] = hex_rgb(C[1])
@@ -327,7 +278,7 @@ def main():
         x += ww + 8
     os.makedirs(PREV, exist_ok=True)
     pixr.save(sheet, os.path.join(PREV, "hd_misc.png"))
-    print("drew door, fence, sign, mat, roof")
+    print("drew door, sign, mat, roof")
 
 
 if __name__ == "__main__":

@@ -93,24 +93,46 @@ def R(*names):
     return [hex_rgb(c) for n in names for c in RAMPS[n]]
 
 
+# Per-kind character settings (actor_upgrade kwargs): small ones get a lighter
+# touch so they don't muddy, and the rats keep their pale tails and bellies
+# (they aren't specks). The fridge was the whitest thing in the act: dustier.
+SMALL = {"spec": 0.5, "volume": 0.25, "parts": 0.15, "relief": 0.35, "texture": 0.04}
+RAT = dict(SMALL, halo=False, close=False, spec=0.2)
+FRIDGE = {"base_dirt": 0.35, "grime": 0.08, "spec": 0.4}
+
+# The props' thick black outline, tinted: how dark it is on a top edge and on
+# a bottom one (photo_upgrade).
+TINTED = {"outline": (0.8, 0.66)}
+
 # Each: (glob relative to orig/, recipe dict). First match wins.
+#   photo / actor: the photo-real passes (upgrade.py), with optional kwargs
+#   nudge: hsv_nudge kwargs, before them
 #   grade: kwargs for grade()   map: "nearest" | "ramp"
 #   ramp: colour list for "ramp"; palette: colour list for "nearest"
 RECIPES = [
     # Drawn from scratch: the ground (ground.py), the wall bricks
-    # (bricks_hd.py), the door, shop roof, mat and fences (misc_hd.py).
+    # (bricks_hd.py), the door, shop roof, mat (misc_hd.py) and fences (fences_hd.py).
     ("environment/background-1.png", {"skip": True}),
     ("environment/block-1?.png", {"skip": True}),
     ("environment/door-1.png", {"skip": True}),
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
     ("environment/fence-1.png", {"skip": True}),
-    # The hand-made props get the photo-real pass (upgrade.py); the
-    # dumpster is nudged from lime to olive first.
-    ("environment/block-2d.png", {"nudge": {"sat": 0.8, "hue": 8}, "photo": True}),
-    ("environment/block-[23]?.png", {"photo": True}),
-    # Enemies and the boss: the photo-real pass for characters (a dark rim
-    # kept for readability, no baked shadow: the game draws theirs).
+    # The car piles and the bin bag: the user put rendered props in their
+    # place on 2026-12-25 (props_hd.py, props2_hd.py).
+    ("environment/block-2[abc].png", {"skip": True}),
+    ("environment/block-3d.png", {"skip": True}),
+    # The hand-made props get the photo-real pass (upgrade.py), their black
+    # outlines tinted. The dumpster is nudged from lime to a faded olive first.
+    ("environment/block-2d.png", {"nudge": {"sat": 0.5, "hue": -20, "val": 1.06},
+                                  "photo": dict(TINTED, base_dirt=0.3, grime=0.09)}),
+    ("environment/block-[23]?.png", {"photo": TINTED}),
+    # Enemies: the photo-real pass for characters (a tinted rim kept for
+    # readability, no baked shadow: the game draws theirs).
+    ("enemies/charger-*.png", {"nudge": {"val": 0.9, "warm": 0.2}, "actor": FRIDGE}),
+    ("enemies/bomber-*.png", {"nudge": {"val": 1.3}, "actor": True}),    # the TV: dark plastic
+    ("enemies/swarmling-*.png", {"actor": RAT}),
+    ("enemies/runner-*.png", {"actor": SMALL}),
     ("enemies/*.png", {"actor": True}),
     # The Crusher is rebuilt as a height field (boss_hd.py).
     ("boss/crusher.png", {"skip": True}),
@@ -140,10 +162,12 @@ def harmonize(src, dst, recipe):
         keep = a[..., 3] >= 128
         a[..., :3][keep] = np.clip(hsv_nudge(a[..., :3][keep].astype(np.uint8), **recipe["nudge"]), 0, 255)
     if recipe.get("photo") or recipe.get("actor"):
-        if recipe.get("actor"):
-            out = actor_upgrade(a)
+        kind = "actor" if recipe.get("actor") else "photo"
+        kw = recipe[kind] if isinstance(recipe[kind], dict) else {}
+        if kind == "actor":
+            out = actor_upgrade(a, **kw)
         else:
-            out = photo_upgrade(a, seed=sum(map(ord, os.path.basename(src))))
+            out = photo_upgrade(a, seed=sum(map(ord, os.path.basename(src))), **kw)
         seen = out[..., 3] > 0
         # The boss keeps more of its colour (a softer chroma knee) so it stays
         # the loudest thing in the act; everything else takes the full grade.

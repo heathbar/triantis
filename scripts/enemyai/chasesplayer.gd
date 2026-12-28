@@ -9,6 +9,9 @@ extends CharacterBody2D
 ## `killer` is the player whose shot finished it off (null if unknown), and
 ## `at` is where the enemy was when it died.
 signal died(killer: Node, at: Vector2)
+## A hit by `source` (a player, or null if unknown) just hurt it: before
+## `died`, if it was the last one, and inside the hit, as that is.
+signal hurt(source: Node)
 
 const STOP_DISTANCE = 9.0
 ## How fast a shove dies away (per second). A knockback of N pixels starts at
@@ -286,6 +289,9 @@ func apply_modifiers(health_multiplier: float, speed_multiplier: float) -> void:
 ## hit (ELITE_DAMAGE), and a crown over its head (elite_crown.gd).
 func make_elite(scaling: PlayerScaling) -> void:
 	is_elite = true
+	# (Lighter in an act whose art would turn black under it. Before the
+	# subclasses use it: they tint their sprites after this.)
+	elite_color = preload("res://scripts/act_theme.gd").elite_tint(elite_color)
 	if contact_damage > 0:  # (some only hurt with their attack: see subclasses)
 		contact_damage = maxi(contact_damage, ELITE_DAMAGE)
 	add_child(EliteCrown.new())
@@ -337,6 +343,7 @@ func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) ->
 	if extra > 0:
 		DamageStats.credit_bonus(damage_taken_by, extra)
 	health = maxi(health - amount, 0)
+	hurt.emit(source)
 	if is_dead():
 		_die(source)
 	else:

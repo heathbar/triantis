@@ -163,8 +163,12 @@ var _fang_kills := 0
 ## Resources this player holds. Every pickup gives each player their own copy.
 var resources := 0
 ## World-space area the player's square must stay inside (set by game.gd from
-## the grass background). An empty Rect2 means no limit.
+## the grass background; in the Campaign the whole act, or the boss room). An
+## empty Rect2 means no limit.
 var move_bounds := Rect2()
+## Where they last were on the map (scripts/player/map_guard.gd: what it puts
+## them back by if something shoves them off it). INF until it has looked.
+var map_spot := Vector2.INF
 
 ## Attribute id -> value, from the character's class. "lives" is a heart
 ## count; the rest are -100 .. +100.
@@ -357,6 +361,9 @@ var weapons_held := false
 ## Every point this player earns is multiplied by this (the Campaign's
 ## modifiers raise it: scripts/braid/braid_modifiers.gd).
 var score_multiplier := 1.0
+## Part points left over from kills (a low score_multiplier makes a kill worth
+## 2.5, say), carried to the next.
+var _kill_points_carry := 0.0
 
 ## The debug menu's DPS readout (scripts/ui/health_hud.gd) averages the
 ## damage this player dealt over the last this many seconds.
@@ -424,6 +431,7 @@ func _ready() -> void:
 	body.color = color
 	sprite.armor_color = color
 	sprite.skin = skin
+	preload("res://scripts/act_theme.gd").add_player_shadow(self, sprite)
 	# Rotate the square around the player's origin (not the rect's top-left).
 	body.pivot_offset = -body.position
 	_heat_bar = Node2D.new()
@@ -685,6 +693,7 @@ func _toss_step(delta: float) -> void:
 	if k >= 1.0:
 		_toss = null
 		stay_in_bounds()
+		map_spot = global_position  # (thrown over whatever was in between)
 
 
 func is_mounted() -> bool:
@@ -859,6 +868,19 @@ func heal(amount: int = 1, healer: Node = null) -> void:
 	_flash(HEAL_FLASH_COLOR)
 	if healer is Player and game and game.challenges:
 		game.challenges.healed(healer, health - before)
+
+
+## Puts this player at `at` on purpose (the start of a round, a rescue), walls
+## in between or not. Any other jump through a wall is taken for a shove and
+## undone (scripts/player/map_guard.gd).
+func place_at(at: Vector2) -> void:
+	if _toss:
+		_toss_step(INF)  # In the air: that throw is over.
+	global_position = at
+	velocity = Vector2.ZERO
+	map_spot = at
+	if is_instance_valid(_death_marker):
+		_death_marker.global_position = at
 
 
 ## Keeps the player's whole square inside move_bounds (bosses call this after
@@ -1162,7 +1184,11 @@ func add_points(amount: int) -> void:
 
 func record_kill(points_value: int) -> void:
 	kills += 1
-	add_points(points_value)
+	_kill_points_carry += points_value * score_multiplier
+	var whole := floori(_kill_points_carry + 0.001)
+	_kill_points_carry -= whole
+	points += whole
+	points_changed.emit(points)
 	# Vampire Fangs (Items): half a heart every Items.fang_kills() kills,
 	# fewer the more pairs owned (wasted at full health or while knocked out).
 	var fangs := Items.owned(self, "vampire_fangs")

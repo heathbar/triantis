@@ -226,14 +226,15 @@ func test_tabs_shrink_to_fit_four_squads() -> void:
 	var summary := WaveSummary.new()
 	for squad in 4:
 		summary._squads.append({})
-		for page in [WaveSummary.Page.SCOREBOARD, WaveSummary.Page.STATS, WaveSummary.Page.DAMAGE]:
+		for page in WaveSummary.Page.values():
 			summary._pages.append([squad, page])
 	var size := summary._tab_font_size()
-	check(size < WaveSummary.TAB_FONT_SIZE, "twelve tabs shrink")
+	check(size < WaveSummary.TAB_FONT_SIZE, "sixteen tabs shrink")
 	check(summary._tab_bar_width(size) <= WaveSummary.TAB_BAR_MAX_WIDTH, "and fit")
 	summary._squads.resize(1)
-	summary._pages.resize(3)
-	check_eq(summary._tab_font_size(), WaveSummary.TAB_FONT_SIZE, "one squad's three tabs don't")
+	summary._pages.resize(4)
+	check_eq(summary._tab_font_size(), WaveSummary.TAB_FONT_SIZE, "one squad's four tabs don't")
+	check_eq(summary._tab_name(WaveSummary.Page.SCOREBOARD), "SCOREBOARD", "nor lose their full names")
 	summary.free()
 
 

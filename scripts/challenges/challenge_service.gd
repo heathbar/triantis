@@ -7,9 +7,9 @@ extends Node
 ##   "challenges"          {id: unix time it was earned}
 ##   "challenge_progress"  {id: count} for the counters kept over every game
 ##                          (ChallengeList "goal")
-## A guest keeps nothing: they still get the popup (saying a profile would
-## keep it), once per challenge per session, and their counters last the
-## session. A guest is known by their seat ("guest:<slot>").
+## A guest keeps nothing: they still get the popup, once per challenge per
+## session (the summary's CHALLENGES tab says a profile would keep it), and
+## their counters last the session. A guest is known by their seat ("guest:<slot>").
 ##
 ## Counters change often (every half heart healed), so they're kept here and
 ## written to the profile by flush() (the tracker calls it after every wave,
@@ -53,8 +53,8 @@ static func who_for_player(player: Node) -> Dictionary:
 	}
 
 
-## Who's signed in at `slot` on the title screen, for earning (a menu's
-## challenge: Read the Manual). Their colour is their last class's.
+## Who's signed in at `slot` on the title screen, as the Challenges page asks.
+## Their colour is their last class's.
 func who_for_slot(slot: int) -> Dictionary:
 	var profiles := Global.profiles
 	var id := profiles.profile_id(slot)
@@ -83,10 +83,15 @@ func earned_by(profile_id: String) -> Dictionary:
 	return value if value is Dictionary else {}
 
 
-func has_earned(who: Dictionary, id: String) -> bool:
+## True if `who` has no profile to keep what they earn in.
+func is_guest(who: Dictionary) -> bool:
 	var profile := str(who.get("profile", ""))
-	if profile != "" and Global.profiles.has_profile(profile):
-		return earned_by(profile).has(id)
+	return profile == "" or not Global.profiles.has_profile(profile)
+
+
+func has_earned(who: Dictionary, id: String) -> bool:
+	if not is_guest(who):
+		return earned_by(str(who["profile"])).has(id)
 	return _guest_earned.get(str(who.get("key", "")), {}).has(id)
 
 
@@ -108,14 +113,13 @@ func unlock(who: Dictionary, id: String) -> bool:
 	var entry := ChallengeList.find(id)
 	if entry.is_empty() or has_earned(who, id):
 		return false
-	var profile := str(who.get("profile", ""))
-	var guest := profile == "" or not Global.profiles.has_profile(profile)
-	if guest:
+	if is_guest(who):
 		var key := str(who.get("key", ""))
 		if not _guest_earned.has(key):
 			_guest_earned[key] = {}
 		_guest_earned[key][id] = true
 	else:
+		var profile := str(who["profile"])
 		var list := earned_by(profile).duplicate()
 		list[id] = int(Time.get_unix_time_from_system())
 		# The new challenge and the counters so far, in one save.
@@ -124,7 +128,7 @@ func unlock(who: Dictionary, id: String) -> bool:
 		if _progress.has(profile):
 			values[KEY_PROGRESS] = _progress[profile].duplicate()
 		Global.profiles.set_values(profile, values)
-	toast.show_challenge(str(who.get("name", "")), who.get("color", Color.WHITE), entry, guest)
+	toast.show_challenge(str(who.get("name", "")), who.get("color", Color.WHITE), entry)
 	earned.emit(who, id)
 	if id.begins_with("diploma_") and _has_every_diploma(who):
 		unlock(who, "full_roster")
@@ -139,9 +143,8 @@ func add_progress(who: Dictionary, id: String, amount: int) -> void:
 	var counters := _counters(who)
 	var goal := int(entry.get("goal", 1))
 	counters[id] = mini(int(counters.get(id, 0)) + amount, goal)
-	var profile := str(who.get("profile", ""))
-	if profile != "" and Global.profiles.has_profile(profile):
-		_dirty[profile] = true
+	if not is_guest(who):
+		_dirty[str(who["profile"])] = true
 	if int(counters[id]) >= goal:
 		unlock(who, id)
 
@@ -160,11 +163,10 @@ func _flush_profile(profile: String) -> void:
 
 ## `who`'s live counters (loaded from their profile the first time).
 func _counters(who: Dictionary) -> Dictionary:
-	var profile := str(who.get("profile", ""))
-	var known := profile != "" and Global.profiles.has_profile(profile)
-	var key := profile if known else str(who.get("key", ""))
+	var guest := is_guest(who)
+	var key := str(who.get("key" if guest else "profile", ""))
 	if not _progress.has(key):
-		var saved: Variant = Global.profiles.get_value(profile, KEY_PROGRESS, {}) if known else {}
+		var saved: Variant = {} if guest else Global.profiles.get_value(key, KEY_PROGRESS, {})
 		_progress[key] = (saved as Dictionary).duplicate() if saved is Dictionary else {}
 	return _progress[key]
 

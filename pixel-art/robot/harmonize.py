@@ -101,15 +101,17 @@ METAL = {"spec": 1.0, "relief": 0.55}
 PAINT = {"spec": 0.7}
 SMALL = {"spec": 0.8, "volume": 0.22, "parts": 0.15, "relief": 0.35, "texture": 0.04}
 
+# The user's machines that stand upright: a fine metal grain.
+MACHINE = {"grain": 0.05, "grain_sigma": (0.4, 2.0), "relief": 0.36, "volume": 0.3}
+
 # Each: (glob relative to orig/, recipe dict). First match wins.
 #   photo / actor: the photo-real passes (upgrade.py), with optional kwargs
-#   loud: the boss grade (keeps more colour)    skip: drawn by another script
-#   frames: (w, h) of a sprite sheet's cells: each cell gets the pass on its own
-#   shadow_ink: semi-transparent pixels (the Vault sheets' baked shadow) recoloured to INK
+#   nudge: hsv_nudge kwargs, before them
+#   skip: drawn by another script
 RECIPES = [
-    # Drawn from scratch: the concrete floor (ground.py), the floor grates
-    # and lane walls (bricks_hd.py), the door, shop roof, mat and the laser
-    # fence (misc_hd.py).
+    # Drawn from scratch: the concrete floor (ground.py), the machine housings
+    # and lane walls (bricks_hd.py), the door, shop roof and mat
+    # (misc_hd.py), the fences (fences_hd.py).
     ("environment/background-1.png", {"skip": True}),
     ("environment/block-1?.png", {"skip": True}),
     ("environment/wall-1?.png", {"skip": True}),
@@ -117,9 +119,14 @@ RECIPES = [
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
     ("environment/fence-1.png", {"skip": True}),
-    # The user's machines: photo pass, a fine metal grain.
-    ("environment/block-2c.png", {"photo": {"grain": 0.06, "grain_sigma": (0.5, 0.5), "base_dirt": 0.2}}),  # hazard plate
-    ("environment/block-[23]?.png", {"photo": {"grain": 0.05, "grain_sigma": (0.4, 2.0), "relief": 0.36}}),
+    # The user's machines (the ones that lie flat are cases_hd.py's). The
+    # server had a stray white pixel, and the screen of text was the brightest,
+    # greenest thing in the act: a dustier one. The cooler's thick black lines
+    # are tinted.
+    ("environment/block-2?.png", {"skip": True}),
+    ("environment/block-3a.png", {"photo": dict(MACHINE, halo=True)}),
+    ("environment/block-3b.png", {"nudge": {"val": 0.86, "sat": 0.82}, "photo": MACHINE}),
+    ("environment/block-3c.png", {"photo": dict(MACHINE, outline=(0.95, 0.6))}),
     # Characters: the photo-real pass, tuned per robot.
     ("enemies/swarmling-*.png", {"actor": SMALL}),
     ("enemies/runner-*.png", {"actor": SMALL}),
@@ -128,12 +135,11 @@ RECIPES = [
     ("enemies/charger-*.png", {"actor": PAINT}),                    # pineapple rocket
     ("enemies/shooter-*.png", {"actor": PAINT}),                    # red robot
     ("enemies/*.png", {"actor": METAL}),
-    # The Vault: the boss grade, each sheet cell on its own; its baked
-    # shadow in the act's ink.
-    ("boss/vault_*.png", {"actor": {"spec": 1.0, "relief": 0.5}, "loud": True, "frames": (128, 128),
-                          "shadow_ink": True}),
+    # The Vault: finished art, fitted into the act by vault_hd.py. The lock
+    # and the keypad in its wall:
+    ("boss/vault_*.png", {"skip": True}),
     ("boss/keypad.png", {"photo": {"grain": 0.04, "grain_sigma": (0.5, 0.5), "relief": 0.3, "base_dirt": 0.08}}),
-    ("boss/gate.png", {"actor": {"spec": 1.0}}),
+    ("boss/gate.png", {"actor": {"spec": 1.0, "still": True}}),
     # Anything else just goes through the act's grade.
     ("*", {}),
 ]
@@ -161,25 +167,12 @@ def harmonize(src, dst, recipe):
     if recipe.get("photo") or recipe.get("actor"):
         if recipe.get("actor"):
             kw = recipe["actor"] if isinstance(recipe["actor"], dict) else {}
-            if recipe.get("frames"):
-                fw, fh = recipe["frames"]
-                out = a.copy()
-                for y0 in range(0, a.shape[0], fh):
-                    for x0 in range(0, a.shape[1], fw):
-                        out[y0:y0 + fh, x0:x0 + fw] = actor_upgrade(a[y0:y0 + fh, x0:x0 + fw], **kw)
-            else:
-                out = actor_upgrade(a, **kw)
+            out = actor_upgrade(a, **kw)
         else:
             kw = recipe["photo"] if isinstance(recipe["photo"], dict) else {}
             out = photo_upgrade(a, seed=sum(map(ord, os.path.basename(src))), **kw)
-        if recipe.get("shadow_ink"):
-            soft = (a[..., 3] > 0) & (a[..., 3] < 128)
-            out[soft, :3] = hex_rgb(INK)
         seen = out[..., 3] > 0
-        # The boss keeps more of its colour (a softer chroma knee) so it stays
-        # the loudest thing in the act; everything else takes the full grade.
-        kw = {"chroma_knee": 0.17, "chroma_scale": 1.0} if recipe.get("loud") else {}
-        out[..., :3][seen] = np.clip(np.round(act_grade(out[..., :3][seen].astype(np.float64), **kw)), 0, 255)
+        out[..., :3][seen] = np.clip(np.round(act_grade(out[..., :3][seen].astype(np.float64))), 0, 255)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         Image.fromarray(out.astype(np.uint8), "RGBA").save(dst)
         return

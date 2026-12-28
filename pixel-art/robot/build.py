@@ -2,12 +2,20 @@
 
   grade.py      the act's colour grade every file goes through (full colour)
   harmonize.py  grades the original art (orig/) into the act's look, with
-                the photo-real passes (upgrade.py) for the user's props,
-                enemies, the Vault's sheets, gate and keypad
+                the photo-real passes (upgrade.py) for the user's upright
+                props, enemies, and the lock and keypad of the Vault's wall
+  vault_hd.py   fits the Vault's sheets into the act, and works out their
+                shadows (boss/vault_*.png)
   ground.py     draws the photo-real concrete floor (background-1.png, ~50 s)
-  bricks_hd.py  draws the floor grates (block-1a..f) and lane walls (wall-1a..e)
-  misc_hd.py    draws the lane door, shop roof, mat, sign board, laser fence
+  bricks_hd.py  draws the machine housings, from above and in front
+                (block-1a..f, block-front-1), and lane walls (wall-1a..e)
+  misc_hd.py    draws the lane door, shop roof, mat, sign board
+  fences_hd.py  renders the fences between lanes (fence-1, fence-side-1)
+  cases_hd.py   turns the user's machines that lie on the floor into solid
+                cases (block-2a..c)
   props_hd.py   renders the new props (block-2d..e, block-3d..e) with pixr.py
+  tufts_hd.py   draws the grit and loose parts along the walls' foot (tuft-1)
+  cast_shadows.py  works out the shadow every block picture casts
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
   palette files palette.png (1px per colour), palette_swatch.png (labelled),
@@ -22,7 +30,7 @@ python3 build.py --install  -> also copies out/ into assets/robot/
 import glob, os, shutil, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, misc_hd, props_hd, decals_hd, tide_hd, grenadier_hd
+import harmonize, vault_hd, ground, bricks_hd, misc_hd, fences_hd, cases_hd, props_hd, tufts_hd, cast_shadows, decals_hd, tide_hd, grenadier_hd
 from palette import RAMPS, PALETTE, PALETTE_NAME, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,12 +62,17 @@ def palette_files():
 if __name__ == "__main__":
     install = "--install" in sys.argv
     harmonize.main()
+    vault_hd.main()
     if "--no-ground" not in sys.argv:
         sys.argv = [a for a in sys.argv if a not in ("--install", "--no-ground")]
         ground.main()
     bricks_hd.main()
     misc_hd.main()
+    fences_hd.main()
+    cases_hd.main()
     props_hd.main()
+    tufts_hd.main()
+    cast_shadows.main()
     decals_hd.main()
     tide_hd.build()
     grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)

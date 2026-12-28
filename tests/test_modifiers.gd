@@ -16,19 +16,26 @@ func test_every_modifier_is_complete() -> void:
 		ids[id] = true
 		check(str(m.get("name", "")) != "", "%s: has a name" % id)
 		check(str(m.get("blurb", "")) != "", "%s: has a description" % id)
-		check(float(m.get("score", 0.0)) > 0.0, "%s: adds to the score" % id)
+		check(float(m.get("score", 0.0)) != 0.0, "%s: changes the score" % id)
+		check(float(m.get("score", 0.0)) > -1.0, "%s: leaves some score" % id)
 		check(BraidModifiers.icon(id) != null, "%s: has an icon" % id)
-	check_eq(BraidModifiers.LIST.size(), 8, "eight modifiers")
+	check_eq(BraidModifiers.LIST.size(), 10, "ten modifiers")
 
 
 func test_score_multiplier_adds_up() -> void:
 	check_near(BraidModifiers.score_multiplier([]), 1.0, "none: x1")
-	var all := []
+	var harder := []
 	var sum := 1.0
 	for m: Dictionary in BraidModifiers.LIST:
-		all.append(m["id"])
-		sum += float(m["score"])
-	check_near(BraidModifiers.score_multiplier(all), sum, "all: 1 + every score")
+		if float(m["score"]) > 0.0:
+			harder.append(m["id"])
+			sum += float(m["score"])
+	check_near(BraidModifiers.score_multiplier(harder), sum, "all the harder ones: 1 + every score")
+	check_near(BraidModifiers.score_multiplier(["lionheart"]), 0.25, "Lionheart: -75%")
+	check_near(BraidModifiers.score_multiplier(["bounty"]), 0.5, "Bounty: -50%")
+	check_near(BraidModifiers.score_multiplier(["lionheart", "bounty"]), 0.125, "both: never 0 or below")
+	check_near(BraidModifiers.score_multiplier(["lionheart", "riptide"]), 1.25 * 0.25,
+		"a helpful one cuts what the harder ones make it")
 	check_near(BraidModifiers.score_multiplier(["riptide", "nonsense"]), 1.25, "unknown ids add nothing")
 	check_eq(BraidModifiers.names(["horde", "riptide"]), "Riptide, Horde", "names in page order")
 
@@ -66,3 +73,53 @@ func test_page_toggles_and_keeps_picks() -> void:
 	check_eq(results, [true], "begin confirms")
 	check_eq(Global.campaign_modifiers, ["tyrants"], "picks are kept")
 	Global.campaign_modifiers = before
+
+
+func test_lionheart_adds_hearts() -> void:
+	check_eq(_lives_with([], 3), 3, "none: the class's hearts")
+	check_eq(_lives_with(["lionheart"], 3), 6, "Lionheart: 3 more")
+	check_eq(_lives_with(["lionheart", "glass_heart"], 3), 5, "with Glass Heart: 2 more")
+	check_eq(_lives_with(["glass_heart"], 1), 1, "Glass Heart: never below one")
+
+
+func _lives_with(mods: Array, lives: int) -> int:
+	var game: Node = load("res://scripts/braid/braid_game.gd").new()
+	var player: Node = load("res://scripts/player/character_body.gd").new()
+	game.mods = mods
+	player.attributes = {"lives": lives}
+	game._prepare_player(player)
+	var got: int = player.attributes["lives"]
+	player.free()
+	game.free()
+	return got
+
+
+func test_bounty_doubles_drops() -> void:
+	check_eq(await _drops_with([], 3), 3, "none: as many as asked for")
+	check_eq(await _drops_with(["bounty"], 3), 6, "Bounty: twice as many")
+	check_eq(await _drops_with(["bounty"], 0), 0, "Bounty: nothing stays nothing")
+
+
+## How many resources land for a drop of `count`. The game isn't in the tree,
+## so each is handed straight to its one player (GameBase._spawn_resource).
+func _drops_with(mods: Array, count: int) -> int:
+	var game: Node = load("res://scripts/braid/braid_game.gd").new()
+	var player: Node = load("res://scripts/player/character_body.gd").new()
+	game.mods = mods
+	game.all_players.append(player)
+	game._drop_resources(Vector2.ZERO, count)
+	for i in 2:  # (they're spawned deferred)
+		await get_tree().process_frame
+	var got: int = player.resources
+	player.free()
+	game.free()
+	return got
+
+
+func test_low_multiplier_keeps_part_points() -> void:
+	var player: Node = load("res://scripts/player/character_body.gd").new()
+	player.score_multiplier = 0.25
+	for i in 4:
+		player.record_kill(10)
+	check_eq(player.points, 10, "four 10-point kills at x0.25 are 10 points, not 4 x 3")
+	player.free()

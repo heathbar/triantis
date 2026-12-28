@@ -135,7 +135,7 @@ const LIST := [
 	{"id": "spare_tire", "name": "Spare Tire", "section": "Extras", "secret": true,
 		"text": "Get hit by one of the Crusher's flying wheels."},
 	{"id": "read_the_manual", "name": "Read the Manual", "section": "Extras",
-		"text": "Page through the whole Tutorial."},
+		"text": "Finish the Tutorial."},
 	{"id": "left_behind", "name": "Left Behind", "section": "Extras",
 		"text": "Get knocked out by the Campaign's tide."},
 ]

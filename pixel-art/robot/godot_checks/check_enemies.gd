@@ -1,7 +1,7 @@
 extends SceneTree
 ## Scratch check (adapted from the ocean's): every act's enemies get a
-## ContactShadow (in the act's ink; the robot's #12131c), and the hitbox
-## matches the sprite's opaque pixels.
+## ContactShadow (in the act's shade), and the hitbox matches the sprite's
+## opaque pixels.
 
 var _ran := false
 
@@ -35,16 +35,13 @@ func _process(_delta: float) -> bool:
 				var u: Rect2i = ActTheme.used_rect(sprite.texture)
 				if not shape.shape.size.is_equal_approx(Vector2(u.size)):
 					print("    note: hitbox differs from opaque rect")
-			# Every kind gets one in a photo-real act (the sprayer adds its own: its sprite is under Visual/).
+			# (The sprayer adds its own: its sprite is under Visual/.)
 			if shadow == null:
 				fails += 1
 				print("    FAIL: shadow")
-			if act == 3 and shadow != null and shadow.color.to_html(false) != "12131c":
+			elif shadow.color.to_html(false) != ActTheme.shadow_ink().to_html(false):
 				fails += 1
-				print("    FAIL: robot shadow ink")
-			if act == 1 and shadow != null and shadow.color.to_html(false) != "0f1726":
-				fails += 1
-				print("    FAIL: ocean shadow ink")
+				print("    FAIL: shadow colour")
 			e.free()
 	var vault: Script = load("res://scripts/bosses/vault.gd")
 	if vault == null or not vault.can_instantiate():

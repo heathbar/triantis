@@ -1,4 +1,4 @@
-"""Photo-real junkyard pieces for the shop, the lane doors and the fences.
+"""Photo-real junkyard pieces for the shop and the lane doors.
 
   door-1.png        28x16   lane door: two rusted, ribbed steel leaves with
                             a faded hazard stripe on the lane side
@@ -6,8 +6,7 @@
                             in another colour), a ridge cap, bolts, rust runs
   store-mat-1.png   48x96   the checkpoint plate: worn diamond-plate steel
   store-sign-1.png  24x24   the shop signs' board tile: dark riveted panel
-  fence-1.png       32x32   fences between lanes: chain-link fence (see-
-                            through, so it works either way round)
+The fences between lanes are in fences_hd.py.
 
 Each is a height field and a colour map, lit from the top left like the
 ground (ground.py), then put through the act's grade (grade.py).
@@ -217,36 +216,8 @@ def store_sign():
     return save(render(height, albedo, wrap=True, shine=0.25), "store-sign-1")
 
 
-def fence():
-    rng = np.random.default_rng(65)
-    h = w = 32
-    y, x = np.mgrid[0:h, 0:w].astype(float)
-    # Chain-link: two sets of diagonal wires, 8px apart, woven (each set rises
-    # where it crosses over the other in alternate cells).
-    a = np.mod(x + y, 8)
-    b = np.mod(x - y, 8)
-    wire_a = np.abs(a - 4) > 3.0
-    wire_b = np.abs(b - 4) > 3.0
-    cell = np.floor((x + y) / 8) + np.floor((x - y) / 8)
-    over_a = np.mod(cell, 2) == 0
-    height = np.where(wire_a, 1.0 + 0.4 * over_a, 0.0)
-    height = np.maximum(height, np.where(wire_b, 1.0 + 0.4 * ~over_a, 0.0))
-    solid = wire_a | wire_b
-    albedo = np.broadcast_to(lin("#7d7a75"), (h, w, 3)).copy()
-    rust = np.clip(noise(rng, (h, w), 2.0) * 0.7 - 0.2, 0, 1)
-    albedo = albedo * (1 - 0.7 * rust[..., None]) + (lin(RU[0]) * 0.7 + lin(E[1]) * 0.3) * 0.7 * rust[..., None]
-    albedo *= (1 + 0.1 * rng.standard_normal((h, w)))[..., None]
-    alpha = np.where(solid, 255, 0).astype(np.uint8)
-    img = render(height, albedo, wrap=True, bump=1.4, shine=0.5, alpha=alpha)
-    # A soft shadow of the mesh on whatever's under it (see-through dark).
-    under = np.roll(np.roll(solid, 1, 0), 1, 1) & ~solid
-    img[under, :3] = hex_rgb(INK)
-    img[under, 3] = 90
-    return save(img, "fence-1")
-
-
 def main():
-    imgs = [door(), store_mat(), store_sign(), fence(), roof()]
+    imgs = [door(), store_mat(), store_sign(), roof()]
     scale = lambda img: 4 if img.shape[0] <= 32 else 2 if img.shape[0] <= 100 else 1
     sheet = np.zeros((340, 4 + sum(i.shape[1] * scale(i) + 8 for i in imgs), 4), np.uint8)
     sheet[..., :3] = hex_rgb(E[1])
@@ -260,7 +231,7 @@ def main():
         sheet[4:4 + hh, x:x + ww, :3] = (big[..., :3] * a + sheet[4:4 + hh, x:x + ww, :3] * (1 - a)).astype(np.uint8)
         x += ww + 8
     pixr.save(sheet, os.path.join(PREV, "hd_misc.png"))
-    print("drew door, roof, mat, sign, fence")
+    print("drew door, roof, mat, sign")
 
 
 if __name__ == "__main__":

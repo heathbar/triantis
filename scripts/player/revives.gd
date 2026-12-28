@@ -77,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var revivers := _revivers()
 	# Ours.
-	for player: Node2D in game.all_players:
+	for player: Node2D in game.revivable_players():
 		if not player.is_dead() or not game.can_revive(player):
 			_progress.erase(player)
 			continue

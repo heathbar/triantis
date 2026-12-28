@@ -8,9 +8,11 @@ extends Node2D
 ##
 ## The garage is drawn in three layers so the truck can drive in under its
 ## roof (art: pixel-art/junkyard/garage_hd.py):
-##   garage-back: the dark inside seen through the doorway, the concrete
-##     apron and the garage's shadow, under the truck (the crusher draws it,
-##     draw_back, on its own canvas at the hazards' depth).
+##   garage-back: the dark inside seen through the doorway and the concrete
+##     apron, under the truck (the crusher draws it, draw_back, on its own
+##     canvas at the hazards' depth). The garage's and the tanks' shadows go
+##     over it (garage-shadow, propane-tank-shadow-1 and -3:
+##     pixel-art/junkyard/cast_shadows.py).
 ##   garage-door: the roller door, rolled up from the bottom (`door`: 0 open,
 ##     1 down), over the truck.
 ##   garage-front: the shed with its doorway empty, over the truck: this
@@ -35,6 +37,12 @@ const TANK_ART: Array[Texture2D] = [
 	preload("res://assets/junkyard/boss/propane-tank-2.png"),
 	preload("res://assets/junkyard/boss/propane-tank-3.png"),
 ]
+
+## What the shed and the tanks cast on the ground, each from the same corner as
+## its picture. White: drawn in the act's shade (ActTheme.shadow_ink()).
+const SHADOW := preload("res://assets/junkyard/boss/garage-shadow.png")
+const TANK_SHADOW := preload("res://assets/junkyard/boss/propane-tank-shadow-1.png")
+const BLOWN_SHADOW := preload("res://assets/junkyard/boss/propane-tank-shadow-3.png")
 
 ## Where `door_at` is in the garage pictures, and the doorway (the door
 ## picture's spot) from there.
@@ -307,10 +315,14 @@ func tick(delta: float, closed: bool, elapsed: float) -> void:
 	queue_redraw()
 
 
-## The inside, the apron and the shadow: under the truck (on `c`, the
+## The inside, the apron and all the shadows: under the truck (on `c`, the
 ## crusher's canvas: the boss sits at the origin, so the same coordinates).
 func draw_back(c: CanvasItem) -> void:
 	c.draw_texture(BACK, door_at - ANCHOR)
+	var ink := ActThemeArt.shadow_ink()
+	c.draw_texture(SHADOW, door_at - ANCHOR, ink)
+	for i in TANK_SPOTS.size():
+		c.draw_texture(BLOWN_SHADOW if tank_dead[i] else TANK_SHADOW, tank_spot(i) - TANK_ANCHOR, ink)
 
 
 func _draw() -> void:

@@ -7,6 +7,7 @@ const ClassModFx := preload("res://scripts/class_mods/class_mod_fx.gd")
 const BraidTide := preload("res://scripts/braid/braid_tide.gd")
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
 const Blast := preload("res://scripts/equipment/blast.gd")
+const ClassModPicker := preload("res://scripts/class_mods/class_mod_picker.gd")
 
 
 func test_every_tree_deals_three_cards() -> void:
@@ -16,6 +17,38 @@ func test_every_tree_deals_three_cards() -> void:
 		var cards := ClassMod.offer(player, RandomNumberGenerator.new())
 		check_eq(cards.size(), ClassMod.OFFER_COUNT, "%s gets %d cards" % [class_id, ClassMod.OFFER_COUNT])
 		player.free()
+
+
+## The picker's chalk boxes: a full one round the card the cursor's on, a
+## fainter one round the selected card once it's moved off, none elsewhere.
+func test_picker_boxes_the_cursor_and_the_selected_card() -> void:
+	var player: Node = load("res://scenenodethings/player.tscn").instantiate()
+	player.class_id = "tank"
+	player.device = Global.KEYBOARD
+	add_child(player)
+	var picker := ClassModPicker.new()
+	add_child(picker)
+	var players: Array[Node] = [player]
+	picker.open(players, 1)
+	var seat: Dictionary = picker._seats[0]
+	var boxes := func() -> Array:
+		return (seat["panels"] + [seat["ready_button"]]).map(func(p: Control) -> int:
+			return roundi(p.get_theme_stylebox("panel").rim_color.a * 100.0))
+	check_eq(boxes.call(), [100, 0, 0, 0], "the cursor starts on the first card")
+	picker._handle(seat, "down")
+	picker._handle(seat, "accept")
+	check_eq(boxes.call(), [0, 100, 0, 0], "the second card, selected")
+	check_eq(seat["badges"].map(func(b: Control) -> float: return b.modulate.a), [0.0, 1.0, 0.0], "it says so")
+	picker._handle(seat, "down")
+	picker._handle(seat, "down")
+	check_eq(boxes.call(), [0, roundi(ClassModPicker.SELECTED_RIM * 100.0), 0, 100], "on READY UP, still selected")
+	picker._handle(seat, "bank")
+	check(not seat["inspecting"], "nothing to inspect on READY UP")
+	picker._handle(seat, "up")
+	picker._handle(seat, "bank")
+	check(seat["inspecting"] and seat["inspect_box"].visible, "X inspects a card")
+	picker.free()
+	player.free()
 
 
 func test_ricochet_bounces_off_the_arena_edge() -> void:

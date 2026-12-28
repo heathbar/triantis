@@ -2,8 +2,8 @@ extends SceneTree
 ## Scratch check (not part of the project; adapted from the junkyard's):
 ## ActTheme.grade matches pixel-art/meadow/grade.py for the meadow (act 1,
 ## theme "") and still matches pixel-art/junkyard/grade.py for the junkyard;
-## ungraded acts are unchanged; walls cast floor shadows only in the
-## photo-real acts, in the act's ink; the shop signs pick the right art.
+## ungraded acts are unchanged; the shop signs pick the right art. As it was
+## when this act was done: the robot's copy covers all four acts as they are.
 
 var _ran := false
 
@@ -38,29 +38,9 @@ func _process(_delta: float) -> bool:
 			print("  FAIL: act %d colours changed" % (act + 1))
 	# No theme at all (menus, tests) is the meadow.
 	ActTheme.reset()
-	print("  no theme: current '%s', photo_real %s" % [ActTheme.current, ActTheme.photo_real()])
-	if not ActTheme.photo_real():
+	print("  no theme: current '%s'" % ActTheme.current)
+	if ActTheme.current != "":
 		fails += 1
-	# Floor shadows: meadow and junkyard walls get one, ocean and robot walls don't.
-	var Block = load("res://scripts/braid/braid_block.gd")
-	for act in [0, 1, 2, 3]:
-		ActTheme.set_act(act)
-		var b: StaticBody2D = Block.new()
-		root.add_child(b)
-		var shadows := b.get_children(true).filter(func(n: Node) -> bool: return not (n is CollisionShape2D))
-		var ink := ""
-		if not shadows.is_empty():
-			ink = shadows[0].color.to_html(false)
-		print("  act %d wall: %d floor shadow nodes %s" % [act + 1, shadows.size(), ink])
-		if shadows.size() != (1 if act in [0, 2] else 0):
-			fails += 1
-		if act == 0 and ink != "1a2019":
-			fails += 1
-			print("  FAIL: meadow floor shadow ink")
-		if act == 2 and ink != "1e1619":
-			fails += 1
-			print("  FAIL: junkyard floor shadow ink changed")
-		b.free()
 	for path in ["res://scripts/braid/braid_shop_building.gd", "res://scripts/braid/braid_door.gd",
 			"res://scripts/bosses/mole.gd", "res://scripts/bosses/crusher.gd"]:
 		var s: Script = load(path)

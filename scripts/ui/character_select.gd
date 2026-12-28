@@ -195,34 +195,14 @@ func _join_signed_in() -> void:
 
 
 ## Joins the player signed in in profile slot `i` into card `i`, as the
-## class and skin they last played (Global.last_lineup for a guest).
+## class and skin they last played.
 func _join_as_signed_in(i: int) -> void:
-	var entry: Dictionary = Global.profiles.session[i]
-	var character := -1
-	var skin := 0
-	for p: Dictionary in Global.last_lineup:
-		if int(p.get("slot", -1)) == i and str(p.get("profile", "")) == entry["id"] \
-				and not p.get("bot", false):
-			character = int(p.get("character", -1))
-			skin = int(p.get("skin", 0))
-	if character == -1 and entry["id"] != "":
-		character = _character_of_class(str(Global.profiles.get_value(entry["id"], "last_class", "")))
-		skin = int(Global.profiles.get_value(entry["id"], "last_skin", 0))
-	if character < 0 or character >= Global.CHARACTERS.size() or not _is_offered(character) \
-			or _is_locked(character, i):
+	var last := Global.last_played(i)
+	var character: int = last["character"]
+	if character < 0 or not _is_offered(character) or _is_locked(character, i):
 		character = _free_character()
-	slots[i] = {"device": entry["device"], "character": character,
-		"skin": posmod(skin, PlayerSkins.count()), "ready": false, "bot": false, "picking": false}
-
-
-## The CHARACTERS index of class `class_id` (or the class that replaced it:
-## CharacterClasses.REPLACED), or -1.
-func _character_of_class(class_id: String) -> int:
-	class_id = CharacterClasses.REPLACED.get(class_id, class_id)
-	for c in Global.CHARACTERS.size():
-		if Global.CHARACTERS[c]["class"] == class_id:
-			return c
-	return -1
+	slots[i] = {"device": Global.profiles.session[i]["device"], "character": character,
+		"skin": last["skin"], "ready": false, "bot": false, "picking": false}
 
 
 ## True if a card other than `except_idx` shows `character`.

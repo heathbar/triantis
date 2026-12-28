@@ -1,6 +1,6 @@
 extends RefCounted
 ## Campaign modifiers: optional rules that make a Campaign (Braid) run harder
-## for a higher score, picked on the modifiers page
+## for a higher score, or easier for a lower one, picked on the modifiers page
 ## (scripts/ui/modifiers_menu.gd) after character select. The page only
 ## shows once a signed-in player's profile has won the Campaign
 ## (Global.mark_campaign_cleared), or while Global.sandbox_enabled()
@@ -10,9 +10,11 @@ extends RefCounted
 ## in a Squads game the host's picks go to everyone as the game starts
 ## (Squads.modifiers). Global.current_modifiers() is whichever applies.
 ##
-## Each modifier adds its "score" to the run's score multiplier (1 + the sum),
-## which every point earned in the run is multiplied by
-## (Player.score_multiplier), the end-of-run cash-in included.
+## Every point earned in the run, the end-of-run cash-in included, is
+## multiplied by the run's score multiplier (Player.score_multiplier): 1 + the
+## harder modifiers' "score"s, which each helpful one (a negative "score")
+## then cuts by its share. So -75% leaves a quarter of whatever the others
+## make it, and no mix gets to 0 (score_multiplier below).
 ##
 ## What each one does is played out by scripts/braid/braid_game.gd (and,
 ## for Tyrants' mortars, scripts/braid/bosses/braid_boss_mortars.gd), using
@@ -20,7 +22,8 @@ extends RefCounted
 
 const ICON_DIR := "res://assets/ui/modifiers/%s.png"
 
-## In page order (4 to a row). "score" is the score multiplier it adds.
+## In page order (5 to a row), the helpful ones last. "score" is what it adds
+## to the score multiplier, or below 0 the share of the score it costs.
 const LIST := [
 	{"id": "champions", "name": "Champions", "score": 0.2,
 		"blurb": "More elites: about 1 in 15 more enemies spawn as an elite, bosses' adds too."},
@@ -38,6 +41,10 @@ const LIST := [
 		"blurb": "Enemies have 25% more health."},
 	{"id": "famine", "name": "Famine", "score": 0.25,
 		"blurb": "Enemies drop 30% fewer resources."},
+	{"id": "lionheart", "name": "Lionheart", "score": -0.75,
+		"blurb": "Everyone starts with 3 extra hearts."},
+	{"id": "bounty", "name": "Bounty", "score": -0.5,
+		"blurb": "Everything drops twice as many resources."},
 ]
 
 ## Champions: added to every round's elite chance (still capped by the
@@ -61,6 +68,11 @@ const ENEMY_COUNT_MULT := 1.25
 const ENEMY_HEALTH_MULT := 1.25
 ## Famine: each resource an enemy would drop is kept with this chance.
 const DROP_KEEP_CHANCE := 0.7
+## Lionheart: hearts added to every player's class.
+const HEARTS_ADDED := 3
+## Bounty: how many times over everything dropped comes out (bosses' adds'
+## doubled drops too).
+const DROP_MULT := 2
 
 
 ## The modifier with id `id` ({} if none).
@@ -81,12 +93,17 @@ static func is_on(id: String) -> bool:
 	return id in Global.current_modifiers()
 
 
-## 1 + every picked modifier's score.
+## 1 + the picked harder modifiers' scores, cut by each helpful one's share.
 static func score_multiplier(ids: Array) -> float:
 	var total := 1.0
+	var kept := 1.0
 	for id in ids:
-		total += float(find(str(id)).get("score", 0.0))
-	return total
+		var score := float(find(str(id)).get("score", 0.0))
+		if score < 0.0:
+			kept *= 1.0 + score
+		else:
+			total += score
+	return total * kept
 
 
 ## "x1.45" for a multiplier.

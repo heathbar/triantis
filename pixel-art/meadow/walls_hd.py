@@ -24,7 +24,14 @@ repeat. The rest of each tile is its own:
 Built like the other meadow pieces (misc_hd.py): a height field and a colour
 map, lit from the top left, then put through the act's grade.
 
-python3 walls_hd.py -> out/environment/wall-1a..e.png, previews/hd_walls.png
+wall-edge-1a..e.png (64x11) is each tile's upper half again for where the
+hedge meets open ground on the side the sun comes from: no dark woody base
+there, but the clumps' own outline, lit, with sprays reaching up to 3px past
+the tile and clear between them, so the hedge doesn't end in a ruled line.
+Its lower rows are the tile's own, so the two join up.
+
+python3 walls_hd.py -> out/environment/wall-1a..e.png, wall-edge-1a..e.png,
+                       previews/hd_walls.png
 """
 import math, os
 import numpy as np
@@ -54,6 +61,10 @@ LEAF = {
     "ends": ["#3f6a30", "#3a6232"],
 }
 DEEP = "#1d2a1a"
+# The open edge (wall-edge): rows above the tile, rows down to where it joins
+# the plain tile (nothing above changes a row that far down), and the rows
+# that are solid even between clumps.
+OVER, JOIN, SOLID = 3, 8, 3
 
 
 def jittered(rng):
@@ -68,11 +79,12 @@ def jittered(rng):
     return pts
 
 
-def clumps_height(pts, lift):
-    """Max over the clumps' domes (wrapping); also which clump wins each pixel."""
-    y, x = np.mgrid[0:H, 0:W].astype(float)
-    best = np.full((H, W), -9.0)
-    who = np.full((H, W), -1)
+def clumps_height(pts, lift, over=0):
+    """Max over the clumps' domes (wrapping); also which clump wins each pixel.
+    `over`: this many more rows above the tile."""
+    y, x = np.mgrid[-over:H, 0:W].astype(float)
+    best = np.full(y.shape, -9.0)
+    who = np.full(y.shape, -1)
     for i, (cx, cy, r) in enumerate(pts):
         for off in (-W, 0, W):
             d = np.hypot(x - cx - off, (y - cy) * 1.1) / r
@@ -93,22 +105,35 @@ TUNE = dict(step=6.5, rows=(3.4, 8.0, 12.6), radii=(3.8, 5.1), dome=1.0, shape=0
             leaf=0.1, leaf_sigma=0.5, white=0.15, spray=0.05, cavity=1.2, bump=1.7)
 
 
-def hedge(rng, pts, species, lift, tones=(0.85, 1.12)):
-    """A hedge's height field and colour map from its clumps."""
-    y, x = np.mgrid[0:H, 0:W].astype(float)
-    height, who = clumps_height(pts, lift)
+def hedge(rng, pts, species, lift, tones=(0.85, 1.12), over=0, sprays=()):
+    """A hedge's height field and colour map from its clumps. `over`: the
+    open edge's version (wall-edge), this many rows taller, with no woody
+    base along the top. Its noise is the tile's own, carried on upward.
+    `sprays`: more clumps for it, [(x, y, radius), species, lift]."""
+    def field(a):
+        return np.pad(a, ((over, 0), (0, 0)), mode="wrap")
+
+    y, x = np.mgrid[-over:H, 0:W].astype(float)
+    count = len(pts)
+    pts = list(pts) + [s[0] for s in sprays]
+    species = list(species) + [s[1] for s in sprays]
+    lift = list(lift) + [s[2] for s in sprays]
+    height, who = clumps_height(pts, lift, over)
+    if over:
+        height = np.maximum(height, -0.5)  # (open ground, not a pit)
     # Small leaves (1-2px) over every clump, and the sprays they grow in.
-    height = height + TUNE["leaf"] * noise(rng, (H, W), TUNE["leaf_sigma"]) + TUNE["spray"] * noise(rng, (H, W), 1.0)
-    height = height + TUNE["white"] * rng.standard_normal((H, W))
-    ctone = rng.uniform(*tones, len(pts))
-    cpick = rng.integers(0, 99, len(pts))
-    albedo = np.zeros((H, W, 3))
+    height = height + TUNE["leaf"] * field(noise(rng, (H, W), TUNE["leaf_sigma"])) + \
+        TUNE["spray"] * field(noise(rng, (H, W), 1.0))
+    height = height + TUNE["white"] * field(rng.standard_normal((H, W)))
+    ctone = np.append(rng.uniform(*tones, count), [1.05] * len(sprays))
+    cpick = np.append(rng.integers(0, 99, count), range(len(sprays))).astype(int)
+    albedo = np.zeros(who.shape + (3,))
     for i in range(len(pts)):
         m = who == i
         if m.any():
             ramp = LEAF[species[i]]
             albedo[m] = lin(ramp[cpick[i] % len(ramp)]) * ctone[i]
-    albedo *= (0.8 + 0.15 * rng.random((H, W)) + 0.1 * noise(rng, (H, W), 0.6))[..., None]
+    albedo *= field(0.8 + 0.15 * rng.random((H, W)) + 0.1 * noise(rng, (H, W), 0.6))[..., None]
     # The gaps between clumps (a pixel lower than its neighbours) in deep shade.
     rim = height - np.maximum.reduce([np.roll(height, s, a) for s in (-1, 1) for a in (0, 1)])
     gap = np.clip(-rim - 0.45, 0, 1)
@@ -117,9 +142,10 @@ def hedge(rng, pts, species, lift, tones=(0.85, 1.12)):
     cav = np.clip(-(height - ndimage.gaussian_filter(height, 1.2, mode="wrap")) * TUNE["cavity"], 0, 0.8)
     albedo = albedo * (1 - cav[..., None]) + lin(DEEP) * cav[..., None]
     # Down at the ground on both sides: the hedge's dark woody base.
-    base = np.clip(1 - np.minimum(y, H - 1 - y) / 2.2, 0, 1) * np.clip(0.5 + 0.5 * noise(rng, (H, W), 0.7), 0, 1)
+    near = H - 1 - y if over else np.minimum(y, H - 1 - y)
+    base = np.clip(1 - near / 2.2, 0, 1) * field(np.clip(0.5 + 0.5 * noise(rng, (H, W), 0.7), 0, 1))
     albedo = albedo * (1 - 0.55 * base[..., None]) + lin(DEEP) * 0.55 * base[..., None]
-    albedo[H - 1] *= 0.6
+    albedo[-1] *= 0.6
     return height, albedo, who
 
 
@@ -128,26 +154,46 @@ def lit(height, albedo, species, who):
     return render(height, albedo, wrap=True, bump=TUNE["bump"], exposure=1.0, shadow_len=4, ambient=0.2, shine=gloss)
 
 
+def again(rng):
+    """A second generator that will draw what `rng` is about to."""
+    twin = np.random.default_rng()
+    twin.bit_generator.state = rng.bit_generator.state
+    return twin
+
+
+def sprays(rng, species):
+    """Small clumps along the open edge, some reaching past the tile's top."""
+    out, x = [], rng.uniform(0, 4)
+    while x < W:
+        out.append([(x, rng.uniform(-0.4, 1.8), rng.uniform(2.0, 3.0)), species, rng.uniform(0.0, 0.4)])
+        x += rng.uniform(3.5, 9.0)
+    return out
+
+
 def shared_hedge():
     """The hedge every tile's ends come from, and the mask of its clumps
-    that touch a tile end (cut along their outlines)."""
+    that touch a tile end (cut along their outlines). Then the same two for
+    the open edge, and that one's outline."""
     rng = np.random.default_rng(SHARED_SEED)
     pts = jittered(rng)
     species = ["ends"] * len(pts)
     lift = rng.uniform(-0.1, 0.1, len(pts))
-    height, albedo, who = hedge(rng, pts, species, lift, tones=(0.95, 1.02))
-    img = lit(height, albedo, species, who)
-    near = [i for i, (cx, cy, r) in enumerate(pts)
-            if min(cx, W - cx) < SEAM_REACH or min(cx, W - cx) < r + 1.0]
-    mask = np.isin(who, near)
-    mask[:, :2] = True
-    mask[:, -2:] = True
-    return img, mask
+    out = []
+    for over in (0, OVER):
+        extra = sprays(np.random.default_rng(SHARED_SEED + 1), "ends") if over else []
+        height, albedo, who = hedge(again(rng), pts, species, lift, (0.95, 1.02), over, extra)
+        img = lit(height, albedo, species + ["ends"] * len(extra), who)
+        near = [i for i, (cx, cy, r) in enumerate(pts + [s[0] for s in extra])
+                if min(cx, W - cx) < SEAM_REACH or min(cx, W - cx) < r + 1.0]
+        mask = np.isin(who, near)
+        mask[:, :2] = True
+        mask[:, -2:] = True
+        out += [img, mask]
+    return out + [who >= 0]
 
 
-def tile(letter, seed, shared, mask):
+def tile(letter, seed, shared, mask, edge_shared, edge_mask, edge_line):
     rng = np.random.default_rng(seed)
-    y, x = np.mgrid[0:H, 0:W].astype(float)
     pts = jittered(rng)
     kind = {"a": "hawthorn", "b": "holly", "c": "bramble", "d": "hawthorn", "e": "gorse"}[letter]
     species = [kind if abs(cx - 32) < 14 or rng.random() < 0.35 else "hawthorn" for cx, cy, r in pts]
@@ -167,7 +213,10 @@ def tile(letter, seed, shared, mask):
             pts.append([ocx + 2.8 * math.cos(a), ocy + 2.2 * math.sin(a), rng.uniform(3.2, 4.0)])
             species.append("oak")
             lift.append(2.3 + rng.uniform(0, 0.3))
+    twin = again(rng)
     height, albedo, who = hedge(rng, pts, species, lift)
+    extra = sprays(np.random.default_rng(seed + 50), kind)
+    e_height, e_albedo, e_who = hedge(twin, pts, species, lift, over=OVER, sprays=extra)
     # Keep features off the shared ends (and a pixel clear of them).
     clear = ~(mask | np.roll(mask, 1, 1) | np.roll(mask, -1, 1))
 
@@ -183,9 +232,10 @@ def tile(letter, seed, shared, mask):
                 if not (1 <= fy < H - 2 and 0 <= fx < W - size) or who[fy, fx] != i or not clear[fy, fx]:
                     continue
                 col = colours[int(rng.integers(len(colours)))]
-                albedo[fy:fy + size, fx:fx + size] = lin(col)
-                height[fy:fy + size, fx:fx + size] += h_add
-                albedo[fy + size, fx] *= 0.55
+                for a, hh, at in ((albedo, height, fy), (e_albedo, e_height, fy + OVER)):
+                    a[at:at + size, fx:fx + size] = lin(col)
+                    hh[at:at + size, fx:fx + size] += h_add
+                    a[at + size, fx] *= 0.55
 
     if letter == "a":
         dots("hawthorn", (2, 5), ["#eee8d4", "#f4efe0", "#e6d8d0"], share=0.8)
@@ -196,32 +246,59 @@ def tile(letter, seed, shared, mask):
         dots("bramble", (0, 2), ["#2a1a30", "#4a2236"], share=0.6)           # blackberries
     elif letter == "e":
         dots("gorse", (3, 6), [SU[1], SU[2], SU[1]], share=0.85)
-    own = lit(height, albedo, species, who)
+    out = joined(lit(height, albedo, species, who), shared, mask)
+    # The open edge: the same, down to JOIN, and clear where no clump reaches.
+    edge = joined(lit(e_height, e_albedo, species + [kind] * len(extra), e_who), edge_shared, edge_mask)
+    leafy = np.where(edge_mask, edge_line, e_who >= 0)
+    leafy[OVER + SOLID:] = True
+    # Leaves, not discs: the outline a little ragged (the same for every tile).
+    ragged = np.random.default_rng(SHARED_SEED + 2).random(leafy.shape)
+    above = np.vstack([np.zeros((1, W), bool), leafy[:-1]])
+    leafy &= ~(leafy & ~above & (ragged < 0.28))
+    edge[..., 3] = np.where(leafy, 255, 0)
+    edge = edge[:OVER + JOIN]
+    step = np.abs(edge[-2:, :, :3].astype(int) - out[JOIN - 2:JOIN, :, :3]).max()
+    assert step <= 4, "the open edge doesn't meet its tile"
+    save(edge, "wall-edge-1" + letter)
+    return save(out, "wall-1" + letter), edge
+
+
+def joined(own, shared, mask):
+    """A tile's own hedge with the shared one's clumps at its ends."""
     out = np.where(mask[..., None], shared, own)
     # A touch of shade along the cut, on the tile's own side (the shared
     # clumps sit over its edge).
     cut = ~mask & (np.roll(mask, 1, 1) | np.roll(mask, -1, 1) | np.roll(mask, 1, 0))
     out[cut, :3] = (out[cut, :3] * 0.82).astype(np.uint8)
-    return save(out, "wall-1" + letter)
+    return out
 
 
 def main():
-    shared, mask = shared_hedge()
-    walls = [tile(l, 710 + i, shared, mask) for i, l in enumerate("abcde")]
+    shared = shared_hedge()
+    both = [tile(l, 710 + i, *shared) for i, l in enumerate("abcde")]
+    walls, edges = [b[0] for b in both], [b[1] for b in both]
+    # A strip of them on grass green: closed edges, then with the open edge.
     sc = 4
-    row = np.concatenate(walls + [walls[0]], 1)
-    big = np.zeros((H * sc * 2 + 12, row.shape[1] * sc + 8, 4), np.uint8)
+    big = np.zeros(((H * 2 + OVER * 3) * sc, W * 6 * sc, 4), np.uint8)
     big[..., :3] = hex_rgb(G[2])
     big[..., 3] = 255
-    big[4:4 + H * sc, 4:4 + row.shape[1] * sc] = np.repeat(np.repeat(row, sc, 0), sc, 1)
-    row2 = np.concatenate([walls[i] for i in (3, 1, 4, 0, 2, 1)], 1)
-    big[8 + H * sc:8 + 2 * H * sc, 4:4 + row2.shape[1] * sc] = np.repeat(np.repeat(row2, sc, 0), sc, 1)
+    for row, order in enumerate(((0, 1, 2, 3, 4, 0), (3, 1, 4, 0, 2, 1))):
+        strip = np.concatenate([walls[i] for i in order], 1)
+        at = OVER + row * (H + OVER)
+        part = np.repeat(np.repeat(strip, sc, 0), sc, 1)
+        big[at * sc:(at + H) * sc] = part
+        if row == 1:
+            top = np.concatenate([edges[i] for i in order], 1)
+            top = np.repeat(np.repeat(top, sc, 0), sc, 1)
+            where = big[(at - OVER) * sc:(at + JOIN) * sc]
+            where[:] = np.where(top[..., 3:] > 0, top, np.array([*hex_rgb(G[2]), 255], np.uint8))
     os.makedirs(PREV, exist_ok=True)
     pixr.save(big, os.path.join(PREV, "hd_walls.png"))
     # The seam check: every tile's two end columns come from the shared hedge.
-    for t in walls[1:]:
-        assert (t[:, :2] == walls[0][:, :2]).all() and (t[:, -2:] == walls[0][:, -2:]).all(), "tile ends differ"
-    print("drew wall-1a..e (shared ends: %d%% of a tile)" % round(100 * mask.mean()))
+    for made in (walls, edges):
+        for t in made[1:]:
+            assert (t[:, :2] == made[0][:, :2]).all() and (t[:, -2:] == made[0][:, -2:]).all(), "tile ends differ"
+    print("drew wall-1a..e, wall-edge-1a..e (shared ends: %d%% of a tile)" % round(100 * shared[1].mean()))
 
 
 if __name__ == "__main__":

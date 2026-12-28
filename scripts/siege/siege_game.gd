@@ -114,14 +114,10 @@ func _ready() -> void:
 	targeting.flow = flow
 	targeting.crystal = crystal
 
-	var bounds: Rect2 = map.bounds()
-	camera.limit_left = floori(bounds.position.x - 64)
-	camera.limit_top = floori(bounds.position.y - 64)
-	camera.limit_right = ceili(bounds.end.x + 64)
-	camera.limit_bottom = ceili(bounds.end.y + 64)
-	_spawn_players(bounds)
+	_spawn_players(map.bounds())
 	for player in all_players:
 		player.position += PLAYER_START
+	_fit_to_map()
 	_add_pause_menu()
 	add_child(BraidShotWalls.new())
 
@@ -438,6 +434,7 @@ func _finish_wave() -> void:
 		return
 
 	var summary := WaveSummary.new()
+	summary.earned = challenges.take_earned()
 	add_child(summary)
 	summary.show_summary("WAVE %d HELD" % (index + 1), Color(0.45, 0.95, 0.45),
 		"+%d BP     Crystal %d / %d" % [income, crystal.hp, crystal.max_hp], rows, bonus,
@@ -446,10 +443,7 @@ func _finish_wave() -> void:
 	wave_index = index + 1
 	if end_of_act:
 		await _pick_class_mods(Global.run_seed + index * 7, "ACT %d HELD: CLASS MOD" % (act + 1))
-		act += 1
-		map.set_act(act)
-		_refund_buried_defenses()
-		_flow_dirty = true
+		_grow_lanes()
 	await _shop()
 	_start_build_phase(SiegeTuning.BUILD_TIME)
 
@@ -463,6 +457,27 @@ func _shop() -> void:
 		"BIG WAVE" if current_wave().display_name == "Big Wave" else "")
 	await shop.all_ready
 	get_tree().paused = false
+
+
+## On to the next act: its lanes are longer. (A player whose ground is gone is
+## moved off it by MapGuard: nearest_on_map.)
+func _grow_lanes() -> void:
+	act += 1
+	map.set_act(act)
+	_fit_to_map()
+	_refund_buried_defenses()
+	_flow_dirty = true
+
+
+## Keeps the players and the camera to the map as big as it is now.
+func _fit_to_map() -> void:
+	var bounds: Rect2 = map.bounds()
+	camera.limit_left = floori(bounds.position.x - 64)
+	camera.limit_top = floori(bounds.position.y - 64)
+	camera.limit_right = ceili(bounds.end.x + 64)
+	camera.limit_bottom = ceili(bounds.end.y + 64)
+	for player in all_players:
+		player.move_bounds = bounds
 
 
 ## After the lanes grow: a defense whose ground is gone is refunded.
@@ -687,6 +702,22 @@ func nearest_damaged(at: Vector2, reach: float) -> Node:
 
 func _prepare_player(player: Player) -> void:
 	player.collision_mask |= PhysicsLayers.WALLS | PhysicsLayers.FENCES
+
+
+func on_map(at: Vector2) -> bool:
+	return map.is_floor_at(at)
+
+
+## (The lanes change shape between acts: someone out in one can have a wall
+## built on them.)
+func nearest_on_map(at: Vector2) -> Vector2:
+	var back: Vector2 = map.nearest_floor(at)
+	return back if back != Vector2.ZERO else PLAYER_START
+
+
+## By the crystal, where the run starts.
+func _home_spot(_player: Player) -> Vector2:
+	return PLAYER_START
 
 
 func _prepare_enemy(enemy: Enemy) -> void:

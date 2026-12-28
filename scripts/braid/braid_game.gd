@@ -82,9 +82,9 @@ extends GameBase
 ## Class Mods: picked between acts (GameBase._pick_class_mods), as in the
 ## arena after every boss fight but the last.
 ##
-## Modifiers (scripts/braid/braid_modifiers.gd): optional harder rules picked
-## after character select once the Campaign has been won, for a score
-## multiplier. Read once at the start (mods) and applied here: elite chance
+## Modifiers (scripts/braid/braid_modifiers.gd): optional harder (or easier)
+## rules picked after character select once the Campaign has been won, for a
+## score multiplier. Read once at the start (mods) and applied here: elite chance
 ## and enemy counts in _segment_wave / _boss_wave, tide speed in _build_act,
 ## spawn shares in braid_spawns.gd, enemy health in _enemy_health_mult, drops in
 ## _drop_resources, hearts and the score multiplier in _prepare_player, and
@@ -143,6 +143,9 @@ const ZOOM_LEAD := 200.0
 ## max_player_spread keeps players this much (world px, per edge) further in
 ## than the camera frames them, so their spread can't nudge the zoom out.
 const SPREAD_SLACK := 1.0
+## Reset Position keeps a player at least this far (progress, px) ahead of the
+## tide, and in from both ends of the chapter or boss room.
+const RESET_CLEAR := 64.0
 
 ## How a squad's player count scales its enemies: Braid's own table, so tuning
 ## it never changes the arena game's (which uses the wave set's).
@@ -352,12 +355,7 @@ func _build_act(a: int) -> void:
 	level.name = "Level"
 	add_child(level)
 	move_child(level, 0)
-	var layout := _debug_layout(_debug.get("strip", ""))
-	if _debug.has("junction"):
-		layout = BraidGenerator.junction_test_layout(run_seed, str(_debug["junction"]), lane_order.size())
-	if layout.is_empty():
-		layout = BraidGenerator.act_layout(run_seed, a, BraidTuning.SEGMENTS_PER_ACT, lane_order.size())
-	for problem in level.build(layout, acts > 1 or _debug.is_empty()):
+	for problem in level.build(_act_layout(a), _has_room()):
 		push_warning("Braid level (act %d): %s" % [a + 1, problem])
 	level.add_seals(act_lane(), _squad_color(my_team))
 	level.set_shop_squads(lane_order, lane_order.map(_squad_color))
@@ -376,6 +374,24 @@ func _build_act(a: int) -> void:
 	braid_hud.set_act(0.0, end, level)
 	if link:
 		link.new_act()
+
+
+## Act `a`'s level, as a BraidGenerator layout: from the run's seed, or the
+## strip or junction being tested. (The tutorial has its own:
+## scripts/tutorial/tutorial_game.gd.)
+func _act_layout(a: int) -> Dictionary:
+	var layout := _debug_layout(_debug.get("strip", ""))
+	if _debug.has("junction"):
+		layout = BraidGenerator.junction_test_layout(run_seed, str(_debug["junction"]), lane_order.size())
+	if layout.is_empty():
+		layout = BraidGenerator.act_layout(run_seed, a, BraidTuning.SEGMENTS_PER_ACT, lane_order.size())
+	return layout
+
+
+## Whether an act ends in the convergence room, with its boss: always, but in
+## a strip or junction test (or the tutorial).
+func _has_room() -> bool:
+	return acts > 1 or _debug.is_empty()
 
 
 ## The lane our squad starts this act in: squads rotate one lane each act, so
@@ -496,6 +512,11 @@ func _start_segment(i: int) -> void:
 ## and the boss is in the room.
 func _start_boss() -> void:
 	tide.visible = false
+	# The room is all the map there is now. (Bosses shove players about and
+	# then have them stay_in_bounds: with the whole act's bounds still on, a
+	# shove next to a wall went through it, out into the void.)
+	for player in all_players:
+		player.move_bounds = level.room
 	Global.play_theme_music(ActTheme.current, true)
 	segment_wave = _boss_wave(act)
 	_schedule = segment_wave.build_spawn_schedule(_lane_player_count(), player_scaling)
@@ -855,11 +876,19 @@ func _update_hud() -> void:
 	braid_hud.update_bar(tide.front, all_players, others, level.progress)
 
 
-## The flow field our enemies follow, from our lane squad's living players
-## (team-mates too), over the stretch from the tide to a way ahead of the
-## squad.
+## Where the flow field our enemies follow leads: to our lane squad's living
+## players (team-mates too). _in_flow says the same of one of them.
+func _flow_sources() -> Array:
+	return _living_team_points()
+
+
+func _in_flow(target: Node2D) -> bool:
+	return target.is_in_group("players") or target.get("teammate") == true
+
+
+## The flow field, over the stretch from the tide to a way ahead of the squad.
 func _update_flow() -> void:
-	var sources: Array = _living_team_points()
+	var sources := _flow_sources()
 	if sources.is_empty():
 		return
 	var squad := _squad_s()
@@ -876,7 +905,7 @@ func _update_flow() -> void:
 ## down the field for a way its body fits (BraidGrid.waypoint_ahead), and if it
 ## keeps getting stuck (against other enemies, say) it edges sideways too.
 func _steer(enemy: Node2D, target: Node2D) -> Vector2:
-	if not (target.is_in_group("players") or target.get("teammate") == true):
+	if not _in_flow(target):
 		return enemy.global_position.direction_to(target.global_position)
 	if enemy.unstick_left <= 0.0:
 		return level.grid.steer(enemy.global_position, target.global_position)
@@ -1030,6 +1059,7 @@ func _reach_checkpoint() -> void:
 	# B, not A: a second player still mashing A from the fight would
 	# otherwise skip this and buy something in the shop by accident.
 	summary.back_only = true
+	summary.earned = challenges.take_earned()
 	add_child(summary)
 	if is_boss_round():
 		summary.show_summary("BOSS DEFEATED", Color(1.0, 0.85, 0.3), boss_note, rows, bonus,
@@ -1434,7 +1464,7 @@ func _confine(enemy: Enemy, from: Vector2) -> void:
 		return
 	if not grid.is_outside_at(at) and not _wall_between(enemy, from, at):
 		return
-	if not grid.is_outside_at(from) and not _in_wall(enemy, from):
+	if not grid.is_outside_at(from) and not _in_wall(from):
 		enemy.global_position = from
 	else:
 		# Already somewhere it shouldn't be (a seal shut on it, say): the
@@ -1446,17 +1476,17 @@ func _confine(enemy: Enemy, from: Vector2) -> void:
 ## True if the straight line `from` -> `to` touches a wall or fence.
 func _wall_between(enemy: Enemy, from: Vector2, to: Vector2) -> bool:
 	if from.is_equal_approx(to):
-		return _in_wall(enemy, to)
+		return _in_wall(to)
 	var query := PhysicsRayQueryParameters2D.create(from, to, BODY_BLOCKERS, [enemy.get_rid()])
 	query.hit_from_inside = true
 	return not enemy.get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 
-func _in_wall(enemy: Enemy, at: Vector2) -> bool:
+func _in_wall(at: Vector2) -> bool:
 	var query := PhysicsPointQueryParameters2D.new()
 	query.position = at
 	query.collision_mask = BODY_BLOCKERS
-	return not enemy.get_world_2d().direct_space_state.intersect_point(query, 1).is_empty()
+	return not get_world_2d().direct_space_state.intersect_point(query, 1).is_empty()
 
 
 # --- Players and camera ---------------------------------------------------------
@@ -1467,9 +1497,56 @@ func _prepare_player(player: Player) -> void:
 	player.collision_mask |= BraidTuning.WALL_LAYER | BraidTuning.FENCE_LAYER
 	player.equipment_tuning = BraidTuning.EQUIPMENT_TUNING
 	player.score_multiplier = score_multiplier()
+	var hearts := 0
 	if _mod("glass_heart"):
+		hearts -= BraidModifiers.HEARTS_LOST
+	if _mod("lionheart"):
+		hearts += BraidModifiers.HEARTS_ADDED
+	if hearts != 0:
 		player.attributes["lives"] = CharacterClasses.clamp_attribute("lives",
-			int(player.attributes["lives"]) - BraidModifiers.HEARTS_LOST)
+			int(player.attributes["lives"]) + hearts)
+
+
+## In one of the level's pieces, and not in a wall or fence.
+func on_map(at: Vector2) -> bool:
+	return level.is_ground_at(at) and not _in_wall(at)
+
+
+func nearest_on_map(at: Vector2) -> Vector2:
+	var back := level.nearest_open(at)
+	return back if level.grid.is_free_at(back) else _lane_spot(level.progress(at))
+
+
+## Reset Position alone: the middle of our lane, level with where they are (as
+## near as the chapter's ends and the tide allow).
+func _home_spot(player: Player) -> Vector2:
+	var from := level.room_start
+	var to := level.room_start + BraidTuning.ROOM_LENGTH
+	if not is_boss_round():
+		from = maxf(level.segment_start(segment), tide.front)
+		to = level.gate_x(segment)
+	from += RESET_CLEAR
+	return _lane_spot(clampf(level.progress(player.global_position), from, maxf(to - RESET_CLEAR, from)))
+
+
+## The middle of our lane at progress `s`, or the open floor nearest to it.
+func _lane_spot(s: float) -> Vector2:
+	var lane := level.lane_at(act_lane(), s)
+	for i in 40:
+		# On from `s`, then back from it, a cell further each time.
+		var off := ceilf(i / 2.0) * BraidTuning.FLOW_CELL * (1.0 if i % 2 == 1 else -1.0)
+		var at := level.nearest_open(level.lane_point(lane, s + off))
+		if level.grid.is_free_at(at):
+			return at
+	return level.lane_point(lane, s)
+
+
+## The tide too (it's coming: a little further from that).
+func _danger_gap(at: Vector2) -> float:
+	var gap := super(at)
+	if not is_boss_round():
+		gap = minf(gap, level.progress(at) - tide.front - (RESET_CLEAR - RESET_DANGER_GAP))
+	return gap
 
 
 # --- Modifiers -------------------------------------------------------------------
@@ -1508,8 +1585,11 @@ func _pickup_blocked_by() -> int:
 	return PhysicsLayers.WALLS | PhysicsLayers.FENCES
 
 
-## Famine: each resource is only dropped with DROP_KEEP_CHANCE.
+## Bounty: everything drops DROP_MULT times over. Famine: each resource is
+## only dropped with DROP_KEEP_CHANCE.
 func _drop_resources(at: Vector2, count: int) -> void:
+	if _mod("bounty"):
+		count *= BraidModifiers.DROP_MULT
 	if _mod("famine"):
 		var kept := 0
 		for i in count:
@@ -1539,8 +1619,7 @@ func _place_players(x: float) -> void:
 	for i in all_players.size():
 		var player := all_players[i]
 		var offset: Vector2 = SPAWN_OFFSETS[_team_slot(i)] if together else Vector2.ZERO
-		player.global_position = level.nearest_open(at + offset)
-		player.velocity = Vector2.ZERO
+		player.place_at(level.nearest_open(at + offset))
 	_update_camera(1.0)
 
 

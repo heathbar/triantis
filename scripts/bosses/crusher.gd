@@ -220,9 +220,10 @@ const TRACK_FADE := 5.0
 const MAX_TRACKS := 400
 
 const TEXTURE := preload("res://assets/junkyard/boss/crusher.png")
-## Where its shadow falls, on screen (paint_truck turns it into the truck's frame).
-const SHADOW_OFFSET := Vector2(3, 4)
+## How far its shadow falls (px, down and right on screen): it's about this tall.
+const SHADOW_REACH := 11.0
 const ActThemeArt := preload("res://scripts/act_theme.gd")
+const SunShadows := preload("res://scripts/sun_shadows.gd")
 const FLASH_TINT := Color(1.0, 0.55, 0.5)
 const HEAL_COLOR := Color(0.35, 1.0, 0.4)
 ## Where the exhausts are (behind the rear bumper, either side).
@@ -1307,7 +1308,7 @@ func _paint(b: BossBody) -> void:
 		if t < CrusherWreck.SWAP:
 			# Still whole (and flashing) under the first blast's flash.
 			b.draw_set_transform(Vector2.ZERO, heading)
-			paint_truck(b, b.age, Vector2.ZERO, true, false, false, 0.0, SHADOW_OFFSET.rotated(-heading))
+			paint_truck(b, b.age, Vector2.ZERO, true, false, false, 0.0, heading)
 			b.draw_set_transform(Vector2.ZERO)
 		CrusherWreck.draw(b, t, b.global_position, heading, arena(),
 			garage.blocked() if garage != null else Rect2(), elapsed)
@@ -1316,9 +1317,7 @@ func _paint(b: BossBody) -> void:
 	var shake := Vector2.ZERO
 	if rev or is_stalled():
 		shake = Vector2(roundf(sin(b.age * 70.0)), 0.0)
-	# Its shadow falls down and right on screen whichever way it faces.
-	paint_truck(b, b.age, shake, b.flash > 0.0, is_stalled(), rev or is_driving(),
-		speed / TOP_SPEED, SHADOW_OFFSET.rotated(-b.rotation))
+	paint_truck(b, b.age, shake, b.flash > 0.0, is_stalled(), rev or is_driving(), speed / TOP_SPEED, b.rotation)
 
 
 static func paint_preview(c: CanvasItem, age: float) -> void:
@@ -1344,16 +1343,15 @@ static func _turned_art() -> Texture2D:
 ## The truck facing +x (its art turned a quarter: it's drawn facing up),
 ## its shadow, exhaust puffs while it revs or drives, and steam and stars
 ## while it's stalled. `roll` is unused (the art has no moving treads).
+## `turned`: how far round `c` is on screen, where the shadow falls down and
+## right whichever way it faces.
 static func paint_truck(c: CanvasItem, age: float, shake: Vector2, flashing: bool, stalled: bool,
-		revving: bool, _roll: float, shadow := SHADOW_OFFSET) -> void:
+		revving: bool, _roll: float, turned := 0.0) -> void:
 	var o := shake
 	var art := _turned_art()
 	var corner := o - art.get_size() / 2.0
-	# Shadow: the truck's own outline, dark, down and right (`shadow`, in the
-	# truck's own frame), soft-edged: twice, the far one fainter.
-	var shade := ActThemeArt.grade(Color(0, 0, 0, 0.22))
-	c.draw_texture(art, corner + shadow * 0.6, shade)
-	c.draw_texture(art, corner + shadow * 1.2, Color(shade, shade.a * 0.6))
+	for layer: Array in SunShadows.from_above(SHADOW_REACH, ActThemeArt.shadow_ink()):
+		c.draw_texture(art, corner + (layer[0] as Vector2).rotated(-turned), layer[1])
 	# Exhausts, puffing while it revs or drives (under the truck).
 	if revving:
 		for fy in [-1.0, 1.0]:

@@ -97,12 +97,14 @@ def R(*names):
 # Per-kind character settings (actor_upgrade kwargs). Ocean creatures are
 # wet: fish scales and the crab's shell keep a sheen (the junkyard's glints
 # read as wet highlights here), the sea mine is metal; small sprites get a
-# lighter touch so they don't muddy.
+# lighter touch so they don't muddy. The mine and the shrimp are as blue as
+# the sea floor, so they get a darker outline and a brighter sunlit side.
 WET = {"spec": 0.9}
 SHELL = {"spec": 0.6}
-METAL = {"spec": 1.0}
 SPINES = {"spec": 0.3, "parts": 0.15}
 SMALL = {"spec": 0.6, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04}
+MINE = {"spec": 2.5, "volume": 1.0, "sky": 1.4, "rim": (0.62, 0.42), "rim_ink": 0.6, "water": 0.0}
+SHRIMP = dict(SMALL, volume=0.3, sky=1.3, rim=(0.62, 0.45), rim_ink=0.6, water=0.0)
 
 # Each: (glob relative to orig/, recipe dict). First match wins.
 #   photo / actor: the photo-real passes (upgrade.py), with optional kwargs
@@ -116,26 +118,31 @@ RECIPES = [
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
     # The user's coral and kelp strip between lanes: photo pass, polyp grain.
-    ("environment/fence-1.png", {"photo": {"grain": 0.1, "grain_sigma": (0.6, 0.6)}}),
+    ("environment/fence-1.png", {"skip": True}),                    # fences_hd.py
     # The user's props: photo pass. Corals and the sponge get a fine, round
     # grain (polyps, pores); the wreck's planks a long one; the rocks a stony one.
-    ("environment/block-2a.png", {"photo": {"grain": 0.12, "grain_sigma": (0.6, 0.6)}}),           # corals
-    ("environment/block-2b.png", {"photo": {"grain": 0.16, "grain_sigma": (0.7, 0.7)}}),           # tube sponge
+    # The basalt had a thick black line round it: tinted (2026-12-26).
+    ("environment/block-2a.png", {"photo": {"grain": 0.12, "grain_sigma": (0.6, 0.6), "water": 0.12, "calm": 0.4}}),  # corals
+    ("environment/block-2b.png", {"photo": {"grain": 0.16, "grain_sigma": (0.7, 0.7), "water": 0.18, "volume": 0.2}}),  # tube sponge
     ("environment/block-2c.png", {"photo": {"grain": 0.16, "grain_sigma": (0.45, 2.2), "relief": 0.45}}),  # wreck
-    ("environment/block-2d.png", {"photo": {"grain": 0.2, "grain_sigma": (0.9, 1.4)}}),            # basalt
-    ("environment/block-3c.png", {"photo": {"grain": 0.2, "grain_sigma": (0.9, 1.4)}}),            # basalt
-    ("environment/block-3?.png", {"photo": {"grain": 0.08, "grain_sigma": (0.7, 0.7)}}),           # rocks
+    ("environment/block-2d.png", {"nudge": {"val": 1.25},
+                                  "photo": {"grain": 0.2, "grain_sigma": (0.9, 1.4), "outline": (0.8, 0.66),
+                                            "volume": 0.35}}),                                     # basalt
+    ("environment/block-3c.png", {"nudge": {"val": 1.25},
+                                  "photo": {"grain": 0.2, "grain_sigma": (0.9, 1.4), "outline": (0.8, 0.66),
+                                            "volume": 0.35}}),                                     # basalt
+    ("environment/block-3?.png", {"photo": {"grain": 0.08, "grain_sigma": (0.7, 0.7), "water": 0.14}}),  # rocks
     ("environment/block-[23]?.png", {"photo": True}),
     # Characters: the photo-real pass, tuned per creature.
-    ("enemies/bomber-*.png", {"actor": METAL}),                     # sea mine
+    ("enemies/bomber-*.png", {"actor": MINE}),                      # sea mine
     ("enemies/brute-*.png", {"actor": SHELL}),                      # hermit crab
     ("enemies/splitter-*.png", {"actor": SPINES}),                  # urchin
-    ("enemies/swarmling-*.png", {"actor": SMALL}),                  # shrimp
+    ("enemies/swarmling-*.png", {"actor": SHRIMP}),
     ("enemies/shooter-*.png", {"actor": SMALL}),                    # seahorse
     ("enemies/*.png", {"actor": WET}),                              # clownfish, tang, tuna, swordfish
-    # The Lighthouse: the boss grade.
-    ("boss/fence-log.png", {"actor": {"spec": 0.0}}),
-    ("boss/*.png", {"actor": {"spec": 0.5}, "loud": True}),
+    # The Lighthouse (the boss grade) and its logs: never turned.
+    ("boss/fence-log.png", {"actor": {"spec": 0.0, "still": True}}),
+    ("boss/*.png", {"actor": {"spec": 0.5, "still": True}, "loud": True}),
     # Anything else just goes through the act's grade.
     ("*", {}),
 ]

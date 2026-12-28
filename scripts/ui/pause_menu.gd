@@ -20,6 +20,10 @@ extends CanvasLayer
 ## anything: it's just a way to leave. The host's "End Game" sends every squad
 ## back to character select; anyone else's "Leave Game" quits to the title.
 ## Alone, "Quit Game" goes back to character select (the same line-up).
+## "Reset Position" puts whoever pressed it back on the map, beside a teammate
+## (GameBase.reset_player), if they're stuck.
+## In the tutorial there's a "Skip Lesson" button too, and "Leave Tutorial"
+## goes back to the title screen it was started from.
 ## Every way out asks for confirmation first.
 ##
 ## Styled by the menus' theme (data/ui/menu_theme.tres: wooden sign board and
@@ -40,6 +44,11 @@ const MUTED := Color(0.75, 0.7, 0.6)
 ## refreshed this often (seconds) while the menu is open.
 const STATS_REFRESH := 0.25
 
+## The tutorial's "Skip Lesson" was pressed (the menu has closed).
+signal lesson_skipped
+## `player` pressed "Reset Position" (the menu has closed).
+signal reset_asked(player: Node)
+
 enum Page { MENU, STATS, MODS }
 const PAGE_NAMES := ["MENU", "STATS", "MODS"]
 ## MODS page: the width every player's card gives its text (texts wrap in
@@ -54,6 +63,9 @@ var squads_game := false
 ## Boss Test game (scripts/waves/boss_test.gd): quitting goes back to
 ## character select. Set before adding to the tree.
 var boss_test := false
+## The tutorial (scripts/tutorial/tutorial_game.gd). Set before adding to the
+## tree.
+var tutorial := false
 ## This game's players, for the stats cards. Set before adding to the tree.
 var players: Array[Node] = []
 ## A line under the menu's title saying where the game is ("Act 2 - Chapter
@@ -77,6 +89,10 @@ var _music_slider: HSlider
 var _sfx_slider: HSlider
 var _fullscreen_check: CheckButton
 var _controls_button: Button
+var _reset_button: Button
+## Whose button press or click came last: a controller's device id, or
+## Global.KEYBOARD.
+var _pressed_on := Global.KEYBOARD
 ## The tabs and pages, hidden while the controls are shown.
 var _column: Control
 var _controls: ControlsMenu
@@ -197,6 +213,8 @@ func _refresh_stats() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_open():
 		return
+	if event.is_action("ui_accept") or event is InputEventMouseButton:
+		_pressed_on = event.device if event is InputEventJoypadButton else Global.KEYBOARD
 	if _confirm.visible:
 		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause") \
 				or event.is_action_pressed("stats_menu"):
@@ -370,6 +388,13 @@ func _build_menu_page() -> Control:
 	_resume_button.pressed.connect(close)
 	vbox.add_child(_resume_button)
 
+	if tutorial:
+		var skip := _button("Skip Lesson")
+		skip.pressed.connect(func() -> void:
+			close()
+			lesson_skipped.emit())
+		vbox.add_child(skip)
+
 	if squads_game:
 		var note := Label.new()
 		note.text = "The game keeps running while this menu is open"
@@ -388,10 +413,17 @@ func _build_menu_page() -> Control:
 	_controls_button.pressed.connect(_open_controls)
 	vbox.add_child(_controls_button)
 
+	_reset_button = _button("Reset Position")
+	_reset_button.pressed.connect(_ask_reset)
+	vbox.add_child(_reset_button)
+
 	var quit_text: String
 	if boss_test:
 		quit_text = "Back to Character Select"
 		_quit_action = Global.go_to_character_select
+	elif tutorial:
+		quit_text = "Leave Tutorial"
+		_quit_action = Global.go_to_title
 	elif not squads_game:
 		quit_text = "Quit Game"
 		_quit_action = Global.go_to_character_select
@@ -583,6 +615,8 @@ func _build_confirm() -> Control:
 func _confirm_question() -> String:
 	if boss_test:
 		return "Leave the Boss Test?"
+	if tutorial:
+		return "Leave the tutorial?"
 	if squads_game and Squads.is_host():
 		return "End the game for everyone?"
 	if squads_game:
@@ -593,6 +627,8 @@ func _confirm_question() -> String:
 func _confirm_note() -> String:
 	if squads_game and Squads.is_host():
 		return "Every squad goes back to character select."
+	if tutorial:
+		return "Back to the title screen."
 	if not squads_game:
 		return "This run's progress will be lost. Back to character select."
 	return "This run's progress will be lost."
@@ -655,6 +691,15 @@ func _fullscreen_row(parent: Control) -> CheckButton:
 		Global.save_settings())
 	parent.add_child(check)
 	return check
+
+
+## For the player who pressed it (all of them, if it was a mouse click or
+## controller that's nobody's).
+func _ask_reset() -> void:
+	close()
+	var who := players.filter(func(p: Node) -> bool: return p.device == _pressed_on)
+	for player: Node in (who if not who.is_empty() else players):
+		reset_asked.emit(player)
 
 
 func _open_controls() -> void:

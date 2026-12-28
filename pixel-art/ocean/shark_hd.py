@@ -40,8 +40,11 @@ FIN_W, FIN_H = 18, 19
 ## The fin alone is drawn bigger than the leaping shark's, so it can be
 ## spotted cutting through the busy sea floor.
 FIN_ZOOM = 1.45
-WET = {"spec": 0.9}
-FIN_FX = {"spec": 0.8, "volume": 0.25, "parts": 0.15, "relief": 0.35}
+# (No `halo`: its teeth aren't stray specks.)
+WET = {"spec": 0.9, "halo": False}
+# The fin is out of the water, and the only warning: a darker line round it.
+FIN_FX = {"spec": 0.8, "volume": 0.25, "parts": 0.15, "relief": 0.35, "halo": False, "water": 0.0,
+          "rim": (0.62, 0.45), "rim_ink": 0.6}
 
 MATS = {
     # Slate blue-grey back, lit aqua from above like the act's other fish.

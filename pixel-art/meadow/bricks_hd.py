@@ -7,13 +7,18 @@ the bottom. Every tile has the same joints, so any tile sits next to any
 other on the 24px world grid.
 
 Built like the ground (ground.py): a height field (dressed stones with
-bevelled edges standing proud of deep joints, granite grain, pits, chipped
-arrises) and a colour map (cool blue-grey granite with feldspar and mica
-flecks, darker damp toward the bottom of each stone), lit from the top left
-with shadows cast into the joints and ambient occlusion, all wrapping at the
-tile's edges, then put through the act's grade. Meadow wear on top: moss in
-the joints, lichen rosettes, damp stains, a crack, ivy. No outline: in a
-photo-real act the walls cast a soft shadow on the floor (braid_block.gd).
+bevelled edges standing proud of the joints, granite grain, pits, chipped
+arrises) and a colour map (granite with feldspar and mica flecks, darker damp
+toward the bottom of each stone), lit from the top left with shadows cast
+into the joints and ambient occlusion, all wrapping at the tile's edges, then
+put through the act's grade. Meadow wear on top: moss in the joints, lichen
+rosettes, damp stains, a crack, ivy. No outline: the game gives each wall a
+lit side, a shaded front, a shadow and grass at its foot (braid_block.gd).
+
+Composition pass (2026-12-26): the granite is the warm grey of the pebbles
+lying in the ground (it was a cool blue-grey that nothing else in the meadow
+has), and the joints are packed with earth and moss instead of near-black, so
+the walls no longer read as a dark grid drawn over the grass.
 
 python3 bricks_hd.py -> out/environment/block-1?.png, previews/hd_bricks.png
 """
@@ -33,10 +38,12 @@ T = 24
 LIGHT = np.array([-0.55, -0.6, 0.58])
 LIGHT /= np.linalg.norm(LIGHT)
 
-# Granite: (colour, weight). Cool blue-greys, a few warmer and darker stones.
-GRANITE = [("#7d828a", 5), ("#73777e", 5), ("#868884", 3), ("#6a6e78", 3), ("#8c8f93", 2), ("#7a766f", 2),
-           ("#62666f", 2)]
-MORTAR = "#3f3d39"
+# Granite: (colour, weight). Warm greys, like the ground's own pebbles, with
+# a few greyer and darker stones among them.
+GRANITE = [("#8f897c", 5), ("#837e73", 5), ("#97937f", 3), ("#7c7a75", 3), ("#a19b8a", 2), ("#8a7f6d", 2),
+           ("#7b7c76", 2)]
+# Earth packed into the joints.
+MORTAR = "#6d5f45"
 # The user's layout: (x0, y0, w, h) of each stone, inside 1px joints.
 STONES = [(1, 1, 7, 15), (9, 1, 7, 7), (17, 1, 7, 7), (9, 9, 15, 7), (1, 17, 7, 7), (9, 17, 7, 7), (17, 17, 7, 7)]
 
@@ -71,7 +78,7 @@ def tile(letter, seed, feature=None):
     granite = [GRANITE[i][0] for i in rng.choice(len(GRANITE), len(STONES), p=weights / weights.sum())]
 
     # --- height: dressed stones, a rounded bevel, grain, pits, chipped arrises.
-    height = np.where(is_stone, 1.3 - 0.6 * (inset == 0) - 0.15 * (inset == 1), -0.5)
+    height = np.where(is_stone, 1.3 - 0.6 * (inset == 0) - 0.15 * (inset == 1), -0.1)
     # Each stone bulges a little (hand-dressed, not sawn).
     for k, (x0, y0, w, h) in enumerate(STONES):
         sel = ident == k
@@ -112,7 +119,7 @@ def tile(letter, seed, feature=None):
         for dy in range(h):
             damp[y0 + dy, x0:x0 + w] = max(0.0, (dy - h * 0.55) / (h * 0.45))
     albedo *= (1 - 0.16 * damp)[..., None]
-    moss_in_joints = (~is_stone) & (wrap_noise(rng, 1.2) > 0.9)
+    moss_in_joints = (~is_stone) & (wrap_noise(rng, 1.2) > 0.35)
 
     # --- tile features (meadow wear).
     def moss(mask, amount=1.0):
@@ -172,9 +179,9 @@ def tile(letter, seed, feature=None):
     for k in (1, 2, 3):
         ox, oy = int(round(-lx / math.hypot(lx, ly) * k)), int(round(-ly / math.hypot(lx, ly) * k))
         other = np.roll(np.roll(height, oy, 0), ox, 1)
-        shadow = np.minimum(shadow, np.clip(1 - (other - height - 0.35 * math.hypot(ox, oy)) * 1.6, 0.3, 1))
+        shadow = np.minimum(shadow, np.clip(1 - (other - height - 0.35 * math.hypot(ox, oy)) * 1.6, 0.45, 1))
     ao = np.clip(1 + 0.45 * (height - ndimage.gaussian_filter(height, 1.5, mode="wrap")), 0.45, 1.15)
-    light = 0.22 * ao + 0.95 * diff * shadow
+    light = 0.3 * ao + 0.9 * diff * shadow
     rgb = linear_to_srgb(albedo * light[..., None] * 0.9)
     rgb = grade(rgb.reshape(-1, 3)).reshape(T, T, 3)
     img = np.zeros((T, T, 4), np.uint8)

@@ -50,8 +50,10 @@ def materials():
         "red_cable": mat([INK, RD[0], RD[1], RD[2]], 0.55, albedo=0.95, ks=0.4, shin=18),
         "ceramic": mat([SH, CO[1], CO[2], CO[3], CO[4]], 0.7, albedo=1.0, ks=0.7, shin=26),
         "warn": mat([INK, HZ[0], HZ[1], HZ[2]], 0.7, albedo=1.05, ks=0.2),
-        "led_green": mat([GR[0], GR[1], GR[2], "#c8f4c0"], 0.75, albedo=1.6, ambient=2.5),
-        "led_cyan": mat([CY[0], CY[1], CY[2], "#d4f6fa"], 0.75, albedo=1.6, ambient=2.5),
+        # (Lit, but their own colour: any brighter and they came out white,
+        # like stray pixels.)
+        "led_green": mat([GR[0], GR[1], GR[2]], 0.75, albedo=1.0, ambient=1.0),
+        "led_cyan": mat([CY[0], CY[1], CY[2]], 0.75, albedo=1.0, ambient=1.0),
         "oil": mat([INK, INK, SH], 0.6, albedo=0.7, ks=0.8, shin=30),
     }
 

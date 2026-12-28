@@ -180,11 +180,10 @@ const LAMP := Vector2(63.5, 45.5)
 const FLASH_TINT := Color(1.0, 0.55, 0.5)
 const LIGHT := Color(1.0, 0.92, 0.55)
 const ActThemeArt := preload("res://scripts/act_theme.gd")
-## The lighthouse's shadow on the ground: its own outline in the act's ink,
-## down and right (light from the top left; the art never turns), drawn
-## twice for a soft edge, at this alpha.
-const SHADOW_OFFSET := Vector2(4, 5)
-const SHADOW_ALPHA := 0.3
+## The lighthouse's shadow on the ground, as long as it is tall, down and right
+## like every other there, its top-left on the art's. White: drawn in the act's
+## shade (made by pixel-art/ocean/cast_shadows.py).
+const LONG_SHADOW := preload("res://assets/ocean/boss/lighthouse-shadow.png")
 ## Sinking once it's beaten (seconds): shuddering, going under, bubbles.
 const SINK_SHAKE := 0.8
 const SINK_FALL := 2.6
@@ -258,16 +257,6 @@ func boss_begin() -> void:
 	if not players.is_empty():
 		angle = body.global_position.angle_to_point(players[0].global_position)
 		goal = angle
-
-
-## A canvas at absolute z `z` drawn by `painter`.
-func _layer(z: int, painter: Callable) -> Node2D:
-	var layer := Node2D.new()
-	layer.z_as_relative = false
-	layer.z_index = z
-	layer.draw.connect(painter)
-	add_child(layer)
-	return layer
 
 
 # --- Phases (from the wave clock, the same in every squad's copy) ---------------
@@ -792,6 +781,7 @@ func _draw_ground() -> void:
 	if body == null:
 		return
 	var corner := _art_corner()
+	fence.draw_shadows(_ground, body.global_position)
 	if is_defeated():
 		var t := elapsed - defeated_at
 		paint_shadow(_ground, corner, 1.0 - clampf(sink_fall_k(t) * 3.0, 0.0, 1.0))
@@ -828,14 +818,9 @@ func _draw_over() -> void:
 
 
 ## The lighthouse's shadow, for its art drawn with its top-left at `corner`
-## (`fade`: 1 = full strength, less while it dies). Only in a photo-real act
-## (ActTheme.PHOTO_THEMES), whose art has no shadow of its own.
+## (`fade`: 1 = full strength, less while it dies).
 static func paint_shadow(c: CanvasItem, corner: Vector2, fade := 1.0) -> void:
-	if not ActThemeArt.photo_real():
-		return
-	var shade := Color(ActThemeArt.shadow_ink(), SHADOW_ALPHA * fade)
-	c.draw_texture(TEXTURE, corner + SHADOW_OFFSET * 0.6, shade)
-	c.draw_texture(TEXTURE, corner + SHADOW_OFFSET * 1.2, Color(shade, shade.a * 0.6))
+	c.draw_texture(LONG_SHADOW, corner, Color(ActThemeArt.shadow_ink(), fade))
 
 
 ## The lantern: glowing while lit, dimmed while not; cracked once the lamp
@@ -1043,12 +1028,13 @@ static func _ellipse(c: CanvasItem, at: Vector2, half: Vector2, color: Color) ->
 ## The intro: the lighthouse lit, its front row of logs up.
 static func paint_preview(c: CanvasItem, age: float) -> void:
 	var corner := -ART_ANCHOR
-	paint_shadow(c, corner)
-	c.draw_texture(TEXTURE, corner)
 	var front: Array[int] = []
 	for i in Fence.LOGS:
 		if Fence.offset(i).y > -0.5:
 			front.append(i)
+			Fence.draw_log_shadow(c, Fence.offset(i).round(), 1.0)
+	paint_shadow(c, corner)
+	c.draw_texture(TEXTURE, corner)
 	front.sort_custom(func(a: int, b: int) -> bool: return Fence.offset(a).y < Fence.offset(b).y)
 	for i in front:
 		Fence.draw_log(c, Fence.offset(i).round(), 1.0)

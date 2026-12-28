@@ -15,6 +15,11 @@ The user approved the palette, ground and strip mock-ups at the brief's
 checkpoint ("Go ahead with the rest"). Everything after that was Claude's
 call (listed under "Unconfirmed calls"). None of it has been playtested.
 
+**Newer:** a [composition pass](#composition-pass-2026-12-27) on 2026-12-27
+changed the light, every shadow, the outlines, the walls inside the lanes and
+three props. Where it differs from the rest of this page, it is the current
+one.
+
 ## How it came about
 
 1. **"Apply PHOTO_REAL_PASS.md to the fourth act (robot)."** Claude built
@@ -37,23 +42,33 @@ python3 build.py --install --no-ground # skip the slow ground render (~50 s)
 ```
 
 `orig/` holds the act's art from before this pass (environment, enemies,
-boss, including the Vault sheets). The build always starts from it.
-Previews land in `previews/`.
+boss). The build always starts from it. Only the Vault's sheets there are
+finished art (see [below](#adding-or-changing-art)). Previews land in
+`previews/`.
 
 The generic modules are copies of the ocean's (`grade.py`, `pixr.py`,
-`upgrade.py`, `harmonize.py`, `build.py`, `mock.py`, `shop_mock.py`,
-`sheet.py`, `view.py`). The other acts' folders were not changed.
+`harmonize.py`, `build.py`, `mock.py`, `shop_mock.py`, `sheet.py`,
+`view.py`). `upgrade.py`, `cast_shadows.py` and `tufts_hd.py` hold only the
+robot act's own settings and shapes: their working parts are shared between the
+acts, in `../upgrade_common.py`, `../shadows_common.py` and
+`../tufts_common.py`.
 
 | File | What it makes |
 |---|---|
 | `palette.py` | "Robot 32": ramps ink (`#12131c` blue-black), concrete (top `#e4e6e4`), steel, hazard, rust, red, green, cyan, violet, olive. Anchors for the grade, not a limit. `build.py` writes `palette.png`, `palette_swatch.png`, `palette.gpl`. |
 | `grade.py` | The act's grade: the junkyard's formula with the robot's anchors and strengths (see below). |
 | `ground.py` | `background-1.png`: 2560x1440, seamless, ~43k colours, seed 11 (see below). |
-| `bricks_hd.py` | `block-1a..f` floor grates (24px) and `wall-1a..e` lane walls (64x16). |
-| `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`, `fence-1`. Also holds the shared helpers (`lin`, `noise`, `render`, `save`, `brushed`) that `bricks_hd.py` uses. |
+| `bricks_hd.py` | `block-1a..f`: the steel lids of machine housings (24px). `block-front-1`: the front of those housings. `wall-1a..e`: lane walls (64x16). |
+| `cases_hd.py` | `block-2a..c`: the user's oscilloscope, power supply and hazard plate as solid cases lying on the floor. |
+| `props_hd.py` | New props:<br>- `block-2d` robot arm, `2e` transformer (64x64)<br>- `block-3d` gear pile, `3e` crate stack (48x48) |
+| `tufts_hd.py` | `tuft-1`: grit, chips of concrete, bolts, a cog and a spanner for the foot of walls. |
+| `cast_shadows.py` | The props' shadows: `block-shadow-2a..e`, `block-shadow-3a..e`. Made from the finished pictures, so it runs after them. |
+| `vault_hd.py` | Fits the Vault's sheets into the act (`boss/vault_*.png`) and makes their shadows (`boss/vault_*_shadow.png`). |
+| `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`. Also holds the shared helpers (`lin`, `noise`, `render`, `save`, `brushed`) that `bricks_hd.py` uses. |
+| `fences_hd.py` | `fence-1` (192x32) and `fence-side-1` (32x192), modelled in 3D with the shared `../fence_common.py`. |
 | `decals_hd.py` | `decal-1..5`. |
 | `upgrade.py` | `photo_upgrade()` (props) and `actor_upgrade()` (enemies, boss; alpha always kept). Base dirt is the olive grime ramp. |
-| `harmonize.py` | Per-file recipes for the user's art. New recipe options: `frames` (run the pass on each cell of a sprite sheet on its own) and `shadow_ink` (recolour semi-transparent pixels, the Vault's baked shadow, to INK). |
+| `harmonize.py` | Per-file recipes for the user's upright props, the enemies, and the gate and keypad in the Vault's wall. |
 | `mock.py` | Strip mock-up. Draws lane walls with the `wall` art (`draw_walls`, like `braid_block._draw_wall_tiles`) and the robot outline colour for "before" images (`photo=False`). |
 | `shop_mock.py`, `showcase.py`, `sheet.py`, `view.py` | Preview tools. `showcase.py` makes the enemy and Vault before/afters. |
 | `framecheck.py` | Frame stability: share of unmoved pixels (after the best whole-sprite shift) that change between animation frames. Works in any act's folder. |
@@ -100,7 +115,8 @@ entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
   tile so any mix lines up, faint pipes, cables, a status LED and dust specks
   below (the user's specks). Five are bar grates running the same way (a mix
   of directions looked like a patchwork); `e` is a diamond-tread hatch, `f`
-  is rusty with one bar bent. No outline; much darker than the floor.
+  is rusty with one bar bent. No outline; much darker than the floor. (Since
+  2026-12-27 they're the steel lids of machine housings instead.)
 - **Lane walls (`wall-1a..e`):** gunmetal beams (lit top bevel, brushed body,
   grime at the foot, a plate seam at each tile's ends) keeping each
   original's detail: a small plate and seam, plain with bolts, a rusty inset
@@ -119,9 +135,12 @@ entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
     path (now 48x96, was 24x24)
   - `store-sign-1`: dark brushed steel plate (new; the act used the shared
     `assets/misc/store-sign.png`)
-  - `fence-1`: the user's laser fence in the same layout (posts, feet,
-    three beams), posts as steel emitters with lenses; the beams are left
-    ungraded so they still glow
+  - `fence-1`, `fence-side-1` (redone 2026-12-26: the user's worry was that
+    the laser fence looked like a trap): machine guarding, worn yellow posts
+    on a steel kerb with welded mesh panels and a small warning plate. Nothing
+    on it glows, so beams of light only ever mean the Vault's lasers. The side
+    view is for fences running up and down. The mesh's wires are an odd 5 px
+    apart so they still show evenly at the fences' half zoom.
 - **Decals 1-5** (same roles as the junkyard's):
 
   | Variant | Junkyard | Robot |
@@ -139,10 +158,9 @@ entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
   originals, so hitboxes are unchanged.
 - **The Vault:** every sheet (`vault_closed`, `vault_rise`, `vault_walk_*`,
   `vault_stand_*`) run through `actor_upgrade()` cell by cell (128x128),
-  boss grade, frame layouts and sizes unchanged. The sheets' baked soft
-  shadow is kept and recoloured to the act's ink (the Vault doesn't rotate,
-  and its hitbox comes from code, not pixels). The gate and keypad get the
-  actor and photo passes.
+  boss grade, frame layouts and sizes unchanged. (The soft shadow drawn into
+  the sheets was kept until 2026-12-27.) The gate and keypad get the actor and
+  photo passes.
 
 ## What changed in the game code
 
@@ -152,6 +170,8 @@ entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
 - `PHOTO_THEMES` includes `"robot"`. Variant-1 walls drop the robot
   outline (`ROBOT_OUTLINE` in `braid_block.gd` is now unused in practice)
   and cast the floor shadow; enemies get a `ContactShadow` in the ink.
+  (`PHOTO_THEMES`, `ROBOT_OUTLINE`, `FLOOR_SHADOW` and the grade's `"ink"` are
+  gone since 2026-12-27.)
 
 **`scripts/bosses/vault.gd`:**
 - `WALL_SHADOW` (the Campaign walls' `FLOOR_SHADOW` from `braid_block.gd`).
@@ -200,12 +220,9 @@ the running game.
 - the wall, door, roof, mat, sign and fence designs
 - the decal subjects
 - the per-robot enemy settings
-- keeping the Vault's baked shadow instead of a code-drawn one
 
 ## Known gaps and caveats
 
-- **Players** have no contact shadow, so they may look like they float next
-  to the shadowed enemies.
 - **Not upgraded:** turrets, favour (airstrike) plates, the shared effects
   in `assets/misc/`, and the Vault's warning effects and on-screen UI
   colours (signals, not world colours).
@@ -215,3 +232,87 @@ the running game.
 - **Editor:** the Godot editor can save stale copies of `act_theme.gd`,
   `vault.gd` or `vault_lasers.gd` over these edits; check they still hold
   the robot entries before committing.
+
+## Composition pass (2026-12-27)
+
+The same review the other acts had
+([`meadow-art-pass.md`](meadow-art-pass.md#composition-pass-2026-12-26)):
+whole scenes instead of single assets, to see whether the light, the shadows,
+the colour and the outlines agree. The user asked for it with "Proceed with
+acts 3 and 4".
+
+The same staged scene, drawn by the game before and after:
+`previews/composition_before.png` and `previews/composition_after.png`.
+
+### What the review found
+
+| | Before | Now |
+|---|---|---|
+| **Light** | Enemies are mirrored to face left, which put their light on the right. The walls inside the lanes were grates over black, so they looked like holes in the floor. Three of the user's machines were drawn from the front, so they looked like posters lying on it. | One sun, at the top left, a little cold. Enemies are lit mostly from above, so mirroring can't move it. The grates are the steel lids of low machine housings, lit along the top, with a front. The three machines are solid cases. |
+| **Shadows** | Enemies' could hardly be seen, and players had none. The Vault's fell straight down, and its wall, drones and wreck had none that matched. | One direction and one colour, longer the taller the caster. |
+| **Colour** | The floor and the lane walls hold up. These didn't fit: the black in the grates, a screen of text that was the brightest, greenest thing in the act, stray white pixels on some machines, and elites that were nearly black. | Grey steel, a dustier screen, no stray pixels, and elites light enough to see. |
+| **Outlines** | A near-black navy line round enemies and the Vault, and thick black lines on the cooler. | Each outline is a dark version of the colour just inside it. Grit, chips and loose bolts lie along the foot of walls. |
+
+### How it works in the game
+
+Every act is lit this way now (`ActTheme.SUNLIT` in `scripts/act_theme.gd`).
+The meadow's page describes what that does. The robot act's own parts:
+
+- **Walls have a front:** `block-front-1.png`, drawn along a wall's open bottom
+  edge (`BraidBlock.paint_stone()`). The other acts shade their stones instead.
+- **The Vault** (`scripts/bosses/vault.gd`, `vault_art.gd`):
+  - Its shadow is a sheet of its own for each of its sheets, frame for frame.
+    It's drawn on the ground, under the players.
+  - Its ring of wall is drawn and lit by the same code as a level's walls, and
+    casts the same shadow.
+  - Its drones hover, so their shadows fall away from them.
+  - Each piece it blows into throws its own outline as a shadow, far off while
+    it's in the air.
+- **The hovering drone** (`runner-1`) is in `ActTheme.FLOATS`.
+- **Fences** get nothing from the game: their shadow is in their pictures.
+
+### Adding or changing art
+
+- **A new `block-2` or `block-3` picture needs a shadow:** run
+  `cast_shadows.py` after drawing it. `tests/test_sun_shadows.gd` names any
+  picture without one.
+- **To change the Vault, edit `orig/boss/vault_*.png`** and run `vault_hd.py`.
+  Those are the finished sheets, not the raw ones: the walking ones hold
+  corrections made by hand (the top of the box), which no script makes. The raw
+  sheets are still in `../vault-boss/out/`.
+- **If the Vault's shape changes,** its shadow follows the numbers in
+  `../vault-boss/build.py`. `vault_hd.py` stops if the shadow no longer fits its
+  cell (`CELL`, which `vault_art.gd` has too, as `SHADOW_CELL`).
+- **After changing `../upgrade_common.py`, `../shadows_common.py` or
+  `../tufts_common.py`,** rebuild every act that uses it and compare.
+
+### How it was checked
+
+In scratch copies of the project:
+- **Tests:** 246 passed, 0 failed.
+- **Other acts:** no pixel changed in 56 pictures of acts 1 and 2 (staged
+  fights, both bosses, a walk through a level each).
+- **Hitboxes:** the shape (transparency) of every enemy picture is unchanged.
+  The Vault's sheets lost the shadow drawn into them, but its hitbox comes from
+  code.
+- **Speed:** no real change. Drawing a busy screen takes about 0.5 ms, as
+  before (Radeon RX 6650 XT).
+- **Loading:** building an act 4 level takes 20-70 ms longer, once, when the
+  act starts.
+- **Rebuild:** `build.py` makes the installed pictures again, byte for byte,
+  the ground included.
+
+Staged scenes, a walk through a real level, the half-zoom view, the siege map
+and the Vault fight were compared by eye. It has not been playtested.
+
+### Unconfirmed calls (Claude's)
+
+- the grates turned into steel lids with a front
+- the oscilloscope, power supply and hazard plate as solid cases, with a few
+  rows of their pictures left out to make room for the front
+- the length and darkness of the shadows, the Vault's above all
+- the dustier text screen
+- the grit and loose parts along walls, and how many
+
+Left as they were: the floor, the lane walls, the shop, the fences (the user
+likes them), the decals, the tide, the players' black outlines and the turrets.

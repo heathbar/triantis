@@ -7,6 +7,7 @@ extends "res://tests/test_case.gd"
 const ChallengeList := preload("res://scripts/challenges/challenge_list.gd")
 const ChallengeService := preload("res://scripts/challenges/challenge_service.gd")
 const HitContextScript := preload("res://scripts/challenges/hit_context.gd")
+const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
 const TEST_PATH := "user://test_challenges.cfg"
 const PLAYER_SCENE := "res://scenenodethings/player.tscn"
 const RUNNER_SCENE := "res://scenenodethings/enemies/runner.tscn"
@@ -96,6 +97,143 @@ func test_counters_save_and_earn_at_their_goal() -> void:
 	service.add_progress(max_who, "band_aid_budget", 10)
 	check(service.has_earned(max_who, "band_aid_budget"), "earned at the goal")
 	check_eq(service.progress(max_who, "band_aid_budget"), goal, "capped at the goal")
+
+
+func test_popup_is_one_short_line() -> void:
+	var toast: CanvasLayer = Global.challenges.toast
+	var entry := ChallengeList.find("untouchable")
+	while toast.is_busy():
+		await get_tree().process_frame  # (the earlier tests' popups)
+	toast.show_challenge("Sam", Color.RED, entry)
+	var texts := _texts(toast)
+	check_eq(" ".join(texts), "Sam earned Untouchable", "who and what, not what it was for")
+	check(toast._panel.get_combined_minimum_size().y < 100.0, "one line tall")
+	check(toast.RISE_TIME + toast.SHOW_TIME + toast.FADE_TIME < 2.5, "gone in a couple of seconds")
+
+
+## The CHALLENGES tab of the summary before the shop: what each player earned
+## since the last one, in full.
+func test_summary_lists_what_each_player_earned() -> void:
+	var setup := _game(["soldier", "tank"])
+	var players: Array = setup[0].all_players
+	var tracker: ChallengeTracker = setup[1]
+	tracker.award(players[0], "shish_kebab")
+	tracker.award(players[1], "zoomies")
+	tracker.award(players[1], "regicide")
+	tracker.award(players[1], "regicide")  # (already earned)
+	var earned := tracker.take_earned()
+	var ids := func(player: Node) -> Array: return earned[player].map(func(e: Dictionary) -> String: return e["id"])
+	check_eq(ids.call(players[0]), ["shish_kebab"], "the first player's")
+	check_eq(ids.call(players[1]), ["zoomies", "regicide"], "the second player's, in order, once each")
+	check(tracker.take_earned().is_empty(), "only once: the next summary starts afresh")
+
+	var rows: Array[Dictionary] = []
+	for player: Node in players:
+		rows.append({"player": player, "kills": 1, "points": 2, "resources": 3, "health": 4})
+	var summary := WaveSummary.new()
+	summary.earned = earned
+	add_child(summary)
+	summary.show_summary("CHECKPOINT 1 / 3", Color.GREEN, "", rows, 0, "Press {B}")
+	var pages: Array = summary._summary_pages
+	check(_texts(summary._tabs[1]) == PackedStringArray(["CHALLENGES (3)"]), "the tab says how many")
+	var texts := _texts(pages[1])
+	for id in ["shish_kebab", "zoomies", "regicide"]:
+		check(ChallengeList.find(id)["name"] in texts, "%s is listed" % id)
+		check(ChallengeList.find(id)["text"] in texts, "%s: with what it was for" % id)
+	check("sign in with a profile" in ", ".join(texts), "guests are told how to keep them")
+	check_eq(pages.map(func(p: Control) -> float: return p.modulate.a), [1.0, 0.0], "the summary is first")
+	summary._can_flip = true  # (skip the wait)
+	for want: Array in [[0.0, 1.0], [1.0, 0.0]]:
+		var press := InputEventJoypadButton.new()
+		press.device = 3
+		press.button_index = JOY_BUTTON_RIGHT_SHOULDER
+		press.pressed = true
+		summary._input(press)
+		check_eq(pages.map(func(p: Control) -> float: return p.modulate.a), want, "RB flips between the tabs")
+		press = press.duplicate()
+		press.pressed = false
+		summary._input(press)
+	summary.free()
+
+	# As much as anyone could earn still fits on the screen.
+	summary = WaveSummary.new()
+	for player: Node in players:
+		summary.earned[player] = ChallengeList.all()
+	add_child(summary)
+	summary.show_summary("CHECKPOINT 1 / 3", Color.GREEN, "Chapter 1 crossed", rows, 0, "Press {B}")
+	var box: Vector2 = summary.get_child(1).get_child(0).get_combined_minimum_size()
+	check(box.x <= 2880.0 and box.y <= Global.BASE_RESOLUTION.y, "every challenge at once fits: %s" % box)
+	summary.free()
+
+
+## The end-of-run screen's CHALLENGES tab: the whole run's, the latest first,
+## for every squad, and again from character select.
+func test_final_screen_lists_the_whole_runs_challenges() -> void:
+	var setup := _game(["soldier", "tank"])
+	var players: Array = setup[0].all_players
+	var tracker: ChallengeTracker = setup[1]
+	tracker.award(players[0], "shish_kebab")
+	tracker.take_earned()  # (a summary between rounds showed that one)
+	tracker.award(players[0], "zoomies")
+	var ids := func(player: Node) -> Array:
+		return tracker.earned_this_run(player).map(func(e: Dictionary) -> String: return e["id"])
+	check_eq(ids.call(players[0]), ["shish_kebab", "zoomies"], "the summaries don't use them up")
+	check_eq(ids.call(players[1]), [], "none for the other player")
+
+	var entries := tracker.earned_this_run(players[0])
+	entries.reverse()
+	var results := {"players": [], "stats": [], "damage": [], "challenges": [
+		WaveSummary.challenge_row(players[0], entries), WaveSummary.challenge_row(players[1], [])]}
+	check_eq(bytes_to_var(var_to_bytes(results)), results, "plain data, so it can be sent")
+	var squads: Array[Dictionary] = [
+		{"squad": 0, "name": "Alpha", "color": Color.RED, "results": results},
+		{"squad": 1, "name": "Bravo", "color": Color.BLUE, "results": {"players": [], "stats": []}},
+		{"squad": 2, "name": "Cat", "color": Color.GREEN, "results": {}}]
+	var summary := WaveSummary.new()
+	add_child(summary)
+	summary.show_final("GAME OVER", Color.RED, "", 0, "Press {B}", 5.0, squads)
+	check_eq(summary._pages[3], [0, WaveSummary.Page.CHALLENGES], "our squad's fourth tab")
+	summary._show_page(3)
+	var texts := _texts(summary._table_holder)
+	for id in ["shish_kebab", "zoomies"]:
+		check(ChallengeList.find(id)["name"] in texts, "%s is listed" % id)
+		check(ChallengeList.find(id)["text"] in texts, "%s: with what it was for" % id)
+	check(texts.find(ChallengeList.find("zoomies")["name"]) < texts.find(ChallengeList.find("shish_kebab")["name"]),
+		"the latest first")
+	check("None" in texts, "the player without any")
+	check("sign in with a profile" in ", ".join(texts), "our guests are told how to keep them")
+	summary._show_page(7)
+	check("No challenges from this game" in _texts(summary._table_holder), "a squad on an older build")
+	summary.add_results(2, {"players": [], "stats": [], "damage": [],
+		"challenges": [WaveSummary.challenge_row(players[1], [])]})
+	summary._show_page(11)
+	check("No challenges earned this run" in _texts(summary._table_holder), "a squad without any")
+	summary.free()
+
+	# A Campaign squad of several games: its games' lists together, each player
+	# on a line.
+	var merged := {}
+	for squad in 4:
+		merged = WaveSummary.merge_results(merged, results, squad)
+	check_eq(merged["challenges"].size(), 8, "every game's players")
+	summary = WaveSummary.new()
+	add_child(summary)
+	summary.show_final("GAME OVER", Color.RED, "", 0, "Press {B}", 5.0,
+		[{"squad": 0, "squads": [0, 1, 2, 3], "name": "Alpha", "color": Color.RED, "results": merged}] as Array[Dictionary])
+	summary._show_page(3)
+	texts = _texts(summary._table_holder)
+	check("%s, %s" % [ChallengeList.find("zoomies")["name"], ChallengeList.find("shish_kebab")["name"]] in texts,
+		"names only, on one line")
+	summary.free()
+
+
+## Every Label's text under `node`, top to bottom (those showing).
+func _texts(node: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for label: Label in node.find_children("*", "Label", true, false):
+		if label.visible and label.text != "":
+			out.append(label.text)
+	return out
 
 
 func test_every_diploma_earns_full_roster() -> void:

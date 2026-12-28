@@ -57,7 +57,6 @@ const MenuDecals := preload("res://scripts/ui/menu_decals.gd")
 const BossTestMenu := preload("res://scripts/ui/boss_test_menu.gd")
 ## Custom game setup (number of waves, enemies, objectives), built in code.
 var custom_menu: CustomGameMenu
-const TutorialMenu := preload("res://scripts/ui/tutorial_menu.gd")
 const Version := preload("res://scripts/version.gd")
 const PlayerBar := preload("res://scripts/profiles/player_bar.gd")
 const ProfileManager := preload("res://scripts/profiles/profile_manager.gd")
@@ -76,9 +75,8 @@ var start_prompt: RichTextLabel
 var _menu_buttons := {}
 ## Settings > Profiles: rename and delete local profiles.
 var profiles_button: Button
-## The how-to-play slide show, built in code; its main menu button is a copy
-## of Settings (_add_tutorial_button).
-var tutorial_menu: TutorialMenu
+## Starts the tutorial (scripts/tutorial/tutorial_game.gd) with everyone
+## signed in; a copy of Settings (_add_tutorial_button).
 var tutorial_button: Button
 ## Under the main menu's buttons: "{MENU} Settings  {VIEW} Challenges" (the
 ## controller's Menu / View buttons open them; Esc or P / Tab on the
@@ -157,14 +155,8 @@ func _ready() -> void:
 
 	_add_tutorial_button()
 	_add_menu_hints()
-	tutorial_menu = TutorialMenu.new()
-	tutorial_menu.name = "TutorialMenu"
-	tutorial_menu.build(mode_menu.get_node("Panel").get_theme_stylebox("panel"), ACCENT)
-	tutorial_menu.closed.connect(_close_tutorial)
-	strip.add_child(tutorial_menu)
 
-	_pages = [main_menu, settings_menu, join_menu, play_menu,
-		mode_menu, custom_menu, tutorial_menu]
+	_pages = [main_menu, settings_menu, join_menu, play_menu, mode_menu, custom_menu]
 	for page in _pages:
 		# Placed by _layout(), not stretched over the screen.
 		page.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -215,8 +207,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var current := _current()
 		if current == settings_menu:
 			_close_settings()
-		elif current == tutorial_menu:
-			_close_tutorial()
 		elif current == custom_menu:
 			_close_custom_menu()
 		elif current == mode_menu:
@@ -282,8 +272,6 @@ func _default_focus() -> Control:
 		return null
 	if current == settings_menu:
 		return volume_slider
-	if current == tutorial_menu:
-		return tutorial_menu.next_button
 	if current == custom_menu:
 		return custom_menu.continue_button
 	if current == mode_menu:
@@ -770,8 +758,6 @@ func _on_player_one_changed() -> void:
 			_join_attempt += 1
 			Squads.leave()
 			_connecting_to = ""
-		if tutorial_menu in _stack:
-			tutorial_menu.close()
 		for child in get_children():
 			if child.get_script() in [BossTestMenu, ProfileManager]:
 				child.queue_free()
@@ -822,7 +808,7 @@ func _add_tutorial_button() -> void:
 	var box := settings_button.get_parent()
 	box.add_child(tutorial_button)
 	box.move_child(tutorial_button, settings_button.get_index())
-	tutorial_button.pressed.connect(_open_tutorial)
+	tutorial_button.pressed.connect(Global.start_tutorial)
 
 
 ## The Settings button's place on the main menu goes to a hint row under
@@ -883,17 +869,6 @@ func _add_page(page: Control) -> void:
 	add_child(page)
 	if player_bar:
 		move_child(player_bar, -1)
-
-
-func _open_tutorial() -> void:
-	_push(tutorial_menu)
-	tutorial_menu.open()
-
-
-func _close_tutorial() -> void:
-	tutorial_menu.close()
-	_pop()
-	tutorial_button.grab_focus()
 
 
 # --- Settings ---------------------------------------------------------------

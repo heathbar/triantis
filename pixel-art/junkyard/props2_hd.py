@@ -1,11 +1,11 @@
 """More junkyard props, rendered with pixr.py like props_hd.py, scaled to fill
 their canvas (props_common.finish: blocks collide as their whole rectangle).
 
-  block-2h  64x64  pallet stacks: two leaning stacks of wooden pallets
-  block-2i  64x64  boiler: an upright riveted boiler, valve wheel, gauge,
+  block-2a  64x64  boiler: an upright riveted boiler, valve wheel, gauge,
                    pipes, and a small tank lying in front
+  block-2b  64x64  pallet stacks: two leaning stacks of wooden pallets
+  block-3d  48x48  gas pump: an old faded petrol pump, globe on top, hose
   block-3h  48x48  wheelbarrow: rusty tray full of rubble, flat tyre
-  block-3i  48x48  gas pump: an old faded petrol pump, globe on top, hose
 
 python3 props2_hd.py [name ...]  -> out/environment/<name>.png, previews/hd_*.png
 """
@@ -115,7 +115,7 @@ def pallet_stacks():
     # A loose board dropped in front.
     sc.add(Shape(lambda p: sd_box(p, (8.0, 0.55, 1.45), 0.15), "pallet", at=(0.0, 0.6, 14.0), R=rot(yaw=-20), obj=obj,
                  paint=pallet_paint(99, "pallet")))
-    return finish(sc, 64, 64, "block-2h")
+    return finish(sc, 64, 64, "block-2b")
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def boiler():
     for k in range(3):
         sc.add(Shape(lambda p: sd_box(p, (2.2, 0.6, 1.4), 0.3), "scrap_steel",
                      at=(rng.uniform(-22, 0), 0.6, rng.uniform(10, 15)), R=rot(yaw=rng.uniform(0, 180)), obj=10 + k))
-    return finish(sc, 64, 64, "block-2i")
+    return finish(sc, 64, 64, "block-2a")
 
 
 # ---------------------------------------------------------------------------
@@ -320,14 +320,14 @@ def gas_pump():
     sc.add(Shape(lambda p: sd_capsule(p, (-1.5, 7.4, 0), (2.0, 7.4, 0), 0.7), "door_red", at=can_at - np.array([0, 6.5, 0]),
                  R=can_R, obj=7))
     sc.add(Shape(lambda p: sd_cyl(p, 1.0, 1.0), "dull_steel", at=can_at + can_R @ np.array([3.2, 7.0, 0.0]), R=can_R, obj=8))
-    return finish(sc, 48, 48, "block-3i")
+    return finish(sc, 48, 48, "block-3d")
 
 
 PROPS = {
-    "block-2h": pallet_stacks,
-    "block-2i": boiler,
+    "block-2a": boiler,
+    "block-2b": pallet_stacks,
+    "block-3d": gas_pump,
     "block-3h": wheelbarrow,
-    "block-3i": gas_pump,
 }
 
 

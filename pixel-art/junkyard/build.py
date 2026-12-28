@@ -4,13 +4,18 @@
   harmonize.py  grades the original art (orig/) into the act's look
   ground.py     draws the photo-real ground (background-1.png, ~1 min)
   bricks_hd.py  draws the wall bricks (block-1a..f)
-  walls_hd.py   draws the lane walls' corrugated sheets (wall-1a..e)
-  misc_hd.py    draws the lane door, shop roof, mat, sign board and fences
+  walls_hd.py   draws the lane walls' corrugated sheets (wall-1a..g) and
+                their sunlit cut edges (wall-edge-1a..g)
+  misc_hd.py    draws the lane door, shop roof, mat and sign board
+  fences_hd.py  renders the fences between lanes (fence-1, fence-side-1)
   upgrade.py    the photo-real passes harmonize.py gives the hand-made props
-                and the enemies
+                and the enemies (the code is ../upgrade_common.py)
   boss_hd.py    rebuilds the Crusher photo-real (a lit height field)
-  props_hd.py   renders the new props (block-2e..g, block-3e..g) with pixr.py
-  props2_hd.py  renders more props (block-2h..i, block-3h..i), scaled to fill
+  props_hd.py   renders the new props (block-2c, 2e, 2g, 3e..g) with pixr.py
+  props2_hd.py  renders more props (block-2a, 2b, 3d, 3h), scaled to fill
+  tufts_hd.py   draws the weeds and rubble along the walls' foot (tuft-1)
+  cast_shadows.py  works out the shadow every block picture and lane wall
+                casts on the ground, and the Crusher's things
   decals_hd.py  draws the floor decals (decal-1..5)
   tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
   garage_hd.py  renders the Crusher's garage and propane tanks with pixr.py
@@ -24,7 +29,7 @@ python3 build.py --install  -> also copies out/ into assets/junkyard/
 import os, sys
 from PIL import Image, ImageDraw
 
-import harmonize, ground, bricks_hd, walls_hd, props_hd, props2_hd, decals_hd, misc_hd, boss_hd, tide_hd, grenadier_hd, garage_hd, acid_hd
+import harmonize, ground, bricks_hd, walls_hd, props_hd, props2_hd, decals_hd, misc_hd, fences_hd, boss_hd, tide_hd, grenadier_hd, garage_hd, acid_hd, tufts_hd, cast_shadows
 from palette import RAMPS, PALETTE, hex_rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -62,6 +67,7 @@ if __name__ == "__main__":
     bricks_hd.main()
     walls_hd.main()
     misc_hd.main()
+    fences_hd.main()
     boss_hd.main()
     for make in props_hd.PROPS.values():
         make()
@@ -72,6 +78,8 @@ if __name__ == "__main__":
     grenadier_hd.build()  # the Grenadier (drawn from scratch, not in orig/)
     garage_hd.build()     # the Crusher's garage and tanks (installed with the rest)
     acid_hd.build()       # the Crusher's acid trail (after tide_hd: same colours)
+    tufts_hd.main()
+    cast_shadows.main()   # last: works from the finished pictures
     palette_files()
     if install:
         sys.argv.append("--install")

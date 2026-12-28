@@ -52,13 +52,10 @@ const MenuInput := preload("res://scripts/ui/menu_input.gd")
 const ResourceIcon := preload("res://scripts/ui/resource_icon.gd")
 const ButtonPrompts := preload("res://scripts/ui/button_prompts.gd")
 const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
-const ActTheme := preload("res://scripts/act_theme.gd")
+const ActFloor := preload("res://scripts/ui/act_floor.gd")
 const FitToScreen := preload("res://scripts/ui/fit_to_screen.gd")
 const ChalkStyle := preload("res://scripts/ui/chalk_style.gd")
 const ChalkLeader := preload("res://scripts/ui/chalk_leader.gd")
-## Darkens the act's floor behind the shop (dark enough that the boards
-## stand out sharply from it).
-const BACKGROUND_DIM := Color(0, 0, 0, 0.85)
 ## Every bit of the shop's text (the SHOP title is bold anyway).
 const FONT := UiFonts.BOLD
 
@@ -69,10 +66,7 @@ const RESOURCE_COLOR := Color(0.45, 0.68, 1.0)
 ## The SHOP title, on its plank sign: chalk white.
 const TITLE_COLOR := Color(0.96, 0.95, 0.88)
 const TITLE_OUTLINE := Color(0.1, 0.13, 0.12)
-## Rows, tabs and MODS cards of the old flat look: other screens' READY UP
-## buttons (make_ready_row) and the tutorial's shop mock-up still use them.
-const ROW_BG := Color(0.12, 0.15, 0.12)
-const ROW_SELECTED_BG := Color(0.22, 0.3, 0.22)
+## A board's rim until its player's ready: this, leaning to their colour.
 const BORDER_IDLE := Color(0.35, 0.4, 0.35)
 const MUTED := Color(0.75, 0.75, 0.75)
 ## A row's name text (and READY UP's).
@@ -96,6 +90,8 @@ const BANK_COLOR := Color(1.0, 0.8, 0.25)
 const CHALK_LIGHTEN := 0.3
 ## A banked row's chalk box: gold chalk, fainter than the chosen row's.
 const BANKED_RIM := Color(1.0, 0.86, 0.48, 0.75)
+## A row with no chalk box round it.
+const NO_RIM := Color(1, 1, 1, 0)
 ## A Gift from another player shows in the column's header this long
 ## (seconds), then fades over GIFT_FADE.
 const GIFT_SHOW := 4.0
@@ -137,8 +133,9 @@ var _hint: RichTextLabel
 ## Holds the shop's contents; scaled down to fit the screen (FitToScreen).
 var _center: CenterContainer
 var _timer_label: Label
+## "Next: Wave 5 / 20", under the title.
+var _next_label: Label
 var _time_left := SHOP_TIME
-var bg: TextureRect  # the act floor behind the shop
 var _done := false
 ## Waves played before this shop (1 for the first shop); sets item prices
 ## (Items.price). A banked item keeps the price from the shop it was banked
@@ -207,23 +204,7 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		next_label := "", next_heading := "") -> void:
 	_waves_done = price_waves if price_waves >= 1 else next_wave_index
 	_last_waves_done = maxi(total_waves - 1, _waves_done)
-	# The current act's floor (meadow grass outside the campaign), tiled at
-	# its in-game pixel size, under a dark veil.
-	bg = TextureRect.new()
-	bg.texture = ActTheme.environment("background", Global.MENU_GRASS)
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	bg.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_TILE
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	var dim := ColorRect.new()
-	dim.color = BACKGROUND_DIM
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	get_viewport().size_changed.connect(_fit_background)
-	_fit_background()
+	add_child(ActFloor.new())
 
 	var center := CenterContainer.new()
 	add_child(center)
@@ -249,7 +230,8 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		next = next_heading  # Braid mode: segments, not waves.
 	if not next_label.is_empty():
 		next = "%s  -  %s" % [next, next_label]
-	vbox.add_child(_label(next, Color(0.85, 0.85, 0.85), 60, 10))
+	_next_label = _label(next, Color(0.85, 0.85, 0.85), 60, 10)
+	vbox.add_child(_next_label)
 	# The countdown sits in the top-right corner, off the columns.
 	_timer_label = _label("", TIMER_COLOR, 60, 10)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -367,14 +349,6 @@ func _show_time() -> void:
 		_timer_label.text = text
 		_timer_label.add_theme_color_override("font_color",
 			TIMER_WARN_COLOR if _time_left <= SHOP_WARN else TIMER_COLOR)
-
-
-## Tile the floor over the whole screen at its in-game pixel size.
-func _fit_background() -> void:
-	var view := bg.get_viewport_rect()
-	bg.scale = Vector2.ONE * Global.MENU_GRASS_SCALE
-	bg.position = view.position
-	bg.size = view.size / Global.MENU_GRASS_SCALE
 
 
 func _input(event: InputEvent) -> void:
@@ -840,46 +814,24 @@ func _size_mod_texts(seat: Seat, width: float) -> void:
 		measure.queue_free()
 
 
-## A row's box in the shop's old flat look (unselected). Other screens' READY
-## UP buttons (make_ready_row) use it; the shop's own rows (_build_row) and
-## the tutorial's mock-up of them are chalk.
-static func row_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = ROW_BG
-	style.set_border_width_all(4)
-	style.border_color = ROW_BG
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	return style
-
-
-## A READY UP button in the shop's old flat look, for other screens (the
-## Class Mod picker): returns [row, label]. Restyle it with style_ready_row().
+## A READY UP button like the shop's, for other screens (the Class Mod
+## picker): returns [row, label]. Restyle it with style_ready_row().
 static func make_ready_row() -> Array:
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", row_style())
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", ROW_FONT_SIZE)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", ROW_OUTLINE)
+	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ITEM, 20, 8))
+	var label := UiFonts.label("", Color.WHITE, ROW_FONT_SIZE, ROW_OUTLINE, FONT)
 	row.add_child(label)
 	style_ready_row(row, label, false, false, Color.WHITE)
 	return [row, label]
 
 
-## Styles a make_ready_row() button: highlighted (player-colour border) when
-## the cursor is on it, "READY!" in the player's colour once ready.
+## Styles a READY UP row: a chalk box round it while the cursor's on it,
+## "READY!" in the player's colour once ready.
 static func style_ready_row(row: PanelContainer, label: Label, selected: bool, is_ready: bool,
 		color: Color) -> void:
 	label.text = "READY!" if is_ready else "READY UP"
 	label.add_theme_color_override("font_color", color if is_ready else Color.WHITE)
-	var style: StyleBoxFlat = row.get_theme_stylebox("panel")
-	style.bg_color = ROW_SELECTED_BG if selected else ROW_BG
-	style.border_color = color if selected else ROW_BG
+	row.get_theme_stylebox("panel").rim_color = chalk_tint(color) if selected else NO_RIM
 
 
 ## A row: its name, chalk dot leaders, a tag (BANKED, LV), a resource icon
@@ -1107,19 +1059,15 @@ func _refresh_shop_page(seat: Seat) -> void:
 		RESOURCE_COLOR if player.resources >= reroll_cost else TOO_EXPENSIVE)
 	seat.reroll.modulate = Color(0.45, 0.45, 0.45) if is_ready else Color.WHITE
 
-	var ready_label: Label = seat.names[_ready_row(seat)]
-	ready_label.text = "READY!" if is_ready else "READY UP"
-	ready_label.add_theme_color_override("font_color", player.color if is_ready else Color.WHITE)
-
-	for i in seat.rows.size():
+	var ready_row := _ready_row(seat)
+	var selected := -1 if is_ready else (seat.cursor if seat.tab == Tab.SHOP else ready_row)
+	for i in ready_row:
 		var style: StyleBox = seat.rows[i].get_theme_stylebox("panel")
-		var selected: bool = not is_ready and (i == seat.cursor
-			if seat.tab == Tab.SHOP else i == _ready_row(seat))
-		var banked: bool = i < seat.offer.size() and seat.banked[i]
-		if selected:
+		if i == selected:
 			style.rim_color = chalk_tint(player.color)
 		else:
-			style.rim_color = BANKED_RIM if banked else Color(1, 1, 1, 0)
+			style.rim_color = BANKED_RIM if i < seat.offer.size() and seat.banked[i] else NO_RIM
+	style_ready_row(seat.rows[ready_row], seat.names[ready_row], selected == ready_row, is_ready, player.color)
 
 	var cursor: int = seat.cursor
 	var description: RichTextLabel = seat.description

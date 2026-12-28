@@ -31,7 +31,7 @@ const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 ## true = begin the run with Global.campaign_modifiers; false = back.
 signal finished(confirmed: bool)
 
-const COLUMNS := 4
+const COLUMNS := 5
 const TILE_WIDTH := 440.0
 const ICON_SIZE := 160.0
 const GRID_GAP := 28
@@ -46,6 +46,8 @@ const BORDER_CURSOR := Color.WHITE
 const OUTLINE_COLOR := Color(0.2, 0.11, 0.04)
 const GOLD := Color(1, 0.86, 0.5)
 const SCORE_COLOR := Color(0.55, 1.0, 0.5)
+## A helpful modifier's score cut, and the total when it's below x1.
+const PENALTY_COLOR := Color(1.0, 0.6, 0.5)
 const OFF_ICON := Color(0.42, 0.42, 0.42)
 
 ## Modifier ids switched on.
@@ -190,8 +192,8 @@ func _build() -> void:
 	var heading := _label(vbox, "Modifiers", 96)
 	heading.add_theme_color_override("font_color", GOLD)
 	heading.add_theme_constant_override("outline_size", 24)
-	var sub := _label(vbox, "Make the Campaign harder for a higher score" if not Squads.is_active()
-		else "Make the Campaign harder for a higher score (every squad plays them)", 40)
+	var sub := _label(vbox, "Make the Campaign harder for a higher score, or easier for a lower one"
+		+ (" (every squad plays them)" if Squads.is_active() else ""), 40)
 	# Straight on the grass now, so solid and thickly outlined to read.
 	sub.add_theme_color_override("font_color", Color(0.9, 0.86, 0.78))
 	sub.add_theme_constant_override("outline_size", 14)
@@ -220,7 +222,6 @@ func _build() -> void:
 	_desc_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc_blurb.custom_minimum_size.y = 110  # two lines, so the page doesn't jump
 	_desc_score = _label(desc_box, "", 40)
-	_desc_score.add_theme_color_override("font_color", SCORE_COLOR)
 
 	_total = _label(vbox, "", 56)
 	_total.add_theme_constant_override("outline_size", 18)
@@ -299,7 +300,7 @@ func _refresh() -> void:
 		style.rim_color = BORDER_CURSOR if i == cursor else (BORDER_ON if on else Color.TRANSPARENT)
 		t["icon"].modulate = Color.WHITE if on else OFF_ICON
 		t["name"].add_theme_color_override("font_color", GOLD if on else Color(0.75, 0.7, 0.62))
-		t["score"].modulate = Color(SCORE_COLOR, 1.0) if on else Color(1, 1, 1, 0.45)
+		t["score"].modulate = _score_color(m) if on else Color(1, 1, 1, 0.45)
 		t["score"].text = ("ON   " if on else "") + _score_text(m)
 	_begin_style.look = SlabStyle.Look.HOVER if cursor == n else SlabStyle.Look.NORMAL
 
@@ -309,6 +310,7 @@ func _refresh() -> void:
 		_desc_name.text = "%s%s" % [m["name"], "  (on)" if on else ""]
 		_desc_blurb.text = m["blurb"]
 		_desc_score.text = "Score " + _score_text(m)
+		_desc_score.add_theme_color_override("font_color", _score_color(m))
 	else:
 		_desc_name.text = "Begin"
 		_desc_blurb.text = "Start the run with these modifiers: %s." % BraidModifiers.names(selected) \
@@ -317,11 +319,18 @@ func _refresh() -> void:
 	var mult := BraidModifiers.score_multiplier(selected)
 	_total.text = "Score multiplier  %s     (%d of %d on)" % [
 		BraidModifiers.multiplier_text(mult), selected.size(), n]
-	_total.add_theme_color_override("font_color", GOLD if mult > 1.0 else Color(0.9, 0.86, 0.78))
+	var total_color := Color(0.9, 0.86, 0.78)
+	if not is_equal_approx(mult, 1.0):
+		total_color = GOLD if mult > 1.0 else PENALTY_COLOR
+	_total.add_theme_color_override("font_color", total_color)
 
 
 static func _score_text(m: Dictionary) -> String:
-	return "+%d%%" % roundi(float(m["score"]) * 100.0)
+	return "%+d%%" % roundi(float(m["score"]) * 100.0)
+
+
+static func _score_color(m: Dictionary) -> Color:
+	return SCORE_COLOR if float(m["score"]) > 0.0 else PENALTY_COLOR
 
 
 ## A stone tablet for a tile or panel (its own copy, so its colours can change).

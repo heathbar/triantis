@@ -7,6 +7,8 @@ const GAME_SCENE := "res://scenenodethings/main.tscn"
 const BRAID_SCENE := "res://scenenodethings/braid/braid_game.tscn"
 ## GAME_SCENE when the mode is MODE_SIEGE.
 const SIEGE_SCENE := "res://scenenodethings/siege/siege_game.tscn"
+## The tutorial (scripts/tutorial/tutorial_game.gd), started from the title.
+const TUTORIAL_SCENE := "res://scenenodethings/tutorial/tutorial_game.tscn"
 const TITLE_SCENE := "res://scenenodethings/title_screen.tscn"
 const CHARACTER_SELECT_SCENE := "res://scenenodethings/character_select.tscn"
 
@@ -69,6 +71,7 @@ const DummySquad := preload("res://scripts/net/dummy_squad.gd")
 const ProfileService := preload("res://scripts/profiles/profile_service.gd")
 const ChallengeService := preload("res://scripts/challenges/challenge_service.gd")
 const SafeConfig := preload("res://scripts/safe_config.gd")
+const PlayerSkins := preload("res://scripts/player/player_skins.gd")
 
 ## Device id used for the keyboard player (joypad ids are always >= 0).
 const KEYBOARD := -1
@@ -722,6 +725,71 @@ func start_game(chosen_players: Array[Dictionary]) -> void:
 		last_lineup.append(p.duplicate())
 	run_seed = Squads.run_seed if Squads.is_active() else randi()
 	scene_fade.change_scene(game_scene())
+
+
+## Starts the tutorial with everyone signed in on the title screen, each as
+## the class and skin they last played. It isn't a run: what character select
+## remembers of the last one (last_lineup, last_run) and the mode and
+## modifiers picked stay as they are.
+func start_tutorial() -> void:
+	players = tutorial_players()
+	run_seed = randi()
+	scene_fade.change_scene(TUTORIAL_SCENE)
+
+
+## Who plays the tutorial (as `players`): everyone signed in whose controller
+## is plugged in (player 1 whatever), no two of them the same class.
+func tutorial_players() -> Array[Dictionary]:
+	var slots := []
+	for slot in profiles.session.size():
+		if profiles.is_signed_in_slot(slot) \
+				and (profiles.session[slot]["connected"] or slot == profiles.player_one()):
+			slots.append(slot)
+	# What they last played; then something that's left for the rest.
+	var characters := {}
+	for slot: int in slots:
+		var last: int = last_played(slot)["character"]
+		if last >= 0 and not last in characters.values() and not CHARACTERS[last].get("sandbox", false):
+			characters[slot] = last
+	var out: Array[Dictionary] = []
+	for slot: int in slots:
+		if not characters.has(slot):
+			characters[slot] = range(CHARACTERS.size()).filter(func(c: int) -> bool:
+				return not c in characters.values())[0]
+		out.append({"slot": slot, "device": profiles.session[slot]["device"],
+			"character": characters[slot], "skin": last_played(slot)["skin"],
+			"name": profiles.player_name(slot), "profile": profiles.profile_id(slot), "bot": false})
+	return out
+
+
+## What the player signed in in profile slot `slot` last played: {"character":
+## an index into CHARACTERS (-1 = nothing to go by), "skin"}. This session's
+## last game goes first (it's all there is for a guest), then their profile.
+func last_played(slot: int) -> Dictionary:
+	var entry: Dictionary = profiles.session[slot]
+	var character := -1
+	var skin := 0
+	for p in last_lineup:
+		if int(p.get("slot", -1)) == slot and str(p.get("profile", "")) == entry["id"] \
+				and not p.get("bot", false):
+			character = int(p.get("character", -1))
+			skin = int(p.get("skin", 0))
+	if character == -1 and entry["id"] != "":
+		character = character_of_class(str(profiles.get_value(entry["id"], "last_class", "")))
+		skin = int(profiles.get_value(entry["id"], "last_skin", 0))
+	if character >= CHARACTERS.size():
+		character = -1
+	return {"character": character, "skin": posmod(skin, PlayerSkins.count())}
+
+
+## The CHARACTERS index of class `class_id` (or the class that replaced it:
+## CharacterClasses.REPLACED), or -1.
+func character_of_class(class_id: String) -> int:
+	class_id = CharacterClasses.REPLACED.get(class_id, class_id)
+	for c in CHARACTERS.size():
+		if CHARACTERS[c]["class"] == class_id:
+			return c
+	return -1
 
 
 ## The game scene for the current mode.

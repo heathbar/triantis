@@ -19,6 +19,10 @@ extends Node
 ## How an enemy died comes from HitContext (scripts/challenges/hit_context.gd):
 ## the shot, swing, blast or equipment dealing the killing hit.
 ##
+## The summary after each round lists what our players earned since the last
+## one (take_earned), and the end-of-run screen the whole run's
+## (earned_this_run).
+##
 ## Only our own players earn (each computer in a Squads game tracks its own),
 ## and not in test runs: whatever doesn't go in the high scores
 ## (GameBase._records_high_scores: Boss Test, strip tests, dummy squads,
@@ -102,6 +106,11 @@ var _boss_hit := {}
 var _run_over := false
 ## This round counts for Untouchable.
 var _untouchable_round := false
+## Our player -> the challenges (ChallengeList entries) they've earned since
+## the last take_earned(), in order.
+var _earned := {}
+## The same since the run started.
+var _run_earned := {}
 
 
 ## The game's tracker, from any node in it (null if there's none).
@@ -122,6 +131,7 @@ func setup(game_node: Node) -> void:
 		_st[player] = _new_state(player)
 		player.health_changed.connect(_on_health_changed.bind(player))
 		player.shot_fired.connect(_on_shot_fired.bind(player))
+	Global.challenges.earned.connect(_on_earned)
 	active = _counts()
 
 
@@ -173,6 +183,30 @@ func _add(player: Node, id: String, amount: int) -> void:
 ## (the Vault's keypad, the Crusher's wheels...).
 func award(player: Node, id: String) -> void:
 	_award(player, id)
+
+
+func _on_earned(who: Dictionary, id: String) -> void:
+	for player: Node in _st:
+		if is_instance_valid(player) and ChallengeService.who_for_player(player)["key"] == who.get("key"):
+			for list: Dictionary in [_earned, _run_earned]:
+				if not list.has(player):
+					list[player] = []
+				list[player].append(ChallengeList.find(id))
+
+
+## Our player -> [the challenges (ChallengeList entries) they've earned] since
+## this was last asked: the summary before each shop does. So one earned in
+## that shop is on the next.
+func take_earned() -> Dictionary:
+	var taken := _earned
+	_earned = {}
+	return taken
+
+
+## The challenges (ChallengeList entries) `player` has earned this run, in
+## order (a copy).
+func earned_this_run(player: Node) -> Array:
+	return (_run_earned.get(player, []) as Array).duplicate()
 
 
 # --- Rounds and the run -----------------------------------------------------------

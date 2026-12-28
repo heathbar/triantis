@@ -83,6 +83,12 @@ var colors: Array = [Color.WHITE]
 var states := {}
 ## Squads have been through: the doors stand open and the lights are off.
 var opened := false
+## False once the level casts its shadow with its walls'
+## (BraidLevel.light_walls).
+var own_shadow := true:
+	set(value):
+		own_shadow = value
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -124,7 +130,8 @@ func _draw() -> void:
 	_draw_plate(plate_rect().position - position)
 	var mid := size.y / 2.0
 	# Shadow, then the building's roof with a dark edge.
-	draw_rect(Rect2(Vector2(4, 6), size), ActTheme.grade(SHADOW))
+	if own_shadow:
+		draw_rect(Rect2(Vector2(4, 6), size), ActTheme.grade(SHADOW))
 	draw_texture_rect_region(ActTheme.environment("roof", ROOF), Rect2(Vector2.ZERO, size), Rect2(Vector2.ZERO, size))
 	# The bottom half in shade (as the old roof's far slope was).
 	draw_rect(Rect2(Vector2(0, mid), Vector2(size.x, size.y - mid)), ActTheme.grade(HALF_SHADE))

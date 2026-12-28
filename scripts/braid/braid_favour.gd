@@ -5,7 +5,7 @@ extends Node2D
 ## in its circle sees an X bubble; holding X (E on the keyboard) for
 ## FAVOUR_HOLD seconds calls a carpet bombing on the neighbouring lane across
 ## the fence (crush_rect), hurting the enemies of whichever squad is there.
-## Then it recharges (FAVOUR_RECHARGE seconds) and can be used again; X has
+## Then it recharges (recharge_time seconds) and can be used again; X has
 ## to be let go and held again for another.
 ##
 ## The pad only notices our own players (group "players"); braid_game.gd
@@ -38,6 +38,8 @@ var s := 0.0
 var crush_at := Vector2.ZERO
 ## In a vertical slice: the strike box is turned to run along the lane.
 var crush_turned := false
+## Seconds it recharges for after a strike (shorter in the tutorial).
+var recharge_time := BraidTuning.FAVOUR_RECHARGE
 ## Recharging after a strike.
 var used := false
 ## Seconds until it's ready again.
@@ -107,7 +109,7 @@ func _physics_process(delta: float) -> void:
 	if _held >= BraidTuning.FAVOUR_HOLD:
 		used = true
 		_held = 0.0
-		_recharge = BraidTuning.FAVOUR_RECHARGE
+		_recharge = recharge_time
 		_needs_release = true
 		_redraw()
 		triggered.emit(self, holder)
@@ -132,7 +134,7 @@ func _draw() -> void:
 	_draw_bomb(Vector2(-0.5, 7.0), fall, 4.5, 2.4, c)
 	if used:
 		# Recharging: a ring filling back up.
-		var filled := 1.0 - _recharge / BraidTuning.FAVOUR_RECHARGE
+		var filled := 1.0 - _recharge / recharge_time
 		draw_arc(Vector2.ZERO, RADIUS + 3.0, -PI / 2.0, -PI / 2.0 + TAU * filled, 20, IDLE.darkened(0.3), 1.0)
 
 

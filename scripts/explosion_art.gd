@@ -47,6 +47,11 @@ const SMALL_VOLUME := 0.2
 ## burst of bomblets doesn't stack up into a roar.
 const SMALL_SOUND_GAP := 0.06
 
+## A scorch (draw_scorch): its colour, and how many ovals inside one another
+## make it fade out toward the edge.
+const SCORCH := Color(0.06, 0.05, 0.05)
+const SCORCH_RINGS := 9
+
 static var _last_small_sound_ms := -1000000
 
 
@@ -90,3 +95,11 @@ static func draw(c: CanvasItem, at: Vector2, t: float, radius: float, modulate :
 	c.draw_set_transform(at, 0.0, Vector2(k, k))
 	c.draw_texture(tex, -(tex.get_size() / 2.0).floor(), modulate)
 	c.draw_set_transform(Vector2.ZERO)
+
+
+## Paints the scorch a blast leaves on the ground, round `c`'s origin: `across`
+## px wide, `dark` (0 to 1) in the middle.
+static func draw_scorch(c: CanvasItem, across: float, dark: float) -> void:
+	var each := 1.0 - pow(1.0 - dark, 1.0 / SCORCH_RINGS)
+	for i in SCORCH_RINGS:
+		c.draw_circle(Vector2.ZERO, across / 2.0 * (1.0 - 0.75 * i / (SCORCH_RINGS - 1.0)), Color(SCORCH, each))

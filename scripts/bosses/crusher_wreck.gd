@@ -24,6 +24,8 @@ extends RefCounted
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
 const CrusherFire := preload("res://scripts/bosses/crusher_fire.gd")
 const CrusherGarage := preload("res://scripts/bosses/crusher_garage.gd")
+const ActTheme := preload("res://scripts/act_theme.gd")
+const SunShadows := preload("res://scripts/sun_shadows.gd")
 
 const FRONT := preload("res://assets/junkyard/boss/crusher-wreck-front.png")
 const BACK := preload("res://assets/junkyard/boss/crusher-wreck-back.png")
@@ -94,11 +96,12 @@ const BED_TWIST := 0.14
 const BED_TIME := 0.25
 ## The whole wreck jumps WRECK_HOP px as the first blast goes off.
 const WRECK_HOP := 6.0
-## Its shadow, on screen (as the truck's: Crusher.SHADOW_OFFSET).
-const SHADOW := Vector2(3, 4)
+## How far its shadow falls (px): it's sunk lower than the truck
+## (Crusher.SHADOW_REACH), its wheels gone.
+const SHADOW_REACH := 7.0
 ## The scorch it leaves on the ground (an oval, px across) and how dark.
-const SCORCH := Vector2(96, 70)
-const SCORCH_ALPHA := 0.4
+const SCORCH := Vector2(124, 90)
+const SCORCH_ALPHA := 0.7
 
 ## Flames on the wreck: [where (in its art, 52x72, facing up), size, seconds
 ## after it died that it catches]. Those at y >= ART_TEAR are on the bed.
@@ -153,8 +156,7 @@ static func draw(c: CanvasItem, t: float, at: Vector2, heading: float, area: Rec
 	# The scorch on the ground, darkening in as the first blast clears.
 	var scorch := clampf(t / 0.3, 0.0, 1.0) * SCORCH_ALPHA
 	c.draw_set_transform(Vector2.ZERO, heading, SCORCH / SCORCH.x)
-	c.draw_circle(Vector2.ZERO, SCORCH.x / 2.0, Color(0.06, 0.05, 0.05, scorch * 0.6))
-	c.draw_circle(Vector2.ZERO, SCORCH.x / 2.0 * 0.7, Color(0.06, 0.05, 0.05, scorch))
+	ExplosionArt.draw_scorch(c, SCORCH.x, scorch)
 	c.draw_set_transform(Vector2.ZERO)
 	if t >= SWAP:
 		_draw_wreck(c, t - SWAP, at, heading, area, blocked, now)
@@ -181,12 +183,9 @@ static func _draw_wreck(c: CanvasItem, t: float, at: Vector2, heading: float, ar
 	var k := 1.0 - pow(1.0 - clampf((t - 0.05) / BED_TIME, 0.0, 1.0), 3.0)
 	var bed_shift := Vector2(-BED_SHOVE * k, 0).rotated(heading)
 	var bed_turn := BED_TWIST * k
-	var shade := Color(0, 0, 0, 0.22)
-	for pass_ in 2:
-		var off := SHADOW * (0.6 if pass_ == 0 else 1.2)
-		var tint := shade if pass_ == 0 else Color(shade, shade.a * 0.6)
-		_draw_half(c, FRONT, off, turn, Vector2.ZERO, 0.0, tint)
-		_draw_half(c, BACK, off + bed_shift, turn, bed_pivot(heading), bed_turn, tint)
+	for layer: Array in SunShadows.from_above(SHADOW_REACH + hop, ActTheme.shadow_ink()):
+		_draw_half(c, FRONT, layer[0], turn, Vector2.ZERO, 0.0, layer[1])
+		_draw_half(c, BACK, layer[0] + bed_shift, turn, bed_pivot(heading), bed_turn, layer[1])
 	_draw_half(c, BACK, lift + bed_shift, turn, bed_pivot(heading), bed_turn, Color.WHITE)
 	_draw_half(c, FRONT, lift, turn, Vector2.ZERO, 0.0, Color.WHITE)
 	# Wheels and scraps, flying and landed.
@@ -258,7 +257,7 @@ static func _draw_throw(c: CanvasItem, tex: Texture2D, t: float, at: Vector2, sp
 	var sh := clampf(1.0 - height / 60.0, 0.3, 1.0)
 	var size := tex.get_size()
 	c.draw_set_transform(ground + Vector2(2, 3), 0.0, Vector2(1.0, 0.5) * sh)
-	c.draw_circle(Vector2.ZERO, maxf(size.x, size.y) * 0.45, Color(0, 0, 0, 0.25 * sh))
+	c.draw_circle(Vector2.ZERO, maxf(size.x, size.y) * 0.45, Color(ActTheme.shadow_ink(), 0.45 * sh))
 	c.draw_set_transform(Vector2.ZERO)
 	# It spins, slowing to a stop as it lands, and tumbles while it's up.
 	var angle := spin * total * (1.0 - pow(1.0 - u, 2.0)) * 0.5

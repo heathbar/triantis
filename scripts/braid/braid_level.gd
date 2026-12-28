@@ -60,6 +60,7 @@ const BraidDoor := preload("res://scripts/braid/braid_door.gd")
 const FLOOR_TEXTURE := preload("res://assets/meadow/environment/background-1.png")
 ## The act's own floor texture replaces FLOOR_TEXTURE, when it has one.
 const ActTheme := preload("res://scripts/act_theme.gd")
+const SunShadows := preload("res://scripts/sun_shadows.gd")
 
 const STRIP_DIR := "res://levels/braid/strips/%s.tscn"
 const JUNCTION_DIR := "res://levels/braid/junctions/%s.tscn"
@@ -94,6 +95,10 @@ const FAVOUR_SPOTS: Array[float] = [0.33, 0.25, 0.42, 0.17, 0.5, 0.1, 0.58]
 ## Past the listed spots, turrets and favour plates try every this many
 ## pixels along for a clear one.
 const SCAN_STEP := 16.0
+## A barrier (add_barriers) takes this many seconds to draw back into the
+## wall, down to this many pixels long, when it opens.
+const BARRIER_TIME := 0.55
+const BARRIER_STUB := 4.0
 
 ## How many lanes.
 var lanes := 1
@@ -372,8 +377,25 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 
 	rebuild_grid()
 	_add_doors(door_spots)
+	light_walls()
 	problems.append_array(check())
 	return problems
+
+
+## Works out the level's shadows and which of its walls' edges are open ground
+## (SunShadows). Again whenever a wall is added.
+func light_walls() -> void:
+	var others := []
+	for seg in segments:
+		for shop: Node2D in seg["shops"]:
+			shop.own_shadow = false
+			others.append([Rect2(shop.position, shop.size), SunShadows.SHOP_REACH])
+	for door: Node2D in doors:
+		# (Nothing grows in a doorway. A door's drawn in the wall behind `at`.)
+		others.append([Rect2(door.position - Vector2(14, 14), Vector2(28, 28)), 0])
+	var ground := pieces.map(func(p: Dictionary) -> Rect2: return p["rect"])
+	var void_rects := SunShadows.outside(bounds.grow(SunShadows.SHOP_REACH + 1.0), ground)
+	SunShadows.light_walls(self, _blocks(), others, ActTheme.shadow_ink(), BraidBlock.SHADOW_Z, void_rects)
 
 
 # --- Building --------------------------------------------------------------------
@@ -610,6 +632,9 @@ func _place(path: String, at: Vector2, piece_name: String, problems: PackedStrin
 		return null
 	var piece: Node2D = scene.instantiate()
 	piece.position = at
+	for child in piece.get_children():
+		if child.get_script() == BraidBlock:
+			child.own_shadow = false  # (light_walls)
 	add_child(piece)
 	for p in _piece_problems(path, piece):
 		problems.append("%s: %s" % [piece_name, p])
@@ -666,6 +691,7 @@ func _block(at: Vector2, size: Vector2, block_name: String, style := "wall") -> 
 	block.size = size
 	block.style = style
 	block.lane_wall = true  # drawn with the act's wall art, if any
+	block.own_shadow = false  # (light_walls)
 	add_child(block)
 	return block
 
@@ -924,7 +950,39 @@ func add_seals(start_lane: int, tint: Color) -> void:
 		var r: Rect2 = j["node"].seal_rect(lane - j["pair"])
 		var seal := _block(j["node"].position + r.position, r.size, "Seal", "seal")
 		seal.tint = tint
+	light_walls()
 	rebuild_grid()
+
+
+## Barriers: fences right across lane `lane`, one at each progress in
+## `places` (where the lane runs right), that keep players in the part of it
+## they're in until open_barrier() (the tutorial's lessons:
+## scripts/tutorial/tutorial_game.gd). Returns them, in that order.
+func add_barriers(lane: int, places: Array, tint: Color) -> Array[Node]:
+	var out: Array[Node] = []
+	var wall := BraidTuning.OUTER_WALL
+	for s: float in places:
+		var bar := _block(point_at(lane, s, wall), Vector2(wall, BraidTuning.BAND_HEIGHT - 2.0 * wall),
+			"Barrier", "seal")
+		bar.tint = tint
+		out.append(bar)
+	light_walls()
+	rebuild_grid()
+	return out
+
+
+## Barrier `bar` draws back into the wall and is gone. Bodies can pass as
+## soon as it starts to.
+func open_barrier(bar: Node) -> void:
+	if not is_instance_valid(bar) or bar.is_queued_for_deletion() or bar.collision_layer == 0:
+		return
+	bar.collision_layer = 0
+	bar.name = "OpenBarrier"
+	rebuild_grid()
+	var slide := bar.create_tween()
+	slide.tween_property(bar, "size:y", BARRIER_STUB, BARRIER_TIME) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	slide.tween_callback(bar.queue_free)
 
 
 ## The lane a squad that started in `start_lane` is in at progress `x`: it
@@ -989,6 +1047,14 @@ func progress(at: Vector2) -> float:
 ## room, the band it's in).
 func lane_of(at: Vector2) -> int:
 	return _lane_in(_piece_containing(at), at)
+
+
+## Whether world point `at` is in one of the level's pieces (their walls
+## included), not in the void round them.
+func is_ground_at(at: Vector2) -> bool:
+	# (As far out as _piece_containing looks, or a point on the line between
+	# two pieces would be in neither.)
+	return (_piece_containing(at)["rect"] as Rect2).grow(0.5).has_point(at)
 
 
 ## The world point at progress `s` in lane `lane`, `v` across the lane from
@@ -1178,9 +1244,10 @@ func check() -> PackedStringArray:
 	return out
 
 
+## (Not a barrier that's opening: it no longer stops anyone.)
 func _blocks() -> Array[Node]:
 	return find_children("*", "StaticBody2D", true, false).filter(func(n: Node) -> bool:
-		return n.get_script() == BraidBlock and not n.is_queued_for_deletion())
+		return n.get_script() == BraidBlock and not n.is_queued_for_deletion() and n.collision_layer != 0)
 
 
 ## A block's rectangle relative to the level.

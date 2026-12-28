@@ -31,8 +31,9 @@ PREVIEW = os.path.join(HERE, "previews", "grenadier.png")
 
 W, H = 28, 33
 SHELL = 13
-WET = {"spec": 0.9}
-SMALL = {"spec": 0.3, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04}
+# (No `halo`: the pale tips of the urchin's spines aren't stray specks.)
+WET = {"spec": 0.9, "halo": False}
+SMALL = {"spec": 0.3, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04, "halo": False}
 
 MATS_HEX = {
     "urchin": ["#120a20", "#2a1a44", "#4c3474", "#7a5aa8", "#b496d8"],

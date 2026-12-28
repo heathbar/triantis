@@ -33,8 +33,9 @@ PREVIEW = os.path.join(HERE, "previews", "grenadier.png")
 
 W, H = 24, 20
 SHELL = 11
-ACTOR = {"grime": 0.09, "texture": 0.09}
-SMALL = {"spec": 0.3, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04}
+# (No `halo` or `close`: the toast's glowing edges aren't stray specks.)
+ACTOR = {"grime": 0.09, "texture": 0.09, "halo": False, "close": False}
+SMALL = {"spec": 0.3, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04, "halo": False, "close": False}
 
 MATS = {
     "chrome": Material(["#201e24", "#3c3a42", "#625e64", "#8c8682", "#b8b0a4", "#dcd4c2"], ks=0.9, shin=36),

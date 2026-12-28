@@ -67,99 +67,135 @@ z_index = -10
 position = Vector2(1160, 180)
 script = ExtResource("3_322vc")
 
-[node name="Decal1" type="Node2D" parent="."]
+[node name="Decal1" type="Node2D" parent="." unique_id=1587376224]
+z_index = -1110
+z_as_relative = false
 position = Vector2(49, 209)
 script = ExtResource("4_2mlbe")
 variant = 3
 flip_h = true
 
-[node name="Decal2" type="Node2D" parent="."]
+[node name="Decal2" type="Node2D" parent="." unique_id=1586366753]
+z_index = -1110
+z_as_relative = false
 position = Vector2(53, 107)
 script = ExtResource("4_2mlbe")
 variant = 4
 
-[node name="Decal3" type="Node2D" parent="."]
+[node name="Decal3" type="Node2D" parent="." unique_id=1598894524]
+z_index = -1110
+z_as_relative = false
 position = Vector2(62, 43)
 script = ExtResource("4_2mlbe")
 variant = 5
 flip_h = true
 
-[node name="Decal4" type="Node2D" parent="."]
+[node name="Decal4" type="Node2D" parent="." unique_id=1871766667]
+z_index = -1110
+z_as_relative = false
 position = Vector2(105, 137)
 script = ExtResource("4_2mlbe")
 variant = 4
 
-[node name="Decal5" type="Node2D" parent="."]
+[node name="Decal5" type="Node2D" parent="." unique_id=767260275]
+z_index = -1110
+z_as_relative = false
 position = Vector2(408, 227)
 script = ExtResource("4_2mlbe")
 variant = 4
 
-[node name="Decal6" type="Node2D" parent="."]
+[node name="Decal6" type="Node2D" parent="." unique_id=1384441962]
+z_index = -1110
+z_as_relative = false
 position = Vector2(640, 65)
 script = ExtResource("4_2mlbe")
 variant = 2
 
-[node name="Decal7" type="Node2D" parent="."]
+[node name="Decal7" type="Node2D" parent="." unique_id=341706702]
+z_index = -1110
+z_as_relative = false
 position = Vector2(916, 267)
 script = ExtResource("4_2mlbe")
 variant = 5
 
-[node name="Decal8" type="Node2D" parent="."]
+[node name="Decal8" type="Node2D" parent="." unique_id=1078176179]
+z_index = -1110
+z_as_relative = false
 position = Vector2(1151, 320)
 script = ExtResource("4_2mlbe")
 variant = 4
 
-[node name="Decal9" type="Node2D" parent="."]
+[node name="Decal9" type="Node2D" parent="." unique_id=954589832]
+z_index = -1110
+z_as_relative = false
 position = Vector2(83, 286)
 script = ExtResource("4_2mlbe")
 variant = 6
 flip_h = true
 
-[node name="Decal10" type="Node2D" parent="."]
+[node name="Decal10" type="Node2D" parent="." unique_id=1056027130]
+z_index = -1110
+z_as_relative = false
 position = Vector2(200, 164)
 script = ExtResource("4_2mlbe")
 variant = 6
 
-[node name="Decal11" type="Node2D" parent="."]
+[node name="Decal11" type="Node2D" parent="." unique_id=1922833090]
+z_index = -1110
+z_as_relative = false
 position = Vector2(250, 140)
 script = ExtResource("4_2mlbe")
 variant = 6
 flip_h = true
 
-[node name="Decal12" type="Node2D" parent="."]
+[node name="Decal12" type="Node2D" parent="." unique_id=520216360]
+z_index = -1110
+z_as_relative = false
 position = Vector2(379, 320)
 script = ExtResource("4_2mlbe")
 variant = 6
 flip_h = true
 
-[node name="Decal13" type="Node2D" parent="."]
+[node name="Decal13" type="Node2D" parent="." unique_id=876973782]
+z_index = -1110
+z_as_relative = false
 position = Vector2(611, 111)
 script = ExtResource("4_2mlbe")
 variant = 6
 
-[node name="Decal14" type="Node2D" parent="."]
+[node name="Decal14" type="Node2D" parent="." unique_id=703669382]
+z_index = -1110
+z_as_relative = false
 position = Vector2(644, 148)
 script = ExtResource("4_2mlbe")
 variant = 6
 flip_h = true
 
-[node name="Decal15" type="Node2D" parent="."]
+[node name="Decal15" type="Node2D" parent="." unique_id=72145505]
+z_index = -1110
+z_as_relative = false
 position = Vector2(697, 213)
 script = ExtResource("4_2mlbe")
 variant = 6
 flip_h = true
 
-[node name="Decal16" type="Node2D" parent="."]
+[node name="Decal16" type="Node2D" parent="." unique_id=2111722951]
+z_index = -1110
+z_as_relative = false
 position = Vector2(725, 253)
 script = ExtResource("4_2mlbe")
 variant = 7
 
-[node name="Decal17" type="Node2D" parent="."]
+[node name="Decal17" type="Node2D" parent="." unique_id=1374187249]
+z_index = -1110
+z_as_relative = false
 position = Vector2(877, 79)
 script = ExtResource("4_2mlbe")
 variant = 6
 
-[node name="Decal18" type="Node2D" parent="."]
+[node name="Decal18" type="Node2D" parent="." unique_id=608278880]
+z_index = -1110
+z_as_relative = false
 position = Vector2(1038, 57)
 script = ExtResource("4_2mlbe")
 variant = 7

@@ -17,7 +17,7 @@ Grenadiers, turned YAW degrees toward the camera.
 Modelled with pixr, outlined by ../grenadier_common.py (neon parts get a
 dark-pink edge instead of the black outline, so they read as lit tubes),
 then given the same treatment and grade as the act's painted robots
-(harmonize.PAINT). The grenade is drawn pixel by pixel (too small to model).
+(upgrade.py). The grenade is drawn pixel by pixel (too small to model).
 grenadier.gd's HELD_GRENADE["robot"] is where the throw pose holds it: move
 GRENADE_HELD and that needs measuring again.
 
@@ -40,8 +40,10 @@ PREVIEW = os.path.join(HERE, "previews", "grenadier.png")
 
 W, H = 30, 32
 SHELL = 11
-PAINT = {"spec": 0.7}
-SMALL = {"spec": 0.8, "volume": 0.22, "parts": 0.15, "relief": 0.35, "texture": 0.04}
+# (No `halo` or `close`: the neon and the grenade's light aren't stray specks.
+# `black`: the neon's dark pink edge is outline too.)
+PAINT = {"spec": 0.7, "halo": False, "close": False, "black": 0.2}
+SMALL = {**PAINT, "spec": 0.8, "volume": 0.22, "parts": 0.15, "relief": 0.35, "texture": 0.04}
 
 MATS = {
     "chrome": Material(["#181a24", "#363c4e", "#646e88", "#a0aac0", "#dae2ee"], ks=1.0, shin=50),

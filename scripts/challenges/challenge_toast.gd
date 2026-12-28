@@ -1,39 +1,40 @@
 extends CanvasLayer
 ## The "challenge complete" popup (scripts/challenges/challenge_service.gd
 ## owns it, so it shows over menus and games alike, and keeps going while the
-## game is paused). A stone tablet rises at the bottom centre of the screen,
-## clear of the players' corner panels, rimmed in the player's class colour:
-## who earned it (their name in that colour), the challenge's name and what
-## it was for. It stays SHOW_TIME seconds, then fades; several in a row
-## queue up and come one after another. A guest's says a profile would keep
-## it.
+## game is paused). A small stone tablet, one line of text, at the bottom
+## centre of the screen, clear of the players' corner panels, rimmed in the
+## player's class colour: "Sam earned Shish Kebab". It's gone again in a
+## couple of seconds, so it doesn't hide the fight; several in a row queue up
+## and come one after another. What each was for is on the summary after the
+## wave or chapter (scripts/ui/wave_summary.gd's CHALLENGES tab).
 
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 
-const RISE_TIME := 0.3
-const SHOW_TIME := 4.0
-const FADE_TIME := 0.4
+const RISE_TIME := 0.2
+const SHOW_TIME := 1.8
+const FADE_TIME := 0.25
 ## How far above the bottom edge it sits, and how far below it starts.
-const BOTTOM := 70.0
-const RISE_FROM := 260.0
-const WIDTH := 1300.0
+const BOTTOM := 28.0
+const RISE_FROM := 110.0
+const FONT_SIZE := 40
+const MARGIN := 18.0
+const MARGIN_X := 34.0
 const ACCENT := Color(1, 0.86, 0.5)
-const MUTED := Color(1, 1, 1, 0.72)
+const MUTED := Color(1, 1, 1, 0.8)
 ## Two rising notes (the countdown's tone, pitched up).
 const DING := preload("res://assets/misc/tone.wav")
 const DING_PITCHES := [1.5, 2.0]
 const DING_GAP := 0.11
 const DING_VOLUME := 0.5
 
-## Popups waiting their turn: [name, color, entry, guest].
+## Popups waiting their turn: [name, color, the challenge's name].
 var _queue: Array = []
 var _showing := false
 var _panel: PanelContainer
 var _style: StyleBox
 var _who: Label
+var _earned: Label
 var _title: Label
-var _text: Label
-var _note: Label
 var _tween: Tween
 
 
@@ -49,10 +50,11 @@ func _ready() -> void:
 	add_child(anchor)
 	_panel = PanelContainer.new()
 	# A notice sliding in over anything: never sits in the grass.
-	_style = StonePanelStyle.floating(36)
+	_style = StonePanelStyle.floating(MARGIN)
+	_style.content_margin_left = MARGIN_X
+	_style.content_margin_right = MARGIN_X
 	_panel.add_theme_stylebox_override("panel", _style)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.custom_minimum_size.x = WIDTH
 	_panel.anchor_left = 0.5
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 1.0
@@ -61,23 +63,19 @@ func _ready() -> void:
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_panel.hide()
 	anchor.add_child(_panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(box)
-	_who = _label(box, 44, Color.WHITE, true)
-	_title = _label(box, 96, ACCENT, true)
-	_text = _label(box, 40, MUTED, false)
-	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.custom_minimum_size.x = WIDTH - 100.0
-	_note = _label(box, 36, MUTED, false)
-	_note.text = "Sign in with a profile to keep your challenges"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(row)
+	_who = _label(row, Color.WHITE)
+	_earned = _label(row, MUTED)
+	_title = _label(row, ACCENT)
 
 
 ## Shows `entry` (a ChallengeList entry) as earned by `who_name` in
 ## `color`; queued behind any already showing.
-func show_challenge(who_name: String, color: Color, entry: Dictionary, guest := false) -> void:
-	_queue.append([who_name, color, entry, guest])
+func show_challenge(who_name: String, color: Color, entry: Dictionary) -> void:
+	_queue.append([who_name, color, str(entry.get("name", ""))])
 	if not _showing:
 		_next()
 
@@ -95,12 +93,11 @@ func _next() -> void:
 	_showing = true
 	var item: Array = _queue.pop_front()
 	var color: Color = item[1]
-	var entry: Dictionary = item[2]
-	_who.text = "%s  CHALLENGE COMPLETE" % item[0] if str(item[0]) != "" else "CHALLENGE COMPLETE"
+	_who.text = item[0]
+	_who.visible = _who.text != ""
 	_who.add_theme_color_override("font_color", color.lightened(0.15))
-	_title.text = str(entry.get("name", ""))
-	_text.text = str(entry.get("text", ""))
-	_note.visible = bool(item[3])
+	_earned.text = "earned" if _who.visible else "Challenge earned:"
+	_title.text = item[2]
 	_style.set("rim_color", color)
 	_panel.show()
 	_panel.reset_size()
@@ -141,8 +138,8 @@ func _ding() -> void:
 			get_tree().create_timer(DING_GAP * i, true, false, true).timeout.connect(player.play)
 
 
-func _label(parent: Node, font_size: int, color: Color, bold: bool) -> Label:
-	var label := UiFonts.label("", color, font_size, 8, UiFonts.BOLD if bold else null)
+func _label(parent: Node, color: Color) -> Label:
+	var label := UiFonts.label("", color, FONT_SIZE, 8, UiFonts.BOLD)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	parent.add_child(label)
 	return label

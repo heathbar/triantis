@@ -104,8 +104,8 @@ def R(*names):
 FUR = {"spec": 0.0}
 SHINY = {"spec": 0.9}
 SMALL = {"spec": 0.0, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04}
-GLOW = {"spec": 0.0, "rim": 0.75, "volume": 0.25, "occlusion": 0.15, "grime": 0.0, "texture": 0.03,
-        "base_dirt": 0.0}
+GLOW = {"spec": 0.0, "rim": (0.86, 0.72), "halo": False, "volume": 0.25, "occlusion": 0.15, "grime": 0.0,
+        "texture": 0.03, "base_dirt": 0.0}
 
 # Each: (glob relative to orig/, recipe dict). First match wins.
 #   photo / actor: the photo-real passes (upgrade.py), with optional kwargs
@@ -122,7 +122,14 @@ RECIPES = [
     # The user's props (bush, boulders, trees, sunflowers, rocks): photo pass.
     # The user's bright bush was replaced by props_hd.py's dark shrubs (asked 2026-12-25).
     ("environment/block-2a.png", {"skip": True}),
-    ("environment/block-2[ce].png", {"photo": {"grain": 0.18, "grain_sigma": (2.2, 0.45), "relief": 0.45}}),  # trees
+    # The dead trees: mauve wood in a thick black line, pulled round to the
+    # brown of the woodpile and the stump, the line tinted (2026-12-26).
+    ("environment/block-2[ce].png", {"nudge": {"warm": 0.6, "sat": 0.86},
+                                     "photo": {"grain": 0.18, "grain_sigma": (2.2, 0.45), "relief": 0.45,
+                                               "outline": (0.8, 0.66), "volume": 0.35}}),
+    # The sandstone: a little less pink.
+    ("environment/block-3a.png", {"nudge": {"hue": 6.0, "sat": 0.9},
+                                  "photo": {"grain": 0.08, "grain_sigma": (0.7, 0.7)}}),
     ("environment/block-3?.png", {"photo": {"grain": 0.08, "grain_sigma": (0.7, 0.7)}}),          # rocks
     ("environment/block-[23]?.png", {"photo": True}),
     # Effects and projectiles: just the grade (spray water, spore cloud,
@@ -138,7 +145,8 @@ RECIPES = [
     ("enemies/sprayer-*.png", {"actor": SHINY}),                    # frog
     ("enemies/brute-*.png", {"actor": {"spec": 0.3}}),              # mossy stone golem
     ("enemies/swarmling-*.png", {"actor": SMALL}),                  # wasp
-    ("enemies/*.png", {"actor": FUR}),                              # rabbit, ram, mole, scarecrow
+    ("enemies/runner-*.png", {"actor": dict(FUR, halo=False)}),     # rabbit (its pale tail isn't a stray speck)
+    ("enemies/*.png", {"actor": FUR}),                              # ram, mole, scarecrow
     # Boss art: the boss grade. (The Great Mole is drawn by mole_hd.py.)
     ("boss/*.png", {"actor": {"spec": 0.5}, "loud": True}),
     # Anything else just goes through the act's grade.

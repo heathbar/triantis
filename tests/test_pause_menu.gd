@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 ## The pause menu's pages: stepping through MENU / STATS / MODS, and the MODS
-## page showing each player's Class Mods as they are when it opens.
+## page showing each player's Class Mods as they are when it opens. And whose
+## Reset Position it is.
 
 const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 
@@ -8,6 +9,7 @@ const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 ## Just what the STATS and MODS pages read off a player.
 class StubPlayer extends Node2D:
 	var player_index := 0
+	var device := 0
 	var color := Color.WHITE
 	var class_id := "mage"
 	var class_mod_picks := {}
@@ -94,3 +96,44 @@ func test_mods_page_shows_each_players_mods_when_it_opens() -> void:
 	check(_texts(cards[0]).has("Storm III"), "P1's mod at its new stage")
 	check(_texts(cards[1]).has("Frost"), "P2's new mod")
 	menu.close()
+
+
+## Presses Reset Position with `event`, and returns who it asked for.
+func _press_reset(menu: PauseMenu, event: InputEvent) -> Array:
+	var asked := []
+	var note := func(player: Node) -> void: asked.append(player)
+	menu.reset_asked.connect(note)
+	menu.open()
+	menu._input(event)
+	menu._reset_button.pressed.emit()
+	menu.reset_asked.disconnect(note)
+	return asked
+
+
+func test_reset_position_is_for_whoever_pressed_it() -> void:
+	var pad := StubPlayer.new()
+	pad.device = 3
+	var keys := StubPlayer.new()
+	keys.player_index = 1
+	keys.device = Global.KEYBOARD
+	var menu := _menu([pad, keys] as Array[Node])
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.pressed = true
+	a.device = 3
+	check_eq(_press_reset(menu, a), [pad], "their controller's A: only them")
+	check(not menu.is_open(), "and the menu closes")
+	check(not get_tree().paused, "back to the game")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	check_eq(_press_reset(menu, enter), [keys], "Enter: the keyboard's player")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	check_eq(_press_reset(menu, click), [keys], "so is a click")
+	# Nobody plays on it: it can only mean everyone.
+	keys.device = 4
+	check_eq(_press_reset(menu, click), [pad, keys], "a click with no keyboard player: everyone")
+	a.device = 7
+	check_eq(_press_reset(menu, a), [pad, keys], "so is a spare controller")

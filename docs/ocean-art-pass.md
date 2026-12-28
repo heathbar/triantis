@@ -14,6 +14,11 @@ checkpoint ("Proceed with the rest") and reported the smeared walls. The
 other look choices were Claude's (listed under "Unconfirmed calls"). None of
 it has been playtested.
 
+**Newer:** a [composition pass](#composition-pass-2026-12-26) on 2026-12-26
+changed the light, every shadow, the outlines and the colour of the walls,
+the reef and the shop. Where it differs from the rest of this page, it is the
+current one.
+
 ## How it came about
 
 1. **"Use pixel-art/PHOTO_REAL_PASS.md and apply it to the second act
@@ -41,21 +46,27 @@ boss; PNGs only). The build always starts from it. Previews land in
 `previews/`.
 
 Generic modules are copies of the meadow's (`grade.py`, `pixr.py`,
-`upgrade.py`, `harmonize.py`, `build.py`, `mock.py`, `shop_mock.py`,
-`sheet.py`, `view.py`); `pixel-art/junkyard/` and `pixel-art/meadow/` were
-not changed.
+`harmonize.py`, `build.py`, `mock.py`, `shop_mock.py`, `sheet.py`,
+`view.py`). `upgrade.py` and `cast_shadows.py` hold only the ocean's own
+settings and shapes: their working parts are shared with the meadow, in
+`../upgrade_common.py` and `../shadows_common.py`.
 
 | File | What it makes |
 |---|---|
 | `palette.py` | "Ocean 32": ramps ink (`#0f1726` navy-black), water, teal, sand, kelp, coral, gold, violet, stone (top: sea foam `#e8f0ee`), wood. Anchors for the grade, not a limit. `build.py` writes `palette.png`, `palette_swatch.png`, `palette.gpl`. |
 | `grade.py` | The act's grade: the junkyard's formula with the ocean's anchors and strengths (see below). |
 | `ground.py` | `background-1.png`: 2560x1440, seamless, ~25k colours (see below). `--size=WxH` for quick test renders. |
-| `water.py` | `veil()`: the ground's water over art that lies on the floor (decals). |
+| `water.py` | `veil()`: the ground's water over art that lies on the floor (decals), and a thinner layer of it over nearly everything else. |
 | `bricks_hd.py` | `block-1a..f`: 24px wet cobble wall tiles. |
+| `walls_hd.py` | `wall-1a..e`: the lane walls' coral reef. `wall-edge-1a..e`: its top edge, where it meets open ground. |
 | `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`. |
+| `fences_hd.py` | `fence-1` (192x32) and `fence-side-1` (32x192), modelled in 3D with the shared `../fence_common.py`. |
 | `decals_hd.py` | `decal-1..5`. |
-| `upgrade.py` | `photo_upgrade()` (props, fence) and `actor_upgrade()` (enemies, boss; alpha always kept). Base dirt is sand-coloured silt. |
-| `harmonize.py` | Per-file recipes for the user's art: props, fence, enemies tuned per creature, the Lighthouse. |
+| `seagrass.py` | Seagrass round the foot of the props that end in a cut edge (`block-2d`, `block-3a`, `block-3c`). |
+| `tufts_hd.py` | `tuft-1`: ten 16x12 plants for the foot of walls: seagrass, a greener weed, a coral sprig, an anemone. |
+| `cast_shadows.py` | The shadows of the props, the reef and the Lighthouse: `block-shadow-2a..f`, `block-shadow-3a..e`, `wall-shadow-1`, `boss/lighthouse-shadow`. Made from the finished pictures, so it runs last. |
+| `upgrade.py` | `photo_upgrade()` (props) and `actor_upgrade()` (enemies, boss; alpha always kept). Base dirt is sand-coloured silt. |
+| `harmonize.py` | Per-file recipes for the user's art: props, enemies tuned per creature, the Lighthouse. |
 | `mock.py`, `shop_mock.py`, `sheet.py`, `view.py` | Preview tools. `mock.py` picks one look per enemy kind (several ocean enemies are single images); `shop_mock.py out.png before.png` also draws the old shop. |
 | `godot_checks/` | Headless checks: grade parity, enemy shadows, decals. |
 
@@ -121,8 +132,12 @@ entries still match their Python.
   - `store-sign-1`: dark, weathered driftwood planks (new: the ocean used
     the shared `assets/misc/store-sign.png`). Kept dark so the white SHOP
     lettering reads.
-  - `fence-1`: the user's 192x32 coral and kelp strip, through
-    `photo_upgrade()`; still see-through
+  - `fence-1`, `fence-side-1` (redone 2026-12-26; the user found the
+    coral strip clip-art-like and left the subject open): the piles of a
+    drowned jetty with a fishing net on tarred rope between them, glass
+    floats, corks, snagged kelp, seagrass and stones at the feet. The side
+    view is for fences running up and down. Their shadow is baked in, in the
+    sea floor's shade (`cast_shadows.SHADE`).
 - **Decals 1-5** (same roles as the junkyard's), under the water's veil
   (`water.py`) so they melt into the floor:
   1. seagrass with a kelp frond (plant)
@@ -146,13 +161,14 @@ entries still match their Python.
 **`scripts/act_theme.gd`:** `GRADES["ocean"]` (constants printed from
 `grade.py`, plus `"ink"`), and `"ocean"` added to `PHOTO_THEMES`. That gives
 ocean walls their floor shadow and every enemy kind a `ContactShadow`, in
-the ocean's ink.
+the ocean's ink. (`PHOTO_THEMES` and the grade's `"ink"` are gone since 2026-12-27.)
 
 **`scripts/bosses/lighthouse.gd`:**
 - `paint_shadow()`: the lighthouse's own outline in the act's ink, offset
   (4, 5), two soft layers at alpha 0.3, under the art; fades as it dies.
   Drawn in the fight and in the intro preview, only in photo-real acts.
-  The art never turns, so the shadow always falls bottom-right.
+  The art never turns, so the shadow always falls bottom-right. (Since the
+  composition pass it draws `lighthouse-shadow.png`, a longer one, instead.)
 - Graded through `ActTheme.grade()`: the dark lamp glass, the cracks, the
   steam and the flying glass. The beam, glow, flash and sparks stay
   ungraded so they still glow.
@@ -225,15 +241,92 @@ above, not from playing.
 
 ## Known gaps and caveats
 
-- **Blue enemies** (hermit crab, sea mine, shrimp) are still low-contrast
-  on the blue floor, as before the pass.
-- **The tide** is still the code-drawn purple: it's a hazard, and grading it
-  would also change it in the meadow and junkyard.
+- **Blue enemies** (hermit crab, sea mine, shrimp) are close to the floor's
+  colour. The composition pass gave the mine and the shrimp a darker outline
+  and a brighter lit side.
 - **Ocean's sprayer** borrows the meadow frog, which has the meadow grade.
-- **Players** have no contact shadow, so they may look like they float next
-  to the shadowed enemies.
 - **Not upgraded:** turrets, favour (airstrike) plates and the shared effects
   in `assets/misc/`.
 - **New files** (`block-1e/f`, `decal-1..5`, `store-sign-1`) have Godot-made
   `.import` files copied from the scratch copy (no duplicate UIDs).
 - Nothing is committed.
+
+## Composition pass (2026-12-26)
+
+The same review the meadow had
+([`meadow-art-pass.md`](meadow-art-pass.md#composition-pass-2026-12-26)):
+whole scenes instead of single assets, to see whether the light, the shadows,
+the colour and the outlines agree. The user asked for it with "Proceed with
+act 2".
+
+The same staged scene, drawn by the game before and after:
+`previews/composition_before.png` and `previews/composition_after.png`. (The
+fences in it were redrawn the same day, separately: see `fences_hd.py`.)
+
+### What the review found
+
+| | Before | Now |
+|---|---|---|
+| **Light** | Enemies are mirrored to face left, which put their light on the right. Walls and the reef had no lit or shaded side. | One sun, at the top left, turned aqua by the water. Enemies are lit mostly from above, so mirroring can't move it. Walls and the reef have a lit edge and a shaded front. |
+| **Shadows** | Walls' faded out within 8 px, props' were 3 px and the Lighthouse's 5 px. Enemies' could hardly be seen, players and the Lighthouse's logs had none, and fish looked stuck to the floor. | One direction and one colour, longer the taller the caster. Fish swim clear of theirs. |
+| **Colour** | The floor is strongly blue. The cobbles, the reef and the shop's roof and mat had none of that blue, so they looked cut out. The elite hermit crab, swordfish, urchin and sea mine were almost black. | Everything has some of the water in it: most on the walls and the shop, less on the props, least on enemies, so those still stand out. The elites are light enough to see. |
+| **Outlines** | A near-black line round most creatures, and a thick black one round the basalt. The reef and the walls ended in a ruled line. | Each outline is a dark version of the colour just inside it. The reef ends in corals, and seagrass grows along the foot of walls. |
+
+### How it works in the game
+
+The ocean's settings are in `ActTheme.SUNLIT` (`scripts/act_theme.gd`), next to
+the other acts'. The meadow's page describes what they do. The ocean's own
+parts:
+
+- **Shadow colour:** `#051535` (`"shade"` in `SUNLIT`), not the act's ink.
+  It's as dark but bluer: the ink turned the shaded floor grey. `SHADE` in
+  `cast_shadows.py` has to be the same, and a test compares them.
+- **Fish:** `ActTheme.SWIMS` says how far off the floor each one swims. Its
+  shadow is its own picture, flat and soft (`SunShadows.draw_swimmer()`), so
+  it turns and flicks its tail with it. The crab, the urchin, the octopus and
+  the frog stand on the floor.
+- **The Lighthouse** has a shadow as long as it is tall, which fades as it
+  sinks. Each log has one too, fainter the lower the log is.
+- **Fences** get no shadow or seagrass from the game, as theirs are in their
+  pictures. (The meadow's do: its `"fence_foot"` in `SUNLIT` turns that on.)
+
+### Adding or changing art
+
+- **A new `block-2` or `block-3` picture needs a shadow:** run
+  `cast_shadows.py` after drawing it. `tests/test_sun_shadows.gd` names any
+  picture without one.
+- **A new fish goes in `ActTheme.SWIMS`.** Otherwise it gets the shadow of
+  something that stands on the floor.
+- **After changing `../upgrade_common.py` or `../shadows_common.py`,** rebuild
+  the other acts as well and compare: all four use them.
+
+### How it was checked
+
+In scratch copies of the project:
+- **Tests:** 236 passed, 0 failed (with the new fences in).
+- **Other acts:** no pixel changed in the blocks, walls, fences, seals, shop
+  and enemies of acts 1, 3 and 4.
+- **Hitboxes:** the shape (transparency) of every enemy and boss picture is
+  unchanged.
+- **Speed:** no real change. Drawing a busy screen takes about 0.5 ms, as
+  before (Radeon RX 6650 XT).
+- **Loading:** building an act 2 level takes 15-70 ms longer, once, when the
+  act starts.
+- **Rebuild:** `build.py` makes the installed pictures again, byte for byte
+  (all but the ground, which didn't change and wasn't rebuilt).
+
+Staged scenes, a walk through a real level, closed junction exits, the siege
+map and the Lighthouse fight were compared by eye. It has not been
+playtested.
+
+### Unconfirmed calls (Claude's)
+
+- how much of the water is in each thing: enemies 10%, props 12-20%, cobbles
+  and reef 35%, the shop's roof 40%, its mat 34%, its sign 25%, doors 20%
+- the length, darkness and blue of the shadows
+- how high each fish swims, and how soft its shadow is
+- the reef redrawn with fewer, bigger corals
+- seagrass, weed, coral sprigs and anemones along walls, and how many
+
+Left as they were: the ground, the decals, the tide, the players' black
+outlines, the turrets, the borrowed frog, and the shop's brown doors and trim.

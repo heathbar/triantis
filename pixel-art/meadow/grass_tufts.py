@@ -5,11 +5,15 @@ between stones. Blades are 1 px lines, dark at the root and light at the
 tip, in colours sampled from the meadow ground (background-1.png), so they
 need no grade of their own.
 
-Used for block-2b (the user's boulder pile, asked 2026-12-25: it looked
-like a sticker with no grass in front of it). build.py runs main() after
-harmonize.py; it can also be run on any file:
+Made for block-2b (the user's boulder pile, asked 2026-12-25: it looked
+like a sticker with no grass in front of it) and since used, thinner, on the
+other pictures that ended in a cut edge: the dead trees (2c, 2e), the
+sunflowers (2d) and the sandstone (3a). The boulders and the sunflowers were
+finished by hand after that and are in tuned/, grass and all; build.py runs
+main() for the rest, after harmonize.py. It can also be run on any file:
 
-python3 grass_tufts.py                    -> out/environment/block-2b.png, in place
+python3 grass_tufts.py                    -> PICTURES in out/environment, in place
+                                             (once: a second time adds more)
 python3 grass_tufts.py SRC.png DST.png    -> SRC with grass, saved as DST
 """
 import os, sys
@@ -81,9 +85,11 @@ def _tuft(img, bx, by, rng, blades=(2, 5), height=(3, 6), lean_bias=0.0, light=0
     return tip
 
 
-def add_grass(img, seed=7, crevices=10, flowers=3):
+def add_grass(img, seed=7, crevices=10, flowers=3, density=1.0, sides=0.45):
     """img: (H, W, 4) uint8 RGBA, the prop's opaque pixels (alpha 255) its
-    body. Returns a copy with grass round its foot and in its gaps."""
+    body. Returns a copy with grass round its foot and in its gaps.
+    density: how thick, 1 = as round the boulders. sides: grass grows up the
+    sides from this far down the prop (0 the top, 1 only at the foot)."""
     rng = np.random.default_rng(seed)
     out = img.copy()
     body = img[..., 3] == 255
@@ -95,18 +101,19 @@ def add_grass(img, seed=7, crevices=10, flowers=3):
     # Along the bottom edge, in clumps with gaps between them.
     x = cols.min() + int(rng.integers(0, 3))
     while x <= cols.max():
-        if body[:, x].any() and rng.uniform() < 0.85:
+        stands = body[:, x].any() and np.nonzero(body[:, x])[0].max() >= top + (bottom - top) * sides
+        if stands and rng.uniform() < 0.85 * density:
             by = np.nonzero(body[:, x])[0].max() + int(rng.integers(0, 3))
             tufts.append((min(by, H - 1), x, "front"))
             x += int(rng.integers(2, 4))
         else:
             x += int(rng.integers(2, 5))
     # Up the lower sides.
-    lower = [y for y in range(int(top + (bottom - top) * 0.45), bottom + 1)]
+    lower = [y for y in range(int(top + (bottom - top) * sides), bottom + 1)]
     for side in (-1, 1):
         for y in lower[::2]:
             xs = np.nonzero(body[y])[0]
-            if len(xs) and rng.uniform() < 0.7:
+            if len(xs) and rng.uniform() < 0.7 * density:
                 edge = xs.min() if side < 0 else xs.max()
                 tufts.append((y + 1, int(np.clip(edge - side * 0, 0, W - 1)), "left" if side < 0 else "right"))
     # Sprigs in the dark gaps between stones (lower two thirds).
@@ -149,9 +156,19 @@ def apply(src, dst, **kw):
     print("grass on", os.path.relpath(dst, HERE) if dst.startswith(HERE) else dst)
 
 
+# picture -> add_grass settings. (tuned/ has block-2b, done with the defaults,
+# and block-2d: seed 22, crevices 0, flowers 1, density 0.75, sides 0.9.)
+PICTURES = {
+    "block-2c.png": {"seed": 21, "crevices": 0, "flowers": 1, "density": 0.7, "sides": 0.8},
+    "block-2e.png": {"seed": 23, "crevices": 0, "flowers": 1, "density": 0.7, "sides": 0.8},
+    "block-3a.png": {"seed": 24, "crevices": 0, "flowers": 1, "density": 0.7, "sides": 0.7},
+}
+
+
 def main():
-    path = os.path.join(OUT, "block-2b.png")
-    apply(path, path)
+    for name, settings in PICTURES.items():
+        path = os.path.join(OUT, name)
+        apply(path, path, **settings)
 
 
 if __name__ == "__main__":

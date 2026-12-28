@@ -82,3 +82,48 @@ func test_fences_all_along() -> void:
 								% [lanes, layout_seed])
 							check(slot.get("fence_half", {}).has(pair),
 								"%d lanes, seed %d: a fence over half the slot" % [lanes, layout_seed])
+
+
+## How many of `art`'s columns are at least a third solid.
+func _solid_columns(art: Texture2D) -> int:
+	var image := art.get_image()
+	if image.is_compressed():
+		image.decompress()
+	var count := 0
+	for x in image.get_width():
+		var solid := 0
+		for y in image.get_height():
+			solid += int(image.get_pixel(x, y).a > 0.3)
+		count += int(solid * 3 >= image.get_height())
+	return count
+
+
+## Every act draws its fences without errors, whichever way they run and
+## however low (a pane, one of a vertical slice, low ones inside strips, a gun
+## port, a seal), with art for each that covers a 32 px wide wall.
+func test_fences_draw_in_every_act() -> void:
+	const ActTheme := preload("res://scripts/act_theme.gd")
+	const BraidBlock := preload("res://scripts/braid/braid_block.gd")
+	for act in 4:
+		ActTheme.set_act(act)
+		for look: Array in [["fence", Vector2(192, 32)], ["fence", Vector2(32, 192)], ["fence", Vector2(96, 24)],
+				["fence", Vector2(16, 184)], ["fence", Vector2(40, 32)], ["seal", Vector2(16, 328)]]:
+			var block := BraidBlock.new()
+			block.style = look[0]
+			block.size = look[1]
+			add_child(block)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(ActTheme.optional_environment("fence") != null, "act %d: fence art" % (act + 1))
+		var side := ActTheme.optional_environment("fence-side")
+		check(side != null and side.get_width() == 32, "act %d: art for fences running up and down" % (act + 1))
+		# It has to look about as wide as it is to bump into.
+		var wide := 0
+		for role in ["fence-side", "fence-bed"]:
+			var art := ActTheme.optional_environment(role)
+			if art:
+				wide = maxi(wide, _solid_columns(art))
+		check(wide >= 18, "act %d: fences running up and down fill their 32 px (%d)" % [act + 1, wide])
+		for block in get_children():
+			block.free()
+	ActTheme.reset()

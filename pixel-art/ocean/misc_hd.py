@@ -15,12 +15,12 @@ Each keeps the user's design, rebuilt at photo-real detail:
   store-sign-1.png  24x24   the shop signs' board tile: bleached driftwood
                             planks (the act had none: it used the shared
                             assets/misc/store-sign.png)
-The fence (the user's coral and kelp strip, 192x32) goes through the
-photo pass in harmonize.py instead.
+The fences between lanes are in fences_hd.py.
 
 Each is a height field and a colour map, lit from the top left like the
-ground (ground.py), then put through the act's grade. The helpers are the
-junkyard's misc_hd.py's.
+ground (ground.py), then seen through some of the ground's water (water.py,
+so the shop stands in the same sea as the floor round it) and put through the
+act's grade. The helpers are the junkyard's misc_hd.py's.
 
 python3 misc_hd.py -> out/environment/*.png, previews/hd_misc.png
 """
@@ -31,6 +31,7 @@ from scipy import ndimage
 import pixr
 from palette import RAMPS, INK, hex_rgb
 from grade import grade, srgb_to_linear, linear_to_srgb
+from water import veil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "environment")
@@ -49,8 +50,10 @@ def noise(rng, shape, sigma, wrap=True):
     return (n - n.mean()) / (n.std() + 1e-9)
 
 
-def render(height, albedo, wrap=True, bump=2.0, ambient=0.22, exposure=1.1, shadow_len=3, shine=None, alpha=None):
-    """Light a height field (top-left light), shade albedo (linear), grade."""
+def render(height, albedo, wrap=True, bump=2.0, ambient=0.22, exposure=1.1, shadow_len=3, shine=None, alpha=None,
+           water=0.0):
+    """Light a height field (top-left light), shade albedo (linear), put
+    `water` (0..1) of the ground's water over it (water.py), grade."""
     mode = "wrap" if wrap else "nearest"
     roll = (lambda a, s, ax: np.roll(a, s, ax)) if wrap else \
         (lambda a, s, ax: ndimage.shift(a, [s if ax == 0 else 0, s if ax == 1 else 0], order=0, mode="nearest"))
@@ -71,7 +74,8 @@ def render(height, albedo, wrap=True, bump=2.0, ambient=0.22, exposure=1.1, shad
     if shine is not None:
         spec = np.clip((n * np.array([-0.3, -0.35, 0.89])).sum(-1), 0, 1) ** 20 * shine
         col = col + spec[..., None] * 0.6
-    rgb = grade(linear_to_srgb(col).reshape(-1, 3)).reshape(height.shape + (3,))
+    rgb = veil(linear_to_srgb(col).reshape(-1, 3), water)
+    rgb = grade(rgb).reshape(height.shape + (3,))
     img = np.zeros(height.shape + (4,), np.uint8)
     img[..., :3] = np.clip(np.round(rgb), 0, 255)
     img[..., 3] = 255 if alpha is None else alpha
@@ -129,7 +133,7 @@ def door():
     for hx in (11, 16):
         height[7:9, hx] += 1.0
         albedo[7:9, hx] = lin(S[3]) * 0.9
-    return save(render(height, albedo, wrap=False, shine=0.35, exposure=0.95), "door-1")
+    return save(render(height, albedo, wrap=False, shine=0.35, exposure=1.05, water=0.2), "door-1")
 
 
 def stones(rng, h, w, cell, relax=4):
@@ -209,7 +213,7 @@ def roof():
     albedo[ridge & (cap < 1.5)] = lin("#1e2a20") * 0.8
     crust = is_stone & ~m & (noise(rng, (h, w), 3.0) > 1.9)
     albedo[crust] = albedo[crust] * 0.6 + (lin(CO[3]) * 0.6 + lin(VI[2]) * 0.4) * 0.4 * 0.8
-    return save(render(height, albedo, wrap=True, bump=1.9, shadow_len=4, shine=0.12), "roof-1")
+    return save(render(height, albedo, wrap=True, bump=1.9, shadow_len=4, shine=0.12, exposure=1.36, water=0.4), "roof-1")
 
 
 def store_mat():
@@ -254,7 +258,8 @@ def store_mat():
     albedo[border] = lin("#3a2e24") * (0.75 + 0.15 * twist[border] / 4)[..., None]
     albedo[border & (twist < 1)] *= 0.55
     albedo[edge < 1] *= 0.6
-    return save(render(height, albedo, wrap=False, bump=1.1, ambient=0.28, shine=0.35), "store-mat-1")
+    return save(render(height, albedo, wrap=False, bump=1.1, ambient=0.28, shine=0.35, exposure=1.32, water=0.34),
+                "store-mat-1")
 
 
 def store_sign():
@@ -281,7 +286,7 @@ def store_sign():
     for bx, by in [(9, 6), (10, 6), (15, 14), (6, 22)]:
         height[by, bx] += 0.6
         albedo[by, bx] = lin("#a8a496")
-    return save(render(height, albedo, wrap=True, shine=0.2), "store-sign-1")
+    return save(render(height, albedo, wrap=True, shine=0.2, exposure=1.25, water=0.25), "store-sign-1")
 
 
 def main():

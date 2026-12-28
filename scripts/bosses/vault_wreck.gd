@@ -19,6 +19,8 @@ extends RefCounted
 ## are in that 128-px frame.
 
 const ExplosionArt := preload("res://scripts/explosion_art.gd")
+const ActTheme := preload("res://scripts/act_theme.gd")
+const SunShadows := preload("res://scripts/sun_shadows.gd")
 const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 const ART := preload("res://assets/robot/boss/vault_stand_s.png")
 const CELL := 128.0
@@ -98,6 +100,10 @@ const TOPPLE_FLAT := 0.5
 const GRAVITY := 520.0
 const BOUNCE := 0.35
 const SLIDE := 0.3
+## How thick they are, so how far off the shadow of one lying on the ground
+## falls (px): this much of their size, but never more than THICKEST.
+const THICKNESS := 0.25
+const THICKEST := 4.0
 ## How close to the map's edge a throw can land.
 const THROW_MARGIN := 12.0
 
@@ -109,8 +115,8 @@ const PLATE_EDGE := Color(0.3, 0.28, 0.29)
 const EMBER := Color(1.0, 0.5, 0.15)
 const EMBERS := [Vector2(-22, -4), Vector2(-6, 8), Vector2(12, -8), Vector2(24, 10), Vector2(2, -2),
 	Vector2(-16, 12)]
-const SCORCH := Vector2(150, 96)
-const SCORCH_ALPHA := 0.45
+const SCORCH := Vector2(176, 112)
+const SCORCH_ALPHA := 0.65
 const SMOKE := preload("res://assets/junkyard/environment/tide-smoke-1c.png")
 const SMOKES := [[Vector2(-14, -4), 0.0], [Vector2(12, 4), 0.15], [Vector2(0, -10), 0.3]]
 const SMOKE_EVERY := 0.25
@@ -185,8 +191,7 @@ static func _draw_wreck(c: CanvasItem, t: float, at: Vector2, area: Rect2, age: 
 	# The scorch on the ground and the floor plate it stood on.
 	var scorch := clampf(t / 0.3, 0.0, 1.0) * SCORCH_ALPHA
 	c.draw_set_transform(Vector2(0, 4), 0.0, SCORCH / SCORCH.x)
-	c.draw_circle(Vector2.ZERO, SCORCH.x / 2.0, Color(0.06, 0.05, 0.05, scorch * 0.6))
-	c.draw_circle(Vector2.ZERO, SCORCH.x / 2.0 * 0.7, Color(0.06, 0.05, 0.05, scorch))
+	ExplosionArt.draw_scorch(c, SCORCH.x, scorch)
 	c.draw_set_transform(Vector2.ZERO)
 	c.draw_rect(PLATE, PLATE_COLOR)
 	c.draw_rect(PLATE, PLATE_EDGE, false, 1.0)
@@ -261,11 +266,6 @@ static func _draw_piece(c: CanvasItem, t: float, at: Vector2, area: Rect2, regio
 		height = GRAVITY * 0.5 * b * (hop2 - b)
 	var ground := spot + out * travel
 	var size := region.size
-	# Its shadow, fainter and smaller the higher it is.
-	var sh := clampf(1.0 - height / 80.0, 0.25, 1.0)
-	c.draw_set_transform(ground + Vector2(2, size.y * 0.3), 0.0, Vector2(1.0, 0.45) * sh)
-	c.draw_circle(Vector2.ZERO, maxf(size.x, size.y) * 0.45, Color(0, 0, 0, 0.25 * sh))
-	c.draw_set_transform(Vector2.ZERO)
 	var angle := spin * total * (1.0 - pow(1.0 - u, 2.0)) * 0.5
 	var squash := Vector2.ONE
 	if topple:
@@ -273,6 +273,11 @@ static func _draw_piece(c: CanvasItem, t: float, at: Vector2, area: Rect2, regio
 	else:
 		var flat := clampf((t - hop - hop2) / 0.15, 0.0, 1.0)
 		squash.y = lerpf(0.35 + 0.65 * absf(cos(spin * 1.3 * t)), 1.0, flat)
+	# Its shadow: its own shape, farther off and fainter the higher it is.
+	var thick := minf(minf(size.x, size.y) * THICKNESS, THICKEST)
+	c.draw_set_transform((ground + Vector2.ONE * thick + SunShadows.SLANT * height).round(), angle, squash)
+	c.draw_texture_rect_region(ART, Rect2(-size / 2.0, size), region,
+		Color(ActTheme.shadow_ink(), 0.6 * clampf(1.0 - height / 100.0, 0.4, 1.0)))
 	c.draw_set_transform((ground + Vector2(0, -height)).round(), angle, squash)
 	c.draw_texture_rect_region(ART, Rect2(-size / 2.0, size), region, tint)
 	c.draw_set_transform(Vector2.ZERO)

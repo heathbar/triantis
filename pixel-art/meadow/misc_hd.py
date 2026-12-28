@@ -12,6 +12,10 @@ Each keeps the user's design, rebuilt at photo-real detail:
   store-sign-1.png  24x24   the shop signs' board tile: dark stained planks
   fence-1.png       32x27   fences between lanes: the user's wooden fence
                             (pointed posts on a rail), see-through
+  fence-side-1.png  32x192  the same fence running up and down, for vertical
+                            slices and seals: the posts still stand up
+  fence-bed-1.png   32x192  the strip of earth edged with fieldstones that one
+                            stands on, as wide as what players bump into
 
 Each is a height field and a colour map, lit from the top left like the
 ground (ground.py), then put through the act's grade. The helpers are the
@@ -21,9 +25,10 @@ python3 misc_hd.py -> out/environment/*.png, previews/hd_misc.png
 """
 import math, os
 import numpy as np
+from PIL import Image
 from scipy import ndimage
 
-import pixr
+import pixr, tufts_hd
 from palette import RAMPS, INK, hex_rgb
 from grade import grade, srgb_to_linear, linear_to_srgb
 
@@ -210,6 +215,30 @@ def store_sign():
     return save(render(height, albedo, wrap=True, shine=0.2), "store-sign-1")
 
 
+PALE, RAIL = "#836547", "#614b35"      # the fence's posts, and its rail
+POST_TALL = 26
+
+
+def weathered(albedo, y):
+    """A post's wood, `y` px down from its top: grey at the top, damp and
+    green at the foot."""
+    albedo = albedo * (1 - 0.3 * np.clip(1 - y / 8, 0, 1))[..., None] + \
+        lin(S[2]) * 0.3 * np.clip(1 - y / 8, 0, 1)[..., None]
+    foot = np.clip((y - 20) / 6, 0, 1)
+    return albedo * (1 - 0.35 * foot[..., None]) + lin(G[0]) * 0.35 * foot[..., None]
+
+
+def under_shadow(img):
+    """The soft edge of dark just below and right of the wood."""
+    solid = img[..., 3] == 255
+    under = np.zeros(solid.shape, bool)
+    under[1:, 1:] = solid[:-1, :-1]
+    under &= ~solid
+    img[under, :3] = hex_rgb(INK)
+    img[under, 3] = 90
+    return img
+
+
 def fence():
     """The user's fence: three pointed posts on a rail, in weathered wood with
     a grain, see-through between them, with a soft shadow of the wood on
@@ -234,25 +263,138 @@ def fence():
     height = np.where(rail_only, 1.1 + 0.3 * (y == 11), height)
     grain = noise(rng, (h, w), (3.0, 0.4))
     height += 0.12 * grain
-    albedo = lin("#8a5a36") * (1 + 0.2 * grain + 0.06 * rng.standard_normal((h, w)))[..., None]
-    albedo[rail_only] = lin("#6c4529") * (1 + 0.15 * noise(rng, (h, w), (0.4, 3.0))[rail_only])[..., None]
-    # Weathered: grey at the tops, damp and green at the feet.
-    albedo = albedo * (1 - 0.3 * np.clip(1 - y / 8, 0, 1))[..., None] + \
-        lin(S[2]) * 0.3 * np.clip(1 - y / 8, 0, 1)[..., None]
-    foot = np.clip((y - 20) / 6, 0, 1)
-    albedo = albedo * (1 - 0.35 * foot[..., None]) + lin(G[0]) * 0.35 * foot[..., None]
+    albedo = lin(PALE) * (1 + 0.2 * grain + 0.06 * rng.standard_normal((h, w)))[..., None]
+    albedo[rail_only] = lin(RAIL) * (1 + 0.15 * noise(rng, (h, w), (0.4, 3.0))[rail_only])[..., None]
     alpha = np.where(solid, 255, 0).astype(np.uint8)
-    img = render(height, albedo, wrap=False, bump=1.4, alpha=alpha)
-    under = np.zeros((h, w), bool)
-    under[1:, 1:] = solid[:-1, :-1]
-    under &= ~solid
-    img[under, :3] = hex_rgb(INK)
-    img[under, 3] = 90
-    return save(img, "fence-1")
+    img = render(height, weathered(albedo, y), wrap=False, bump=1.4, alpha=alpha)
+    return save(under_shadow(img), "fence-1")
+
+
+# The fence from its end: the rows its posts stand on, their left edge, and
+# the rail (cast_shadows.py goes by these too). Seen this way, posts as close
+# together as in fence-1 hide all but each other's tips and look like one long
+# pole, so they stand a gap apart, and are a little stouter. A bare line of
+# them was hard to make out in the grass, and much narrower than the wall it
+# stands for (32 px, 16 in a strip), so it runs along a bed that fills that.
+SIDE_LENGTH = 192
+SIDE_FEET = (26, 65, 103, 141, 180)
+SIDE_POST, SIDE_WIDE = 12, 8
+SIDE_RAIL, RAIL_WIDE = 14, 4
+RAIL_UP = 14                # how high the rail is
+# Tufts of tufts_hd.py's round each post's foot: [which, px right of its
+# middle, px below its foot, how light].
+SIDE_TUFTS = (((1, -3, 1, 0.92), (2, 3, 1, 0.74)), ((4, -2, 1, 0.9),), ((7, -4, 0, 0.92), (5, 2, 2, 0.78)),
+              ((2, -1, 1, 0.88),), ((5, -3, 1, 0.92), (1, 3, 2, 0.74)))
+# The bed's edging: how wide its stones are, how long (from, to), their
+# colours (the wall stones' greys and tans).
+STONE_WIDE, STONE_LONG = 6.0, (5.0, 11.5)
+FIELDSTONE = ("#969ba1", "#a39d8c", "#b0a994", "#868c90")
+
+
+def side_post(k):
+    """Post `k` of fence_side: fence-1's, with a grain of its own."""
+    rng = np.random.default_rng([66, k])
+    y, x = np.mgrid[0:POST_TALL, 0:SIDE_WIDE].astype(float)
+    off = (x - (SIDE_WIDE - 1) / 2) / (SIDE_WIDE / 2)
+    solid = np.abs(off) <= np.where(y < 6, (y + 1) / 6, 1.0)
+    grain = noise(rng, y.shape, (3.0, 0.4), wrap=False)
+    height = np.where(solid, 1.6 + 0.6 * np.cos(off * math.pi / 2), 0.0) + 0.12 * grain
+    albedo = lin(PALE) * (1 + 0.2 * grain + 0.06 * rng.standard_normal(y.shape))[..., None]
+    alpha = np.where(solid, 255, 0).astype(np.uint8)
+    # (A px of nothing round it, so its edges are lit as edges.)
+    pad = lambda v: np.pad(v, [(0, 0), (1, 1)] + [(0, 0)] * (v.ndim - 2))
+    return render(pad(height), pad(weathered(albedo, y)), wrap=False, bump=1.4, alpha=pad(alpha))[:, 1:-1]
+
+
+def plant(canvas, kind, x, y, light):
+    """One of tufts_hd.py's tufts on a side-view tile, rooted at (x, y),
+    carried on over the tile's ends."""
+    tuft = tufts_hd.tuft(kind)
+    tuft[..., :3] = np.round(tuft[..., :3] * light)
+    for wrap in (-SIDE_LENGTH, 0, SIDE_LENGTH):
+        layer = Image.new("RGBA", canvas.size)
+        layer.paste(Image.fromarray(tuft, "RGBA"), (x - tufts_hd.W // 2, y - tufts_hd.H + wrap))
+        canvas.alpha_composite(layer)
+
+
+def fence_bed():
+    """What the side view stands on: a strip of dug earth edged with
+    fieldstones, grass and a few flowers growing in it. It is as wide as the
+    block; a narrower one shows its left and right edges, brought together
+    under the rail (braid_block.gd)."""
+    rng = np.random.default_rng(80)
+    h, w = SIDE_LENGTH, 32
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    height = 0.25 * noise(rng, (h, w), 1.0)
+    albedo = lin(E[0]) * (0.8 + 0.25 * rng.random((h, w)))[..., None]
+    stone = np.zeros((h, w), bool)
+    for middle in (STONE_WIDE / 2 + 0.6, w - STONE_WIDE / 2 - 0.6):
+        # Laid end to end, no two alike.
+        long_ = []
+        while sum(long_) < h:
+            long_.append(rng.uniform(*STONE_LONG))
+        long_ = np.array(long_) * h / sum(long_)
+        at = rng.uniform(0, 8) + np.cumsum(long_) - long_ / 2
+        for cy, size in zip(at, long_):
+            rx, ry = STONE_WIDE / 2 * rng.uniform(0.84, 1.1), size / 2 * 1.03
+            dx, dy = x + 0.5 - middle - rng.uniform(-0.45, 0.45), (y - cy + h / 2) % h - h / 2
+            dx = dx + dy * rng.uniform(-0.12, 0.12)             # not quite square to the row
+            power = rng.uniform(2.1, 3.0)
+            d = (np.abs(dx / rx) ** power + np.abs(dy / ry) ** power) ** (1 / power)
+            dome = 1.0 + rng.uniform(2.0, 2.7) * np.sqrt(np.clip(1 - d ** 2.4, 0, 1))
+            on = (d < 1) & (dome > height)
+            height[on] = dome[on]
+            stone |= on
+            tone = lin(FIELDSTONE[rng.integers(len(FIELDSTONE))]) * rng.uniform(0.85, 1.2)
+            albedo[on] = tone * (0.9 + 0.2 * rng.random((on.sum(), 1)))
+    height += 0.14 * noise(rng, (h, w), 0.7) * stone
+    # Moss in their joints and on the odd one's shady side.
+    moss = stone & (noise(rng, (h, w), 2.2) > 1.35)
+    albedo[moss] = albedo[moss] * 0.45 + lin(G[1]) * 0.55
+    img = render(height, albedo, wrap=True, bump=1.1, shadow_len=2)
+    # The outside follows the stones, not a ruled line.
+    side = np.minimum(x, w - 1 - x) < STONE_WIDE / 2 + 0.6
+    img[side & ~stone] = 0
+    # Grass and flowers, on both sides of the rail.
+    canvas = Image.fromarray(img, "RGBA")
+    spots = sorted((int(rng.integers(h)), int(rng.choice([9, 23]) + rng.integers(-1, 2)), k) for k in range(30))
+    for row, column, k in spots:
+        flower = k < 5
+        plant(canvas, 8 + k % 2 if flower else int(rng.integers(8)), column, row, 1.0 if flower else rng.uniform(0.7, 0.98))
+    return save(np.array(canvas), "fence-bed-1")
+
+
+def fence_side():
+    """The fence running up and down, seen from the same camera: its posts
+    stand up as in fence-1, one behind the other, on a rail that runs from
+    each to the next, with grass round their feet. (Drawn over fence_bed.)"""
+    rng = np.random.default_rng(67)
+    img = np.zeros((SIDE_LENGTH, 32, 4), np.uint8)
+    # The rail: its top in the sun, its right side in shade, darker where the
+    # posts' shade falls across it.
+    y = np.arange(SIDE_LENGTH)
+    shade = np.ones(SIDE_LENGTH)
+    for foot in SIDE_FEET:
+        shade[(y - (foot - POST_TALL + 3)) % SIDE_LENGTH < POST_TALL - RAIL_UP + 2] = 0.74
+    grain = noise(rng, (SIDE_LENGTH, RAIL_WIDE), (3.5, 0.4))
+    faces = np.array([1.0, 0.95, 0.8, 0.45])
+    wood = lin(RAIL) * ((1 + 0.17 * grain) * faces * shade[:, None])[..., None]
+    rail = np.s_[:, SIDE_RAIL:SIDE_RAIL + RAIL_WIDE]
+    img[rail][..., :3] = np.clip(np.round(grade(linear_to_srgb(wood.reshape(-1, 3)))), 0, 255).reshape(wood.shape)
+    img[rail][..., 3] = 255
+    for k, foot in enumerate(SIDE_FEET):
+        post = side_post(k)
+        solid = post[..., 3] == 255
+        img[foot - POST_TALL:foot, SIDE_POST:SIDE_POST + SIDE_WIDE][solid] = post[solid]
+    canvas = Image.fromarray(under_shadow(img), "RGBA")
+    for foot, tufts in zip(SIDE_FEET, SIDE_TUFTS):
+        for kind, right, down, light in tufts:
+            plant(canvas, kind, SIDE_POST + SIDE_WIDE // 2 + right, foot + down, light)
+    return save(np.array(canvas), "fence-side-1")
 
 
 def main():
-    imgs = [door(), store_mat(), store_sign(), fence(), roof()]
+    imgs = [door(), store_mat(), store_sign(), fence(), fence_bed(), fence_side(), roof()]
     scale = lambda img: 4 if img.shape[0] <= 32 else 2 if img.shape[0] <= 100 else 1
     sheet = np.zeros((340, 4 + sum(i.shape[1] * scale(i) + 8 for i in imgs), 4), np.uint8)
     sheet[..., :3] = hex_rgb(E[1])
@@ -267,7 +409,7 @@ def main():
         x += ww + 8
     os.makedirs(PREV, exist_ok=True)
     pixr.save(sheet, os.path.join(PREV, "hd_misc.png"))
-    print("drew door, roof, mat, sign, fence")
+    print("drew door, roof, mat, sign, fences")
 
 
 if __name__ == "__main__":

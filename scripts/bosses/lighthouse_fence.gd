@@ -21,6 +21,7 @@ const BossBody := preload("res://scripts/bosses/boss_body.gd")
 ## The log, standing on end (cut out of the user's assets/ocean/boss/log.png).
 const LOG_TEXTURE := preload("res://assets/ocean/boss/fence-log.png")
 const ActTheme := preload("res://scripts/act_theme.gd")
+const SunShadows := preload("res://scripts/sun_shadows.gd")
 
 const LOGS := 24
 ## From the Lighthouse's centre to the foot of each log.
@@ -163,6 +164,20 @@ func draw(c: CanvasItem, centre: Vector2, back: bool, tint := Color.WHITE) -> vo
 	order.sort_custom(func(a: int, b: int) -> bool: return offset(a).y < offset(b).y)
 	for i in order:
 		draw_log(c, (centre + offset(i)).round(), heights[i], tint)
+
+
+## The logs' shadows: under the Lighthouse, the players and every log.
+func draw_shadows(c: CanvasItem, centre: Vector2) -> void:
+	for i in LOGS:
+		draw_log_shadow(c, (centre + offset(i)).round(), heights[i])
+
+
+## One log's, `h` of the way out of the water: fainter the lower it is.
+static func draw_log_shadow(c: CanvasItem, foot: Vector2, h: float) -> void:
+	if h <= 0.0:
+		return
+	var cast := SunShadows.actor_shadow(Vector2i(LOG_TEXTURE.get_width(), int(SHOW)))
+	c.draw_texture(cast[0], foot + cast[1], Color(ActTheme.shadow_ink(), h))
 
 
 ## One log `h` of the way out of the water with its foot at `foot`, and

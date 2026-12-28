@@ -25,6 +25,7 @@ const CampfireWait := preload("res://scripts/ui/campfire_wait.gd")
 const SquadsCountdown := preload("res://scripts/ui/squads_countdown.gd")
 const DeathTicker := preload("res://scripts/ui/death_ticker.gd")
 const Revives := preload("res://scripts/player/revives.gd")
+const MapGuard := preload("res://scripts/player/map_guard.gd")
 const ResourcePickup := preload("res://scripts/resource_pickup.gd")
 ## The difficulty curve both modes share (sets each wave's enemy health).
 const DifficultyCurve := preload("res://scripts/waves/difficulty_curve.gd")
@@ -42,6 +43,14 @@ const CAMERA_SPEED := 5.0
 const CLUSTER_SPACING := 12.0
 ## Resource pickups from one enemy are scattered this far apart.
 const DROP_SCATTER := 8.0
+## Reset Position (reset_player): how far out from the spot it's after it
+## looks for one with room (px), a spot's room (the side of a square clear of
+## walls round it; a player is 26), how far apart it keeps players, and how far
+## from danger (an enemy's edge) is far enough.
+const RESET_RINGS: Array[float] = [0.0, 28.0, 48.0, 72.0, 96.0, 128.0]
+const RESET_ROOM := 36.0
+const RESET_SPACE := 20.0
+const RESET_DANGER_GAP := 40.0
 ## Points each unspent resource is worth when the run ends (won or lost).
 const POINTS_PER_LEFTOVER_RESOURCE := 5
 ## Squads game: seconds between the host's clock broadcasts.
@@ -207,6 +216,32 @@ func _prepare_player(_player: Player) -> void:
 	pass
 
 
+## Whether a player's middle can be at `at`: on the map's ground and not in a
+## wall. MapGuard (scripts/player/map_guard.gd) puts back anyone who's
+## anywhere else. (The arena is all open ground: Player.move_bounds is its edge.)
+func on_map(_at: Vector2) -> bool:
+	return true
+
+
+## The open floor nearest to `at`, which isn't on the map.
+func nearest_on_map(at: Vector2) -> Vector2:
+	return at
+
+
+## Where Reset Position puts `player` when nobody else is up to put them by.
+func _home_spot(player: Player) -> Vector2:
+	return player.move_bounds.get_center()
+
+
+## How far `at` is from what would hurt a player put there (px): the edge of
+## the nearest enemy.
+func _danger_gap(at: Vector2) -> float:
+	var gap := INF
+	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
+		gap = minf(gap, enemy.global_position.distance_to(at) - Deployable.half_extent(enemy))
+	return gap
+
+
 ## How enemies are scaled for the number of players (_add_enemy), and for how
 ## many.
 func _enemy_scaling() -> PlayerScaling:
@@ -219,6 +254,11 @@ func _enemy_scaling_count() -> int:
 
 ## A new enemy, scaled (and made elite or not), just before it enters the tree.
 func _prepare_enemy(_enemy: Enemy) -> void:
+	pass
+
+
+## `pause_menu`, set up but not yet in the tree (and so not built yet).
+func _prepare_pause_menu() -> void:
 	pass
 
 
@@ -330,12 +370,93 @@ func _spawn_players(bounds: Rect2) -> void:
 	var revives := Revives.new()
 	revives.game = self
 	add_child(revives)
+	# Nothing gets a player off the map.
+	var guard := MapGuard.new()
+	guard.name = "MapGuard"
+	guard.game = self
+	add_child(guard)
 	challenges = ChallengeTracker.new()
 	add_child(challenges)
 	challenges.setup(self)
 
 
+# --- Reset Position ------------------------------------------------------------------
+
+## The pause menu's Reset Position, for a player who's stuck, or lost where
+## MapGuard saw nothing wrong: puts `player` beside the nearest player who's up,
+## or at _home_spot if nobody is. One who's down stays where they fell, unless
+## that's off the map: being carried to a teammate would beat being revived.
+func reset_player(player: Player) -> void:
+	var by := player.global_position
+	if not player.is_dead() or not on_map(by):
+		by = _nearest_up(player)
+	player.place_at(_clear_spot(by, player))
+
+
+## Where the nearest other player who's up is, or _home_spot if there's nobody.
+func _nearest_up(player: Player) -> Vector2:
+	var best := Vector2.INF
+	for at in _others_up(player):
+		if best == Vector2.INF or at.distance_to(player.global_position) < best.distance_to(player.global_position):
+			best = at
+	return best if best != Vector2.INF else _home_spot(player)
+
+
+## Where every other player who's up is: ours, and our lane squad's in other
+## games.
+func _others_up(player: Player) -> Array[Vector2]:
+	var spots := spread_anchors()
+	for other: Player in all_players:
+		if other != player and not other.is_dead() and not other.dummy:
+			spots.append(other.global_position)
+	var out: Array[Vector2] = []
+	out.assign(spots.filter(on_map))
+	return out
+
+
+## The spot nearest to `by` where `player` has room to stand, out of danger,
+## with no wall in between and nobody else on it. If it's dangerous all round,
+## the least dangerous of them.
+func _clear_spot(by: Vector2, player: Player) -> Vector2:
+	var others := _others_up(player)
+	var best := by
+	var best_gap := -INF
+	for ring in RESET_RINGS:
+		for k in (12 if ring > 0.0 else 1):
+			var at := by + Vector2.RIGHT.rotated(TAU * k / 12.0) * ring
+			if not _fits(at, player) or MapGuard.wall_between(get_world_2d(), by, at) \
+					or others.any(func(o: Vector2) -> bool: return o.distance_to(at) < RESET_SPACE):
+				continue
+			# (Nothing hurts someone who's down.)
+			var gap := INF if player.is_dead() else _danger_gap(at)
+			if gap >= RESET_DANGER_GAP:
+				return at
+			if gap > best_gap:
+				best = at
+				best_gap = gap
+	return best
+
+
+func _fits(at: Vector2, player: Player) -> bool:
+	if not on_map(at) or not player.move_bounds.grow(-RESET_ROOM / 2.0).has_point(at):
+		return false
+	var box := RectangleShape2D.new()
+	box.size = Vector2.ONE * RESET_ROOM
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = box
+	query.transform = Transform2D(0.0, at)
+	query.collision_mask = MapGuard.WALLS
+	return get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
 # --- Reviving -----------------------------------------------------------------------
+
+## Everyone on our side who can be revived when they're down
+## (scripts/player/revives.gd): our players (and the tutorial's practice
+## teammates).
+func revivable_players() -> Array[Node]:
+	return all_players
+
 
 ## Whether `player` (one of ours, knocked out) may be revived right now, by a
 ## teammate or another squad's player (scripts/player/revives.gd).
@@ -389,6 +510,8 @@ func _add_pause_menu(boss_test := false) -> void:
 	pause_menu.squads_game = squads_game
 	pause_menu.boss_test = boss_test
 	pause_menu.players = all_players
+	pause_menu.reset_asked.connect(reset_player)
+	_prepare_pause_menu()
 	add_child(pause_menu)
 	var reconnect := ReconnectPrompt.new()
 	reconnect.squads_game = squads_game
@@ -606,12 +729,17 @@ func _on_resource_collected(collector: Node = null) -> void:
 ## so it can be sent to the other squads:
 ## {"players": [{"label", "slot", "color", "kills", "deaths", "resources" (cashed in),
 ##   "points_before"}, ...], "stats": [PlayerStats.snapshot(), ...],
-##  "damage": [DamageStats.snapshot(), ...]}.
+##  "damage": [DamageStats.snapshot(), ...], "challenges":
+##  [WaveSummary.challenge_row(), ...] (the whole run's, the latest first)}.
 func _cash_in_resources() -> Dictionary:
 	var players := []
 	var stats := []
 	var damage := []
+	var earned := []
 	for player in all_players:
+		var entries: Array = challenges.earned_this_run(player)
+		entries.reverse()
+		earned.append(WaveSummary.challenge_row(player, entries))
 		stats.append(PlayerStats.snapshot(player))
 		damage.append(DamageStats.snapshot(player))
 		var leftover: int = player.resources
@@ -626,7 +754,7 @@ func _cash_in_resources() -> Dictionary:
 		})
 		player.spend_resources(leftover, false)
 		player.add_points(leftover * POINTS_PER_LEFTOVER_RESOURCE)
-	return {"players": players, "stats": stats, "damage": damage}
+	return {"players": players, "stats": stats, "damage": damage, "challenges": earned}
 
 
 ## Cashes in everyone's resources and opens the end-of-run summary. In a

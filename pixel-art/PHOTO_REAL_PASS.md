@@ -8,6 +8,12 @@ process, not its content. <ACT> should look like a photo-real version of
 
 Do one act per run. Each act's look needs the user's eye.
 
+**All four acts are done**, and each has since had a second, "composition"
+pass over whole scenes: one sun, cast shadows, tinted outlines. The outlines,
+shadows and `PHOTO_THEMES` described below are the older way. The current one
+is in [`docs/meadow-art-pass.md`](../docs/meadow-art-pass.md#composition-pass-2026-12-26),
+and what's special to an act is on that act's page.
+
 ---
 
 ## 1. What the user wants
@@ -57,7 +63,8 @@ numpy, scipy and Pillow.
 | `props_hd.py` | New block-2 (64x64) and block-3 (48x48) props, built from `pixr` scenes and finished with `finish()`. |
 | `upgrade.py` | `photo_upgrade()` for the user's props and `actor_upgrade()` for enemies; see §4.6. |
 | `harmonize.py` | Runs every original PNG through a recipe (glob → options) using `upgrade.py`, then the grade. The `skip` recipe marks files drawn by other scripts. |
-| `misc_hd.py` | Shop and door pieces: `door-1` 28x16, `roof-1` 128x328, `store-mat-1` 48x96, `store-sign-1` 24x24, `fence-1` 32x32 (see-through). |
+| `misc_hd.py` | Shop and door pieces: `door-1` 28x16, `roof-1` 128x328, `store-mat-1` 48x96, `store-sign-1` 24x24. |
+| `fences_hd.py` | `fence-1` 192x32 and `fence-side-1` 32x192 (see-through), modelled in 3D with the shared `../fence_common.py`. |
 | `decals_hd.py` | `decal-1..5`: outline-free floor pictures, ~40-50 x 26-32 px. |
 | `boss_hd.py` | The Crusher rebuilt as a lit height field, coloured from the user's art. |
 | `build.py` | Runs everything. `python3 build.py [--no-ground] [--install]`; `--install` copies `out/` into `assets/junkyard/`. |
@@ -213,7 +220,9 @@ go straight through.
   - `roof-1` 128x328 (a ridge cap at the middle)
   - `store-mat-1` 48x96
   - `store-sign-1` 24x24 (fallback is `assets/misc/store-sign.png`)
-  - `fence-1` 32x32 (the panes between lanes; see-through)
+  - `fence-1` 192x32 (the panes between lanes; see-through) and
+    `fence-side-1` 32x192 (the same fence running up and down; without it
+    the game turns `fence-1` on its side)
   - `door-1` 28x16
 - **Building them:** rebuild them in the act's materials like `misc_hd.py`,
   or upgrade the user's versions.

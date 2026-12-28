@@ -68,6 +68,7 @@ func setup(armor: Color, skin_index: int) -> void:
 	_body.color = armor
 	_sprite.armor_color = armor
 	_sprite.skin = skin_index
+	preload("res://scripts/act_theme.gd").add_player_shadow(self, _sprite)
 
 
 ## Their hearts (half hearts), as their game last said.

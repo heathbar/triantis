@@ -215,7 +215,7 @@ func _unstick(delta: float, leader: Player, here: Vector2) -> void:
 		_stuck = maxf(_stuck - delta, 0.0)
 	if _stuck >= STUCK_TIME or here.distance_to(leader.global_position) > LEASH:
 		_stuck = 0.0
-		player.global_position = leader.global_position
+		player.place_at(leader.global_position)
 		_last_position = leader.global_position
 
 
