@@ -37,6 +37,7 @@ const CharacterClasses := preload("res://scripts/character_classes.gd")
 const HighScoreScreen := preload("res://scripts/ui/high_score_screen.gd")
 const ChallengeService := preload("res://scripts/challenges/challenge_service.gd")
 const ChallengeList := preload("res://scripts/challenges/challenge_list.gd")
+const SiegeProgressPage := preload("res://scripts/siege/siege_progress_page.gd")
 
 ## Seconds before input is accepted.
 const INPUT_DELAY := 1.0
@@ -51,6 +52,7 @@ const CASH_IN_PAUSE := 0.6
 const CASH_IN_TIME_PER_RESOURCE := 0.04
 const CASH_IN_MAX_TIME := 2.5
 const ResourceIcon := preload("res://scripts/ui/resource_icon.gd")
+const BpIcon := preload("res://scripts/siege/bp_icon.gd")
 const RESOURCE_COLOR := ResourceIcon.COLOR
 const POINTS_COLOR := Color(1, 0.85, 0.3)
 const HEADING_COLOR := Color(0.7, 0.7, 0.7)
@@ -73,7 +75,7 @@ const TAB_BG := Color(0.12, 0.15, 0.12)
 const TAB_MUTED := Color(0.55, 0.55, 0.55)
 const TAB_FONT_SIZE := 48
 const TAB_NAMES := {Page.SCOREBOARD: "SCOREBOARD", Page.STATS: "STATS", Page.DAMAGE: "DAMAGE",
-	Page.CHALLENGES: "CHALLENGES"}
+	Page.CHALLENGES: "CHALLENGES", Page.DEFENSES: "DEFENSES"}
 ## Instead, when a squads game has so many that they don't fit even at
 ## TAB_MIN_FONT_SIZE.
 const TAB_SHORT_NAMES := {Page.SCOREBOARD: "SCORE"}
@@ -117,6 +119,14 @@ var back_only := false
 ## Player -> the challenges (ChallengeList entries) they earned since the last
 ## summary (ChallengeTracker.take_earned). Set before show_summary().
 var earned := {}
+## An icon to go before show_summary's subtitle (Siege's build points), or
+## null. Set it first.
+var subtitle_icon: Control
+## Siege: heads a column with each row's "bp". Set it first.
+var bp_icon: Control
+## Siege: what the DEFENSES tab shows (SiegeProgress.row), one per player.
+## None: no tab. Set it first (at the end of the run it's in the results).
+var defenses: Array = []
 
 var _prompt: HBoxContainer
 var _accepting := false
@@ -124,7 +134,7 @@ var _accepting := false
 var _replay := false
 
 # Pages: the end-of-run screen's (show_final), and show_summary's.
-enum Page { SCOREBOARD, STATS, DAMAGE, CHALLENGES }
+enum Page { SCOREBOARD, STATS, DAMAGE, CHALLENGES, DEFENSES }
 ## One per squad (just one outside a squads game), ours first:
 ## {"squad": int, "name": String, "color": Color, "results": Dictionary}.
 ## `results` is {} until that squad's arrive (see game.gd _cash_in_resources).
@@ -133,12 +143,14 @@ enum Page { SCOREBOARD, STATS, DAMAGE, CHALLENGES }
 ## game's slots moved up by its squad number times Global.MAX_PLAYERS so
 ## they stay apart: see merge_results).
 var _squads: Array[Dictionary] = []
-## Every page in order: [squad index into _squads, Page], four per squad.
+## Every page in order: [squad index into _squads, Page].
 var _pages: Array = []
 ## The tabs have their TAB_SHORT_NAMES (see _tab_font_size).
 var _short_tabs := false
-## show_summary's pages, in tab order: the summary, the challenges.
+## show_summary's pages, in tab order.
 var _summary_pages: Array[Control] = []
+## Whether each has something new in it, so its tab is never dim.
+var _new_in_tab: Array[bool] = []
 ## The page showing: an index into _pages or _summary_pages.
 var _page := 0
 ## Index into _squads -> how far its scoreboard's cash-in count got (0..1).
@@ -181,12 +193,17 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 	for entries: Array in earned.values():
 		count += entries.size()
 	var tab_bar := _build_tab_bar(frame)
-	_add_tab(tab_bar, "SUMMARY", _show_summary_page.bind(0))
-	# How many there are, in gold: seen from the other tab.
-	_add_tab(tab_bar, "CHALLENGES (%d)" % count if count > 0 else "CHALLENGES",
-		_show_summary_page.bind(1), TAB_FONT_SIZE, POINTS_COLOR if count > 0 else Color.WHITE)
+	# How many new ones each has, in gold: seen from the other tabs.
+	var tabs := [["SUMMARY", 0], ["CHALLENGES", count]]
+	if not defenses.is_empty():
+		tabs.insert(1, ["DEFENSES", SiegeProgressPage.new_count(defenses)])
+	for i in tabs.size():
+		var new: int = tabs[i][1]
+		_new_in_tab.append(new > 0)
+		_add_tab(tab_bar, "%s (%d)" % tabs[i] if new > 0 else tabs[i][0],
+			_show_summary_page.bind(i), TAB_FONT_SIZE, POINTS_COLOR if new > 0 else Color.WHITE)
 	_end_tab_bar(tab_bar)
-	# Both pages in the same place, so the box fits either and flipping never
+	# Every page in the same place, so the box fits any and flipping never
 	# moves anything (_show_summary_page).
 	var holder := MarginContainer.new()
 	frame.add_child(holder)
@@ -194,13 +211,16 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 	vbox.add_theme_constant_override("separation", 40)
 	var earned_rows := rows.map(func(row: Dictionary) -> Dictionary:
 		return challenge_row(row["player"], earned.get(row["player"], [])))
-	for page: Control in [vbox, _build_challenges(earned_rows, "No new challenges this time")]:
+	var pages: Array[Control] = [vbox, _build_challenges(earned_rows, "No new challenges this time")]
+	if not defenses.is_empty():
+		pages.insert(1, SiegeProgressPage.new(defenses))
+	for page in pages:
 		page.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		holder.add_child(page)
 		_summary_pages.append(page)
 
 	var grid := GridContainer.new()
-	grid.columns = COLUMNS.size()
+	grid.columns = COLUMNS.size() + (1 if bp_icon else 0)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 100)
 	grid.add_theme_constant_override("v_separation", 20)
@@ -208,6 +228,9 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 
 	for heading in COLUMNS:
 		grid.add_child(_label(heading, HEADING_COLOR, 56, 10))
+	if bp_icon:
+		bp_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		grid.add_child(bp_icon)
 	# Most points this wave first (then most points overall, then slot).
 	var sorted_rows := rows.duplicate()
 	sorted_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -227,12 +250,17 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 		grid.add_child(_label("+%d" % row["resources"], RESOURCE_COLOR, 88, 16))
 		grid.add_child(_label("%s / %s" % [CharacterClasses.hearts_text(row["health"]),
 				CharacterClasses.hearts_text(player.max_health)], Color(1.0, 0.4, 0.45), 88, 16))
+		if bp_icon:
+			grid.add_child(_label("+%d" % row["bp"], BpIcon.BP_COLOR, 88, 16))
 
 	if bonus > 0:
 		vbox.add_child(_label("Wave bonus: +%d resources each" % bonus, RESOURCE_COLOR, 64, 12))
 	if bonus_hearts > 0:
 		vbox.add_child(_label("Wave bonus: +%d max heart%s each" % [bonus_hearts,
 				"" if bonus_hearts == 1 else "s"], Color(1.0, 0.4, 0.45), 64, 12))
+	for row: Dictionary in defenses:
+		for item: Dictionary in SiegeProgressPage.new_defenses(row):
+			vbox.add_child(_label("%s can now build: %s" % [row["label"], item["name"]], POINTS_COLOR, 64, 12))
 
 	_add_prompt(frame, prompt)
 	_show_summary_page(0)
@@ -382,8 +410,8 @@ func _show_summary_page(index: int) -> void:
 	for i in _summary_pages.size():
 		_summary_pages[i].modulate.a = 1.0 if i == index else 0.0
 		_color_tab(i, _tab_color, i == index, TAB_BG)
-	if not earned.is_empty():
-		_tabs[1].modulate.a = 1.0  # something new in there: never dim
+		if _new_in_tab[i]:
+			_tabs[i].modulate.a = 1.0
 
 
 ## End of the run (won or lost). `squads`: one per squad, ours first, as
@@ -414,6 +442,8 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 		_pages.append([i, Page.STATS])
 		_pages.append([i, Page.DAMAGE])
 		_pages.append([i, Page.CHALLENGES])
+		if not _squads[i]["results"].get("defenses", []).is_empty():
+			_pages.append([i, Page.DEFENSES])
 		if _replay:
 			_progress[i] = 1.0  # every count already finished
 	_bonus = bonus
@@ -679,7 +709,16 @@ func _build_frame(title: String, title_color: Color, subtitle: String, separatio
 
 	vbox.add_child(_label(title, title_color, 200, 28))
 	if subtitle != "":
-		vbox.add_child(_label(subtitle, TEXT_COLOR, 72, 14))
+		var line := _label(subtitle, TEXT_COLOR, 72, 14)
+		if subtitle_icon == null:
+			vbox.add_child(line)
+		else:
+			var row := HBoxContainer.new()
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.add_theme_constant_override("separation", 16)
+			row.add_child(subtitle_icon)
+			row.add_child(line)
+			vbox.add_child(row)
 	return vbox
 
 
@@ -738,6 +777,9 @@ func _show_page(index: int) -> void:
 			(_tabs[t].get_child(0) as Label).add_theme_color_override("font_color", POINTS_COLOR)
 			if _pages[t][0] == 0:
 				_tabs[t].modulate.a = 1.0
+		if _pages[t][1] == Page.DEFENSES and SiegeProgressPage.new_count(tab_squad["results"]["defenses"]) > 0:
+			(_tabs[t].get_child(0) as Label).add_theme_color_override("font_color", POINTS_COLOR)
+			_tabs[t].modulate.a = 1.0
 
 	var results: Dictionary = squad["results"]
 	if results.is_empty():
@@ -749,6 +791,9 @@ func _show_page(index: int) -> void:
 		return
 	if kind == Page.DAMAGE:
 		_build_damage_table(results)
+		return
+	if kind == Page.DEFENSES:
+		_table_holder.add_child(SiegeProgressPage.new(results["defenses"]))
 		return
 	if kind == Page.CHALLENGES:
 		var none := "No challenges earned this run" if results.has("challenges") \

@@ -7,6 +7,9 @@ extends Control
 const COLOR := Color(0.08, 0.3, 0.8)
 const TEXTURE := preload("res://assets/misc/resource.png")
 
+## What's drawn: another currency's icon has its own 8 x 8 art (Siege's build
+## points: scripts/siege/bp_icon.gd).
+var art: Texture2D = TEXTURE
 ## Width of the icon in UI pixels, snapped to a whole multiple of the art's
 ## size so its pixels stay square and even.
 var icon_size := 40.0
@@ -17,8 +20,8 @@ var icon_size := 40.0
 func _init(dot_diameter: float = 30.0) -> void:
 	# The old drawn dot added a white rim around this diameter.
 	var wanted := dot_diameter + maxf(roundf(dot_diameter * 0.13), 2.0) * 2.0
-	var art := float(TEXTURE.get_width())
-	icon_size = maxf(roundf(wanted / art), 2.0) * art
+	var pixels := float(TEXTURE.get_width())
+	icon_size = maxf(roundf(wanted / pixels), 2.0) * pixels
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -26,7 +29,7 @@ func _init(dot_diameter: float = 30.0) -> void:
 
 
 func _draw() -> void:
-	draw_texture_rect(TEXTURE, Rect2((size - Vector2.ONE * icon_size) / 2.0, Vector2.ONE * icon_size), false)
+	draw_texture_rect(art, Rect2((size - Vector2.ONE * icon_size) / 2.0, Vector2.ONE * icon_size), false)
 
 
 ## The resource art, `diameter` pixels across, centred on `center`.

@@ -249,6 +249,10 @@ func _enemy_scaling() -> PlayerScaling:
 
 
 func _enemy_scaling_count() -> int:
+	return _lane_player_count()
+
+
+func _lane_player_count() -> int:
 	return all_players.size()
 
 
@@ -621,8 +625,9 @@ func _add_enemy(scene: PackedScene, at: Vector2, health_mult: float, speed_mult:
 
 
 func _on_enemy_died(killer: Node, at: Vector2, enemy: Enemy) -> void:
+	pay_point_shares(enemy.point_shares(), Enemy.OUR_SQUAD)
 	# Squads game: if another squad's player finished it off, the kill and the
-	# drops are theirs (the link tells their game); we get nothing.
+	# drops are theirs (the link tells their game).
 	if link and link.owned_enemy_died(enemy, at):
 		if challenges:
 			challenges.enemy_killed(null, enemy)
@@ -630,7 +635,7 @@ func _on_enemy_died(killer: Node, at: Vector2, enemy: Enemy) -> void:
 	if challenges:
 		challenges.enemy_killed(killer if is_instance_valid(killer) else null, enemy)
 	if is_instance_valid(killer) and killer is Player:
-		killer.record_kill(enemy.points_value)
+		killer.record_kill()
 	_drop_resources(at, enemy.resource_drops)
 	_after_enemy_killed(killer, at, enemy)
 
@@ -645,12 +650,17 @@ func spawn_pieces(scene: PackedScene, spots: Array, kicks: Array, tag: int) -> v
 			piece.set_meta(&"split_from", tag)
 
 
-## Squads game: one of our players (`slot`) finished off another squad's
-## enemy at `at`, so the kill and its drops are ours.
-func credit_remote_kill(slot: int, points: int, drops: int, at: Vector2) -> void:
+func pay_point_shares(shares: Dictionary, squad: int) -> void:
+	for player in all_players:
+		var amount := float(shares.get(Vector2i(squad, player.player_index), 0.0))
+		if amount > 0.0:
+			player.add_kill_points(amount)
+
+
+func credit_remote_kill(slot: int, drops: int, at: Vector2) -> void:
 	for player in all_players:
 		if player.player_index == slot:
-			player.record_kill(points)
+			player.record_kill()
 			if challenges:
 				challenges.remote_kill(player, at)
 	_drop_resources(_remote_drop_point(at), drops)
@@ -704,21 +714,34 @@ func _pickup_blocked_by() -> int:
 	return 0
 
 
-## Whoever picks a resource up gets it, and each other player in the squad
-## (knocked out or not) gets a copy with SQUAD_COPY_CHANCE. With no one in
-## particular (`collector` null: the end-of-wave sweep, late drops), one
-## player at random takes the collector's place.
 func _on_resource_collected(collector: Node = null) -> void:
 	if all_players.is_empty():
 		return
-	if collector != null and collector in all_players and class_mod_fx:
-		class_mod_fx.on_resource_collected(collector)  # Torque III, Recycler
-	if collector != null and collector in all_players and challenges:
-		challenges.pickup(collector)
 	if collector == null or collector not in all_players:
-		collector = all_players.pick_random()
+		hand_out_leftover()
+		return
+	if class_mod_fx:
+		class_mod_fx.on_resource_collected(collector)  # Torque III, Recycler
+	if challenges:
+		challenges.pickup(collector)
+	collector.harvest(1)
+	copy_to_squad(collector)
+
+
+func copy_to_squad(collector: Node = null) -> void:
 	for player in all_players:
-		if player == collector or randf() < SQUAD_COPY_CHANCE:
+		if player != collector and randf() < SQUAD_COPY_CHANCE:
+			player.harvest(1)
+
+
+## Everyone gets the average of a collector's sure thing and the copies, rather
+## than one player being drawn as collector: the screens of a shared lane each
+## hand out their own part, and couldn't agree on who was drawn.
+func hand_out_leftover() -> void:
+	var count := _lane_player_count()
+	var chance := (1.0 + SQUAD_COPY_CHANCE * (count - 1)) / count
+	for player in all_players:
+		if randf() < chance:
 			player.harvest(1)
 
 

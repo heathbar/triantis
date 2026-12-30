@@ -35,37 +35,31 @@ const MECHANICS_CACHE_SIZE := 32
 static var _mechanics_cache := {}
 
 ## Shared stage lists (several classes use the same mechanic and numbers).
-const _RICOCHET := [
-	{"text": "Shots bounce off walls once.", "bounces": 1, "gain": 0.0},
-	{"text": "Shots bounce 3 times, +20% damage per bounce.", "bounces": 3, "gain": 0.2},
-	{"text": "Shots bounce 3 times, +20% damage per bounce, and turn toward the nearest enemy after each bounce.",
-		"bounces": 3, "gain": 0.2, "seek": true},
-]
 const _FULL_SPIN := [
 	{"text": "Swings go all the way round.", "reach": 1.0},
 	{"text": "Swings go all the way round and reach 40% further.", "reach": 1.4},
 ]
 
-## class id -> {"main": "gun" or "melee", "gun": [branch, ...], "melee": [...]}.
-## branch: {"id", "name", "mechanic", "stages": [stage 1, stage 2, stage 3]};
-## stage: {"text", ...that stage's numbers}.
 const TREES := {
 	"sniper": {
 		"main": "gun",
 		"gun": [
 			{"id": "rail", "name": "Rail", "mechanic": "pierce", "stages": [
-				{"text": "Shots go through 3 enemies without losing damage", "pierce": 3, "gain": 0.0},
-				{"text": "Shots go through everything, +15% damage for each enemy passed.", "pierce": 99, "gain": 0.15},
-				{"text": "Shots go through everything (+15% damage for each enemy passed) and leave a burning line along their path for 3 s.",
-					"pierce": 99, "gain": 0.15, "line": 3.0}]},
+				{"text": "Shots have a 20% chance to go through everything.", "chance": 0.2, "pierce": 99, "gain": 0.0},
+				{"text": "Shots have a 30% chance to go through everything, +15% damage for each enemy passed.",
+					"chance": 0.3, "pierce": 99, "gain": 0.15},
+				{"text": "Shots have a 30% chance to go through everything (+15% damage for each enemy passed) and leave a burning line along their path for 3 s.",
+					"chance": 0.3, "pierce": 99, "gain": 0.15, "line": 3.0}]},
 			{"id": "spotter", "name": "Spotter", "mechanic": "mark", "stages": [
 				{"text": "Hits mark enemies for 3 s: they take +25% damage from everyone, other squads too.", "mult": 1.25, "secs": 3.0},
 				{"text": "Hits mark enemies for 5 s: they take +50% damage from everyone, other squads too.", "mult": 1.5, "secs": 5.0},
 				{"text": "Hits mark enemies for 5 s (+50% damage from everyone). A marked enemy that dies passes its mark to enemies within 48 px.",
 					"mult": 1.5, "secs": 5.0, "spread": 48.0}]},
-			{"id": "ricochet", "name": "Ricochet", "mechanic": "ricochet", "stages": _RICOCHET},
-			# Each stage covers one more of the Sniper's weak spots (fire rate,
-			# then speed, then armor) while the laser is on an enemy.
+			{"id": "ricochet", "name": "Ricochet", "mechanic": "ricochet", "stages": [
+				{"text": "Shots bounce off walls once.", "bounces": 1, "gain": 0.0},
+				{"text": "Shots bounce 2 times, +5% damage per bounce.", "bounces": 2, "gain": 0.05},
+				{"text": "Shots bounce 3 times, +5% damage per bounce, and turn toward the nearest enemy after each bounce.",
+					"bounces": 3, "gain": 0.05, "seek": true}]},
 			{"id": "laser", "name": "Laser Sight", "mechanic": "laser", "stages": [
 				{"text": "A laser sight shows your line of fire. While it's on an enemy you fire 10% faster.",
 					"rate": 0.10},
@@ -75,9 +69,6 @@ const TREES := {
 					"rate": 0.25, "speed": 0.25, "armor": 50}]},
 		],
 		"melee": [
-			# The knife goes under the rifle's barrel and the whole rifle
-			# swings: the knife reaches as much further as the rifle is long
-			# (MeleeSwing.fix_to_gun).
 			{"id": "sniper_bayonet", "name": "Bayonet", "mechanic": "bayonet", "stages": [
 				{"text": "Your knife fixes under your rifle's barrel: you swing the rifle, and the knife reaches much further.",
 					"push": 1.0},
@@ -256,9 +247,6 @@ const TREES := {
 					"every": 0.3, "reach": 56.0, "share": 0.3},
 				{"text": "Your orbs zap every 0.3 s (56 px, 30% damage), and when one pops, lightning jumps from it to 4 enemies nearby for 60% of its damage.",
 					"every": 0.3, "reach": 56.0, "share": 0.3, "chain": 4, "chain_share": 0.6}]},
-			# Frost and Void (reworked 2026-12-23): orbs kill most enemies they
-			# touch, so both work on what's beside the path and feed on kills
-			# instead of needing their target to survive.
 			{"id": "frost", "name": "Frost", "mechanic": "frost", "stages": [
 				{"text": "Your orbs chill everything within 24 px of their path, slowing it 30% for 2 s.",
 					"mult": 0.7, "secs": 2.0, "aura": 24.0},
@@ -365,21 +353,19 @@ const TREES := {
 				{"text": "Swings send out a ring that hits and stuns everything within 40 px, and every 3rd swing is a quake that hits everything within 120 px.",
 					"radius": 40.0, "stun": 0.4, "quake_every": 3, "quake": 120.0}]},
 			{"id": "bulwark", "name": "Bulwark", "mechanic": "bulwark", "stages": [
-				{"text": "Each melee hit gives +5 armor for 4 s (up to +25).", "per": 5, "max": 25, "secs": 4.0},
-				{"text": "Each melee hit gives +8 armor for 4 s (up to +40).", "per": 8, "max": 40, "secs": 4.0},
-				{"text": "Each melee hit gives +8 armor for 4 s (up to +40). At full armor, enemies touching you take damage.",
+				{"text": "Each melee hit gives +5 armor for 4 s (up to +25). Gun hits do too, once per swing time.",
+					"per": 5, "max": 25, "secs": 4.0},
+				{"text": "Each melee hit gives +8 armor for 4 s (up to +40). Gun hits do too, once per swing time.",
+					"per": 8, "max": 40, "secs": 4.0},
+				{"text": "Each melee or gun hit (once per swing time) gives +8 armor for 4 s (up to +40). At full armor, enemies touching you take damage.",
 					"per": 8, "max": 40, "secs": 4.0, "thorns": 0.5}]},
 		],
 		"gun": [
 			{"id": "searing", "name": "Searing", "mechanic": "sear", "stages": [
-				{"text": "Burning enemies take +25% damage from your melee.", "melee": 0.25},
-				{"text": "Burning enemies take +50% damage from your melee.", "melee": 0.5},
-				{"text": "Burning enemies take +50% damage from your melee, and a melee hit on a burning enemy blows its fire out onto everything within 36 px.",
-					"melee": 0.5, "spread": 36.0}]},
-			# Replaced Juggernaut (2026-12-19): overheating stops being dead
-			# time. heat: x seconds of fire before it overheats; cool: x the
-			# lockout; vent: the ring's reach (px), its hit (x the gun's
-			# damage) and the stacks of the gun's own fire it sets.
+				{"text": "Burning enemies take +25% damage from everything.", "taken": 1.25},
+				{"text": "Burning enemies take +50% damage from everything.", "taken": 1.5},
+				{"text": "Burning enemies take +50% damage from everything, and a melee hit on a burning enemy blows its fire out onto everything within 64 px.",
+					"taken": 1.5, "spread": 64.0}]},
 			{"id": "afterburner", "name": "Afterburner", "mechanic": "afterburner", "stages": [
 				{"text": "Your Flamethrower fires 50% longer before it overheats.", "heat": 1.5, "cool": 1.0},
 				{"text": "Your Flamethrower fires 50% longer before it overheats and recovers from overheating 40% faster.",

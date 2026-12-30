@@ -713,7 +713,7 @@ func _draw() -> void:
 		_draw_enemy(e)
 	for b in _bombs:
 		if b["age"] < 0.0:
-			TargetMarker.draw(self, b["pos"], 9.0, Color(1, 1, 1, 0.8))
+			TargetMarker.draw(self, b["pos"], 9.0, Color(1, 1, 1, 0.8), true)
 	for s in _shots:
 		draw_rect(Rect2(s["pos"].round() - Vector2(1, 1), Vector2(3, 3)), s["color"])
 

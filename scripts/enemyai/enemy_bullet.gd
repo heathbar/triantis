@@ -67,7 +67,9 @@ func _physics_process(delta: float) -> void:
 	if not wall.is_empty():
 		# (Siege mode: a defense, gate or the crystal takes the hit.)
 		var hit: Object = wall.get("collider")
-		if hit != null and hit.has_method("take_enemy_hit"):
+		if hit != null and hit.has_method("bounce_bullet") and hit.bounce_bullet(self):
+			pass  # (Siege's Crystal Wall: it's on its way back.)
+		elif hit != null and hit.has_method("take_enemy_hit"):
 			hit.take_enemy_hit(damage, to)
 		queue_free()
 

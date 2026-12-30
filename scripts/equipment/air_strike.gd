@@ -83,7 +83,7 @@ func _draw() -> void:
 	var lit := fmod(_clock, 0.2) < 0.1
 	for i in range(_dropped, _targets.size()):
 		var at := to_local(_targets[i])
-		TargetMarker.draw(self, at, TargetMarker.AIM_SIZE / 2.0, Color.WHITE if lit else BLINK_DIM)
+		TargetMarker.draw(self, at, TargetMarker.AIM_SIZE / 2.0, Color.WHITE if lit else BLINK_DIM, true)
 	# The plane's shadow sweeping along the line as the bombs fall.
 	if _clock >= WARNING and _dropped < _targets.size():
 		var at := to_local(_targets[_dropped])

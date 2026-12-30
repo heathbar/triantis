@@ -444,10 +444,6 @@ func _lane_player_count() -> int:
 	return maxi(Squads.team_player_count(my_team), all_players.size())
 
 
-func _enemy_scaling_count() -> int:
-	return _lane_player_count()
-
-
 # --- Segments ----------------------------------------------------------------------
 
 func _start_segment(i: int) -> void:
@@ -1569,9 +1565,13 @@ func _enemy_health_mult() -> float:
 	return BraidModifiers.ENEMY_HEALTH_MULT if _mod("ironhide") else 1.0
 
 
-## The tide swallowed `count` of our pickups: a Salvage III Scavenger gets
-## them (class_mod_fx.gd); otherwise they're lost.
-func _on_tide_pickups(count: int) -> void:
+func _on_tide_pickups(pickups: Array[Node2D]) -> void:
+	if link:
+		link.pickups_swallowed(pickups)
+	salvage_from_tide(pickups.size())
+
+
+func salvage_from_tide(count: int) -> void:
 	if class_mod_fx:
 		class_mod_fx.on_tide_pickups(count)
 

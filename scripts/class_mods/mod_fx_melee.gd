@@ -37,14 +37,6 @@ func _on_child(node: Node, player: Node) -> void:
 		Visuals.ring(game, player.global_position, 10.0, TINTS["overclock"])
 	if ev.has("mark") and ev["mark"].get("melee_double", false):
 		node.damage_for = _dead_eye
-	if ev.has("sear"):
-		# Burning enemies take more from this swing (on top of whatever
-		# damage_for already does).
-		var before: Callable = node.damage_for
-		var mult: float = 1.0 + ev["sear"]["melee"]
-		node.damage_for = func(enemy: Node, amount: int) -> int:
-			var hit := int(before.call(enemy, amount)) if before.is_valid() else amount
-			return roundi(hit * mult) if is_burning(enemy) else hit
 	var facing := Vector2.from_angle(player.body.rotation)
 	if ev.has("spin"):
 		var st: Dictionary = ev["spin"]
@@ -102,11 +94,7 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 		return
 	var ev := ClassMod.mechanics(player)
 	if ev.has("bulwark"):
-		var st: Dictionary = ev["bulwark"]
-		var s: PlayerState = _st[player]
-		s.bulwark = mini(s.bulwark + int(st["per"]), int(st["max"]))
-		s.bulwark_at = _time
-		_set_boost(player, "bulwark", {"armor": s.bulwark})
+		_bulwark_gain(player, ev["bulwark"])
 	if swing != null and ev.has("bayonet") and ev["bayonet"].has("next_shot"):
 		_st[player].shot_bonus = ev["bayonet"]["next_shot"]
 	if swing != null and ev.has("shove"):

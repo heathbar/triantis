@@ -98,6 +98,8 @@ var _spikes := {}
 var _hazards: Array[Node] = []
 ## Frost: enemies an orb slowed, instance id -> time the slow wears off.
 var _chilled := {}
+## Searing: burning enemies taking its extra damage, instance id -> enemy.
+var _seared := {}
 ## Frost III: our enemies frozen by a player with it, instance id ->
 ## {"enemy", "until", "by" (that player), "taken" (x damage while frozen),
 ## "shatter" (px)}. They take more damage until then, and shatter if they
@@ -143,6 +145,7 @@ class PlayerState:
 	## Bulwark armour, when it last grew, and Thorns' tick countdown.
 	var bulwark := 0
 	var bulwark_at := -INF
+	var bulwark_gun_at := -INF
 	var thorn := 0.0
 	## Afterburner: whether the Flamethrower was overheated last frame.
 	var hot := false
@@ -196,6 +199,12 @@ func _timed(p: Node, kind: String, effects: Dictionary, secs: float) -> void:
 		return
 	_st[p].timed[kind] = _time + secs
 	_set_boost(p, kind, effects)
+
+
+## A boost that isn't a Class Mod's (Siege's Ammo Depot): `attribute_id`
+## x (1 + `pct`) for `secs`.
+func boost(p: Node, kind: String, attribute_id: String, pct: float, secs: float) -> void:
+	_timed(p, kind, {attribute_id: _attr(pct, attribute_id)}, secs)
 
 
 # --- Areas --------------------------------------------------------------------
@@ -258,6 +267,35 @@ static func burn_of(enemy: Node) -> Node:
 		if child is Dot and child.kind == "burn" and child.left > 0.0:
 			return child
 	return null
+
+
+## Bulwark: one hit's worth of armour for `player`.
+func _bulwark_gain(player: Node, st: Dictionary) -> void:
+	var s: PlayerState = _st[player]
+	s.bulwark = mini(s.bulwark + int(st["per"]), int(st["max"]))
+	s.bulwark_at = _time
+	_set_boost(player, "bulwark", {"armor": s.bulwark})
+
+
+## Our strongest Searing: [player, x damage taken], or [null, 1.0].
+func _searer() -> Array:
+	var best: Array = [null, 1.0]
+	for p in _st:
+		if not is_instance_valid(p):
+			continue
+		var st: Dictionary = ClassMod.mechanics(p).get("sear", {})
+		if float(st.get("taken", 1.0)) > best[1]:
+			best = [p, float(st["taken"])]
+	return best
+
+
+## Searing: `enemy` just caught fire (or burns more).
+func _sear_check(enemy: Node) -> void:
+	var id := enemy.get_instance_id()
+	if _seared.has(id) or not "damage_taken_multiplier" in enemy or _searer()[0] == null:
+		return
+	_seared[id] = enemy
+	_refresh_taken(enemy)
 
 
 ## A melee hit by `player` (mod_fx_melee.gd fills it in; _area calls it for
@@ -326,6 +364,11 @@ func _refresh_taken(enemy: Node) -> void:
 	if _frozen.has(id) and _time < _frozen[id]["until"]:
 		mult *= _frozen[id]["taken"]
 		_weigh(by, _frozen[id].get("by"), _frozen[id]["taken"] - 1.0)
+	if _seared.has(id) and is_burning(enemy):
+		var sear := _searer()
+		if sear[0] != null:
+			mult *= sear[1]
+			_weigh(by, sear[0], sear[1] - 1.0)
 	enemy.damage_taken_multiplier = mult
 	if "damage_taken_by" in enemy:
 		enemy.damage_taken_by = by
@@ -351,6 +394,8 @@ func poison(enemy: Node, dps: float, secs: float, spread: float, source: Node, h
 			child.max_stacks = maxi(child.max_stacks, max_stacks)
 			child.stacks = mini(child.stacks + 1, child.max_stacks)
 			child.dps = child.per_stack * child.stacks
+			if kind == "burn":
+				_sear_check(enemy)
 			return
 	var d := Dot.new()
 	d.kind = kind
@@ -367,6 +412,8 @@ func poison(enemy: Node, dps: float, secs: float, spread: float, source: Node, h
 	d.credit_as = DamageStats.current()
 	d.fx = self
 	enemy.add_child(d)
+	if kind == "burn":
+		_sear_check(enemy)
 
 
 ## Toxin III: half a heart to the player in our squad nearest `at` (at most

@@ -2,7 +2,7 @@
 pixr.py) like the other equipment, not put through any act's grade.
 
   turret.png               the Engineer's Turret (scripts/equipment/turret.gd,
-                           also Siege's gun turret and the tutorial): a sentry
+                           also in the tutorial): a sentry
                            gun on a folding tripod. Its head is safety-yellow
                            armour round a six-barrel rotary gun, with a belt-fed
                            ammo can on its side and a red sensor eye on top.
@@ -20,6 +20,9 @@ flat: each sheet holds FRAMES frames side by side, frame k aimed at screen
 angle k * 360 / FRAMES degrees (0 = right, 90 = down, as Godot's angles).
 In every frame the gun's pivot is at the same pixel (printed, and written
 into the scripts). The base has 4 frames: facing right, down, left, up.
+
+Siege's gun and flame turrets are the sentry_scene and flame_scene here, but
+pixel-art/siege/defense_towers.py draws them.
 
     python3 pixel-art/equipment/turret.py [sentry] [mount]
 """
@@ -53,6 +56,9 @@ RUBBER = ["#101014", "#18181e", "#22222a", "#2e2e38", "#3c3c48"]
 EYE = ["#2a0004", "#6a0410", "#b0101c", "#ee2c2c", "#ff7a5a", "#ffd8c0"]
 DECK = ["#16181c", "#22252a", "#30343a", "#40444a", "#54585c", "#6e7072", "#909090"]
 SHIELD = ["#16180e", "#262a18", "#383e24", "#4c5430", "#626a3e", "#7c8450", "#a4aa7c"]
+FIRE_RED = ["#2a0806", "#561008", "#8c1c0e", "#c03018", "#e25228", "#f68a50", "#ffd0a0"]
+SOOT = ["#0c0a0a", "#181412", "#28201c", "#3c302a", "#54443a", "#74604e"]
+PILOT = ["#5a1804", "#b03a08", "#f07818", "#ffb83c", "#ffe88c", "#fffbe0"]
 ARMOUR = ["#1c1e24", "#2c3038", "#40444e", "#565a64", "#70747c", "#8e9096", "#b4b4b6"]
 
 
@@ -139,20 +145,7 @@ SENTRY_ZOOM = 1.4
 EYE_AT = (2.75, 3.4, 0.9)
 
 
-def sentry_scene(screen_angle):
-    mats = _mats(
-        armour=(HAZARD, dict(albedo=0.98, ks=0.45, shin=18)),
-        stripe=(BLACK_PAINT, dict(albedo=0.9, ks=0.35, shin=16)),
-        metal=(GUNMETAL, dict(albedo=1.0, ks=0.55, shin=24)),
-        barrel=(BLACK_PAINT, dict(albedo=1.0, ks=0.7, shin=30)),
-        chrome=(CHROME, dict(albedo=1.0, ks=0.8, shin=34)),
-        can=(OLIVE, dict(albedo=0.95, ks=0.3, shin=14)),
-        brass=(BRASS, dict(albedo=1.0, ks=0.8, shin=28)),
-        rubber=(RUBBER, dict(albedo=0.9, ks=0.15, shin=8)),
-        eye=(EYE, dict(albedo=1.0)),
-    )
-    sc = Scene(mats)
-
+def add_tripod(sc):
     # Tripod: three splayed tubular legs on rubber feet, a telescoping mast,
     # a clamp collar, and a chrome-rimmed turntable.
     hub_y = 8.0
@@ -173,6 +166,22 @@ def sentry_scene(screen_angle):
                  paint=lambda pl, pw, n: (np.where(np.hypot(pl[:, 0], pl[:, 2]) > 3.7, "chrome", "metal"),
                                          None)))
 
+
+def sentry_scene(screen_angle):
+    mats = _mats(
+        armour=(HAZARD, dict(albedo=0.98, ks=0.45, shin=18)),
+        stripe=(BLACK_PAINT, dict(albedo=0.9, ks=0.35, shin=16)),
+        metal=(GUNMETAL, dict(albedo=1.0, ks=0.55, shin=24)),
+        barrel=(BLACK_PAINT, dict(albedo=1.0, ks=0.7, shin=30)),
+        chrome=(CHROME, dict(albedo=1.0, ks=0.8, shin=34)),
+        can=(OLIVE, dict(albedo=0.95, ks=0.3, shin=14)),
+        brass=(BRASS, dict(albedo=1.0, ks=0.8, shin=28)),
+        rubber=(RUBBER, dict(albedo=0.9, ks=0.15, shin=8)),
+        eye=(EYE, dict(albedo=1.0)),
+    )
+    sc = Scene(mats)
+
+    add_tripod(sc)
     R = head_R(screen_angle)
     at = (0.0, HEAD_Y, 0.0)
 
@@ -289,6 +298,81 @@ def sentry():
     print("  muzzle = %.2f * (cos t, %.4f sin t) + (0, %.2f), t the world angle; ground under pivot +%.2f" % (
         GUN_TIP * SENTRY_ZOOM, SQUASH, -GUN_AXIS[1] * math.cos(PHI) * SENTRY_ZOOM,
         HEAD_Y * math.cos(PHI) * SENTRY_ZOOM))
+
+
+# --- Siege's flame turret -------------------------------------------------------------
+
+FLAME_TIP = 13.6     # the nozzle's mouth, forward of the pivot
+PILOT_AT = (11.6, -2.7, 0.0)
+
+
+def flame_scene(screen_angle):
+    mats = _mats(
+        armour=(FIRE_RED, dict(albedo=0.98, ks=0.45, shin=18)),
+        stripe=(BLACK_PAINT, dict(albedo=0.9, ks=0.35, shin=16)),
+        hazard=(HAZARD, dict(albedo=0.98, ks=0.4, shin=16)),
+        metal=(GUNMETAL, dict(albedo=1.0, ks=0.55, shin=24)),
+        soot=(SOOT, dict(albedo=0.95, ks=0.3, shin=12)),
+        chrome=(CHROME, dict(albedo=1.0, ks=0.8, shin=34)),
+        brass=(BRASS, dict(albedo=1.0, ks=0.8, shin=28)),
+        rubber=(RUBBER, dict(albedo=0.9, ks=0.15, shin=8)),
+        pilot=(PILOT, dict(albedo=1.0)),
+    )
+    sc = Scene(mats)
+    add_tripod(sc)
+    R = head_R(screen_angle)
+    at = (0.0, HEAD_Y, 0.0)
+
+    def body_paint(pl, pw, n):
+        m = np.array(["armour"] * len(pl), object)
+        m[pl[:, 1] < -1.7] = "metal"
+        chip = (fbm(pl * 1.7, 2, seed=23) > 0.8) & (m == "armour")
+        m[chip] = "metal"
+        seam = np.abs(pl[:, 0] - 1.2) < 0.16
+        return m, (0.94 + 0.08 * fbm(pl * 0.8, 3, seed=19)) * np.where(seam, 0.65, 1.0)
+
+    sc.add(Shape(lambda p: sd_box(p - [0.6, 0.0, 0.0], (3.9, 2.4, 2.9), 1.2), "armour", at=at, R=R,
+                 paint=body_paint, obj=1))
+    sc.add(Shape(lambda p: sd_cyl(p - [0, -2.4, 0], 2.4, 0.9, 0.4), "metal", at=at, R=R, obj=2))
+
+    # Two fuel tanks standing at the back, a hazard band round each.
+    def tank_paint(pl, pw, n):
+        m = np.array(["armour"] * len(pl), object)
+        band = np.abs(pl[:, 1] - 0.6) < 1.0
+        m[band] = "hazard"
+        m[np.abs(np.abs(pl[:, 1] - 0.6) - 1.15) < 0.2] = "stripe"
+        return m, 0.93 + 0.1 * fbm(pl * 0.9, 2, seed=29)
+
+    for i, z in enumerate((-2.7, 2.7)):
+        sc.add(Shape(lambda p, z=z: sd_capsule(p, (-5.4, -1.0, z), (-5.4, 2.7, z), 2.45), "armour", at=at, R=R,
+                     paint=tank_paint, obj=3 + i))
+        sc.add(Shape(lambda p, z=z: sd_cyl(p - [-5.4, 5.6, z], 0.95, 0.7, 0.25), "brass", at=at, R=R, obj=5 + i))
+        # A hose from each valve over into the body.
+        sc.add(Shape(lambda p, z=z: sd_capsule(p, (-5.2, 5.4, z), (-1.2, 2.4, z * 0.45), 0.55), "rubber",
+                     at=at, R=R, obj=7 + i))
+
+    # The projector: a fat pipe with cooling fins, flaring into a sooty mouth.
+    sc.add(Shape(lambda p: cyl_x(p - [6.6, 0, 0], 1.55, 3.0, 0.3), "metal", at=at, R=R, obj=9))
+    for i, x in enumerate((5.6, 7.2, 8.8)):
+        sc.add(Shape(lambda p, x=x: cyl_x(p - [x, 0, 0], 2.3, 0.38, 0.15), "chrome", at=at, R=R, obj=10 + i))
+
+    def mouth(p):
+        x = p[:, 0]
+        r = np.hypot(p[:, 1], p[:, 2])
+        t = np.clip((x - 9.4) / (FLAME_TIP - 9.4), 0, 1)
+        outer = 1.6 + 1.5 * t
+        shell = np.maximum(np.abs(r - outer) - 0.5, np.abs(x - (9.4 + FLAME_TIP) / 2) - (FLAME_TIP - 9.4) / 2)
+        plug = np.maximum(r - outer, np.abs(x - 10.0) - 0.6)
+        return np.minimum(shell, plug) * 0.85
+
+    sc.add(Shape(mouth, "soot", at=at, R=R, obj=14))
+    # The pilot light's pipe and its flame, under the mouth.
+    sc.add(Shape(lambda p: sd_capsule(p, (4.0, -2.3, 0), (10.6, -2.7, 0), 0.45), "brass", at=at, R=R, obj=15))
+    sc.add(Shape(lambda p: pixr.sd_ellipsoid(p - np.array(PILOT_AT), (1.5, 0.85, 0.85)), "pilot", at=at, R=R,
+                 obj=50))
+    # A pressure gauge on top.
+    sc.add(Shape(lambda p: sd_cyl(p - [1.6, 2.9, 0], 1.25, 0.6, 0.2), "chrome", at=at, R=R, obj=16))
+    return sc
 
 
 # --- the Campaign gun port's heavy gun ------------------------------------------------

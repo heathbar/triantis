@@ -8,7 +8,6 @@ extends RefCounted
 
 const SHEET := preload("res://assets/weapons/equipment/turret.png")
 const FRAMES := 32
-const FRAME_SIZE := Vector2(51, 48)
 ## Where the gun turns (the middle of its head), the same pixel in every
 ## frame. The tripod stands FEET px below it.
 const PIVOT := Vector2(23, 17)
@@ -27,13 +26,14 @@ static func frame(aim: float) -> int:
 
 
 ## Draws the turret on `canvas`, its pivot at `at`, aimed at `aim`.
-static func draw(canvas: CanvasItem, at: Vector2, aim: float) -> void:
-	canvas.draw_texture_rect_region(SHEET, Rect2((at - PIVOT).round(), FRAME_SIZE),
-		Rect2(Vector2(frame(aim) * FRAME_SIZE.x, 0.0), FRAME_SIZE))
+static func draw(canvas: CanvasItem, at: Vector2, aim: float, sheet: Texture2D = SHEET) -> void:
+	var size := sheet.get_size() / Vector2(FRAMES, 1)
+	canvas.draw_texture_rect_region(sheet, Rect2((at - PIVOT).round(), size),
+		Rect2(Vector2(frame(aim) * size.x, 0.0), size))
 
 
 ## The muzzle of the frame drawn for `aim`, from the pivot (shots start here).
-static func muzzle(aim: float) -> Vector2:
+static func muzzle(aim: float, tip := TIP) -> Vector2:
 	var a := frame(aim) * TAU / FRAMES
 	var t := atan2(sin(a) / SQUASH, cos(a))
-	return Vector2(cos(t), sin(t) * SQUASH) * TIP + Vector2(0.0, LIFT)
+	return Vector2(cos(t), sin(t) * SQUASH) * tip + Vector2(0.0, LIFT)

@@ -301,20 +301,19 @@ static func price_mult(waves_done: int, player: Node = null) -> float:
 		* squad_mult(player)
 
 
-## Every player in a squad gets their own copy of every resource picked up,
-## and each extra player brings more enemies (PlayerScaling
-## enemy_count_per_player), so each player earns more the bigger the squad.
-## Prices rise by this share for each player in the squad after the first
-## to make up for it.
+## Squad mates get copies of each other's pickups and each extra player brings
+## more enemies, so everyone earns more the bigger the squad. This makes up
+## for it.
 const PRICE_RISE_PER_EXTRA_PLAYER := 0.5
 
 
-## Price multiplier for the size of `player`'s squad (the players in their
-## own game; other squads in a Squads game don't count). 1 alone or for null.
+## Counts lane-mates on other screens too, since they share pickups with us.
 static func squad_mult(player: Node) -> float:
 	if player == null or not player.is_inside_tree():
 		return 1.0
 	var squad := player.get_tree().get_nodes_in_group("all_players").size()
+	if Squads.in_game():
+		squad = maxi(squad, Squads.team_player_count(Squads.my_team()))
 	return 1.0 + PRICE_RISE_PER_EXTRA_PLAYER * maxi(squad - 1, 0)
 
 

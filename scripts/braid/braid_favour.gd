@@ -181,7 +181,7 @@ static func show_crush(parent: Node, rect: Rect2, on_column := Callable()) -> vo
 
 
 class Strike extends Node2D:
-	const WARN := Color(1.0, 0.3, 0.2)
+	const WARN := TargetMarker.FRIENDLY
 	## A bomb falls this long (and this far, in pixels) before its blast.
 	const DROP_TIME := 0.15
 	const DROP_HEIGHT := 40.0
@@ -234,7 +234,7 @@ class Strike extends Node2D:
 			for column in range(_landed, columns):
 				for row in rows:
 					TargetMarker.draw(self, _spot(column, row), TargetMarker.AIM_SIZE / 2.0,
-						Color.WHITE if lit else Color(0.6, 0.6, 0.6))
+						Color.WHITE if lit else Color(0.6, 0.6, 0.6), true)
 		var radius := minf(rect.size.x / columns, rect.size.y / rows) * 0.85
 		for column in columns:
 			var since := t - _land_time(column)

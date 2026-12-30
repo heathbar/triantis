@@ -20,7 +20,7 @@ extends "res://scripts/net/link_base.gd"
 ## position there and that game shows a mirror: it hurts to touch (decided by
 ## the game whose player touched it) and can be shot, but hits on it are sent
 ## to the owner. Whoever lands the final blow gets the kill and the resource
-## drops; nobody else does.
+## drops; the points are split by damage (Enemy.point_shares).
 ## Freezes, slows and sleeps put on a mirror go to its owner too (Enemy
 ## forward_status), and each update says which its enemies are under
 ## (Enemy.net_status), so mirrors show the ice cube, blue tint or moon.
@@ -206,5 +206,5 @@ func owned_enemy_died(enemy: Node, at: Vector2) -> bool:
 	_owned.erase(enemy.net_id)
 	var killer: Vector2i = enemy.remote_killer
 	Squads.send_enemy_died(enemy.net_id, killer.x, killer.y,
-		enemy.points_value, enemy.resource_drops, _to_shared(at))
+		enemy.point_shares(), enemy.resource_drops, _to_shared(at))
 	return killer.x >= 0

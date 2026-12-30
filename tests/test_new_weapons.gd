@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 ## The Tank's Flamethrower, the Mage (Arcane Staff, Staff, its Class Mods)
-## and the Tank's Searing (2026-12-18).
+## and the Tank's Searing and Bulwark (2026-12-18, reworked 2026-12-28).
 
 const CharacterClasses := preload("res://scripts/character_classes.gd")
 const Guns := preload("res://scripts/guns.gd")
@@ -482,25 +482,54 @@ func test_void_vortex_collapses() -> void:
 	fx.free()
 
 
-func test_searing_hits_burning_enemies_harder() -> void:
+func test_searing_makes_burning_enemies_take_more_from_everything() -> void:
 	var fx := _fx_with_game()
-	add_child(fx)
 	var tank := _FakeShooter.new()
 	tank.class_id = "tank"
-	tank.class_mod_picks = {"searing": 2}
+	tank.class_mod_picks = {"searing": 1}
 	fx._st[tank] = fx._new_state(tank)
-	var swing := MeleeSwing.new()
-	fx._on_child(swing, tank)
-	var cold := _Target.new()
-	var hot := _Target.new()
+	var cold := _Takes.new()
+	var hot := _Takes.new()
 	fx.game.add_child(cold)
 	fx.game.add_child(hot)
-	fx.poison(hot, 1.0, 3.0, 0.0, tank, false, "burn", 0.0, 10)
-	check(swing.damage_for.is_valid(), "the swing knows about fire")
-	if swing.damage_for.is_valid():
-		check_eq(int(swing.damage_for.call(cold, 10)), 10, "not burning: as usual")
-		check_eq(int(swing.damage_for.call(hot, 10)), 15, "burning: +50%")
-	swing.free()
+	fx.poison(hot, 1.0, 3.0, 0.0, null, false, "burn", 0.0, 10)
+	check_near(cold.damage_taken_multiplier, 1.0, "not burning: as usual")
+	check_near(hot.damage_taken_multiplier, 1.25, "burning: +25% from anyone")
+	check(hot.damage_taken_by.has(tank), "the extra is the Tank's")
+	tank.class_mod_picks = {"searing": 2}
+	fx._refresh_taken(hot)
+	check_near(hot.damage_taken_multiplier, 1.5, "Searing II: +50%")
+	ClassModFx.burn_of(hot).left = 0.0
+	fx._refresh_taken(hot)
+	check_near(hot.damage_taken_multiplier, 1.0, "fire out: back to normal")
+	check_eq(ClassMod.TREES["tank"]["gun"][0]["stages"][2]["spread"], 64.0, "Searing III blows 64 px")
+	fx.game.free()
+	tank.free()
+	fx.free()
+
+
+func test_bulwark_gun_hits_once_per_swing_time() -> void:
+	var fx := _fx_with_game()
+	add_child(fx)
+	var tank := _ArmouredShooter.new()
+	tank.class_id = "tank"
+	tank.class_mod_picks = {"bulwark": 1}
+	tank.melee_interval = 0.5
+	fx._st[tank] = fx._new_state(tank)
+	var enemy := _Target.new()
+	fx.game.add_child(enemy)
+	var shot := ModShot.new()
+	shot.shooter = tank
+	fx.on_shot_hit(shot, enemy)
+	fx.on_shot_hit(shot, enemy)
+	check_eq(fx._st[tank].bulwark, 5, "two quick hits: one gain")
+	fx._time += 0.5
+	fx.on_shot_hit(shot, enemy)
+	check_eq(fx._st[tank].bulwark, 10, "a swing time later: another")
+	fx._on_melee_hit(enemy, tank, null)
+	check_eq(fx._st[tank].bulwark, 15, "melee hits aren't held back")
+	shot.free()
+	fx.game.free()
 	tank.free()
 	fx.free()
 
@@ -695,6 +724,32 @@ class _FakeShooter:
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_PREDELETE:
 			body.free()
+
+
+class _ArmouredShooter:
+	extends _FakeShooter
+	var melee_interval := 0.5
+
+	func add_boost(_key: Object, _effects: Dictionary) -> void:
+		pass
+
+	func remove_boost(_key: Object) -> void:
+		pass
+
+
+class _Takes:
+	extends Node2D
+	var damage_taken_multiplier := 1.0
+	var damage_taken_by := {}
+
+	func _ready() -> void:
+		add_to_group("enemies")
+
+	func take_damage(_amount: int, _source: Node, _knockback := Vector2.ZERO) -> void:
+		pass
+
+	func is_dead() -> bool:
+		return false
 
 
 ## A Tank for the effects node's per-frame tick: overheats on demand.

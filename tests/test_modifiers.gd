@@ -120,6 +120,6 @@ func test_low_multiplier_keeps_part_points() -> void:
 	var player: Node = load("res://scripts/player/character_body.gd").new()
 	player.score_multiplier = 0.25
 	for i in 4:
-		player.record_kill(10)
+		player.add_kill_points(10)
 	check_eq(player.points, 10, "four 10-point kills at x0.25 are 10 points, not 4 x 3")
 	player.free()

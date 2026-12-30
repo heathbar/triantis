@@ -33,6 +33,7 @@ var debug_visible := false
 var player_speed_labels: Dictionary = {}
 ## Player -> its DPS line (Player.dps(): damage over the last DPS_WINDOW s).
 var player_dps_labels: Dictionary = {}
+var _resource_boxes := {}
 
 func _build_debug_menu() -> void:
 	debug_menu = PanelContainer.new()
@@ -160,6 +161,7 @@ func add_player(player: Node) -> void:
 	var resources_label := _label("", ResourceIcon.COLOR)
 	resource_box.add_child(resources_label)
 	row.add_child(resource_box)
+	_resource_boxes[player] = resource_box
 
 	var equipment_icon := EquipmentIcon.new(HEART_SIZE + 8.0)
 	equipment_icon.player = player
@@ -300,6 +302,10 @@ func hide_objective() -> void:
 	_objective_status.hide()
 
 
+func add_beside_resources(player: Node, control: Control) -> void:
+	_resource_boxes[player].add_sibling(control)
+
+
 func set_objective_status(text: String) -> void:
 	if _objective_status.text != text:
 		_objective_status.text = text
@@ -358,6 +364,11 @@ func set_wave_label(text: String) -> void:
 func hide_wave_clock() -> void:
 	_wave_label.hide()
 	_timer_label.hide()
+
+
+func replace_wave_clock(control: Control) -> void:
+	_timer_label.hide()
+	_timer_label.add_sibling(control)
 
 
 ## `can_warn`: false for a clock counting up, which never turns the warning colour.

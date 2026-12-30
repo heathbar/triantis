@@ -1,25 +1,5 @@
 extends GameBase
-## Siege mode (Global.MODE_SIEGE): hold a crystal in a hub against enemies
-## coming down lanes, building defenses in between. Design doc (2026-12-12):
-## https://claude.ai/artifact/BY3fWUpdFhZiRXhS4CvirB
-##
-## The run (SiegeTuning.WAVES waves, in acts of WAVES_PER_ACT):
-##   build phase -> wave -> summary -> (end of an act: Class Mod pick, the
-##   lanes grow) -> shop -> build phase -> ...
-## A build phase lasts BUILD_TIME (the first, FIRST_BUILD_TIME) or until
-## every player has held Y to say they're ready. A wave lasts until every
-## enemy in it is dead. Losing the crystal ends the run; surviving the last
-## wave wins. Players who go down stay down until the wave ends (the
-## defenses fight on without them).
-##
-## Local games only for now: one squad, LOCAL_LANES lanes (east and west).
-## The map: siege_map.gd. Pathing: siege_flow.gd. What enemies go for:
-## siege_targeting.gd. Defenses: siege_defenses.gd / siege_defense.gd.
-## Building: siege_builder.gd. Numbers: siege_tuning.gd.
-##
-## Build points (BP) pay for defenses: START_BP, income every wave, and a
-## little for every enemy killed. The squad's defenses can't take more than
-## its build cap (defense units, DU).
+# Design doc: https://claude.ai/artifact/BY3fWUpdFhZiRXhS4CvirB
 
 enum State { BUILD, WAVE, SUMMARY, SHOP, GAME_OVER, VICTORY }
 
@@ -28,49 +8,58 @@ const SiegeDefenses := preload("res://scripts/siege/siege_defenses.gd")
 const SiegeMap := preload("res://scripts/siege/siege_map.gd")
 const SiegeFlow := preload("res://scripts/siege/siege_flow.gd")
 const SiegeTargeting := preload("res://scripts/siege/siege_targeting.gd")
+const SiegeCrowd := preload("res://scripts/siege/siege_crowd.gd")
 const SiegeCrystal := preload("res://scripts/siege/siege_crystal.gd")
-const SiegeGate := preload("res://scripts/siege/siege_gate.gd")
-const SiegeDefense := preload("res://scripts/siege/siege_defense.gd")
+const SiegePlate := preload("res://scripts/siege/siege_plate.gd")
 const SiegeBuilder := preload("res://scripts/siege/siege_builder.gd")
+const SiegeSky := preload("res://scripts/siege/siege_sky.gd")
+const BpIcon := preload("res://scripts/siege/bp_icon.gd")
 const SiegeHud := preload("res://scripts/siege/siege_hud.gd")
+const SiegeProgress := preload("res://scripts/siege/siege_progress.gd")
 const BraidShotWalls := preload("res://scripts/braid/braid_shot_walls.gd")
 const ActTheme := preload("res://scripts/act_theme.gd")
 const Shop := preload("res://scripts/ui/shop.gd")
 
 const CAMERA_MARGIN := Vector2(180, 140)
 const MIN_ZOOM := 0.5
-## Where players start: just below the crystal.
 const PLAYER_START := Vector2(0, 72)
+# Under everyone and everything built: those are sorted by how far down the
+# screen they stand, and the map isn't one of them.
+const MAP_Z := -4
 const CRYSTAL_COLOR := Color(0.45, 0.85, 1.0)
-const LANE_NAMES := ["EAST", "WEST", "NORTH", "SOUTH"]
-## Squad colours for gates (a local game is squad 0).
-const GATE_TINT := Color(0.95, 0.75, 0.3)
+# One lane per squad, always: a squad sharing one screen can't hold two.
+const SQUADS := 1
 
 var state := State.BUILD
 var map: Node2D
 var flow: RefCounted
 var targeting: RefCounted
+var crowd: RefCounted
 var crystal: Node2D
 var builder: Node2D
 var siege_hud: CanvasLayer
-var gates: Array = []
-## The run's waves (built from the standard run: _build_waves).
+var plates: Array = []
+var my_lane := 0
 var siege_waves: WaveSet
 var wave_index := 0
 var act := 0
 var theme := ""
-## The squad's build points.
-var bp := 0
+var _wallets := {}
+var _options := {}
+var _xp_at_start := {}
 var _build_left := 0.0
-## This wave's spawns: [{"time", "group", "elite", "count", "lane"}].
+var _build_time := 1.0
 var _schedule: Array = []
 var _next_spawn := 0
+var _waiting := 0
+var _wave_size := 1
+var _wave_done := 0.0
+var _cleared_for := 0.0
 var _elapsed := 0.0
 var _last_progress := 0.0
 var _flow_dirty := true
 var _flow_timer := 0.0
 var _wave_start_stats := {}
-var _gate_warned := {}
 var _rng := RandomNumberGenerator.new()
 
 
@@ -84,9 +73,13 @@ func _ready() -> void:
 	ActTheme.set_theme(theme)
 	Global.play_theme_music(ActTheme.current)
 
+	_add_sky()
+	y_sort_enabled = true
+	players_root.y_sort_enabled = true
 	map = SiegeMap.new()
+	map.z_index = MAP_Z
 	add_child(map)
-	map.setup(Global.run_seed, SiegeTuning.LOCAL_LANES)
+	map.setup(Global.run_seed, SQUADS)
 	flow = SiegeFlow.new(map)
 
 	crystal = SiegeCrystal.new()
@@ -95,19 +88,9 @@ func _ready() -> void:
 	add_child(crystal)
 	crystal.destroyed.connect(_on_crystal_destroyed)
 	flow.set_occupied(crystal.rect(), crystal)
-	for i in map.lanes.size():
-		var gate := SiegeGate.new()
-		var r: Rect2 = map.lanes[i]["gate"]
-		gate.size = r.size
-		gate.position = r.get_center()
-		gate.lane = i
-		gate.tint = GATE_TINT
-		gate.game = self
-		add_child(gate)
-		gate.destroyed.connect(_on_gate_destroyed.bind(gate))
-		flow.set_occupied(gate.rect(), gate)
-		gates.append(gate)
+	_add_plates()
 
+	crowd = SiegeCrowd.new(get_tree())
 	targeting = SiegeTargeting.new()
 	targeting.game = self
 	targeting.map = map
@@ -130,11 +113,21 @@ func _ready() -> void:
 
 	siege_waves = _build_waves()
 	wave_set = siege_waves
-	bp = SiegeTuning.START_BP
+	for player in all_players:
+		_wallets[player] = {"bp": 0, "part": 0.0, "earned": 0.0}
+		earn_bp(player, maxf(SiegeTuning.START_BP * _bp_each(), SiegeTuning.LEAST_START_BP))
+		_xp_at_start[player] = SiegeProgress.xp_of(player.profile_id, player.player_index, player.class_id)
+		_refresh_options(player)
 	hud.show_objective("Crystal", CRYSTAL_COLOR)
 	_rebuild_flow()
 	_update_camera(1.0)
 	_start_build_phase(SiegeTuning.FIRST_BUILD_TIME)
+
+
+func _add_sky() -> void:
+	var sky := SiegeSky.new()
+	sky.camera = camera
+	pixel_viewport.add_child(sky)
 
 
 func _exit_tree() -> void:
@@ -142,10 +135,6 @@ func _exit_tree() -> void:
 	ActTheme.reset()
 
 
-# --- Waves --------------------------------------------------------------------
-
-## The standard run's waves with the same difficulty curve; its boss slots
-## become big waves (the wave before's enemies, BIG_WAVE_COUNT times over).
 func _build_waves() -> WaveSet:
 	var standard: WaveSet = load(DEFAULT_WAVE_SET)
 	DifficultyCurve.apply(standard)
@@ -155,16 +144,16 @@ func _build_waves() -> WaveSet:
 	for i in mini(SiegeTuning.WAVES, standard.waves.size()):
 		var source := standard.waves[i]
 		var base := source
-		var count_mult := 1.0
+		var count_mult := SiegeTuning.ENEMY_COUNT
 		var wave := WaveDefinition.new()
 		if source.is_boss_wave() and i > 0:
 			base = standard.waves[i - 1]
-			count_mult = SiegeTuning.BIG_WAVE_COUNT
+			count_mult *= SiegeTuning.BIG_WAVE_COUNT
 			wave.display_name = "Big Wave"
 		else:
 			wave.display_name = source.display_name
 		wave.duration = base.duration
-		wave.opening_spawn = base.opening_spawn
+		wave.opening_spawn = roundi(base.opening_spawn * SiegeTuning.ENEMY_COUNT)
 		wave.spawn_window = base.spawn_window
 		wave.enemy_health_multiplier = source.enemy_health_multiplier
 		wave.enemy_speed_multiplier = base.enemy_speed_multiplier
@@ -191,7 +180,22 @@ func is_build_phase() -> bool:
 	return state == State.BUILD
 
 
-## Building is allowed in the build phase and during waves.
+func is_wave_cleared() -> bool:
+	return _cleared_for > 0.0
+
+
+func wave_share_done() -> float:
+	return _wave_done
+
+
+func build_seconds_left() -> float:
+	return _build_left
+
+
+func build_share_left() -> float:
+	return _build_left / _build_time
+
+
 func can_build() -> bool:
 	return state == State.BUILD or state == State.WAVE
 
@@ -200,12 +204,10 @@ func current_wave() -> WaveDefinition:
 	return siege_waves.waves[mini(wave_index, siege_waves.waves.size() - 1)]
 
 
-## The current (or next) wave's enemy health multiplier.
 func wave_enemy_health() -> float:
 	return current_wave().enemy_health_multiplier
 
 
-## How much harder enemies hit structures this wave.
 func enemy_damage_mult() -> float:
 	return 1.0 + SiegeTuning.ENEMY_DAMAGE_SCALING * maxf(wave_enemy_health() - 1.0, 0.0)
 
@@ -213,26 +215,19 @@ func enemy_damage_mult() -> float:
 func _start_build_phase(seconds: float) -> void:
 	state = State.BUILD
 	_build_left = seconds
+	_build_time = seconds
+	crystal.invulnerable = false
 	get_tree().paused = false
 	pause_menu.enabled = true
 	builder.clear_ready()
-	# Everything standing is mended; gates stand again.
-	for gate: Node in gates:
-		gate.set_broken(false)
-		gate.restore()
-		flow.set_occupied(gate.rect(), gate)
 	for defense in get_tree().get_nodes_in_group("siege_defenses"):
-		defense.phase_spent = 0
-		if not defense.rubble:
-			defense.restore()
+		defense.start_build_phase()
 	_flow_dirty = true
-	_gate_warned.clear()
 	hud.hide_notice()
 	_set_equipment_wave(current_wave())
 	_update_wave_hud()
 
 
-## A player said they're ready: if everyone up is, the wave starts.
 func player_ready_changed() -> void:
 	if state != State.BUILD:
 		return
@@ -249,32 +244,17 @@ func _start_wave() -> void:
 	_wave_start_stats.clear()
 	for player in all_players:
 		_wave_start_stats[player] = {"kills": player.kills, "deaths": player.deaths,
-			"points": player.points, "resources": player.resources}
+			"points": player.points, "resources": player.resources, "bp": _wallets[player]["earned"]}
 		player.recharge_equipment()
 	_set_equipment_wave(wave)
-	# The wave's spawns, a share more per extra lane, dealt out across the lanes.
-	var lanes: int = map.lanes.size()
-	var base: Array[Dictionary] = wave.build_spawn_schedule(all_players.size(), siege_waves.get_player_scaling())
-	var extra := roundi(base.size() * SiegeTuning.EXTRA_LANE_COUNT * (lanes - 1))
-	var window := wave.duration * wave.spawn_window
-	var entries: Array = []
-	for entry in base:
-		entries.append(entry.duplicate())
-	for i in extra:
-		var copy: Dictionary = base[_rng.randi() % base.size()].duplicate() if not base.is_empty() else {}
-		if copy.is_empty():
-			break
-		copy["time"] = _rng.randf() * window
-		entries.append(copy)
-	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["time"] < b["time"])
-	var order := []
-	for i in entries.size():
-		order.append(i % lanes)
-	order.shuffle()
-	for i in entries.size():
-		entries[i]["lane"] = order[i]
-	_schedule = entries
+	_schedule = wave.build_spawn_schedule(all_players.size(), siege_waves.get_player_scaling())
 	_next_spawn = 0
+	_waiting = 0
+	for entry in _schedule:
+		_waiting += int(entry["count"])
+	_wave_size = maxi(_waiting, 1)
+	_wave_done = 0.0
+	_cleared_for = 0.0
 	_elapsed = 0.0
 	_last_progress = 0.0
 	hud.show_wave_start(wave_index, siege_waves.wave_count(), wave.display_name)
@@ -296,23 +276,30 @@ func _physics_process(delta: float) -> void:
 				_start_wave()
 		State.WAVE:
 			_elapsed += delta
-			while _next_spawn < _schedule.size() and _schedule[_next_spawn]["time"] <= _elapsed:
+			var alive := _enemies_left()
+			while _next_spawn < _schedule.size() and _schedule[_next_spawn]["time"] <= _elapsed \
+					and alive < SiegeTuning.MOST_ALIVE:
 				_spawn_entry(_schedule[_next_spawn])
+				alive += int(_schedule[_next_spawn]["count"])
 				_next_spawn += 1
-			_check_gates()
-			if _next_spawn >= _schedule.size():
-				var left := _enemies_left()
-				if left == 0:
-					_finish_wave()
-				elif _elapsed - _last_progress > SiegeTuning.STRAGGLER_TIME:
+			_wave_done = maxf(_wave_done, 1.0 - float(alive + _waiting) / _wave_size)
+			if _next_spawn < _schedule.size() or alive > 0:
+				_cleared_for = 0.0
+				if _next_spawn >= _schedule.size() and _elapsed - _last_progress > SiegeTuning.STRAGGLER_TIME:
 					_pull_stragglers()
+			else:
+				_cleared_for += delta
+				if _cleared_for >= SiegeTuning.LOOT_TIME:
+					_finish_wave()
+			# A shot still in the air mustn't end a run whose wave is won.
+			crystal.invulnerable = is_wave_cleared()
 
 
 func _spawn_entry(entry: Dictionary) -> void:
+	_waiting -= int(entry["count"])
 	var group: WaveEnemyGroup = entry["group"]
 	var wave := current_wave()
-	var lane: int = entry["lane"]
-	var at: Vector2 = map.spawn_point(lane, _rng)
+	var at: Vector2 = map.spawn_point(my_lane, _rng)
 	var spread := CLUSTER_SPACING * sqrt(float(entry["count"]))
 	for i in entry["count"]:
 		var offset := Vector2.ZERO
@@ -324,19 +311,23 @@ func _spawn_entry(entry: Dictionary) -> void:
 		var enemy := _add_enemy(group.enemy_scene, p,
 			wave.enemy_health_multiplier * group.health_multiplier,
 			wave.enemy_speed_multiplier * group.speed_multiplier, entry["elite"])
-		enemy.set_meta("siege_lane", lane)
+		enemy.set_meta("siege_lane", my_lane)
 
 
-## Splitter pieces and the like, mid-wave.
 func spawn_enemy_at(scene: PackedScene, at: Vector2, elite := false,
 		knockback := Vector2.ZERO) -> Enemy:
 	if not is_inside_tree() or state != State.WAVE:
 		return null
 	var wave := current_wave()
 	var enemy := _add_enemy(scene, at, wave.enemy_health_multiplier, wave.enemy_speed_multiplier, elite)
-	enemy.set_meta("siege_lane", maxi(map.lane_at(at), 0))
+	enemy.set_meta("siege_lane", my_lane)
 	enemy.apply_knockback(knockback)
 	return enemy
+
+
+func _add_enemy(scene: PackedScene, at: Vector2, health_mult: float, speed_mult: float,
+		elite: bool) -> Enemy:
+	return super(scene, at, health_mult * SiegeTuning.ENEMY_HEALTH, speed_mult, elite)
 
 
 func _enemies_left() -> int:
@@ -347,8 +338,7 @@ func _enemies_left() -> int:
 	return count
 
 
-## Spawning finished long ago and nothing has died since: anything still
-## out is pulled in front of its lane's gate.
+# One enemy lost out in the lane would keep the wave from ever ending.
 func _pull_stragglers() -> void:
 	_last_progress = _elapsed
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -356,24 +346,9 @@ func _pull_stragglers() -> void:
 			continue
 		var lane: int = enemy.get_meta("siege_lane", 0)
 		if map.lane_at(enemy.global_position) != lane:
-			continue  # (already in the hub, or wandered: leave it)
+			continue
 		var xform: Transform2D = map.lanes[lane]["xform"]
 		enemy.global_position = map.nearest_floor(xform * Vector2(SiegeMap.NECK_LENGTH * 0.6, 0.0))
-
-
-func _check_gates() -> void:
-	for gate: Node in gates:
-		var low: bool = not gate.is_dead() and gate.hp < gate.max_hp * SiegeTuning.GATE_WARN
-		if low and not _gate_warned.get(gate, false):
-			_gate_warned[gate] = true
-			hud.show_notice("%s GATE UNDER ATTACK" % LANE_NAMES[gate.lane], 3.0)
-
-
-func _on_gate_destroyed(gate: Node) -> void:
-	gate.set_broken(true)
-	flow.set_occupied(gate.rect(), null)
-	_flow_dirty = true
-	hud.show_notice("%s GATE BROKEN!" % LANE_NAMES[gate.lane], 3.0)
 
 
 func _on_defense_destroyed(defense: Node) -> void:
@@ -391,10 +366,25 @@ func _on_crystal_destroyed() -> void:
 
 func _on_enemy_died(killer: Node, at: Vector2, enemy: Enemy) -> void:
 	super(killer, at, enemy)
+	_pay_for_kill(enemy)
+	for heap in get_tree().get_nodes_in_group("siege_scrap_heaps"):
+		heap.enemy_fell(at)
 	targeting.forget(enemy)
 	_last_progress = _elapsed
-	var big := enemy.is_elite or SiegeTargeting.role_name(enemy) == "brute"
-	bp += SiegeTuning.BIG_KILL_BP if big else SiegeTuning.KILL_BP
+
+
+# The shop's prices are made for one standard run's drops, so tripling the
+# enemies mustn't triple what they leave.
+func _drop_resources(at: Vector2, count: int) -> void:
+	var kept := 0
+	for i in count:
+		if randf() * SiegeTuning.ENEMY_COUNT < 1.0:
+			kept += 1
+	super(at, kept)
+
+
+func drop_extra(at: Vector2, count: int) -> void:
+	super._drop_resources(at, count)
 
 
 func _finish_wave() -> void:
@@ -409,8 +399,12 @@ func _finish_wave() -> void:
 	pause_menu.enabled = false
 	get_tree().paused = true
 
-	var income := SiegeTuning.BP_PER_WAVE + SiegeTuning.BP_PER_WAVE_STEP * (index + 1)
-	bp += income
+	var income := (SiegeTuning.BP_PER_WAVE + SiegeTuning.BP_PER_WAVE_STEP * (index + 1)) * _bp_each()
+	for player in all_players:
+		earn_bp(player, income)
+	_pay_catch_up()
+	var xp_before := _xp_now()
+	_earn_xp(SiegeProgress.wave_xp(index + 1))
 	var end_of_act := (index + 1) % SiegeTuning.WAVES_PER_ACT == 0
 	if end_of_act:
 		crystal.restore()
@@ -426,6 +420,7 @@ func _finish_wave() -> void:
 
 	if siege_waves.is_final_wave(index):
 		state = State.VICTORY
+		_earn_xp(SiegeProgress.WIN_XP)
 		var final_summary := _show_final_summary("VICTORY!", Color(1, 0.85, 0.3),
 			"The crystal held for all %d waves" % siege_waves.wave_count(), bonus,
 			"Press {A} to return to character select")
@@ -435,9 +430,12 @@ func _finish_wave() -> void:
 
 	var summary := WaveSummary.new()
 	summary.earned = challenges.take_earned()
+	summary.subtitle_icon = BpIcon.new(52.0)
+	summary.bp_icon = BpIcon.new(44.0)
+	summary.defenses = _progress_rows(xp_before)
 	add_child(summary)
 	summary.show_summary("WAVE %d HELD" % (index + 1), Color(0.45, 0.95, 0.45),
-		"+%d BP     Crystal %d / %d" % [income, crystal.hp, crystal.max_hp], rows, bonus,
+		"+%d each     Crystal %d / %d" % [roundi(income), crystal.hp, crystal.max_hp], rows, bonus,
 		"Press {A} to continue to the shop", wave.bonus_hearts)
 	await summary.continued
 	wave_index = index + 1
@@ -459,17 +457,14 @@ func _shop() -> void:
 	get_tree().paused = false
 
 
-## On to the next act: its lanes are longer. (A player whose ground is gone is
-## moved off it by MapGuard: nearest_on_map.)
 func _grow_lanes() -> void:
 	act += 1
 	map.set_act(act)
 	_fit_to_map()
-	_refund_buried_defenses()
+	_add_plates()
 	_flow_dirty = true
 
 
-## Keeps the players and the camera to the map as big as it is now.
 func _fit_to_map() -> void:
 	var bounds: Rect2 = map.bounds()
 	camera.limit_left = floori(bounds.position.x - 64)
@@ -480,26 +475,11 @@ func _fit_to_map() -> void:
 		player.move_bounds = bounds
 
 
-## After the lanes grow: a defense whose ground is gone is refunded.
-func _refund_buried_defenses() -> void:
-	for defense in get_tree().get_nodes_in_group("siege_defenses"):
-		var r: Rect2 = defense.rect()
-		var ok := true
-		for p: Vector2 in [r.position + Vector2(1, 1), r.end - Vector2(1, 1),
-				Vector2(r.position.x + 1, r.end.y - 1), Vector2(r.end.x - 1, r.position.y + 1)]:
-			if not map.is_floor_at(p):
-				ok = false
-		if not ok:
-			bp += defense.spent
-			_remove_defense(defense)
-
-
 func _set_equipment_wave(wave: WaveDefinition) -> void:
 	for player in all_players:
 		player.wave_enemy_health = wave.enemy_health_multiplier
 
 
-## Shots, pickups and equipment go when the wave ends (defenses stay).
 func _clear_field() -> void:
 	_clear_class_mods()
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -526,6 +506,7 @@ func _wave_summary_rows() -> Array[Dictionary]:
 			"points": player.points - start["points"],
 			"resources": player.resources - start["resources"],
 			"health": player.health,
+			"bp": roundi(_wallets[player]["earned"] - float(start.get("bp", 0.0))),
 		})
 	return rows
 
@@ -537,6 +518,8 @@ func _on_player_died(_hit_position: Vector2) -> void:
 
 
 func _game_over(subtitle: String) -> void:
+	# The wave that got through still counts for as much of it as was beaten.
+	_earn_xp(roundi(SiegeProgress.wave_xp(wave_index + 1) * _wave_done))
 	state = State.GAME_OVER
 	builder.stop_building()
 	hud.hide_wave_banner()
@@ -550,155 +533,231 @@ func _game_over(subtitle: String) -> void:
 	Global.go_to_character_select()
 
 
-# --- Build points, building, selling -------------------------------------------------
-
-func bp_of(_player: Node) -> int:
-	return bp
+func bp_of(player: Node) -> int:
+	return _wallets[player]["bp"]
 
 
-func spend_bp(_player: Node, amount: int) -> bool:
-	if amount > bp:
+func give_bp(player: Node, amount: int) -> void:
+	_wallets[player]["bp"] += amount
+
+
+func spend_bp(player: Node, amount: int) -> bool:
+	if amount > bp_of(player):
 		return false
-	bp -= amount
+	give_bp(player, -amount)
 	return true
 
 
-func du_cap() -> int:
-	return SiegeTuning.DU_START + SiegeTuning.DU_PER_ACT * act
+func earn_bp(player: Node, amount: float) -> void:
+	var wallet: Dictionary = _wallets[player]
+	wallet["earned"] += amount
+	var total: float = wallet["part"] + amount
+	var whole := floori(total + 0.001)
+	wallet["part"] = total - whole
+	give_bp(player, whole)
 
 
-func du_used_of(_player: Node) -> int:
-	var used := 0
-	for defense in get_tree().get_nodes_in_group("siege_defenses"):
-		used += int(defense.item.get("du", 0))
-	return used
+func _squad_bp() -> float:
+	return 1.0 + SiegeTuning.SQUAD_BP * (all_players.size() - 1)
 
 
-## A defense whose footprint holds `at` (rubble too), or null.
-func defense_at(at: Vector2) -> Node:
-	for defense in get_tree().get_nodes_in_group("siege_defenses"):
-		if defense.rect().has_point(at):
-			return defense
-	return null
+func _bp_each() -> float:
+	return _squad_bp() / all_players.size()
 
 
-## Why `item` can't be built at `at` by `player` ("" if it can).
-func place_problem(player: Node, item: Dictionary, at: Vector2) -> String:
-	if map.footprint_lane(at) == -2:
-		return "Can't build here"
-	var r := Rect2(at - Vector2.ONE * SiegeTuning.FOOTPRINT / 2.0, Vector2.ONE * SiegeTuning.FOOTPRINT)
-	var inner := r.grow(-0.5)
-	for defense in get_tree().get_nodes_in_group("siege_defenses"):
-		if inner.intersects(defense.rect()):
-			return "In the way"
-	if item["solid"]:
-		for enemy in get_tree().get_nodes_in_group("enemies"):
-			if enemy is Enemy and r.grow(enemy.half_extent()).has_point(enemy.global_position):
-				return "Enemy in the way"
-	if du_used_of(player) + int(item["du"]) > du_cap():
-		return "Build cap full"
+# What nobody of ours dealt is split evenly.
+func _pay_for_kill(enemy: Enemy) -> void:
+	var big := enemy.is_elite or SiegeTargeting.role_name(enemy) == "brute"
+	var worth := (SiegeTuning.BIG_KILL_BP if big else SiegeTuning.KILL_BP) * _squad_bp() \
+		/ siege_waves.get_player_scaling().count_multiplier(all_players.size())
+	var shares := enemy.point_shares()
+	var dealt := {}
+	var rest := 1.0
+	for player in all_players:
+		var share := float(shares.get(Vector2i(Enemy.OUR_SQUAD, player.player_index), 0.0))
+		dealt[player] = share / enemy.points_value if share > 0.0 else 0.0
+		rest -= dealt[player]
+	for player in all_players:
+		earn_bp(player, worth * (dealt[player] + maxf(rest, 0.0) / all_players.size()))
+
+
+func _pay_catch_up() -> void:
+	var most := 0.0
+	for player in all_players:
+		most = maxf(most, _wallets[player]["earned"])
+	for player in all_players:
+		earn_bp(player, (most - _wallets[player]["earned"]) * SiegeTuning.CATCH_UP)
+
+
+func build_options(player: Node) -> Array:
+	return _options[player]
+
+
+func _refresh_options(player: Node) -> void:
+	var xp := SiegeProgress.xp_of(player.profile_id, player.player_index, player.class_id)
+	_options[player] = SiegeProgress.unlocked(player.class_id, SiegeProgress.rank_at(xp, player.class_id))
+
+
+# The same for all: performance pays within a run, and mustn't also leave
+# someone ranks behind the friends they play with.
+func _earn_xp(amount: int) -> void:
+	if amount <= 0 or not _records_high_scores():
+		return
+	for player in all_players:
+		if not SiegeProgress.has_ranks(player.class_id):
+			continue
+		SiegeProgress.add_xp(player.profile_id, player.player_index, player.class_id, amount)
+		_refresh_options(player)
+
+
+func _xp_now() -> Dictionary:
+	var out := {}
+	for player in all_players:
+		out[player] = SiegeProgress.xp_of(player.profile_id, player.player_index, player.class_id)
+	return out
+
+
+func _progress_rows(before: Dictionary) -> Array:
+	var rows := []
+	for player in all_players:
+		if SiegeProgress.has_ranks(player.class_id):
+			rows.append(SiegeProgress.row(player, before[player]))
+	return rows
+
+
+func _cash_in_resources() -> Dictionary:
+	var results := super()
+	results["defenses"] = _progress_rows(_xp_at_start)
+	return results
+
+
+func _add_plates() -> void:
+	var down := {}
+	for plate: Node in plates:
+		down[plate.position] = true
+	for spot: Dictionary in map.plates:
+		if down.has(spot["at"]):
+			continue
+		var plate := SiegePlate.new()
+		plate.position = spot["at"]
+		plate.lane = spot["lane"]
+		add_child(plate)
+		plates.append(plate)
+
+
+func plate_near(at: Vector2, player: Node) -> Node:
+	var best: Node = null
+	var best_d := INF
+	for plate: Node in plates:
+		if plate.edge_distance(at) > SiegeTuning.PLATE_REACH \
+				or (plate.defense == null and plate.user != null and plate.user != player):
+			continue
+		var d := at.distance_squared_to(plate.global_position)
+		if d < best_d:
+			best_d = d
+			best = plate
+	return best
+
+
+func place_problem(player: Node, item: Dictionary, plate: Node) -> String:
+	if plate.defense != null:
+		return "Plate taken"
 	if bp_of(player) < int(item["cost"]):
-		return "Need %d BP" % item["cost"]
+		return "Need %s %d" % [BpIcon.MARK, item["cost"]]
+	if item["solid"] and _enemy_on(plate.rect()):
+		return "Enemy in the way"
 	return ""
 
 
-func try_place(player: Node, item: Dictionary, at: Vector2) -> void:
-	if not can_build() or place_problem(player, item, at) != "":
-		return
+func _enemy_on(r: Rect2) -> bool:
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy is Enemy and r.grow(enemy.half_extent()).has_point(enemy.global_position):
+			return true
+	return false
+
+
+func try_place(player: Node, item: Dictionary, plate: Node) -> bool:
 	var price := int(item["cost"])
-	if not spend_bp(player, price):
-		return
-	var defense := SiegeDefense.new()
+	if not can_build() or place_problem(player, item, plate) != "" or not spend_bp(player, price):
+		return false
+	var defense := SiegeDefenses.make(item)
 	defense.setup(item, player, 0, player.get_attribute("engineering"))
 	defense.game = self
-	defense.position = at
-	defense.spent = price
-	defense.phase_spent = price if state == State.BUILD else 0
+	defense.position = plate.position
+	defense.plate = plate
+	defense.add_payment(player, price, state == State.BUILD)
 	add_child(defense)
+	plate.defense = defense
 	defense.destroyed.connect(_on_defense_destroyed.bind(defense))
 	if defense.solid:
 		flow.set_occupied(defense.rect(), defense)
 		_flow_dirty = true
+	return true
 
 
-func try_upgrade(player: Node, defense: Node) -> void:
+func try_upgrade(player: Node, defense: Node) -> bool:
 	if not can_build() or defense.rubble or defense.level >= SiegeDefenses.MAX_LEVEL:
-		return
+		return false
 	var price := SiegeDefenses.price(defense.item, defense.level)
 	if not spend_bp(player, price):
-		return
-	defense.upgrade(player, player.get_attribute("engineering"))
-	defense.spent += price
-	if state == State.BUILD:
-		defense.phase_spent += price
+		return false
+	defense.upgrade(player.get_attribute("engineering"))
+	defense.add_payment(player, price, state == State.BUILD)
+	return true
 
 
-## What selling `defense` would give back now.
-func sell_value(defense: Node) -> int:
+# Whoever paid gets it back, whoever sells.
+func refunds(defense: Node) -> Dictionary:
+	var out := {}
 	if defense.rubble:
-		return 0
-	if state == State.BUILD:
-		return defense.phase_spent + roundi((defense.spent - defense.phase_spent) * SiegeTuning.SELL_SHARE)
-	return roundi(defense.spent * SiegeTuning.SELL_SHARE)
+		return out
+	# Otherwise selling a wreck and building afresh would undercut repairs.
+	var share: float = SiegeTuning.SELL_SHARE * (1.0 - defense.missing_share())
+	for payer: Node in defense.paid:
+		var fresh: int = defense.phase_paid.get(payer, 0) if state == State.BUILD else 0
+		out[payer] = fresh + roundi((defense.paid[payer] - fresh) * share)
+	return out
 
 
 func try_sell(_player: Node, defense: Node) -> void:
 	if not can_build():
 		return
-	bp += sell_value(defense)
-	_remove_defense(defense)
-
-
-func _remove_defense(defense: Node) -> void:
+	var back := refunds(defense)
+	for payer: Node in back:
+		give_bp(payer, back[payer])
 	if defense.solid and not defense.rubble:
 		flow.set_occupied(defense.rect(), null)
 		_flow_dirty = true
+	defense.plate.defense = null
 	defense.remove_from_group("siege_defenses")
 	defense.remove_from_group("siege_structures")
+	defense.remove_from_group("siege_rubble")
 	defense.queue_free()
 
 
-func try_rebuild(player: Node, defense: Node) -> void:
-	if not defense.rubble or not can_build():
-		return
-	if defense.solid:
-		for enemy in get_tree().get_nodes_in_group("enemies"):
-			if enemy is Enemy and defense.rect().grow(enemy.half_extent()).has_point(enemy.global_position):
-				return
-	if not spend_bp(player, roundi(defense.spent * SiegeTuning.REBUILD_SHARE)):
-		return
+func repair_price(defense: Node) -> int:
+	return ceili(defense.spent * defense.missing_share())
+
+
+func try_repair(player: Node, defense: Node) -> bool:
+	var price := repair_price(defense)
+	if defense.rubble or not can_build() or price == 0 or not spend_bp(player, price):
+		return false
+	defense.restore()
+	return true
+
+
+func try_rebuild(player: Node, defense: Node) -> bool:
+	if not defense.rubble or not can_build() or (defense.solid and _enemy_on(defense.rect())):
+		return false
+	if not spend_bp(player, repair_price(defense)):
+		return false
 	defense.set_rubble(false)
 	if defense.solid:
 		flow.set_occupied(defense.rect(), defense)
 		_flow_dirty = true
+	return true
 
-
-func nearest_rubble(at: Vector2, reach: float) -> Node:
-	var best: Node = null
-	var best_d := reach
-	for defense in get_tree().get_nodes_in_group("siege_rubble"):
-		var d: float = defense.edge_distance(at)
-		if d <= best_d:
-			best_d = d
-			best = defense
-	return best
-
-
-## The nearest damaged defense or standing gate within `reach` of `at`.
-func nearest_damaged(at: Vector2, reach: float) -> Node:
-	var best: Node = null
-	var best_d := reach
-	for node in get_tree().get_nodes_in_group("siege_structures"):
-		if node == crystal or not node.solid or node.is_dead() or node.hp >= node.max_hp:
-			continue
-		var d: float = node.edge_distance(at)
-		if d <= best_d:
-			best_d = d
-			best = node
-	return best
-
-
-# --- Enemies --------------------------------------------------------------------
 
 func _prepare_player(player: Player) -> void:
 	player.collision_mask |= PhysicsLayers.WALLS | PhysicsLayers.FENCES
@@ -708,14 +767,12 @@ func on_map(at: Vector2) -> bool:
 	return map.is_floor_at(at)
 
 
-## (The lanes change shape between acts: someone out in one can have a wall
-## built on them.)
+# A lane that grows can put a wall where a player stands.
 func nearest_on_map(at: Vector2) -> Vector2:
 	var back: Vector2 = map.nearest_floor(at)
 	return back if back != Vector2.ZERO else PLAYER_START
 
 
-## By the crystal, where the run starts.
 func _home_spot(_player: Player) -> Vector2:
 	return PLAYER_START
 
@@ -727,8 +784,7 @@ func _prepare_enemy(enemy: Enemy) -> void:
 	enemy.confine = _confine
 
 
-## Undoes a move that left an enemy's middle off the floor (a crowd shoving
-## it into a wall).
+# A crowd can shove one of its own into a wall.
 func _confine(enemy: Enemy, from: Vector2) -> void:
 	if map.is_floor_at(enemy.global_position):
 		return
@@ -747,18 +803,23 @@ func flow_dist(at: Vector2) -> int:
 	return flow.dist_at(at)
 
 
+# Followed a little way, because right beside a wall the way turns aside.
+func up_lane(at: Vector2) -> Vector2:
+	var ahead := at
+	for i in 6:
+		ahead += flow.way_at(ahead) * SiegeTuning.FLOW_CELL * 0.75
+	return ahead.direction_to(at) if ahead.distance_to(at) > SiegeTuning.FLOW_CELL else at.normalized()
+
+
 func _rebuild_flow() -> void:
 	_flow_dirty = false
 	_flow_timer = SiegeTuning.FLOW_REBUILD_DELAY
 	flow.rebuild(crystal.rect())
 
 
-## Pickup magnets don't pull through walls.
 func _pickup_blocked_by() -> int:
 	return PhysicsLayers.WALLS
 
-
-# --- Camera and HUD -------------------------------------------------------------
 
 func _process(_delta: float) -> void:
 	_update_wave_hud()
@@ -778,20 +839,10 @@ func _update_wave_hud() -> void:
 						ready += 1
 			hud.set_wave_label("BUILD · NEXT: WAVE %d / %d%s" % [wave_index + 1, siege_waves.wave_count(),
 				"  (%d/%d ready)" % [ready, up] if ready > 0 else ""])
-			hud.set_wave_time(maxf(_build_left, 0.0))
 		State.WAVE:
-			var left := _enemies_left() + _scheduled_left()
-			hud.set_wave_label("WAVE %d / %d · %d LEFT" % [wave_index + 1, siege_waves.wave_count(), left])
-			hud.set_wave_time(_elapsed, false)
-	hud.set_objective_status("%d / %d     BP %d     DU %d / %d" % [crystal.hp, crystal.max_hp, bp,
-		du_used_of(null), du_cap()])
-
-
-func _scheduled_left() -> int:
-	var count := 0
-	for i in range(_next_spawn, _schedule.size()):
-		count += int(_schedule[i]["count"])
-	return count
+			hud.set_wave_label("WAVE %d / %d · %s" % [wave_index + 1, siege_waves.wave_count(),
+				"CLEARED" if is_wave_cleared() else "%d LEFT" % (_enemies_left() + _waiting)])
+	hud.set_objective_status("%d / %d" % [crystal.hp, crystal.max_hp])
 
 
 func _update_camera(weight: float) -> void:
@@ -801,9 +852,6 @@ func _update_camera(weight: float) -> void:
 	var rect := Rect2((nodes[0] as Node2D).global_position, Vector2.ZERO)
 	for n: Node2D in nodes:
 		rect = rect.expand(n.global_position)
-		# Building players' cursors stay in view too.
-		if builder and builder.is_building(n):
-			rect = rect.expand(builder.state(n)["cursor"])
 	var view := view_size()
 	var needed := rect.size + CAMERA_MARGIN
 	var zoom := clampf(minf(view.x / needed.x, view.y / needed.y), MIN_ZOOM, 1.0)

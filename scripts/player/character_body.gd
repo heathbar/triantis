@@ -355,9 +355,10 @@ var bot: Node = null
 ## Thrown through the air (the Vault blasting players out of its wall,
 ## scripts/bosses/vault.gd), or null. Set it with toss().
 var _toss: Toss = null
-## Siege mode: true while the player is in build mode (scripts/siege/
-## siege_builder.gd): their gun, melee weapon and equipment stay quiet.
-var weapons_held := false
+## Siege mode: true while the player is choosing at a build plate (scripts/
+## siege/siege_builder.gd): they stand still (their stick scrolls through the
+## defenses), and their gun, melee weapon and equipment stay quiet.
+var building := false
 ## Every point this player earns is multiplied by this (the Campaign's
 ## modifiers raise it: scripts/braid/braid_modifiers.gd).
 var score_multiplier := 1.0
@@ -461,7 +462,7 @@ func _physics_process(delta: float) -> void:
 				return
 
 	var mounted := is_mounted()
-	var direction := Vector2.ZERO if mounted else _read_direction()
+	var direction := Vector2.ZERO if mounted or building else _read_direction()
 	if direction:
 		velocity = direction * move_speed * (CARRY_SPEED if is_carrying() else 1.0)
 	else:
@@ -496,7 +497,7 @@ func _physics_process(delta: float) -> void:
 	# is held or a swing is still going (aiming still turns the player, so
 	# swings go where they aim).
 	var firing := aim and not is_carrying() and not overheated and not mounted and not melee_busy() \
-		and not weapons_held
+		and not building
 	if mounted:
 		mount.mounted_aim(self, aim, delta)
 	if not firing:
@@ -514,7 +515,7 @@ func _physics_process(delta: float) -> void:
 		gun_sprite.aim(body.rotation)
 
 	_melee_cooldown -= delta
-	var swinging := _melee_held() and not is_carrying() and not mounted and not weapons_held
+	var swinging := _melee_held() and not is_carrying() and not mounted and not building
 	if not swinging:
 		_melee_cooldown = maxf(_melee_cooldown, 0.0)
 	elif _melee_cooldown <= 0.0:
@@ -742,7 +743,7 @@ func recharge_equipment() -> void:
 ## deployable down where they stand and starts the cooldown. Anything already
 ## out stays (equipment is never used up). Returns true if it was used.
 func use_equipment() -> bool:
-	if equipment.is_empty() or is_dead() or not is_inside_tree() or weapons_held \
+	if equipment.is_empty() or is_dead() or not is_inside_tree() or building \
 			or is_carrying() or (keypad != null and is_instance_valid(keypad)) or is_mounted():
 		return false
 	if _pack_up_deployable():
@@ -1182,13 +1183,16 @@ func add_points(amount: int) -> void:
 	points_changed.emit(points)
 
 
-func record_kill(points_value: int) -> void:
-	kills += 1
-	_kill_points_carry += points_value * score_multiplier
+func add_kill_points(amount: float) -> void:
+	_kill_points_carry += amount * score_multiplier
 	var whole := floori(_kill_points_carry + 0.001)
 	_kill_points_carry -= whole
 	points += whole
 	points_changed.emit(points)
+
+
+func record_kill() -> void:
+	kills += 1
 	# Vampire Fangs (Items): half a heart every Items.fang_kills() kills,
 	# fewer the more pairs owned (wasted at full health or while knocked out).
 	var fangs := Items.owned(self, "vampire_fangs")

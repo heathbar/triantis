@@ -153,7 +153,7 @@ func _choke(s: Node, player: Node, st: Dictionary, slug: bool) -> void:
 func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 	var state: PlayerState = _st[player]
 	var st: Dictionary
-	if ev.has("pierce"):
+	if ev.has("pierce") and randf() <= ev["pierce"].get("chance", 1.0):
 		st = ev["pierce"]
 		s.pierce_left += int(st["pierce"])
 		s.pierce_gain = st["gain"]
@@ -315,6 +315,12 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 		_on_melee_hit(enemy, p, null)
 		return
 	var ev := ClassMod.mechanics(p)
+	if ev.has("bulwark"):
+		# No faster than the hammer could add it.
+		var s: PlayerState = _st[p]
+		if _time - s.bulwark_gun_at >= float(p.melee_interval):
+			s.bulwark_gun_at = _time
+			_bulwark_gain(p, ev["bulwark"])
 	if shot.volley >= 0 and (ev.has("close") or ev.has("pump")):
 		_volley_hit(shot, enemy, p, ev)
 	if not is_instance_valid(enemy) or enemy.is_dead():

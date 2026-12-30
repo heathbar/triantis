@@ -375,15 +375,16 @@ func _on_enemy_hit(shooter_squad: int, id: int, amount: int, shooter_slot: int,
 ## Another squad's enemy died: its mirror goes (a bomber's blasts here first),
 ## and if one of our players landed the final blow, the kill is ours.
 func _on_enemy_died(owner_squad: int, id: int, killer_squad: int, killer_slot: int,
-		points: int, drops: int, at: Vector2) -> void:
+		point_shares: Dictionary, drops: int, at: Vector2) -> void:
 	var key := Vector2i(owner_squad, id)
 	var mirror: Variant = _mirrors.get(key)
 	if mirror != null and is_instance_valid(mirror) and game.is_wave_running():
 		mirror.mirror_died(_to_local(at))
 	_remove_mirror(key)
 	_mirror_dead[key] = _clock
+	game.pay_point_shares(point_shares, my_squad)
 	if killer_squad == my_squad:
-		game.credit_remote_kill(killer_slot, points, drops, _to_local(at))
+		game.credit_remote_kill(killer_slot, drops, _to_local(at))
 
 
 ## The wave is over and the field is being cleared: forget its enemies.

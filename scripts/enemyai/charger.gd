@@ -174,7 +174,7 @@ func _after_move(_delta: float) -> void:
 	for i in get_slide_collision_count():
 		var body := get_slide_collision(i).get_collider() as CollisionObject2D
 		if body and body.collision_layer & PhysicsLayers.BARRICADES:
-			_set_phase(Phase.RECOVER, STUN_TIME)
+			_set_phase(Phase.RECOVER, maxf(STUN_TIME, body.stop_charge(self) if body.has_method("stop_charge") else 0.0))
 			return
 
 

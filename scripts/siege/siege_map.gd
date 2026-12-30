@@ -1,102 +1,55 @@
 extends Node2D
-## Siege mode's map (scripts/siege/siege_game.gd): a hub with the crystal at
-## (0, 0) and lanes running out of it, east, west, north and south, one per
-## squad (a local game: east and west).
-##
-## The hub is one of a few hand-made layouts (HUB_LAYOUTS, picked by the run
-## seed). Each lane is built by seed from pieces (see _piece): a neck (the
-## stretch every squad may enter; the gate stands across its hub end), middle
-## pieces, and a mouth where enemies come in. Every lane in a run gets the
-## same kinds of middle piece in the same order (fair), each mirrored and
-## shifted its own way. Lanes start with START_PIECES middle pieces and grow
-## by one each act (set_act), so the mouth moves out.
-##
-## Everything is laid out on a grid of CELL px cells: floor cells (in a hub,
-## lane or piece rectangle, not in a piece's block), and walls: BraidBlocks
-## filling every other cell within WALL_CELLS of the floor, merged into as
-## few rectangles as it takes. The floor is the act theme's ground tiled
-## under it. Beyond the walls is the black backdrop.
-##
 ## Lane coordinates: u runs from 0 at the hub's edge out along the lane, v
 ## across it (0 = the lane's middle line where it leaves the hub).
 
-const SiegeTuning := preload("res://scripts/siege/siege_tuning.gd")
 const BraidBlock := preload("res://scripts/braid/braid_block.gd")
 const SunShadows := preload("res://scripts/sun_shadows.gd")
 const ActTheme := preload("res://scripts/act_theme.gd")
 const FLOOR_TEXTURE := preload("res://assets/meadow/environment/background-1.png")
 
 const CELL := 16.0
-## Wall thickness round the floor, in cells.
 const WALL_CELLS := 2
 const HUB := Rect2(-360, -240, 720, 480)
 const LANE_HALF := 80.0
 const NECK_LENGTH := 320.0
 const PIECE_LENGTH := 320.0
 const MOUTH_LENGTH := 192.0
-## Middle pieces at the start, and the most a lane ever has (after the last act).
 const START_PIECES := 2
 const MAX_PIECES := 5
-## The kinds of middle piece (see _piece).
 const PIECE_KINDS := ["straight", "shift", "choke", "fork", "field", "bumps"]
-## How far a "shift" piece moves the lane sideways (it stays within one of
-## -SHIFT, 0, +SHIFT of the lane's middle line).
 const SHIFT := 64.0
-## Where a lane's gate stands (u), and how thick it is.
-const GATE_U := 8.0
-const GATE_THICKNESS := 16.0
-## Directions, in the order lanes are handed out: east and west first (a
-## local game's two), then north and south.
+const HUB_PLATES := [Vector2(-88, -48), Vector2(-88, 48)]
+const NECK_PLATES := [Vector2(104, -64), Vector2(104, 64), Vector2(200, -16), Vector2(200, 16)]
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(0, 1)]
-## Hand-made hubs: obstacle blocks (world rects) in the hub, by layout. The
-## middle (round the crystal) and the four lane mouths are kept clear.
 const HUB_LAYOUTS := [
-	# Four corner pillars.
 	[Rect2(-232, -152, 48, 48), Rect2(184, -152, 48, 48), Rect2(-232, 104, 48, 48), Rect2(184, 104, 48, 48)],
-	# Corner L-walls round the crystal.
 	[Rect2(-200, -168, 96, 32), Rect2(-200, -136, 32, 64), Rect2(104, -168, 96, 32), Rect2(168, -136, 32, 64),
 		Rect2(-200, 136, 96, 32), Rect2(-200, 72, 32, 64), Rect2(104, 136, 96, 32), Rect2(168, 72, 32, 64)],
-	# Low cover rows above and below.
 	[Rect2(-264, -176, 128, 32), Rect2(136, -176, 128, 32), Rect2(-264, 144, 128, 32), Rect2(136, 144, 128, 32),
 		Rect2(-40, -200, 80, 24), Rect2(-40, 176, 80, 24)],
-	# Rubble scatter.
 	[Rect2(-296, -184, 32, 32), Rect2(-168, -120, 48, 32), Rect2(128, -184, 32, 48), Rect2(232, -104, 48, 32),
 		Rect2(-264, 104, 48, 32), Rect2(-136, 152, 32, 32), Rect2(152, 120, 48, 32), Rect2(264, 168, 32, 32)],
 ]
 
-## One per lane: {"dir": Vector2i, "kinds": [middle piece kinds], "flip":
-## +-1 (mirrors v), "shifts": [-1/1 per shift piece], "pieces": how many
-## middle pieces show now, "length": u where the lane ends now, "gate":
-## Rect2 (world), "spawn": Rect2 (world), "xform": Transform2D (u, v) ->
-## world}.
 var lanes: Array[Dictionary] = []
 var hub_blocks: Array = []
-## The grid: origin of cell (0, 0), size.
 var origin := Vector2.ZERO
 var cols := 0
 var rows := 0
-## Per cell: 1 = floor.
 var floor_cells := PackedByteArray()
-## Per cell: the lane it's in (-1: the hub, or not floor).
 var lane_of := PackedInt32Array()
-## Per cell: how far along its lane (u) it is (0 in the hub).
 var u_of := PackedFloat32Array()
-## Per cell: 1 = no building (round the crystal, gates, spawn areas).
-var no_build := PackedByteArray()
-## Every floor rectangle (world) of the current layout.
+var plates: Array[Dictionary] = []
 var floor_rects: Array = []
-## The wall rectangles (world) of the current layout.
 var wall_rects: Array = []
 
 var _built: Array[Node] = []
 
 
-## Lays out `lane_count` lanes (2 to 4) from `rng_seed`, then builds act 0.
-func setup(rng_seed: int, lane_count: int) -> void:
+func setup(rng_seed: int, squads: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
 	hub_blocks = HUB_LAYOUTS[rng.randi() % HUB_LAYOUTS.size()]
-	# One run of middle pieces every lane shares (no two of a kind in a row).
 	var kinds: Array = []
 	for i in MAX_PIECES:
 		var options := PIECE_KINDS.duplicate()
@@ -104,7 +57,7 @@ func setup(rng_seed: int, lane_count: int) -> void:
 			options.erase(kinds[-1])
 		kinds.append(options[rng.randi() % options.size()])
 	lanes.clear()
-	for i in clampi(lane_count, 1, DIRECTIONS.size()):
+	for i in clampi(squads, 1, DIRECTIONS.size()):
 		var dir: Vector2i = DIRECTIONS[i]
 		var shifts: Array = []
 		for k in MAX_PIECES:
@@ -121,15 +74,12 @@ func setup(rng_seed: int, lane_count: int) -> void:
 	set_act(0)
 
 
-## Grows every lane to START_PIECES + `act` middle pieces and rebuilds the
-## floor, walls and grid.
 func set_act(act: int) -> void:
 	for lane in lanes:
 		lane["pieces"] = clampi(START_PIECES + act, 1, MAX_PIECES)
 	_rebuild()
 
 
-## (u, v) along lane `dir` -> world.
 static func _lane_xform(dir: Vector2i) -> Transform2D:
 	match dir:
 		Vector2i(1, 0):
@@ -141,23 +91,21 @@ static func _lane_xform(dir: Vector2i) -> Transform2D:
 	return Transform2D(Vector2(0, 1), Vector2(-1, 0), Vector2(0, HUB.end.y))
 
 
-## A rect in lane coordinates -> world.
 static func lane_rect(xform: Transform2D, r: Rect2) -> Rect2:
 	var a := xform * r.position
 	var b := xform * r.end
 	return Rect2(a.min(b), (a - b).abs())
 
 
-# --- Pieces -------------------------------------------------------------------
-
-## A piece of kind `kind` starting at u = `at` with the lane's middle line at
-## v = `o` (`flip` mirrors it, `shift` picks a shift's way):
-## {"floors": [Rect2], "blocks": [Rect2], "out": the middle line after it}.
+## Plates: each piece has somewhere to hold the way, and somewhere to shoot
+## from out of the crush. Side by side they leave no gap: walls on all of a
+## line seal it.
 static func _piece(kind: String, at: float, o: float, flip: float, shift: int) -> Dictionary:
 	var h := LANE_HALF
 	var L := PIECE_LENGTH
 	var floors: Array = []
 	var blocks: Array = []
+	var plates: Array = []
 	var out := o
 	match kind:
 		"shift":
@@ -166,45 +114,65 @@ static func _piece(kind: String, at: float, o: float, flip: float, shift: int) -
 				out = o - SHIFT * shift
 			floors.append(Rect2(at, o - h, L / 2.0 + 32.0, h * 2.0))
 			floors.append(Rect2(at + L / 2.0 - 32.0, out - h, L / 2.0 + 32.0, h * 2.0))
+			# One in the bend, one in each pocket the lane turns away from, and
+			# the sides on the way in and out.
+			var s := signf(out - o)
+			plates = [Vector2(160, 32 * s), Vector2(160, -64 * s), Vector2(160, 128 * s),
+				Vector2(56, -64 * s), Vector2(56, 64 * s), Vector2(264, 0)]
 		"choke":
 			floors.append(Rect2(at, o - h, L, h * 2.0))
 			blocks.append(Rect2(at + 112, o - h, 96, h - 32))
 			blocks.append(Rect2(at + 112, o + 32, 96, h - 32))
+			# Two seal the gap; the rest cover it from both sides.
+			plates = [Vector2(160, -16), Vector2(160, 16), Vector2(56, -64), Vector2(56, 64),
+				Vector2(264, -64), Vector2(264, 64)]
 		"fork":
 			floors.append(Rect2(at, o - h, L, h * 2.0))
-			blocks.append(Rect2(at + 64, o - 24, L - 128, 48))
+			blocks.append(Rect2(at + 64, o - 16, L - 128, 32))
+			# Two seal each branch; one looks down both from either end.
+			plates = [Vector2(160, -64), Vector2(160, -32), Vector2(160, 32), Vector2(160, 64),
+				Vector2(32, 0), Vector2(288, 0)]
 		"field":
 			floors.append(Rect2(at, o - h, L, h * 2.0))
 			floors.append(Rect2(at + 48, o - 144, L - 96, 288))
 			blocks.append(Rect2(at + 144, o - 16, 32, 32))
+			# Too wide to seal: the corners, and either side of the rock.
+			plates = [Vector2(160, -32), Vector2(160, 32), Vector2(96, -128), Vector2(96, 128),
+				Vector2(224, -128), Vector2(224, 128)]
 		"bumps":
 			floors.append(Rect2(at, o - h, L, h * 2.0))
 			blocks.append(Rect2(at + 80, o + 32 * flip - (0.0 if flip > 0 else h - 32), 48, h - 32))
 			blocks.append(Rect2(at + 192, o - (h if flip > 0 else -32), 48, h - 32))
+			# Two carry each bump on across the lane; one shelters behind each.
+			plates = [Vector2(104, 16 * flip), Vector2(104, -16 * flip), Vector2(48, 64 * flip),
+				Vector2(216, -16 * flip), Vector2(216, 16 * flip), Vector2(160, -64 * flip)]
 		_:  # "straight"
 			floors.append(Rect2(at, o - h, L, h * 2.0))
-	return {"floors": floors, "blocks": blocks, "out": out}
+			# A line right across, and two behind it.
+			for v in [-64, -32, 0, 32, 64]:
+				plates.append(Vector2(200, v))
+			plates.append_array([Vector2(72, -64), Vector2(72, 64)])
+	return {"floors": floors, "blocks": blocks, "out": out,
+		"plates": plates.map(func(p: Vector2) -> Vector2: return p + Vector2(at, o))}
 
 
-## Every floor and block rect of lane `lane` with `pieces` middle pieces, in
-## lane coordinates: {"floors", "blocks", "length", "end_o" (the middle line
-## at the mouth)}.
 func _lane_shape(lane: Dictionary, pieces: int) -> Dictionary:
 	var floors: Array = [Rect2(0, -LANE_HALF, NECK_LENGTH, LANE_HALF * 2.0)]
 	var blocks: Array = []
+	var lane_plates: Array = HUB_PLATES + NECK_PLATES
 	var at := NECK_LENGTH
 	var o := 0.0
 	for i in pieces:
 		var piece := _piece(lane["kinds"][i], at, o, lane["flip"], lane["shifts"][i])
 		floors.append_array(piece["floors"])
 		blocks.append_array(piece["blocks"])
+		lane_plates.append_array(piece["plates"])
 		o = piece["out"]
 		at += PIECE_LENGTH
 	floors.append(Rect2(at, o - LANE_HALF, MOUTH_LENGTH, LANE_HALF * 2.0))
-	return {"floors": floors, "blocks": blocks, "length": at + MOUTH_LENGTH, "end_o": o}
+	return {"floors": floors, "blocks": blocks, "plates": lane_plates,
+		"length": at + MOUTH_LENGTH, "end_o": o}
 
-
-# --- Grid ---------------------------------------------------------------------
 
 ## Sizes the grid for every lane at its longest, so growing never moves it.
 func _size_grid() -> void:
@@ -239,19 +207,16 @@ func is_floor_at(world: Vector2) -> bool:
 	return is_floor(cell_of(world))
 
 
-## The lane `world` is in (-1: the hub or nowhere).
 func lane_at(world: Vector2) -> int:
 	var c := cell_of(world)
 	return lane_of[c.y * cols + c.x] if in_grid(c) else -1
 
 
-## How far along its lane `world` is (0 in the hub).
 func u_at(world: Vector2) -> float:
 	var c := cell_of(world)
 	return u_of[c.y * cols + c.x] if in_grid(c) else 0.0
 
 
-## The nearest floor cell's centre to `world` (itself if it's floor).
 func nearest_floor(world: Vector2) -> Vector2:
 	var c := cell_of(world)
 	if is_floor(c):
@@ -272,7 +237,6 @@ func nearest_floor(world: Vector2) -> Vector2:
 	return Vector2.ZERO
 
 
-## Fills cells whose centres are inside `r` (world) with `value` in `arr`.
 func _fill(arr: Variant, r: Rect2, value: Variant) -> void:
 	var lo := cell_of(r.position + Vector2(0.5, 0.5))
 	var hi := cell_of(r.end - Vector2(0.5, 0.5))
@@ -280,8 +244,6 @@ func _fill(arr: Variant, r: Rect2, value: Variant) -> void:
 		for cx in range(maxi(lo.x, 0), mini(hi.x, cols - 1) + 1):
 			arr[cy * cols + cx] = value
 
-
-# --- Building ---------------------------------------------------------------------
 
 func _rebuild() -> void:
 	for node in _built:
@@ -298,9 +260,7 @@ func _rebuild() -> void:
 	u_of = PackedFloat32Array()
 	u_of.resize(n)
 	u_of.fill(0.0)
-	no_build = PackedByteArray()
-	no_build.resize(n)
-	no_build.fill(0)
+	plates.clear()
 	floor_rects = [HUB]
 	_fill(floor_cells, HUB, 1)
 	var blocks: Array = hub_blocks.duplicate()
@@ -316,18 +276,14 @@ func _rebuild() -> void:
 			_fill(lane_of, w, i)
 		for r: Rect2 in shape["blocks"]:
 			blocks.append(lane_rect(xform, r))
-		lane["gate"] = lane_rect(xform, Rect2(GATE_U, -LANE_HALF, GATE_THICKNESS, LANE_HALF * 2.0))
 		var end_o: float = shape["end_o"]
 		var length: float = shape["length"]
 		lane["spawn"] = lane_rect(xform, Rect2(length - 144, end_o - LANE_HALF + 24, 96, LANE_HALF * 2.0 - 48))
 		lane["end_o"] = end_o
-		# No building by the gate or in the spawn area.
-		_fill(no_build, lane_rect(xform, Rect2(-SiegeTuning.GATE_CLEAR, -LANE_HALF - 16,
-			GATE_U + GATE_THICKNESS + SiegeTuning.GATE_CLEAR * 2.0, LANE_HALF * 2.0 + 32)), 1)
-		_fill(no_build, lane_rect(xform, Rect2(length - 176, end_o - 144, 176, 288)), 1)
+		for p: Vector2 in shape["plates"]:
+			plates.append({"at": ((xform * p) / CELL).round() * CELL, "lane": i})
 	for r: Rect2 in blocks:
 		_fill(floor_cells, r, 0)
-	# How far along its lane each lane cell is.
 	for cy in rows:
 		for cx in cols:
 			var i := cy * cols + cx
@@ -338,14 +294,10 @@ func _rebuild() -> void:
 			if lane_index >= 0:
 				var local: Vector2 = lanes[lane_index]["xform"].affine_inverse() * cell_center(Vector2i(cx, cy))
 				u_of[i] = local.x
-	_fill(no_build, Rect2(-SiegeTuning.CRYSTAL_CLEAR, -SiegeTuning.CRYSTAL_CLEAR,
-		SiegeTuning.CRYSTAL_CLEAR * 2.0, SiegeTuning.CRYSTAL_CLEAR * 2.0), 1)
 	_build_floor()
 	_build_walls()
 
 
-## floor_rects out to whole cells, as far as the walls start (_fill; the hub's
-## sides are half-way through one).
 func _floor_cells_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for r: Rect2 in floor_rects:
@@ -354,7 +306,6 @@ func _floor_cells_rects() -> Array[Rect2]:
 	return out
 
 
-## The act theme's ground under every floor rect, tiled on the world grid.
 func _build_floor() -> void:
 	var texture := ActTheme.environment("background", FLOOR_TEXTURE)
 	for r: Rect2 in _floor_cells_rects():
@@ -372,8 +323,6 @@ func _build_floor() -> void:
 		_built.append(ground)
 
 
-## Walls in every non-floor cell within WALL_CELLS of the floor, merged into
-## rectangles (runs along each row, then runs stacked over the same columns).
 func _build_walls() -> void:
 	var wall := PackedByteArray()
 	wall.resize(cols * rows)
@@ -392,7 +341,6 @@ func _build_walls() -> void:
 					break
 			if near:
 				wall[cy * cols + cx] = 1
-	# Row runs -> rectangles: {key "x0,x1" -> rect still growing down}.
 	wall_rects = []
 	var open := {}
 	for cy in rows + 1:
@@ -432,22 +380,6 @@ func _build_walls() -> void:
 	SunShadows.light_walls(self, blocks, [], ActTheme.shadow_ink(), BraidBlock.SHADOW_Z, void_rects)
 
 
-## Whether a defense's footprint centred on `at` fits: on floor, clear of the
-## crystal, gates and spawn areas. Returns the lane it's in (-1 the hub) or
-## -2 if it doesn't fit.
-func footprint_lane(at: Vector2) -> int:
-	var half := SiegeTuning.FOOTPRINT / 2.0
-	var lane := -2
-	for dy in [-half + 1.0, half - 1.0]:
-		for dx in [-half + 1.0, half - 1.0]:
-			var c := cell_of(at + Vector2(dx, dy))
-			if not is_floor(c) or no_build[c.y * cols + c.x] == 1:
-				return -2
-			lane = lane_of[c.y * cols + c.x]
-	return lane
-
-
-## A random point in lane `index`'s spawn area that's floor.
 func spawn_point(index: int, rng: RandomNumberGenerator = null) -> Vector2:
 	var r: Rect2 = lanes[index]["spawn"]
 	for i in 12:
@@ -459,7 +391,6 @@ func spawn_point(index: int, rng: RandomNumberGenerator = null) -> Vector2:
 	return nearest_floor(r.get_center())
 
 
-## The whole map's floor bounds (world).
 func bounds() -> Rect2:
 	var box := HUB
 	for r: Rect2 in floor_rects:

@@ -313,7 +313,7 @@ func test_shop_spending_kills_and_knockback() -> void:
 	player.spend_resources(50)
 	check_eq(Global.challenges.progress(who, "brand_loyalty"), 1201, "only what was actually paid")
 	for i in 7:
-		player.record_kill(1)
+		player.record_kill()
 	tracker._check_lasting()
 	tracker._check_lasting()
 	check_eq(Global.challenges.progress(who, "pest_control"), 7, "kills counted once each")

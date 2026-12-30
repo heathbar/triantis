@@ -67,7 +67,7 @@ signal remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 signal enemy_hit(shooter_squad: int, enemy_id: int, damage: int, shooter_slot: int,
 		knockback: Vector2)
 signal enemy_died(owner_squad: int, enemy_id: int, killer_squad: int, killer_slot: int,
-	points: int, drops: int, at: Vector2)
+	point_shares: Dictionary, drops: int, at: Vector2)
 ## Objective waves (scripts/objectives/objective.gd): a squad's report, heard
 ## by the host only, and the host's state of the objective, heard by everyone.
 signal objective_report(squad: int, wave: int, data: Dictionary)
@@ -83,7 +83,7 @@ const GAME_ID := "triantis-squads"
 ## Games only see and join hosts with the same version. Bump it whenever the
 ## messages change, or anything both sides must agree on (like MAP_OVERLAP).
 ## It's also the middle number of the game's version (scripts/version.gd).
-const PROTOCOL_VERSION := 24
+const PROTOCOL_VERSION := 25
 const DISCOVERY_PORT := 47800
 const GAME_PORT := 47801
 const CONNECT_FAILED := "Couldn't connect to that game."
@@ -935,17 +935,17 @@ func _net_enemy_hit(enemy_id: int, damage: int, shooter_slot: int, knockback: Ve
 ## One of our enemies died, to everyone. killer_squad is -1 unless another
 ## squad's player finished it off.
 func send_enemy_died(enemy_id: int, killer_squad: int, killer_slot: int,
-		points: int, drops: int, at: Vector2) -> void:
+		point_shares: Dictionary, drops: int, at: Vector2) -> void:
 	if in_game() and roster.size() > 1:
-		_net_enemy_died.rpc(enemy_id, killer_squad, killer_slot, points, drops, at)
+		_net_enemy_died.rpc(enemy_id, killer_squad, killer_slot, point_shares, drops, at)
 
 
 @rpc("any_peer", "reliable")
 func _net_enemy_died(enemy_id: int, killer_squad: int, killer_slot: int,
-		points: int, drops: int, at: Vector2) -> void:
+		point_shares: Dictionary, drops: int, at: Vector2) -> void:
 	var squad := _sender_squad()
 	if squad >= 0:
-		enemy_died.emit(squad, enemy_id, killer_squad, killer_slot, points, drops, at)
+		enemy_died.emit(squad, enemy_id, killer_squad, killer_slot, point_shares, drops, at)
 
 
 # --- Objective waves (scripts/objectives/objective.gd) ---------------------------

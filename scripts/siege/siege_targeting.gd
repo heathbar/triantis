@@ -1,33 +1,7 @@
 extends RefCounted
-## Siege mode: what each enemy goes after, and how it gets there
-## (scripts/siege/siege_game.gd gives every enemy pick() as its
-## `target_picker` and steer() as its `steering`).
-##
-## Every enemy has a siege role by its type (ROLES). Every RETARGET seconds
-## it looks round within its role's sight for players and defenses it can
-## see (no wall between), scores each as how much it wants it / distance,
-## and goes for the best. A Lure Totem pulls in anything within its range
-## that heeds lures. With nothing in sight it follows the flow field toward
-## the crystal (siege_flow.gd), attacking whatever solid defense or gate
-## fills the way ahead, and the crystal itself once it gets there.
-##
-## Roles (first drafts, unplaytested):
-##   grunt, splitter: whatever's nearest and wanted (players, defenses)
-##   runner: ignores players and defenses; runs for the crystal
-##   swarmling: only chases players, from further off
-##   brute: goes for walls; double damage to walls and gates
-##   charger: smashes through; triple damage to anything built
-##   bomber: heads for the thickest cluster of defenses
-##   shooter, grenadier: go for towers from range (their shots hurt them)
-##   sprayer: goes for traps and jams them for a few seconds
 
 const SiegeTuning := preload("res://scripts/siege/siege_tuning.gd")
 
-## sight: px it notices things within. player: how much it wants a player.
-## structures: multiplies a defense's own `want`. blocker / tower / trap:
-## added want for that kind of defense. lures: heeds Lure Totems.
-## wall_mult: damage multiplier against walls and gates, built_mult against
-## any defense or gate.
 const ROLES := {
 	"grunt": {"sight": 110.0, "player": 2.0, "structures": 1.0, "lures": true},
 	"splitter": {"sight": 110.0, "player": 2.0, "structures": 1.0, "lures": true},
@@ -43,10 +17,7 @@ const ROLES := {
 	"sprayer": {"sight": 150.0, "player": 1.5, "structures": 0.5, "trap": 4.0, "lures": true,
 		"jams": true},
 }
-## A player standing right by an enemy always beats a defense further off:
-## scores use at least this distance.
 const MIN_DIST := 20.0
-## Bombers: defenses within this of another count toward a cluster.
 const CLUSTER_REACH := 56.0
 
 var game: Node
@@ -54,8 +25,6 @@ var map: Node2D
 var flow: RefCounted
 var crystal: Node2D
 
-## Per enemy (instance id): {"target": Node2D or null, "next": seconds on
-## the clock when it looks again, "role": Dictionary}.
 var _memory := {}
 var _clock := 0.0
 var _frame := -1
@@ -80,16 +49,18 @@ static func role_of(enemy: Node) -> Dictionary:
 	return ROLES[role_name(enemy)]
 
 
-## The target_picker every Siege enemy gets (chasesplayer.gd): what it's after.
 func pick(enemy: Node) -> Node2D:
 	var id := enemy.get_instance_id()
 	var memory: Variant = _memory.get(id)
 	if memory == null:
-		memory = {"target": null, "next": 0.0, "role": role_of(enemy)}
+		memory = {"target": null, "next": 0.0, "role": role_of(enemy), "from": enemy.global_position,
+			"check": _clock + SiegeTuning.STUCK_TIME, "nudge": Vector2.ZERO, "nudged": 0.0}
 		_memory[id] = memory
 	var target: Variant = memory["target"]
-	var valid := _still_valid(target)
-	if not valid or _clock >= memory["next"]:
+	# Having no target must wait its turn too: looking again every frame
+	# took half of a big wave's frame time.
+	var lost: bool = target != null and not _still_valid(target)
+	if lost or _clock >= memory["next"]:
 		memory["next"] = _clock + SiegeTuning.RETARGET * randf_range(0.8, 1.2)
 		target = _choose(enemy, memory["role"])
 		memory["target"] = target
@@ -118,7 +89,7 @@ func _choose(enemy: Node2D, role: Dictionary) -> Node2D:
 	_refresh_lists(enemy.get_tree())
 	var at := enemy.global_position
 	var sight: float = role["sight"]
-	var candidates: Array = []  # [score, node]
+	var candidates: Array = []
 	if role["player"] > 0.0:
 		for player in _players:
 			if not is_instance_valid(player) or (player.has_method("is_dead") and player.is_dead()):
@@ -143,7 +114,6 @@ func _choose(enemy: Node2D, role: Dictionary) -> Node2D:
 		var node: Node2D = candidates[i][1]
 		if _can_see(enemy, node):
 			return node
-	# Nothing in sight: whatever blocks the way to the crystal, if anything.
 	var blocker: Node = flow.blocker_ahead(at)
 	if blocker and blocker != enemy:
 		return blocker
@@ -153,8 +123,6 @@ func _choose(enemy: Node2D, role: Dictionary) -> Node2D:
 func _structure_want(node: Node, role: Dictionary) -> float:
 	var kind_of: String = node.item.get("kind", "") if "item" in node else ""
 	var want: float = node.want * role.get("structures", 0.0)
-	if node.kind == "gate":
-		return 0.0  # (only attacked when it's in the way: blocker_ahead)
 	match kind_of:
 		"blocker":
 			want += role.get("blocker", 0.0)
@@ -174,36 +142,49 @@ func _structure_want(node: Node, role: Dictionary) -> float:
 	return want
 
 
-## No wall between it and `node`.
 func _can_see(enemy: Node2D, node: Node2D) -> bool:
 	var query := PhysicsRayQueryParameters2D.create(enemy.global_position, node.global_position,
 		PhysicsLayers.WALLS)
 	return enemy.get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 
-## The steering every Siege enemy gets: straight at a player or defense it's
-## after, along the flow field toward the crystal otherwise.
 func steer(enemy: Node2D, target: Node2D) -> Vector2:
 	var at := enemy.global_position
 	if target != null and target != crystal:
-		# (It was in sight when picked: no wall between.)
+		# It was in sight when picked, so no wall is between.
 		return at.direction_to(target.global_position)
 	if target == crystal and at.distance_to(crystal.global_position) < 48.0:
 		return at.direction_to(crystal.global_position)
 	var way: Vector2 = flow.way_at(at)
 	if way == Vector2.ZERO and target != null:
 		return at.direction_to(target.global_position)
+	return _unstuck(enemy, way)
+
+
+func _unstuck(enemy: Node2D, way: Vector2) -> Vector2:
+	var memory: Variant = _memory.get(enemy.get_instance_id())
+	if memory == null:
+		return way
+	if _clock < memory["nudged"]:
+		return memory["nudge"]
+	if _clock >= memory["check"]:
+		var at := enemy.global_position
+		if at.distance_to(memory["from"]) < SiegeTuning.STUCK_DISTANCE and flow.blocker_ahead(at) == null:
+			# Sideways or back, whichever: that's what breaks up a jam.
+			memory["nudge"] = way.rotated(randf_range(PI / 3.0, PI) * (1.0 if randf() < 0.5 else -1.0))
+			memory["nudged"] = _clock + SiegeTuning.NUDGE_TIME
+		memory["from"] = at
+		memory["check"] = _clock + SiegeTuning.STUCK_TIME
 	return way
 
 
-## How hard `enemy` hits `structure` (its role's multipliers).
 static func damage_mult(enemy: Node, structure: Node) -> float:
 	var role := role_of(enemy)
 	var mult := 1.0
 	var built: bool = structure.kind != "crystal"
-	if built:
+	if built and not ("item" in structure and structure.item.get("stops_chargers", false)):
 		mult *= role.get("built_mult", 1.0)
-	var wall: bool = structure.kind == "gate" or ("item" in structure and structure.item.get("kind", "") == "blocker")
+	var wall: bool = "item" in structure and structure.item.get("kind", "") == "blocker"
 	if wall:
 		mult *= role.get("wall_mult", 1.0)
 	return mult

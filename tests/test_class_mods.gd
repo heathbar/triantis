@@ -67,6 +67,44 @@ func test_ricochet_bounces_off_the_arena_edge() -> void:
 	shot.free()
 
 
+func test_ricochet_range_shrinks_each_bounce() -> void:
+	var shot := ModShot.new()
+	shot.bounces_left = 3
+	shot.bounce_gain = 0.05
+	shot.damage = 100
+	shot.speed = 1000.0
+	shot.lifetime = 1.0
+	add_child(shot)
+	for leg in [700.0, 490.0, 343.0]:
+		shot._age = 0.5
+		check(shot.on_wall(Vector2.ZERO, Vector2.LEFT), "bounces")
+		check_near((shot.lifetime - shot._age) * shot.speed, leg, "%d px left" % leg)
+	check_eq(shot.damage, 116, "+5% a bounce")
+	check(not shot.on_wall(Vector2.ZERO, Vector2.LEFT), "the 4th wall stops it")
+	shot.free()
+
+
+func test_rail_pierces_by_chance() -> void:
+	var fx := ClassModFx.new()
+	var player := _FakeShooter.new()
+	player.class_id = "sniper"
+	fx._st[player] = fx._new_state(player)
+	seed(1)
+	for level in [1, 2, 3]:
+		player.class_mod_picks = {"rail": level}
+		var pierced := 0
+		for i in 2000:
+			var shot := ModShot.new()
+			fx._apply(shot, player, ClassMod.mechanics(player), true)
+			if shot.pierce_left > 0:
+				pierced += 1
+			check_eq(shot.line_secs > 0.0, level == 3 and shot.pierce_left > 0, "only Rail III's piercing shots burn")
+			shot.free()
+		check_near(pierced / 2000.0, 0.2 if level == 1 else 0.3, "Rail %d's chance" % level, 0.04)
+	player.free()
+	fx.free()
+
+
 func test_no_bounce_without_bounces_left() -> void:
 	var shot := ModShot.new()
 	shot.edge_bounds = Rect2(0, 0, 100, 100)
@@ -113,7 +151,7 @@ func test_tide_reports_swallowed_pickups() -> void:
 	ahead.position = Vector2(1000, 0)
 	add_child(ahead)
 	var counts: Array[int] = []
-	tide.pickups_swallowed.connect(func(count: int) -> void: counts.append(count))
+	tide.pickups_swallowed.connect(func(pickups: Array[Node2D]) -> void: counts.append(pickups.size()))
 	tide.update(500.0, 0.016, [])
 	check_eq(counts, [1] as Array[int], "one pickup swallowed, reported once")
 	check(not ahead.is_queued_for_deletion(), "the pickup ahead of the tide is left alone")

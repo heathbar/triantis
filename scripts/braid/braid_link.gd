@@ -29,8 +29,10 @@ extends "res://scripts/net/link_base.gd"
 ## other game shows a copy (a mirror, scripts/resource_pickup.gd) that anyone
 ## may take straight away. We own ours and settle who gets each one: the first squad to
 ## catch it (with its magnet, or by touch) gets it, we tell everyone who did,
-## and every other copy disappears. Our tide and our end-of-segment sweep only
-## act on ours, and we tell the others when they do.
+## and every other copy disappears. Which screen caught it mustn't matter to a
+## lane squad, so the catcher's lane-mates roll for copies as if they were on
+## its screen, and pay themselves for what's left when the segment ends (the
+## lane host owns every drop in the lane).
 ## Freezes, slows and sleeps go to the owner the same way, and mirrors
 ## show the ones their enemies are under (ice cube, blue tint, moon).
 ##
@@ -68,6 +70,10 @@ const MAX_EVENTS := 40
 ## Spike traps and burning lines (which last a while) are shown this far
 ## outside our view too, so walking up to one finds it there.
 const LINGER_MARGIN := 320.0
+## In place of the squad that got a pickup. Only a leftover still pays the
+## owner's lane-mates.
+const PICKUP_LOST := -1
+const PICKUP_LEFT_OVER := -2
 
 ## Squad -> the world rect its camera shows (from its last "view" message).
 var _views := {}
@@ -90,7 +96,9 @@ var _next_pickup_id := 1
 var _shared_pickups := {}
 ## [id, position] of our new pickups, sent to everyone next physics frame.
 var _new_pickups := []
-## Vector2i(owner squad, id) -> mirror of another squad's pickup.
+## Vector2i(owner squad, id) -> mirror of another squad's pickup. A key goes
+## once we've been paid (or not) for it: games end a segment at slightly
+## different times, and this keeps a pickup from paying us twice.
 var _pickup_mirrors := {}
 
 
@@ -463,7 +471,7 @@ func owned_enemy_died(enemy: Node, at: Vector2) -> bool:
 	_owned.erase(enemy.net_id)
 	var killer: Vector2i = enemy.remote_killer
 	Squads.send_enemy_died(enemy.net_id, killer.x, killer.y,
-		enemy.points_value, 0, at)
+		enemy.point_shares(), 0, at)
 	if killer.x >= 0:
 		game._drop_resources(at, enemy.resource_drops)
 	return killer.x >= 0
@@ -480,8 +488,7 @@ func share_pickup(pickup: Node2D) -> void:
 	pickup.share_id = id
 	pickup.owner_squad = my_squad
 	_shared_pickups[id] = pickup
-	# Swallowed by the tide, or swept up at the end: no one else gets it.
-	pickup.tree_exiting.connect(_settle_pickup.bind(id, -1))
+	pickup.tree_exiting.connect(_settle_pickup.bind(id, PICKUP_LOST))
 	_new_pickups.append([id, pickup.global_position])
 
 
@@ -494,6 +501,17 @@ func pickup_caught(pickup: Node2D) -> void:
 		_settle_pickup(pickup.share_id, my_squad)
 
 
+func pickups_swallowed(pickups: Array[Node2D]) -> void:
+	var ids := []
+	for pickup in pickups:
+		if _shared_pickups.erase(pickup.share_id):
+			ids.append(pickup.share_id)
+	if ids.is_empty():
+		return
+	_send_new_pickups()
+	Squads.send_mode_message(-1, ["swallowed", ids])
+
+
 ## Our new pickups, to everyone.
 func _send_new_pickups() -> void:
 	if not _new_pickups.is_empty():
@@ -501,14 +519,15 @@ func _send_new_pickups() -> void:
 		_new_pickups = []
 
 
-## Our pickup `id` is settled: `by` squad got it (-1: no one else). Tells
-## everyone, once (after the drop itself, which may not have gone yet).
 func _settle_pickup(id: int, by: int) -> void:
 	if not _shared_pickups.has(id):
 		return
 	_shared_pickups.erase(id)
+	# The drop itself may not have gone out yet, and has to arrive first.
 	_send_new_pickups()
 	Squads.send_mode_message(-1, ["taken", id, by])
+	if by in Squads.team_mates():
+		game.copy_to_squad()
 
 
 ## Squad `squad` caught its copy of our pickup `id`: first come, first served.
@@ -521,12 +540,15 @@ func _on_pickup_claim(squad: int, id: int) -> void:
 	pickup.vanish()
 
 
-## Another squad's new pickups: copies of them here.
 func _on_remote_drops(owner_squad: int, drops: Array) -> void:
-	if not game.is_wave_running():
-		return
+	var running: bool = game.is_wave_running()
 	for d in drops:
 		if not (d is Array and d.size() >= 2 and d[1] is Vector2):
+			continue
+		if not running:
+			# Dropped just as the segment ended, which we heard of first.
+			if owner_squad in Squads.team_mates():
+				game.hand_out_leftover()
 			continue
 		var key := Vector2i(owner_squad, int(d[0]))
 		if _pickup_mirrors.has(key):
@@ -541,17 +563,38 @@ func _on_remote_drops(owner_squad: int, drops: Array) -> void:
 		game.add_child(mirror)
 
 
-## Another squad's pickup `id` is settled: ours if `by` is us, else gone.
 func _on_pickup_taken(owner_squad: int, id: int, by: int) -> void:
 	var key := Vector2i(owner_squad, id)
-	var mirror: Variant = _pickup_mirrors.get(key)
+	if not _pickup_mirrors.has(key):
+		return
+	var mirror: Variant = _pickup_mirrors[key]
 	_pickup_mirrors.erase(key)
+	var mates := Squads.team_mates()
+	if by in mates:
+		game.copy_to_squad()
+	elif by == PICKUP_LEFT_OVER and owner_squad in mates:
+		game.hand_out_leftover()
 	if mirror == null or not is_instance_valid(mirror):
 		return
 	if by == my_squad:
 		mirror.grant()
 	else:
 		mirror.vanish()
+
+
+func _on_remote_swallowed(owner_squad: int, ids: Array) -> void:
+	var count := 0
+	for id in ids:
+		var key := Vector2i(owner_squad, int(id))
+		if not _pickup_mirrors.has(key):
+			continue
+		var mirror: Variant = _pickup_mirrors[key]
+		_pickup_mirrors.erase(key)
+		if is_instance_valid(mirror):
+			mirror.vanish()
+		count += 1
+	if count > 0 and owner_squad in Squads.team_mates():
+		game.salvage_from_tide(count)
 
 
 func _clear_pickup_mirrors(only_squad := -1) -> void:
@@ -572,9 +615,14 @@ func new_act() -> void:
 			proxy.chase_rects = game.chase_rects()
 
 
-## The segment is over and the field is being cleared: forget its enemies.
 func clear_wave() -> void:
 	super()
+	for id: int in _shared_pickups.keys():
+		_settle_pickup(id, PICKUP_LEFT_OVER)
+	var mates := Squads.team_mates()
+	for key: Vector2i in _pickup_mirrors:
+		if key.x in mates:
+			game.hand_out_leftover()
 	_clear_pickup_mirrors()
 	_spike_copies.clear()
 
@@ -648,6 +696,9 @@ func _on_link_message(squad: int, kind: String, data: Array) -> void:
 		"taken":
 			if data.size() >= 3:
 				_on_pickup_taken(squad, int(data[1]), int(data[2]))
+		"swallowed":
+			if data.size() >= 2 and data[1] is Array:
+				_on_remote_swallowed(squad, data[1])
 
 
 ## One of our Spotters hit `mirror` (another squad's enemy): mark it in its

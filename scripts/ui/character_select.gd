@@ -84,6 +84,7 @@ const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
 const StonePanelStyle := preload("res://scripts/ui/stone_panel_style.gd")
 const ProfilePicker := preload("res://scripts/profiles/profile_picker.gd")
 const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
+const SiegeProgress := preload("res://scripts/siege/siege_progress.gd")
 ## After starting a dummy squad, its button waits this long (seconds) for it
 ## to join before another can be added.
 const DUMMY_JOIN_WAIT := 4.0
@@ -1186,6 +1187,20 @@ func _on_squad_mouse(event: InputEvent, team: int) -> void:
 		accept_event()
 
 
+func _is_siege() -> bool:
+	return Global.current_mode() == Global.MODE_SIEGE
+
+
+## Siege: what slot `i`'s player could build as `class_id`, on two lines.
+func _defenses_text(i: int, class_id: String) -> String:
+	if not SiegeProgress.has_ranks(class_id):
+		return "Builds: everything\n "
+	var rank := SiegeProgress.rank_at(SiegeProgress.xp_of(Global.profiles.profile_id(i), i, class_id), class_id)
+	var names := SiegeProgress.unlocked(class_id, rank).map(func(item: Dictionary) -> String: return item["name"])
+	var more := names.size() - SiegeProgress.STARTERS
+	return "Builds: %s, %s\n%sSiege rank %d" % [names[0], names[1], "+%d more   " % more if more > 0 else "", rank]
+
+
 func _mode_name() -> String:
 	return Global.mode_name(Global.current_mode())
 
@@ -1237,7 +1252,7 @@ func _refresh() -> void:
 			v["lt"].hide()
 			v["rt"].hide()
 			v["blurb"].text = " "
-			v["gun"].text = " \n \n "
+			v["gun"].text = " \n \n " + (" \n " if _is_siege() else "")
 			v["stats"].modulate.a = 0.0
 			ButtonPrompts.set_text(v["status"], "Press {A} to join")
 			v["status"].modulate = Color(1, 1, 1, 0.5)
@@ -1268,6 +1283,8 @@ func _refresh() -> void:
 			Guns.display_name(gun, loadout["gun_level"]),
 			Melee.display_name(melee, loadout.get("melee_level", 0)),
 			equipment.get("name", "None")]
+		if _is_siege():
+			v["gun"].text += "\n" + _defenses_text(i, character["class"])
 		v["stats"].modulate.a = 0.5 if locked else 1.0
 		for a in CharacterClasses.ATTRIBUTES.size():
 			var attr: Dictionary = CharacterClasses.ATTRIBUTES[a]

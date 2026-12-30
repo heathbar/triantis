@@ -1,86 +1,26 @@
 extends RefCounted
-## Every piece of equipment in the game. A player holds at most one: their
-## class's starting equipment (scripts/character_classes.gd, if it has one),
-## until they buy another in the shop, which replaces it.
-##
-## Equipment is used with the left trigger on a controller (F on the
-## keyboard), then has to recharge (cooldown). Using it puts something into the
-## world next to the player (scripts/equipment/*.gd) that lasts for its
-## duration. Equipment is never used up, and there's no limit on how many of
-## a player's are out at once: whatever is already out stays until it runs
-## out. The player's engineering attribute shortens the cooldown,
-## lengthens the duration and boosts whatever the item lists in "scales".
-## Some stats also grow with the wave (WAVE_SCALING), so equipment keeps up
-## with tougher enemies.
-##
-## Every item is sold in the shop (scripts/items.gd), as often as a Solid
-## weapon.
-##
-## To add one: add an entry to LIST and its script to SCRIPTS.
-##   id          - unique key
-##   name        - shown in the shop, HUD and stats
-##   cost        - shop price in resources
-##   blurb       - one line on what it does (shop)
-##   duration    - seconds it lasts at 0 engineering (optional, default
-##                 DEFAULT_DURATION; 0 = until triggered or the wave ends)
-##   instant     - true for one-off effects with no duration (a grenade)
-##   cooldown    - seconds to recharge at 0 engineering (optional, default
-##                 COOLDOWN_DEFAULT); engineering scales it the same way
-##   scales      - stat keys engineering boosts (x ENGINEERING_POWER_MIN at
-##                 -100 .. x ENGINEERING_POWER_MAX at +100; an "interval" is
-##                 divided instead, so it fires faster)
-##   hidden      - true: only offered to (and tuned for) players whose
-##                 TUNING_META lists it (a mode-only item; none right now)
-##   pickup      - share of its unused time refunded off the cooldown when
-##                 the owner packs it away (uses it again standing beside it)
-##   anything else is a stat the item's script reads (see STAT_LABELS for
-##   how the shop shows it).
-##
-## A mode can retune equipment for its players without touching these numbers:
-## set TUNING_META on the player (see stats()).
 
 const DEFAULT_DURATION := 12.0
 
-## Cooldown at 0, +100 and -100 engineering. Exponential on each side of 0,
-## like the other attributes (e.g. +50 -> ~10s, -50 -> ~34s).
 const COOLDOWN_DEFAULT := 24.0
-const COOLDOWN_AT_MAX := 6.0
+const COOLDOWN_AT_MAX := 8.0
 const COOLDOWN_AT_MIN := 40.0
-## Multiplier on durations and "scales" stats at -100 and +100 engineering
-## (exponential: +50 -> ~1.41x).
 const ENGINEERING_POWER_MIN := 0.5
 const ENGINEERING_POWER_MAX := 1.75
 
-## Stats that grow with the wave, so equipment stays useful against tougher
-## enemies: each is multiplied by 1 + weight x (the wave's enemy health
-## multiplier - 1). Damage keeps up with most of the enemy health growth (0.8:
-## at wave 20, 5x enemy health, it does 4.2x), toughness with less, and the
-## Gravity Well's pull roughly with enemy speed.
 const WAVE_SCALING := {"damage": 0.8, "ramp": 0.8, "health": 0.6, "lives": 0.4, "pull": 0.12}
-## Times that shorten with the wave, the same way: each is divided by 1 +
-## weight x (the enemy health multiplier - 1), but never below its floor
-## (seconds). The Healing Bubble heals faster as the run goes on: 1.3s at
-## first, ~0.98s at wave 10, ~0.77s at wave 15 and ~0.59s at wave 20 (enemy
-## health x5.63 there); 0.5s is as fast as it ever gets.
 const WAVE_SPEEDUP := {"heal_time": {"weight": 0.26, "floor": 0.5}}
 
-## A player's equipment_tuning retunes their equipment: {item id or "*":
-## {"cooldown": multiplier, "duration": multiplier, "stats": {key: value}}}.
-## An item's own entry is laid over "*". Hidden items are offered only to
-## players whose tuning names them. Neither mode retunes anything right now
-## (both use the numbers below; see scripts/braid/braid_tuning.gd).
-
-## Name colour in the shop.
 const COLOR := Color(0.3, 0.9, 0.8)
 
 const LIST := [
 	{"id": "turret", "name": "Turret", "cost": 40, "duration": 20.0, "pickup": 1.0,
 		"blurb": "Shoots the nearest enemy in range",
-		"range": 150.0, "interval": 0.77, "damage": 6, "knockback": 4,
-		"scales": ["range", "interval"]},	
+		"range": 150.0, "interval": 0.6, "damage": 6, "knockback": 4,
+		"scales": ["range", "interval"], "scale_rates": {"range": 0.5}},	
 	{"id": "healing_bubble", "name": "Healing Bubble", "cost": 40,
 		"blurb": "Revives fallen players inside it. Staying in it heals hearts",
-		"radius": 140.0, "heal_time": 1.3,
+		"radius": 110.0, "heal_time": 1.3,
 		"scales": ["radius"]},
 	{"id": "land_mine", "name": "Land Mine", "cost": 25, "duration": 0.0, "cooldown": 12.0,
 		"blurb": "Blows up when an enemy steps on it, hurting all enemies nearby",
@@ -97,8 +37,8 @@ const LIST := [
 	{"id": "freeze_ray", "name": "Freeze Ray", "cost": 35,
 		"duration": 5.0, "cooldown": 40.0,
 		"blurb": "A cold beam where you aim. Freezes enemies in place, never players",
-		"range": 180.0, "arc": 50.0, "freeze": 1.3,
-		"scales": ["range", "freeze"]},
+		"range": 130.0, "arc": 50.0, "freeze": 1.3,
+		"scales": ["range", "freeze"], "scale_rates": {"range": 0.5}},
 	{"id": "corrosive_goo", "name": "Corrosive Goo", "cost": 30,
 		"blurb": "Eats away at enemies, more the longer they stay in it",
 		"radius": 80.0, "damage": 1, "ramp": 1, "tick": 0.5,
@@ -111,7 +51,7 @@ const LIST := [
 		"cooldown": 9.0,
 		"blurb": "Thrown where you aim. Bursts into smaller blasts",
 		"throw": 150.0, "radius": 52.0, "damage": 30, "bomblets": 5, "knockback": 24,
-		"scales": ["radius", "damage"]},
+		"scales": ["radius", "damage"], "scale_rates": {"radius": 0.6}},
 	{"id": "gravity_well", "name": "Gravity Well", "cost": 35,
 		"blurb": "Drags nearby enemies into its centre",
 		"radius": 110.0, "pull": 64.0,
@@ -149,8 +89,6 @@ const LIST := [
 		"duration": 6.0, "cooldown": 24.0,
 		"blurb": "Turns you see-through. Enemies can't hurt you by touch, but shots, sprays and blasts still can",
 		"scales": []},
-	# The Tank's (2026-12-19; the Barricade is gone): pulls the enemies that
-	# keep their distance into flame and hammer reach.
 	{"id": "chain_hook", "name": "Chain Hook", "cost": 35, "instant": true,
 		"cooldown": 8.0,
 		"blurb": "Throws a hook at the nearest enemy where you aim. It drags the first enemy it catches in front of you and stuns it. A block or a boss pulls you to it instead",
@@ -179,9 +117,6 @@ const SCRIPTS := {
 	"chain_hook": preload("res://scripts/equipment/chain_hook.gd"),
 }
 
-## How the shop shows each stat: [label, format]. Formats: "px", "per_sec"
-## (an interval shown as shots per second), "int", "pct_speed", "deg", "s", "s1" (seconds to one decimal),
-## "bonus" (attribute points added, "+40").
 const STAT_LABELS := [
 	["damage", "Damage", "int"],
 	["interval", "Fire rate", "per_sec"],
@@ -223,41 +158,32 @@ static func _t(engineering: int) -> float:
 	return clampi(engineering, -100, 100) / 100.0
 
 
-## Seconds to recharge after a use: 48s at -100, 24s at 0, 4s at +100.
-## An item with its own `base` cooldown (at 0 engineering) scales the same
-## way: / 6 at +100, x 2 at -100 (9s -> 1.5s .. 18s).
 static func cooldown(engineering: int, base := COOLDOWN_DEFAULT) -> float:
 	var t := _t(engineering)
 	var end := COOLDOWN_AT_MAX if t >= 0.0 else COOLDOWN_AT_MIN
 	return base * pow(end / COOLDOWN_DEFAULT, absf(t))
 
 
-## x0.5 at -100, x1 at 0, x2 at +100.
 static func power(engineering: int) -> float:
 	var t := _t(engineering)
 	var end := ENGINEERING_POWER_MAX if t >= 0.0 else ENGINEERING_POWER_MIN
 	return pow(end, absf(t))
 
 
-## Multiplier on WAVE_SCALING stat `key` in a wave with this enemy health
-## multiplier.
 static func wave_mult(key: String, enemy_health: float) -> float:
 	return 1.0 + WAVE_SCALING.get(key, 0.0) * maxf(enemy_health - 1.0, 0.0)
 
 
-## `item`'s numbers for a player with this engineering in a wave with this
-## enemy health multiplier: every stat in the entry (with "scales" ones
-## boosted by engineering and WAVE_SCALING ones by the wave), plus "cooldown"
-## and "duration" (0 = until triggered, or instant). `tuning` is a player's
-## TUNING_META ({} = none).
 static func stats(item: Dictionary, engineering: int, enemy_health := 1.0, tuning := {}) -> Dictionary:
-	var mult := power(engineering)
+	var base_mult := power(engineering)
 	var result := {}
 	for key in item:
 		var value: Variant = item[key]
 		if (value is float or value is int) and key != "cost":
 			result[key] = value
+	var rates: Dictionary = item.get("scale_rates", {})
 	for key in item.get("scales", []):
+		var mult := pow(base_mult, float(rates.get(key, 1.0)))
 		if key == "interval":
 			result[key] = item[key] / mult
 		elif item[key] is int:
@@ -280,7 +206,7 @@ static func stats(item: Dictionary, engineering: int, enemy_health := 1.0, tunin
 	if item.get("instant", false):
 		result["duration"] = 0.0
 	else:
-		result["duration"] = float(item.get("duration", DEFAULT_DURATION)) * mult
+		result["duration"] = float(item.get("duration", DEFAULT_DURATION)) * base_mult
 	var rules := tuning_for(item.get("id", ""), tuning)
 	result["cooldown"] *= float(rules.get("cooldown", 1.0))
 	result["duration"] *= float(rules.get("duration", 1.0))
@@ -290,24 +216,18 @@ static func stats(item: Dictionary, engineering: int, enemy_health := 1.0, tunin
 	return result
 
 
-## The rules `tuning` (a TUNING_META) has for item `id`: its own entry laid
-## over "*" ({} if neither).
 static func tuning_for(id: String, tuning: Dictionary) -> Dictionary:
 	var rules: Dictionary = tuning.get("*", {}).duplicate()
 	rules.merge(tuning.get(id, {}), true)
 	return rules
 
 
-## Whether `player` can have `item`: hidden items only with a tuning that
-## names them.
 static func available_to(item: Dictionary, player: Node) -> bool:
 	if not item.get("hidden", false):
 		return true
 	return player.equipment_tuning.has(item.get("id", ""))
 
 
-## Shop lines for `item` in the hands of a player with this engineering:
-## cooldown and duration, then its own stats, two to a line.
 static func describe(item: Dictionary, engineering: int, enemy_health := 1.0,
 		tuning := {}) -> PackedStringArray:
 	var s := stats(item, engineering, enemy_health, tuning)
@@ -347,8 +267,6 @@ static func describe(item: Dictionary, engineering: int, enemy_health := 1.0,
 	return lines
 
 
-## A new deployable for `item`, owned by `player`, using `item_stats` (from
-## stats()). The caller positions it and adds it to the world.
 static func create(item: Dictionary, player: Node, item_stats: Dictionary) -> Node2D:
 	var node: Node2D = SCRIPTS[item["id"]].new()
 	node.kind = item["id"]

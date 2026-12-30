@@ -1,32 +1,27 @@
 extends Node2D
-## Siege mode: every local player's building, repairing and readying up
-## (scripts/siege/siege_game.gd owns the build points and says what's
-## allowed). Drawn in the world: each building player's cursor, with what
-## it would build or do there.
-##
-## Controller (keyboard):
-##   RB (B)            build mode on / off (B also leaves it)
-##   D-pad left/right (Z / C)  pick a defense
-##   right stick       moves the cursor round the player (keyboard: the mouse)
-##   A (left click)    build there, or upgrade the defense under the cursor
-##   Y (X)             sell the defense under the cursor (clears rubble)
-##   hold X (E)        repair a damaged defense or gate next to you, or
-##                     rebuild rubble (not in build mode)
-##   hold Y (Enter)    ready for the wave, in the build phase (not in build mode)
-## In build mode the player can't shoot, swing or use equipment.
 
 const SiegeTuning := preload("res://scripts/siege/siege_tuning.gd")
 const SiegeDefenses := preload("res://scripts/siege/siege_defenses.gd")
+const BpIcon := preload("res://scripts/siege/bp_icon.gd")
 const UiFonts := preload("res://scripts/ui/ui_fonts.gd")
+const BraidPrompt := preload("res://scripts/braid/braid_prompt.gd")
+const Revives := preload("res://scripts/player/revives.gd")
+const MenuInput := preload("res://scripts/ui/menu_input.gd")
 
 const OK_COLOR := Color(0.4, 1.0, 0.5)
 const BAD_COLOR := Color(1.0, 0.35, 0.3)
 const UPGRADE_COLOR := Color(1.0, 0.85, 0.3)
+const DIM_COLOR := Color(0.75, 0.75, 0.75)
+const LEVELS := ["", "I", "II", "III"]
+const BUTTONS := ["use", "prev", "next", "buy", "sell", "back"]
+const DENIED_TIME := 0.3
+const LEAVE_REACH := SiegeTuning.PLATE_REACH * 2.0
+const PROMPT_OFFSET := Vector2(0, -26)
+const PANEL_OFFSET := Vector2(0, -40)
+const GHOST_FADE := [0.5, 0.85]
+const GHOST_SPEED := 5.0
 
 var game: Node
-## Per player: {"building": bool, "pick": int, "cursor": Vector2, "held":
-## {button name: bool}, "ready_hold": float, "repair_debt": float,
-## "rebuild_hold": float, "ready": bool}.
 var states := {}
 
 
@@ -36,22 +31,22 @@ func _ready() -> void:
 
 func state(player: Node) -> Dictionary:
 	if not states.has(player):
-		states[player] = {"building": false, "pick": 0, "cursor": player.global_position,
-			"held": {}, "ready_hold": 0.0, "repair_debt": 0.0, "rebuild_hold": 0.0, "ready": false}
+		states[player] = {"plate": null, "pick": 0, "built": 0, "ghost": null, "focus": null, "held": {}, "tap": -1.0,
+			"denied": 0.0, "ready_hold": 0.0, "ready_blocked": false, "repair_debt": 0.0, "mending": 0.0,
+			"rebuild_hold": 0.0, "ready": false}
 	return states[player]
 
 
 func is_building(player: Node) -> bool:
-	return state(player)["building"]
+	return state(player)["plate"] != null
 
 
-## Leaves build mode (everyone, or just `player`).
-func stop_building(player: Node = null) -> void:
-	for p in states:
-		if player == null or p == player:
-			states[p]["building"] = false
-			if is_instance_valid(p):
-				p.weapons_held = false
+func stop_building() -> void:
+	for player in states:
+		close(player)
+		states[player]["focus"] = null
+	_light_plates()
+	queue_redraw()
 
 
 func clear_ready() -> void:
@@ -64,39 +59,103 @@ func is_ready(player: Node) -> bool:
 	return state(player)["ready"]
 
 
-# --- Input ------------------------------------------------------------------------
+func open(player: Node, plate: Node) -> void:
+	close(player)
+	var s := state(player)
+	s["plate"] = plate
+	s["pick"] = s["built"]
+	s["focus"] = null
+	s["rebuild_hold"] = 0.0
+	plate.user = player
+	player.building = true
+	_show_ghost(player)
 
-## True on the frame `name`'s button goes down for `player`.
-func _pressed(player: Node, name: String, down: bool) -> bool:
-	var held: Dictionary = state(player)["held"]
-	var was: bool = held.get(name, false)
-	held[name] = down
-	return down and not was
+
+func close(player: Node) -> void:
+	var s := state(player)
+	if s["plate"] == null:
+		return
+	if is_instance_valid(s["plate"]):
+		s["plate"].user = null
+	s["plate"] = null
+	s["denied"] = 0.0
+	s["tap"] = -1.0
+	s["ready_blocked"] = true
+	_drop_ghost(s)
+	if is_instance_valid(player):
+		player.building = false
 
 
-func _button(player: Node, name: String) -> bool:
+func _show_ghost(player: Node) -> void:
+	var s := state(player)
+	_drop_ghost(s)
+	var plate: Node = s["plate"]
+	if plate.defense != null:
+		return
+	var item: Dictionary = game.build_options(player)[s["pick"]]
+	var ghost := SiegeDefenses.make(item)
+	ghost.ghost = true
+	ghost.game = game
+	ghost.setup(item, player, 0, player.get_attribute("engineering"))
+	ghost.position = plate.position
+	game.add_child(ghost)
+	s["ghost"] = ghost
+
+
+func _drop_ghost(s: Dictionary) -> void:
+	if s["ghost"] != null and is_instance_valid(s["ghost"]):
+		s["ghost"].queue_free()
+	s["ghost"] = null
+
+
+func _presses(player: Node, s: Dictionary) -> Dictionary:
+	var held: Dictionary = s["held"]
+	var out := {}
+	for name: String in BUTTONS:
+		var down := _button(player, name, held.get(name, true))
+		out[name] = down and not held.get(name, true)
+		held[name] = down
+	return out
+
+
+func _button(player: Node, name: String, was := false) -> bool:
 	if player.bot:
 		return false
-	var keyboard: bool = player.device == Global.KEYBOARD
+	if player.device == Global.KEYBOARD:
+		match name:
+			"use":
+				return player.interact_held()
+			"prev":
+				return Input.is_action_pressed(&"left")
+			"next":
+				return Input.is_action_pressed(&"right")
+			"buy":
+				return Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_SPACE) \
+					or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+			"sell":
+				return Input.is_physical_key_pressed(KEY_X)
+			"ready":
+				return Input.is_physical_key_pressed(KEY_ENTER)
+			"back":
+				return player.drop_held()
+		return false
+	var device: int = player.device
+	var stick := MenuInput.STICK_RELEASE if was else MenuInput.STICK_PRESS
 	match name:
-		"build":
-			return Input.is_physical_key_pressed(KEY_B) if keyboard \
-				else Input.is_joy_button_pressed(player.device, JOY_BUTTON_RIGHT_SHOULDER)
+		"use":
+			return player.interact_held()
 		"prev":
-			return Input.is_physical_key_pressed(KEY_Z) if keyboard \
-				else Input.is_joy_button_pressed(player.device, JOY_BUTTON_DPAD_LEFT)
+			return Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_LEFT) \
+				or Input.is_joy_button_pressed(device, JOY_BUTTON_LEFT_SHOULDER) \
+				or Input.get_joy_axis(device, JOY_AXIS_LEFT_X) <= -stick
 		"next":
-			return Input.is_physical_key_pressed(KEY_C) if keyboard \
-				else Input.is_joy_button_pressed(player.device, JOY_BUTTON_DPAD_RIGHT)
-		"place":
-			return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) if keyboard \
-				else Input.is_joy_button_pressed(player.device, JOY_BUTTON_A)
-		"sell":
-			return Input.is_physical_key_pressed(KEY_X) if keyboard \
-				else Input.is_joy_button_pressed(player.device, JOY_BUTTON_Y)
-		"ready":
-			return Input.is_physical_key_pressed(KEY_ENTER) if keyboard \
-				else Input.is_joy_button_pressed(player.device, JOY_BUTTON_Y)
+			return Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_RIGHT) \
+				or Input.is_joy_button_pressed(device, JOY_BUTTON_RIGHT_SHOULDER) \
+				or Input.get_joy_axis(device, JOY_AXIS_LEFT_X) >= stick
+		"buy":
+			return Input.is_joy_button_pressed(device, JOY_BUTTON_A)
+		"sell", "ready":
+			return Input.is_joy_button_pressed(device, JOY_BUTTON_Y)
 		"back":
 			return player.drop_held()
 	return false
@@ -105,169 +164,252 @@ func _button(player: Node, name: String) -> bool:
 func _physics_process(delta: float) -> void:
 	if game == null or get_tree().paused:
 		return
-	for defense in get_tree().get_nodes_in_group("siege_defenses"):
-		defense.show_range = false
 	for player in game.all_players:
-		if not is_instance_valid(player):
-			continue
-		_update_player(player, delta)
+		if is_instance_valid(player):
+			_update_player(player, delta)
+	var breath := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * GHOST_SPEED)
+	for player in states:
+		var ghost: Variant = states[player]["ghost"]
+		if ghost != null:
+			ghost.modulate.a = lerpf(GHOST_FADE[0], GHOST_FADE[1], breath)
+	_light_plates()
 	queue_redraw()
+
+
+func _light_plates() -> void:
+	var lit := {}
+	for player in states:
+		var plate: Node = states[player]["focus"]
+		if plate != null and plate.user == null:
+			lit[plate] = true
+	for plate: Node in game.plates:
+		plate.lit = lit.has(plate)
 
 
 func _update_player(player: Node, delta: float) -> void:
 	var s := state(player)
-	var down: bool = player.is_dead()
-	if down or not game.can_build():
-		if s["building"]:
-			stop_building(player)
-		_pressed(player, "build", _button(player, "build"))
-		if down:
-			return
-	if _pressed(player, "build", _button(player, "build")) and game.can_build():
-		s["building"] = not s["building"]
-		player.weapons_held = s["building"]
-	if s["building"] and _pressed(player, "back", _button(player, "back")):
-		stop_building(player)
-	if s["building"]:
-		_update_building(player, s)
-		_pressed(player, "ready", false)
-		return
-	_pressed(player, "back", _button(player, "back"))
-	_pressed(player, "place", _button(player, "place"))
-	_pressed(player, "sell", false)
-	# Ready up (build phase): hold Y.
-	if game.is_build_phase() and _button(player, "ready"):
-		s["ready_hold"] += delta
-		if s["ready_hold"] >= SiegeTuning.READY_HOLD and not s["ready"]:
-			s["ready"] = true
-			game.player_ready_changed()
-	else:
+	var pressed := _presses(player, s)
+	s["denied"] = maxf(s["denied"] - delta, 0.0)
+	s["focus"] = null
+	if player.is_dead() or not game.can_build():
+		close(player)
+		s["tap"] = -1.0
 		s["ready_hold"] = 0.0
-	_update_repair(player, s, delta)
-
-
-func _update_building(player: Node, s: Dictionary) -> void:
-	var count := SiegeDefenses.LIST.size()
-	if _pressed(player, "prev", _button(player, "prev")):
-		s["pick"] = posmod(s["pick"] - 1, count)
-	if _pressed(player, "next", _button(player, "next")):
-		s["pick"] = posmod(s["pick"] + 1, count)
-	s["cursor"] = _cursor(player)
-	var hovered: Node = game.defense_at(s["cursor"])
-	if hovered:
-		hovered.show_range = true
-	if _pressed(player, "place", _button(player, "place")):
-		if hovered:
-			game.try_upgrade(player, hovered)
-		else:
-			game.try_place(player, SiegeDefenses.LIST[s["pick"]], s["cursor"])
-	if _pressed(player, "sell", _button(player, "sell")) and hovered:
-		game.try_sell(player, hovered)
-
-
-## Where `player`'s build cursor is: out along their aim (the mouse for the
-## keyboard player), snapped to the grid.
-func _cursor(player: Node) -> Vector2:
-	var at: Vector2 = player.global_position
-	var aim := Vector2.ZERO
-	if player.device == Global.KEYBOARD:
-		var to_mouse: Vector2 = game.world_mouse_position() - at
-		aim = to_mouse.limit_length(SiegeTuning.MOUSE_REACH)
-	else:
-		var stick := Vector2(Input.get_joy_axis(player.device, JOY_AXIS_RIGHT_X),
-			Input.get_joy_axis(player.device, JOY_AXIS_RIGHT_Y))
-		var dir := stick.normalized() if stick.length() > 0.3 else Vector2.from_angle(player.body.rotation)
-		aim = dir * SiegeTuning.CURSOR_REACH
-	var spot := at + aim
-	return (spot / SiegeTuning.GRID).round() * SiegeTuning.GRID
-
-
-## Hold X by a damaged defense or gate (in a wave: BP a second) or rubble.
-func _update_repair(player: Node, s: Dictionary, delta: float) -> void:
-	if not player.interact_held():
 		s["rebuild_hold"] = 0.0
 		return
-	var at: Vector2 = player.global_position
-	var rubble: Node = game.nearest_rubble(at, SiegeTuning.REPAIR_REACH)
-	if rubble:
-		s["rebuild_hold"] += delta
-		if s["rebuild_hold"] >= SiegeTuning.REBUILD_HOLD:
-			s["rebuild_hold"] = 0.0
-			game.try_rebuild(player, rubble)
+	if s["plate"] != null:
+		s["ready_hold"] = 0.0
+		var repairing: bool = pressed["use"] and _can_repair(s["plate"].defense)
+		if pressed["back"] or (pressed["use"] and not repairing) \
+				or s["plate"].edge_distance(player.global_position) > LEAVE_REACH:  # Reset Position can move them.
+			close(player)
+		elif s["plate"].defense != null:
+			_manage(player, s, pressed)
+		else:
+			_choose(player, s, pressed)
 		return
-	s["rebuild_hold"] = 0.0
-	if not game.is_wave_running():
+	_update_ready(player, s, delta)
+	_update_use(player, s, pressed["use"], delta)
+
+
+func _update_ready(player: Node, s: Dictionary, delta: float) -> void:
+	var down := _button(player, "ready")
+	if not down:
+		s["ready_blocked"] = false
+	if not game.is_build_phase() or not down or s["ready_blocked"]:
+		s["ready_hold"] = 0.0
 		return
-	var target: Node = game.nearest_damaged(at, SiegeTuning.REPAIR_REACH)
-	if target == null:
+	s["ready_hold"] += delta
+	if s["ready_hold"] >= SiegeTuning.READY_HOLD and not s["ready"]:
+		s["ready"] = true
+		game.player_ready_changed()
+
+
+func _choose(player: Node, s: Dictionary, pressed: Dictionary) -> void:
+	if s["ghost"] == null:
+		_show_ghost(player)
+	var step := int(pressed["next"]) - int(pressed["prev"])
+	if step != 0:
+		s["pick"] = posmod(s["pick"] + step, game.build_options(player).size())
+		s["denied"] = 0.0
+		_show_ghost(player)
+	if pressed["buy"]:
+		if game.try_place(player, game.build_options(player)[s["pick"]], s["plate"]):
+			s["built"] = s["pick"]
+			close(player)
+		else:
+			s["denied"] = DENIED_TIME
+
+
+func _manage(player: Node, s: Dictionary, pressed: Dictionary) -> void:
+	_drop_ghost(s)
+	var defense: Node = s["plate"].defense
+	if pressed["buy"]:
+		var done: bool = game.try_rebuild(player, defense) if defense.rubble else game.try_upgrade(player, defense)
+		if not done:
+			s["denied"] = DENIED_TIME
+	elif pressed["use"]:
+		if not game.try_repair(player, defense):
+			s["denied"] = DENIED_TIME
+	elif pressed["sell"]:
+		game.try_sell(player, defense)
+		close(player)
+
+
+func _can_repair(defense: Node) -> bool:
+	return defense != null and not defense.rubble and defense.missing_share() > 0.0
+
+
+func _update_use(player: Node, s: Dictionary, pressed: bool, delta: float) -> void:
+	var held: bool = player.interact_held()
+	var plate: Node = null if _by_downed_teammate(player) else game.plate_near(player.global_position, player)
+	s["focus"] = plate
+	if plate == null or plate.defense == null:
+		s["tap"] = -1.0
+		s["rebuild_hold"] = 0.0
+		if plate != null and pressed:
+			open(player, plate)
+		return
+	if pressed:
+		s["tap"] = 0.0
+		s["mending"] = 0.0
+	if not held:
+		if s["tap"] >= 0.0 and s["tap"] <= SiegeTuning.TAP_TIME and plate.user == null:
+			open(player, plate)
+		s["tap"] = -1.0
+		s["rebuild_hold"] = 0.0
+		return
+	if s["tap"] >= 0.0:
+		s["tap"] += delta
+	if not plate.defense.rubble:
+		s["rebuild_hold"] = 0.0
+		if s["tap"] > SiegeTuning.TAP_TIME:
+			_repair(player, s, plate.defense, delta)
+		return
+	s["rebuild_hold"] += delta
+	if s["rebuild_hold"] >= SiegeTuning.REBUILD_HOLD:
+		s["rebuild_hold"] = 0.0
+		s["tap"] = -1.0
+		game.try_rebuild(player, plate.defense)
+
+
+func _by_downed_teammate(player: Node) -> bool:
+	for other in game.all_players:
+		if other != player and is_instance_valid(other) and other.is_dead() and game.can_revive(other) \
+				and player.global_position.distance_to(other.global_position) <= Revives.REACH:
+			return true
+	return false
+
+
+func _repair(player: Node, s: Dictionary, target: Node, delta: float) -> void:
+	if not _can_repair(target):
 		return
 	var rate := SiegeTuning.REPAIR_RATE * (SiegeTuning.ENGINEER_REPAIR_MULT if player.class_id == "engineer" else 1.0)
-	var cost := SiegeTuning.REPAIR_BP_PER_SECOND * delta * (rate / SiegeTuning.REPAIR_RATE)
-	s["repair_debt"] += cost
-	if s["repair_debt"] >= 1.0:
-		if not game.spend_bp(player, 1):
-			s["repair_debt"] = 1.0
-			return
-		s["repair_debt"] -= 1.0
-	target.mend(target.max_hp * rate * delta)
+	s["mending"] += target.max_hp * rate * delta
+	var points := mini(floori(s["mending"]), target.max_hp - target.hp)
+	if points == 0:
+		return
+	# Build points are whole and a frame's mending costs a fraction of one.
+	var owed: float = s["repair_debt"] + target.spent * float(points) / target.max_hp
+	if not game.spend_bp(player, floori(owed)):
+		s["mending"] = 0.0
+		return
+	s["repair_debt"] = owed - floorf(owed)
+	s["mending"] -= points
+	target.mend(points)
 
-
-# --- Drawing ------------------------------------------------------------------------
 
 func _draw() -> void:
 	if game == null:
 		return
-	var font := UiFonts.SMALL
+	var prompts := {}
 	for player in states:
 		if not is_instance_valid(player) or player.is_dead():
 			continue
 		var s: Dictionary = states[player]
-		if s["building"]:
-			_draw_cursor(player, s, font)
-		elif s["rebuild_hold"] > 0.0:
-			var at: Vector2 = player.global_position + Vector2(0, -24)
-			draw_arc(at, 5.0, -PI / 2.0, -PI / 2.0 + TAU * s["rebuild_hold"] / SiegeTuning.REBUILD_HOLD,
-				24, UPGRADE_COLOR, 2.0)
-		if game.is_build_phase() and not s["building"]:
-			var label := "READY" if s["ready"] else ""
-			if s["ready_hold"] > 0.0 and not s["ready"]:
-				var at: Vector2 = player.global_position + Vector2(0, -24)
-				draw_arc(at, 5.0, -PI / 2.0, -PI / 2.0 + TAU * s["ready_hold"] / SiegeTuning.READY_HOLD,
-					24, OK_COLOR, 2.0)
-			if label != "":
-				draw_string(font, player.global_position + Vector2(-20, -22), label,
-					HORIZONTAL_ALIGNMENT_CENTER, 40, UiFonts.WORLD_SMALL, OK_COLOR)
+		if s["plate"] != null:
+			_draw_range(player, s)
+			continue
+		var focus: Node = s["focus"]
+		if focus != null and focus.user == null and not prompts.has(focus):
+			prompts[focus] = player.device == Global.KEYBOARD
+		var at: Vector2 = player.global_position + Vector2(0, -24)
+		if s["rebuild_hold"] > SiegeTuning.TAP_TIME:
+			BraidPrompt.draw_ring(self, at, 5.0, s["rebuild_hold"] / SiegeTuning.REBUILD_HOLD, UPGRADE_COLOR)
+		if not game.is_build_phase():
+			continue
+		if s["ready"]:
+			_text("READY", player.global_position + Vector2(0, -22), OK_COLOR)
+		elif s["ready_hold"] > 0.0:
+			BraidPrompt.draw_ring(self, at, 5.0, s["ready_hold"] / SiegeTuning.READY_HOLD, OK_COLOR)
+	for plate: Node in prompts:
+		BraidPrompt.draw_button(self, plate.global_position + (PROMPT_OFFSET if plate.defense == null else PANEL_OFFSET), prompts[plate])
 
 
-func _draw_cursor(player: Node, s: Dictionary, font: Font) -> void:
-	var at: Vector2 = s["cursor"]
-	var half := Vector2.ONE * SiegeTuning.FOOTPRINT / 2.0
-	var hovered: Node = game.defense_at(at)
-	var text := ""
-	var color := OK_COLOR
-	if hovered:
-		var r: Rect2 = hovered.rect()
-		if hovered.rubble:
-			text = "Y: clear"
-			color = BAD_COLOR
-		elif hovered.level >= SiegeDefenses.MAX_LEVEL:
-			text = "MAX  Y: sell %d" % game.sell_value(hovered)
-			color = UPGRADE_COLOR
-		else:
-			var price := SiegeDefenses.price(hovered.item, hovered.level)
-			text = "A: up %d  Y: %d" % [price, game.sell_value(hovered)]
-			color = UPGRADE_COLOR if game.bp_of(player) >= price else BAD_COLOR
-		draw_rect(r.grow(1.0), color, false, 1.0)
-	else:
-		var item: Dictionary = SiegeDefenses.LIST[s["pick"]]
-		var why: String = game.place_problem(player, item, at)
-		color = OK_COLOR if why == "" else BAD_COLOR
-		var r := Rect2(at - half, half * 2.0)
-		draw_rect(r, Color(item["color"], 0.45))
-		draw_rect(r, color, false, 1.0)
-		if item.has("range"):
-			draw_arc(at, float(item["range"]), 0.0, TAU, 64, Color(item["color"], 0.3), 1.0)
-		text = "%s %d" % [item["name"], item["cost"]] if why == "" else why
-	draw_line(player.global_position, at, Color(color, 0.35), 1.0)
-	draw_string(font, at + Vector2(-60, -half.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, 120,
+func _text(line: String, at: Vector2, color: Color) -> void:
+	draw_string(UiFonts.SMALL, at + Vector2(-80, 0), line, HORIZONTAL_ALIGNMENT_CENTER, 160,
 		UiFonts.WORLD_SMALL, color)
+
+
+func _draw_range(player: Node, s: Dictionary) -> void:
+	var plate: Node = s["plate"]
+	var item := _item(player, s)
+	if not item.has("range"):
+		return
+	var ring: Color = item["color"].lightened(0.3)
+	draw_arc(plate.global_position, float(item["range"]), 0.0, TAU, 64, Color(ring, 0.55), 1.0)
+	if item.has("min_range"):
+		draw_arc(plate.global_position, float(item["min_range"]), 0.0, TAU, 48, Color(ring, 0.35), 1.0)
+
+
+func _item(player: Node, s: Dictionary) -> Dictionary:
+	var defense: Node = s["plate"].defense
+	return defense.item if defense != null else game.build_options(player)[s["pick"]]
+
+
+func _sell_text(player: Node, defense: Node) -> String:
+	var back: Dictionary = game.refunds(defense)
+	var text := "%s +%d" % [BpIcon.MARK, back.get(player, 0)] if back.has(player) else ""
+	for payer: Node in back:
+		if payer != player:
+			text += "%s%s %s +%d" % ["   " if text != "" else "", payer.display_name(), BpIcon.MARK, back[payer]]
+	return text
+
+
+func panel(player: Node) -> Dictionary:
+	var s := state(player)
+	if s["plate"] == null:
+		return {}
+	var plate: Node = s["plate"]
+	var defense: Node = plate.defense
+	var item := _item(player, s)
+	var keyboard: bool = player.device == Global.KEYBOARD
+	var buy := "Enter" if keyboard else "A"
+	var use := "E" if keyboard else "X"
+	var sell := "X" if keyboard else "Y"
+	var back := "Q" if keyboard else "B"
+	var lines: Array = []
+	if defense == null:
+		var why: String = game.place_problem(player, item, plate)
+		lines.append([item["name"], Color.WHITE])
+		lines.append(["%s %d" % [BpIcon.MARK, item["cost"]], OK_COLOR if why == "" else BAD_COLOR])
+		lines.append(["%s: build   %s: back" % [buy, back], DIM_COLOR] if why == "" else [why, BAD_COLOR])
+	elif defense.rubble:
+		var price: int = game.repair_price(defense)
+		lines.append(["%s (broken)" % item["name"], Color.WHITE])
+		lines.append(["%s: rebuild  %s %d" % [buy, BpIcon.MARK, price], OK_COLOR if game.bp_of(player) >= price else BAD_COLOR])
+		lines.append(["%s: clear   %s: back" % [sell, back], DIM_COLOR])
+	else:
+		lines.append(["%s %s" % [item["name"], LEVELS[defense.level]], Color.WHITE])
+		if defense.level >= SiegeDefenses.MAX_LEVEL:
+			if not _can_repair(defense):
+				lines.append(["Fully upgraded", UPGRADE_COLOR])
+		else:
+			var price := SiegeDefenses.price(item, defense.level)
+			lines.append(["%s: upgrade  %s %d" % [buy, BpIcon.MARK, price], OK_COLOR if game.bp_of(player) >= price else BAD_COLOR])
+		if _can_repair(defense):
+			var price: int = game.repair_price(defense)
+			lines.append(["%s: repair  %s %d" % [use, BpIcon.MARK, price], OK_COLOR if game.bp_of(player) >= price else BAD_COLOR])
+		lines.append(["%s: sell  %s   %s: back" % [sell, _sell_text(player, defense), back], DIM_COLOR])
+	return {"at": plate.global_position + PANEL_OFFSET, "lines": lines, "arrows": defense == null,
+		"denied": s["denied"] > 0.0, "blurb": "%s: %s" % [item["name"], item["blurb"]]}

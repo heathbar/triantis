@@ -105,6 +105,13 @@ const SKINS := [
 	{"name": "Pac-Man", "texture": preload("res://assets/player/pacman.png")},
 	{"name": "Bluey", "texture": preload("res://assets/player/bluey.png")},
 	{"name": "Banana", "texture": preload("res://assets/player/bananagreen.png")},
+	{"name": "Candy Cane", "texture": preload("res://assets/player/candycane.png")},
+	{"name": "Creeper", "texture": preload("res://assets/player/creeper.png")},
+	{"name": "Gru", "texture": preload("res://assets/player/gru.png")},
+	{"name": "Mona Lisa", "texture": preload("res://assets/player/monalisa!.png")},
+	{"name": "Tank", "texture": preload("res://assets/player/tank.png")},
+	{"name": "Pepsi", "texture": preload("res://assets/player/pepsi.png")},
+	{"name": "Eyeball", "texture": preload("res://assets/player/eyeball.png")},
 	
 ]
 

@@ -1,16 +1,4 @@
 extends RefCounted
-## Siege mode: a flow field over the map's floor (scripts/siege/siege_map.gd)
-## leading every cell to the crystal. Enemies with nothing better to do
-## follow it (siege_targeting.gd).
-##
-## Cells a solid defense or a gate fills cost BLOCKER_COST to cross, so
-## enemies go round a defense when there's a way round and break through the
-## cheapest one when there isn't (they attack whatever fills the next cell on
-## their way: blocker_ahead). Cells beside a wall cost a little more, so paths
-## keep off the walls.
-##
-## Rebuilt (rebuild) when a defense is placed, destroyed or removed, and when
-## the map grows.
 
 const SiegeTuning := preload("res://scripts/siege/siege_tuning.gd")
 
@@ -20,11 +8,8 @@ const _AROUND := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 var map: Node2D
-## Per cell: cost to the crystal (UNREACHED: none).
 var dist := PackedInt32Array()
-## Per cell: the way to go (a unit vector; zero where there's none).
 var way := PackedVector2Array()
-## Cell index -> the solid structure filling it (defenses, gates, the crystal).
 var occupant := {}
 
 
@@ -32,8 +17,6 @@ func _init(siege_map: Node2D) -> void:
 	map = siege_map
 
 
-## Marks the cells structure `node` fills (a world rect) as its, or frees
-## them (`node` null).
 func set_occupied(rect: Rect2, node: Node) -> void:
 	var lo: Vector2i = map.cell_of(rect.position + Vector2(0.5, 0.5))
 	var hi: Vector2i = map.cell_of(rect.end - Vector2(0.5, 0.5))
@@ -48,7 +31,6 @@ func set_occupied(rect: Rect2, node: Node) -> void:
 				occupant[i] = node
 
 
-## The structure filling `world`'s cell, or null.
 func occupant_at(world: Vector2) -> Node:
 	var c: Vector2i = map.cell_of(world)
 	if not map.in_grid(c):
@@ -57,7 +39,6 @@ func occupant_at(world: Vector2) -> Node:
 	return node if node != null and is_instance_valid(node) else null
 
 
-## Dijkstra from every floor cell beside the crystal (`crystal_rect`, world).
 func rebuild(crystal_rect: Rect2) -> void:
 	var cols: int = map.cols
 	var rows: int = map.rows
@@ -69,7 +50,6 @@ func rebuild(crystal_rect: Rect2) -> void:
 	way.resize(n)
 	way.fill(Vector2.ZERO)
 	var floor_cells: PackedByteArray = map.floor_cells
-	# Step cost into each cell.
 	var cost := PackedInt32Array()
 	cost.resize(n)
 	cost.fill(0)
@@ -84,9 +64,14 @@ func rebuild(crystal_rect: Rect2) -> void:
 				break
 		cost[i] = step
 	for i: int in occupant:
-		if is_instance_valid(occupant[i]) and i < n and floor_cells[i] == 1:
-			cost[i] += SiegeTuning.BLOCKER_COST
-	# Sources: floor cells touching the crystal's rect.
+		if not is_instance_valid(occupant[i]) or i >= n or floor_cells[i] == 0:
+			continue
+		cost[i] += SiegeTuning.BLOCKER_COST
+		var c := Vector2i(i % cols, i / cols)
+		for d: Vector2i in _AROUND:
+			var m := c + d
+			if map.is_floor(m) and not occupant.has(m.y * cols + m.x):
+				cost[m.y * cols + m.x] = SiegeTuning.WALL_SIDE_COST
 	var heap_cost := PackedInt32Array()
 	var heap_cell := PackedInt32Array()
 	var ring := crystal_rect.grow(map.CELL)
@@ -120,8 +105,6 @@ func rebuild(crystal_rect: Rect2) -> void:
 			if nd < dist[j]:
 				dist[j] = nd
 				_push(heap_cost, heap_cell, nd, j)
-	# Each cell's way: toward its cheapest neighbour (diagonals only where
-	# both cells beside the corner are floor).
 	for i in n:
 		if floor_cells[i] == 0 or dist[i] == UNREACHED:
 			continue
@@ -136,7 +119,6 @@ func rebuild(crystal_rect: Rect2) -> void:
 					and (not map.is_floor(Vector2i(c.x + step.x, c.y)) or not map.is_floor(Vector2i(c.x, c.y + step.y))):
 				continue
 			var dm := dist[m.y * cols + m.x]
-			# Diagonals compare at their real length (x 1.41).
 			var weighed := dm + (1 if step.x != 0 and step.y != 0 else 0)
 			if weighed < best:
 				best = weighed
@@ -147,7 +129,6 @@ func rebuild(crystal_rect: Rect2) -> void:
 			way[i] = (crystal_rect.get_center() - map.cell_center(c)).normalized()
 
 
-## The way to go from `world` (a unit vector), or zero if there's none.
 func way_at(world: Vector2) -> Vector2:
 	var c: Vector2i = map.cell_of(world)
 	if not map.in_grid(c):
@@ -156,7 +137,6 @@ func way_at(world: Vector2) -> Vector2:
 	if i >= way.size():
 		return Vector2.ZERO
 	if map.floor_cells[i] == 0:
-		# In a wall's edge: back to the nearest floor.
 		return world.direction_to(map.nearest_floor(world))
 	var w := way[i]
 	# Pulled a little toward the middle of the cell, so crowds don't scrape
@@ -165,7 +145,6 @@ func way_at(world: Vector2) -> Vector2:
 	return (w + (mid - world) / map.CELL * 0.35).normalized() if w != Vector2.ZERO else Vector2.ZERO
 
 
-## Cost from `world` to the crystal (UNREACHED if none).
 func dist_at(world: Vector2) -> int:
 	var c: Vector2i = map.cell_of(world)
 	if not map.in_grid(c):
@@ -174,8 +153,6 @@ func dist_at(world: Vector2) -> int:
 	return dist[i] if i < dist.size() else UNREACHED
 
 
-## The solid structure in the way of something at `world` following the flow
-## (in its cell or the next one or two along it), or null.
 func blocker_ahead(world: Vector2, reach := 22.0) -> Node:
 	var here := occupant_at(world)
 	if here:

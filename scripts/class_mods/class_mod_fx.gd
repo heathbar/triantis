@@ -66,6 +66,12 @@ func _physics_process(delta: float) -> void:
 			_frozen.erase(id)
 			if is_instance_valid(fr["enemy"]):
 				_refresh_taken(fr["enemy"])
+	for id in _seared.keys():
+		var e: Variant = _seared[id]
+		if not is_instance_valid(e) or not is_burning(e):
+			_seared.erase(id)
+			if is_instance_valid(e):
+				_refresh_taken(e)
 	for player in _st.keys():
 		if is_instance_valid(player):
 			_tick_player(player, delta)
@@ -236,7 +242,7 @@ func on_resource_collected(collector: Node) -> void:
 			collector.extend_invulnerability(st["guard"])
 
 
-## Salvage III, Campaign: the tide swallowed `count` of our pickups (braid_tide.gd).
+## Salvage III, Campaign: the tide swallowed `count` of our lane's pickups.
 ## Each of our players with Salvage III collects them, scaled by their
 ## harvesting like any pickup, knocked out or not (like the squad's shared
 ## copies); nobody else gets a copy.
@@ -266,6 +272,11 @@ func clear() -> void:
 	for id in _frozen.keys():
 		var e: Variant = _frozen[id]["enemy"]
 		_frozen.erase(id)
+		if is_instance_valid(e):
+			_refresh_taken(e)
+	for id in _seared.keys():
+		var e: Variant = _seared[id]
+		_seared.erase(id)
 		if is_instance_valid(e):
 			_refresh_taken(e)
 	_volleys.clear()

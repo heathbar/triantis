@@ -8,9 +8,7 @@ extends "res://scripts/projectile.gd"
 ##   overkill (from the gun, see projectile.gd) once out of pierces, a kill
 ##            lets it fly on with the damage left over
 ##   big      x (1 + big_bonus) damage to Brutes, elites and bosses
-##   bounce   reflects off walls `bounces_left` times (braid_shot_walls.gd
-##            calls on_wall; in the arena, off the edges of `edge_bounds`), damage x (1 + bounce_gain) each time; with
-##            `seek` it turns toward the nearest enemy after each bounce
+##   bounce   reflects off walls (or `edge_bounds`) `bounces_left` times
 ##   homing   steers toward the nearest enemy as it flies
 ##   mark     hit enemies take x mark_mult damage from everyone for
 ##            mark_secs (other squads' enemies: their game is told)
@@ -165,6 +163,8 @@ static var echo := Callable()
 const SEEK_RANGE := 200.0
 const HOMING_RANGE := 140.0
 const HOMING_TURN := 8.0
+## Each bounce restarts the shot's range at this much of the last leg's.
+const BOUNCE_RANGE := 0.7
 ## Flame puffs: x their starting size by the end of their range (hit box
 ## and art), and how many art frames they burn through on the way.
 const FLAME_GROW := 2.6
@@ -269,7 +269,6 @@ func _physics_process(delta: float) -> void:
 			return
 	if bounces_left > 0 and edge_bounds.has_area() and not edge_bounds.has_point(to):
 		on_wall(to.clamp(edge_bounds.position, edge_bounds.end), _edge_normal(to))
-		_age += delta
 		return
 	global_position = to
 	_age += delta
@@ -492,6 +491,8 @@ func on_wall(at: Vector2, normal: Vector2) -> bool:
 		direction = direction.bounce(normal).normalized()
 		global_position = at + normal * 2.0
 		damage = roundi(damage * (1.0 + bounce_gain))
+		lifetime *= BOUNCE_RANGE
+		_age = 0.0
 		if seek:
 			var target := _nearest_enemy(global_position, SEEK_RANGE, _hit_ids, true)
 			if target:

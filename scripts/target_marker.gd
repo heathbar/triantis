@@ -12,27 +12,39 @@ const TEXTURE := preload("res://assets/misc/target.png")
 ## blasts so a line of them doesn't overlap into a smear.
 const AIM_SIZE := 24
 
-## Diameter (pixels) -> the art at that size.
+## The friendly mark's colour (the art is pure red, so its red becomes this).
+const FRIENDLY := Color(0.2, 1.0, 0.3)
+
+## "size:friendly" -> the art at that size.
 static var _sizes := {}
 
 
-## The art at `size` pixels across.
-static func texture(size: int) -> Texture2D:
+## The art at `size` pixels across, green when `friendly`.
+static func texture(size: int, friendly := false) -> Texture2D:
 	size = clampi(size, 4, TEXTURE.get_width())
-	if size == TEXTURE.get_width():
+	if size == TEXTURE.get_width() and not friendly:
 		return TEXTURE
-	if not _sizes.has(size):
+	var key := "%d:%s" % [size, friendly]
+	if not _sizes.has(key):
 		var image := TEXTURE.get_image()
 		if image.is_compressed():
 			image.decompress()
-		image.generate_mipmaps()
-		image.resize(size, size, Image.INTERPOLATE_TRILINEAR)
-		_sizes[size] = ImageTexture.create_from_image(image)
-	return _sizes[size]
+		if size != TEXTURE.get_width():
+			image.generate_mipmaps()
+			image.resize(size, size, Image.INTERPOLATE_TRILINEAR)
+		if friendly:
+			image.convert(Image.FORMAT_RGBA8)
+			for y in image.get_height():
+				for x in image.get_width():
+					var px := image.get_pixel(x, y)
+					image.set_pixel(x, y, Color(FRIENDLY * px.r, px.a))
+		_sizes[key] = ImageTexture.create_from_image(image)
+	return _sizes[key]
 
 
 ## Draws the target centred on `at` (on `c`), `radius` pixels round, tinted
-## `tint` (white: as drawn).
-static func draw(c: CanvasItem, at: Vector2, radius: float, tint := Color.WHITE) -> void:
-	var tex := texture(roundi(radius * 2.0))
+## `tint` (white: as drawn), green when `friendly`.
+static func draw(c: CanvasItem, at: Vector2, radius: float, tint := Color.WHITE,
+		friendly := false) -> void:
+	var tex := texture(roundi(radius * 2.0), friendly)
 	c.draw_texture(tex, (at - tex.get_size() / 2.0).round(), tint)

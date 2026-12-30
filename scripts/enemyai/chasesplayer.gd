@@ -38,6 +38,7 @@ const UNSTICK_TIME := 1.5
 const STUCK_NEAR := 40.0
 const STUCK_COUNT_MAX := 20
 const NO_REMOTE_KILLER := Vector2i(-1, -1)
+const OUR_SQUAD := -1
 const NetFollow := preload("res://scripts/net/net_follow.gd")
 ## net_status() bits: what slows it shows (a mirror shows its owner's).
 const STATUS_SLOWED := 1
@@ -83,7 +84,6 @@ const CROWD_NEIGHBOURS := [0, CROWD_KEY_X, 1 - CROWD_KEY_X, 1, CROWD_KEY_X + 1]
 ## Per-type stats. A new enemy type can be a scene that overrides these.
 @export var max_health := 10
 @export var speed := 30.0
-## Points awarded to the player who finishes it off.
 @export var points_value := 10
 ## Resource pickups dropped when it dies.
 @export var resource_drops := 1
@@ -113,6 +113,9 @@ var net_kind := 0
 ## Who landed the final blow, when it was another squad's player:
 ## Vector2i(squad, player slot). Check it when `died` fires (killer is null).
 var remote_killer := NO_REMOTE_KILLER
+## Damage taken by Vector2i(squad, slot) of whoever dealt it. Slots rather than
+## nodes, because lane-mates' players only exist in their own games.
+var _damage_from := {}
 ## True for a mirror: a copy of another squad's enemy that's near our map.
 ## It doesn't move on its own (mirror_report does that) and hits on it go to
 ## forward_hit (amount, source, knockback) instead of being applied here. Set before it
@@ -340,8 +343,15 @@ func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) ->
 	var dealt := mini(amount, health)
 	var extra := clampi(dealt - base, 0, dealt)
 	_credit_damage(source, dealt - extra)
+	var dealer := _dealer(source)
+	_count_damage(dealer, dealt - extra)
 	if extra > 0:
 		DamageStats.credit_bonus(damage_taken_by, extra)
+		var bonus := DamageStats.split_bonus(damage_taken_by, extra)
+		for player: Node in bonus:
+			_count_damage(_dealer(player), bonus[player])
+		if bonus.is_empty():
+			_count_damage(dealer, extra)
 	health = maxi(health - amount, 0)
 	hurt.emit(source)
 	if is_dead():
@@ -354,6 +364,31 @@ func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) ->
 ## left out), as whatever is dealing it (DamageStats).
 static func _credit_damage(source: Node, amount: int) -> void:
 	DamageStats.credit(source, amount)
+
+
+func _dealer(source: Node) -> Vector2i:
+	if is_instance_valid(source) and source is Player:
+		return Vector2i(OUR_SQUAD, source.player_index)
+	return remote_killer
+
+
+func _count_damage(dealer: Vector2i, amount: float) -> void:
+	_damage_from[dealer] = float(_damage_from.get(dealer, 0.0)) + amount
+
+
+## Damage no player dealt stays in the total, so tapping an enemy that a boss
+## then crushes isn't worth all of its points.
+func point_shares() -> Dictionary:
+	var total := 0.0
+	for dealer: Vector2i in _damage_from:
+		total += _damage_from[dealer]
+	var shares := {}
+	if total <= 0.0 or points_value <= 0:
+		return shares
+	for dealer: Vector2i in _damage_from:
+		if dealer.y >= 0 and _damage_from[dealer] > 0.0:
+			shares[dealer] = points_value * float(_damage_from[dealer]) / total
+	return shares
 
 
 ## Washes its sprites red for a moment, then fades back (as a hurt player

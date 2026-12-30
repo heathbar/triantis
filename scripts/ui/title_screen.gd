@@ -415,7 +415,7 @@ func _add_siege_button() -> void:
 	siege_info = arena_info.duplicate(Node.DUPLICATE_GROUPS) as Label
 	siege_info.unique_name_in_owner = false
 	siege_info.name = "SiegeInfo"
-	siege_info.text = "Build defenses down the lanes and keep the crystal standing."
+	siege_info.text = "Build defenses down your lane and keep the crystal standing."
 	var box := arena_info.get_parent()
 	box.add_child(siege_button)
 	box.move_child(siege_button, arena_info.get_index() + 1)

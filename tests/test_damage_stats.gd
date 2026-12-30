@@ -97,6 +97,51 @@ func test_another_squads_mark_credits_nobody_extra() -> void:
 	_free_fx(fx)
 
 
+func test_points_are_split_by_damage() -> void:
+	var world := _world()
+	var tank := _player(world, Vector2(500, 0))
+	var sniper := _player(world, Vector2(-500, 0))
+	sniper.player_index = tank.player_index + 1
+	var enemy := _enemy(world, Vector2.ZERO, 100)
+	enemy.points_value = 10
+	enemy.take_damage(70, tank)
+	enemy.take_remote_damage(20, 2, 3)
+	enemy.take_damage(500, sniper)
+	var shares := enemy.point_shares()
+	check_near(float(shares[Vector2i(Enemy.OUR_SQUAD, tank.player_index)]), 7.0, "most of the damage, most of the points")
+	check_near(float(shares[Vector2i(Enemy.OUR_SQUAD, sniper.player_index)]), 1.0, "overkill isn't worth points")
+	check_near(float(shares[Vector2i(2, 3)]), 2.0, "a player on another screen")
+	await _clear(world)
+
+
+func test_unowned_damage_is_worth_nobodys_points() -> void:
+	var world := _world()
+	var player := _player(world, Vector2(500, 0))
+	var enemy := _enemy(world, Vector2.ZERO, 100)
+	enemy.points_value = 10
+	enemy.take_damage(10, player)
+	enemy.take_damage(500)
+	var shares := enemy.point_shares()
+	check_eq(shares.size(), 1, "only the player is paid")
+	check_near(float(shares.values()[0]), 1.0, "and only for their own damage")
+	await _clear(world)
+
+
+func test_a_marks_extra_earns_the_marker_points() -> void:
+	var fx := _fx()
+	var marker := _player(fx.game, Vector2(500, 0))
+	var hitter := _player(fx.game, Vector2(-500, 0))
+	hitter.player_index = marker.player_index + 1
+	var enemy := _enemy(fx.game, Vector2.ZERO, 150)
+	enemy.points_value = 30
+	fx.mark(enemy, 1.5, 5.0, 0.0, 0, marker)
+	enemy.take_damage(100, hitter)
+	var shares := enemy.point_shares()
+	check_near(float(shares[Vector2i(Enemy.OUR_SQUAD, hitter.player_index)]), 20.0, "the hit's own damage")
+	check_near(float(shares[Vector2i(Enemy.OUR_SQUAD, marker.player_index)]), 10.0, "the mark's extra")
+	_free_fx(fx)
+
+
 func test_a_bombers_blast_counts_as_the_weapon_that_killed_it() -> void:
 	var world := _world()
 	var player := _player(world, Vector2(800, 0))  # out of the blast
@@ -224,9 +269,11 @@ func test_team_results_merge_damage_rows() -> void:
 
 func test_tabs_shrink_to_fit_four_squads() -> void:
 	var summary := WaveSummary.new()
+	# Siege, whose DEFENSES tab makes five, is never a squads game.
+	var pages := WaveSummary.Page.values().filter(func(page: int) -> bool: return page != WaveSummary.Page.DEFENSES)
 	for squad in 4:
 		summary._squads.append({})
-		for page in WaveSummary.Page.values():
+		for page in pages:
 			summary._pages.append([squad, page])
 	var size := summary._tab_font_size()
 	check(size < WaveSummary.TAB_FONT_SIZE, "sixteen tabs shrink")

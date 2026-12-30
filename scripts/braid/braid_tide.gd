@@ -19,8 +19,7 @@ extends Node2D
 ## How it looks is the act's: its look (LOOKS, scripts/braid/tide_looks/)
 ## draws what it covers and its front, from the act's tide art.
 
-## Our pickups it swallowed this frame (only sent when there were any).
-signal pickups_swallowed(count: int)
+signal pickups_swallowed(pickups: Array[Node2D])
 
 const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
 const BossBody := preload("res://scripts/bosses/boss_body.gd")
@@ -136,13 +135,13 @@ func _swallow() -> void:
 				and not enemy.get("is_mirror") and not enemy is BossBody:
 			enemy.remove_from_group("enemies")
 			enemy.queue_free()
-	var swallowed := 0
+	var swallowed: Array[Node2D] = []
 	for pickup: Node2D in get_tree().get_nodes_in_group("pickups"):
 		if zone.has_point(pickup.global_position) and _progress(pickup.global_position) < line:
 			pickup.remove_from_group("pickups")
 			pickup.queue_free()
-			swallowed += 1
-	if swallowed > 0:
+			swallowed.append(pickup)
+	if not swallowed.is_empty():
 		pickups_swallowed.emit(swallowed)
 
 

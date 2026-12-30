@@ -19,7 +19,7 @@ extends RefCounted
 ## Class Mods, by the rule the user gave:
 ##   - a mod that makes the weapon itself stronger (more damage, more or
 ##     piercing or bouncing shots, flak, slugs, full or second spins, double
-##     swings, Searing, Dead-Eye's double katana hit) is the weapon's damage,
+##     swings, Dead-Eye's double katana hit) is the weapon's damage,
 ##   - what a mod makes that isn't the weapon's own shot or swing (grenades,
 ##     bomblets, toxin / Incendiary fire / bleeding, burning lines, spike
 ##     traps, Storm zaps, shatters, rings and quakes, wind blades, Riposte
@@ -69,15 +69,23 @@ static func credit(source: Node, amount: float) -> void:
 ## out between the players whose Class Mods did it: `by` is {player: weight}
 ## (Enemy.damage_taken_by).
 static func credit_bonus(by: Dictionary, amount: float) -> void:
+	var shares := split_bonus(by, amount)
+	for player: Node in shares:
+		player.record_damage(shares[player], CLASS_MOD)
+
+
+static func split_bonus(by: Dictionary, amount: float) -> Dictionary:
+	var shares := {}
 	var total := 0.0
 	for player: Variant in by:
 		if is_instance_valid(player):
 			total += float(by[player])
 	if amount <= 0.0 or total <= 0.0:
-		return
+		return shares
 	for player: Variant in by:
 		if is_instance_valid(player) and player is Player and float(by[player]) > 0.0:
-			player.record_damage(amount * float(by[player]) / total, CLASS_MOD)
+			shares[player] = amount * float(by[player]) / total
+	return shares
 
 
 ## `player`'s damage as plain data (it goes to the other squads with the
