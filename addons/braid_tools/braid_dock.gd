@@ -1,30 +1,30 @@
 @tool
 extends EditorDock
 ## The Braid dock:
-##   Preview: build the lane a seed makes (scripts/braid/braid_generator.gd)
+##   Preview: build the lane a seed makes (game/braid/braid_generator.gd)
 ##     into PREVIEW_SCENE and open it, with each segment's strips, length and
 ##     tide time listed, and any problems the checks find.
 ##   Check seeds: build many seeds in a row and list the ones with problems.
 ##   Play seed / Play strip: run the Braid game on that seed, or on a lane
-##     that's one strip over and over (scripts/braid/braid_game.gd DEBUG_FILE).
+##     that's one strip over and over (game/braid/braid_game.gd DEBUG_FILE).
 ##     "Act" picks the act: Play seed starts the run there (in that act's
 ##     art and boss, at act 1's difficulty), Play strip draws the strip in
-##     that act's art (scripts/act_theme.gd), to look at it. Either plays
+##     that act's art (game/visuals/act_theme.gd), to look at it. Either plays
 ##     with every connected controller, or the keyboard if there are none.
 ##   Play junction: a Squads game hosted from the editor with dummy squads
-##     (scripts/net/dummy_squad.gd) in the other lanes, so a junction can be
+##     (game/net/dummy_squad.gd) in the other lanes, so a junction can be
 ##     crossed: one act with that junction in every chapter, in the "Act"'s
-##     art (scripts/braid/braid_junction_test.gd).
+##     art (game/braid/braid_junction_test.gd).
 
-const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
-const BraidGenerator := preload("res://scripts/braid/braid_generator.gd")
-const BraidLevel := preload("res://scripts/braid/braid_level.gd")
-const BraidStrip := preload("res://scripts/braid/braid_strip.gd")
+const BraidTuning := preload("res://game/braid/braid_tuning.gd")
+const BraidGenerator := preload("res://game/braid/braid_generator.gd")
+const BraidLevel := preload("res://game/braid/braid_level.gd")
+const BraidStrip := preload("res://game/braid/braid_strip.gd")
 
 const PREVIEW_SCENE := "res://levels/braid/_preview.tscn"
-const GAME_SCENE := "res://scenenodethings/braid/braid_game.tscn"
-const JUNCTION_TEST_SCENE := "res://scenenodethings/braid/braid_junction_test.tscn"
-const BraidJunction := preload("res://scripts/braid/braid_junction.gd")
+const GAME_SCENE := "res://game/braid/braid_game.tscn"
+const JUNCTION_TEST_SCENE := "res://game/braid/braid_junction_test.tscn"
+const BraidJunction := preload("res://game/braid/braid_junction.gd")
 ## Same file and keys as braid_game.gd DEBUG_FILE.
 const DEBUG_FILE := "user://braid_test.cfg"
 const SEEDS_TO_CHECK := 20

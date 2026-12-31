@@ -1,4 +1,4 @@
-"""The Lighthouse's sharks (scripts/bosses/lighthouse_sharks.gd): a slate-blue
+"""The Lighthouse's sharks (game/bosses/lighthouse_sharks.gd): a slate-blue
 reef shark with a pale belly. Most of the time only its dorsal fin shows,
 cutting through the water; when it finds a player it leaps out, jaws wide,
 and chomps.

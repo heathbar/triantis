@@ -1,10 +1,10 @@
 extends "res://tests/test_case.gd"
-## The Lighthouse's shield and turning (scripts/bosses/lighthouse.gd).
+## The Lighthouse's shield and turning (game/bosses/lighthouse.gd).
 
-const Lighthouse := preload("res://scripts/bosses/lighthouse.gd")
-const BossBody := preload("res://scripts/bosses/boss_body.gd")
-const Fence := preload("res://scripts/bosses/lighthouse_fence.gd")
-const ModShot := preload("res://scripts/class_mods/mod_shot.gd")
+const Lighthouse := preload("res://game/bosses/lighthouse.gd")
+const BossBody := preload("res://game/bosses/boss_body.gd")
+const Fence := preload("res://game/bosses/lighthouse_fence.gd")
+const ModShot := preload("res://game/class_mods/mod_shot.gd")
 
 
 ## A Lighthouse at the origin facing right (+x), not in a game.

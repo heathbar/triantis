@@ -1,5 +1,5 @@
 """The charger's warning strip: the lane it shows while winding up
-(scripts/enemyai/charger.gd). Shared by every act, so not graded.
+(game/enemies/charger.gd). Shared by every act, so not graded.
 
   charger_chevron.png   a glowing red arrow head pointing right (+x):
                         pale-hot core, red body, deep red fringe fading

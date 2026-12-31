@@ -2,15 +2,15 @@ extends "res://tests/test_case.gd"
 ## The Tank's Flamethrower, the Mage (Arcane Staff, Staff, its Class Mods)
 ## and the Tank's Searing and Bulwark (2026-12-18, reworked 2026-12-28).
 
-const CharacterClasses := preload("res://scripts/character_classes.gd")
-const Guns := preload("res://scripts/guns.gd")
-const Melee := preload("res://scripts/melee.gd")
-const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
-const ModShot := preload("res://scripts/class_mods/mod_shot.gd")
-const ClassModFx := preload("res://scripts/class_mods/class_mod_fx.gd")
-const MeleeSwing := preload("res://scripts/melee_swing.gd")
-const PlayerGun := preload("res://scripts/player/player_gun.gd")
-const BossBody := preload("res://scripts/bosses/boss_body.gd")
+const CharacterClasses := preload("res://game/player/character_classes.gd")
+const Guns := preload("res://game/weapons/guns.gd")
+const Melee := preload("res://game/weapons/melee.gd")
+const ClassMod := preload("res://game/class_mods/class_mod.gd")
+const ModShot := preload("res://game/class_mods/mod_shot.gd")
+const ClassModFx := preload("res://game/class_mods/class_mod_fx.gd")
+const MeleeSwing := preload("res://game/weapons/melee_swing.gd")
+const PlayerGun := preload("res://game/player/player_gun.gd")
+const BossBody := preload("res://game/bosses/boss_body.gd")
 
 
 func test_kits() -> void:
@@ -631,7 +631,7 @@ func test_mage_and_tank_trees() -> void:
 
 
 func test_afterburner_stretches_heat_and_shortens_lockout() -> void:
-	var player: Node = load("res://scenenodethings/player.tscn").instantiate()
+	var player: Node = load("res://game/player/player.tscn").instantiate()
 	player.class_id = "tank"
 	add_child(player)
 	player.equip_gun("scrap_flamethrower")

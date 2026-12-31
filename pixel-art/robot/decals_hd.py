@@ -1,4 +1,4 @@
-"""High-detail floor decals for the robot act (scripts/braid/braid_decal.gd).
+"""High-detail floor decals for the robot act (game/braid/braid_decal.gd).
 
 Same approach as the other acts' decals_hd.py (a Canvas, see-through INK
 shadows, pixr for the 3D bits), on a concrete floor. No outlines: they're

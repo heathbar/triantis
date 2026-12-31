@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
 ## Attributes and shop prices.
 
-const CharacterClasses := preload("res://scripts/character_classes.gd")
-const Items := preload("res://scripts/items.gd")
-const Guns := preload("res://scripts/guns.gd")
+const CharacterClasses := preload("res://game/player/character_classes.gd")
+const Items := preload("res://game/items/items.gd")
+const Guns := preload("res://game/weapons/guns.gd")
 
 
 func test_stat_multiplier_ends() -> void:
@@ -50,7 +50,7 @@ func test_reroll_cost_doubles() -> void:
 
 
 func test_every_gun_tier_fires_slower_than_a_frame_or_at_it() -> void:
-	# The player fires at most once per physics frame (character_body.gd
+	# The player fires at most once per physics frame (player.gd
 	# _shoot), so a gun faster than that couldn't reach its stated rate.
 	var frame := 1.0 / float(ProjectSettings.get_setting("physics/common/physics_ticks_per_second", 60))
 	for gun: Dictionary in Guns.LIST:
@@ -64,7 +64,7 @@ func test_weapons_are_never_sold() -> void:
 
 
 func test_healing_bubble_speeds_up_with_the_wave() -> void:
-	const Equipment := preload("res://scripts/equipment.gd")
+	const Equipment := preload("res://game/equipment/equipment.gd")
 	var bubble := Equipment.find("healing_bubble")
 	var base: float = bubble["heal_time"]
 	var speedup: Dictionary = Equipment.WAVE_SPEEDUP["heal_time"]
@@ -111,7 +111,7 @@ func test_armor_in_the_red_risks_an_extra_half_heart() -> void:
 	check(is_equal_approx(CharacterClasses.extra_damage_chance(-1), 0.01), "1% a point to -5")
 	var mid := CharacterClasses.extra_damage_chance(-50)
 	check(mid > 0.05 and mid < 0.8, "in between at -50 (got %s)" % mid)
-	var player: Player = load("res://scenenodethings/player.tscn").instantiate()
+	var player: Player = load("res://game/player/player.tscn").instantiate()
 	add_child(player)
 	player.block_chance = 0.0
 	player.extra_damage_chance = 1.0

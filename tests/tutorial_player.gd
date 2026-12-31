@@ -1,12 +1,12 @@
 extends RefCounted
-## Plays the tutorial (scripts/tutorial/) as one player on a made-up
+## Plays the tutorial (game/tutorial/) as one player on a made-up
 ## controller, for test_tutorial.gd: reads its cards, does its lessons and
 ## walks on, through the same input events a real controller sends. Call
 ## think() every physics frame.
 
-const LessonCard := preload("res://scripts/tutorial/lesson_card.gd")
-const TutorialShop := preload("res://scripts/tutorial/tutorial_shop.gd")
-const ClassModPicker := preload("res://scripts/class_mods/class_mod_picker.gd")
+const LessonCard := preload("res://game/tutorial/lesson_card.gd")
+const TutorialShop := preload("res://game/tutorial/tutorial_shop.gd")
+const ClassModPicker := preload("res://game/class_mods/class_mod_picker.gd")
 
 ## Frames between two button presses on a menu.
 const TAP_EVERY := 12

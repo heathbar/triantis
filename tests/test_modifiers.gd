@@ -1,11 +1,11 @@
 extends "res://tests/test_case.gd"
-## Campaign modifiers (scripts/braid/braid_modifiers.gd) and their page.
+## Campaign modifiers (game/braid/braid_modifiers.gd) and their page.
 
-const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
-const BraidLevel := preload("res://scripts/braid/braid_level.gd")
-const BraidGenerator := preload("res://scripts/braid/braid_generator.gd")
-const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
-const ModifiersMenu := preload("res://scripts/ui/modifiers_menu.gd")
+const BraidModifiers := preload("res://game/braid/braid_modifiers.gd")
+const BraidLevel := preload("res://game/braid/braid_level.gd")
+const BraidGenerator := preload("res://game/braid/braid_generator.gd")
+const BraidTuning := preload("res://game/braid/braid_tuning.gd")
+const ModifiersMenu := preload("res://game/ui/modifiers_menu.gd")
 
 
 func test_every_modifier_is_complete() -> void:
@@ -83,8 +83,8 @@ func test_lionheart_adds_hearts() -> void:
 
 
 func _lives_with(mods: Array, lives: int) -> int:
-	var game: Node = load("res://scripts/braid/braid_game.gd").new()
-	var player: Node = load("res://scripts/player/character_body.gd").new()
+	var game: Node = load("res://game/braid/braid_game.gd").new()
+	var player: Node = load("res://game/player/player.gd").new()
 	game.mods = mods
 	player.attributes = {"lives": lives}
 	game._prepare_player(player)
@@ -103,8 +103,8 @@ func test_bounty_doubles_drops() -> void:
 ## How many resources land for a drop of `count`. The game isn't in the tree,
 ## so each is handed straight to its one player (GameBase._spawn_resource).
 func _drops_with(mods: Array, count: int) -> int:
-	var game: Node = load("res://scripts/braid/braid_game.gd").new()
-	var player: Node = load("res://scripts/player/character_body.gd").new()
+	var game: Node = load("res://game/braid/braid_game.gd").new()
+	var player: Node = load("res://game/player/player.gd").new()
 	game.mods = mods
 	game.all_players.append(player)
 	game._drop_resources(Vector2.ZERO, count)
@@ -117,7 +117,7 @@ func _drops_with(mods: Array, count: int) -> int:
 
 
 func test_low_multiplier_keeps_part_points() -> void:
-	var player: Node = load("res://scripts/player/character_body.gd").new()
+	var player: Node = load("res://game/player/player.gd").new()
 	player.score_multiplier = 0.25
 	for i in 4:
 		player.add_kill_points(10)

@@ -1,4 +1,4 @@
-"""The meadow's boss, the Great Mole (scripts/bosses/mole.gd): a huge velvety
+"""The meadow's boss, the Great Mole (game/bosses/mole.gd): a huge velvety
 mole that tunnels under the meadow and bursts up out of the ground.
 
 Out (out/boss/, installed into assets/meadow/boss/ by build.py):

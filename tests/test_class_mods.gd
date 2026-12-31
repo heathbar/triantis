@@ -1,13 +1,13 @@
 extends "res://tests/test_case.gd"
-## Class Mods shared by the arena and the Campaign (scripts/class_mods/).
+## Class Mods shared by the arena and the Campaign (game/class_mods/).
 
-const ClassMod := preload("res://scripts/class_mods/class_mod.gd")
-const ModShot := preload("res://scripts/class_mods/mod_shot.gd")
-const ClassModFx := preload("res://scripts/class_mods/class_mod_fx.gd")
-const BraidTide := preload("res://scripts/braid/braid_tide.gd")
-const ExplosionArt := preload("res://scripts/explosion_art.gd")
-const Blast := preload("res://scripts/equipment/blast.gd")
-const ClassModPicker := preload("res://scripts/class_mods/class_mod_picker.gd")
+const ClassMod := preload("res://game/class_mods/class_mod.gd")
+const ModShot := preload("res://game/class_mods/mod_shot.gd")
+const ClassModFx := preload("res://game/class_mods/class_mod_fx.gd")
+const BraidTide := preload("res://game/braid/braid_tide.gd")
+const ExplosionArt := preload("res://game/visuals/explosion_art.gd")
+const Blast := preload("res://game/equipment/blast.gd")
+const ClassModPicker := preload("res://game/class_mods/class_mod_picker.gd")
 
 
 func test_every_tree_deals_three_cards() -> void:
@@ -22,7 +22,7 @@ func test_every_tree_deals_three_cards() -> void:
 ## The picker's chalk boxes: a full one round the card the cursor's on, a
 ## fainter one round the selected card once it's moved off, none elsewhere.
 func test_picker_boxes_the_cursor_and_the_selected_card() -> void:
-	var player: Node = load("res://scenenodethings/player.tscn").instantiate()
+	var player: Node = load("res://game/player/player.tscn").instantiate()
 	player.class_id = "tank"
 	player.device = Global.KEYBOARD
 	add_child(player)
@@ -413,7 +413,7 @@ func test_modded_shots_are_built_as_mod_shots_and_slugs_fold_the_volley() -> voi
 	var fx := _fx_with_game()
 	add_child(fx)
 	fx.set_physics_process(false)  # (the fake game has no waves to tick in)
-	var player: Node = load("res://scenenodethings/player.tscn").instantiate()
+	var player: Node = load("res://game/player/player.tscn").instantiate()
 	player.class_id = "brawler"
 	fx.game.add_child(player)
 	player.equip_gun("scrap_shotgun")

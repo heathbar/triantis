@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 ## Braid level generation: every squad's game must build the same level from
 ## the same seed, or the lanes won't line up between them.
 
-const BraidGenerator := preload("res://scripts/braid/braid_generator.gd")
+const BraidGenerator := preload("res://game/braid/braid_generator.gd")
 
 
 func test_same_seed_same_layout() -> void:
@@ -32,7 +32,7 @@ func test_catalog_is_sorted() -> void:
 
 
 func test_every_lane_gets_turrets() -> void:
-	const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
+	const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 	for lanes in [1, 2, 3, 4]:
 		for layout_seed in 6:
 			for act in 4:
@@ -62,7 +62,7 @@ func test_every_lane_gets_turrets() -> void:
 
 
 func test_fences_all_along() -> void:
-	const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
+	const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 	for lanes in [2, 3, 4]:
 		for layout_seed in 6:
 			for act in 4:
@@ -102,8 +102,8 @@ func _solid_columns(art: Texture2D) -> int:
 ## however low (a pane, one of a vertical slice, low ones inside strips, a gun
 ## port, a seal), with art for each that covers a 32 px wide wall.
 func test_fences_draw_in_every_act() -> void:
-	const ActTheme := preload("res://scripts/act_theme.gd")
-	const BraidBlock := preload("res://scripts/braid/braid_block.gd")
+	const ActTheme := preload("res://game/visuals/act_theme.gd")
+	const BraidBlock := preload("res://game/braid/braid_block.gd")
 	for act in 4:
 		ActTheme.set_act(act)
 		for look: Array in [["fence", Vector2(192, 32)], ["fence", Vector2(32, 192)], ["fence", Vector2(96, 24)],

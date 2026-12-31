@@ -1,18 +1,18 @@
 extends "res://tests/test_case.gd"
 ## Elite enemies (Enemy.make_elite): a full heart a hit, and a crown.
 
-const EliteCrown := preload("res://scripts/enemyai/elite_crown.gd")
+const EliteCrown := preload("res://game/enemies/elite_crown.gd")
 const SCENES := [
-	"res://scenenodethings/enemy.tscn",
-	"res://scenenodethings/enemies/runner.tscn",
-	"res://scenenodethings/enemies/brute.tscn",
-	"res://scenenodethings/enemies/charger.tscn",
-	"res://scenenodethings/enemies/shooter.tscn",
-	"res://scenenodethings/enemies/bomber.tscn",
-	"res://scenenodethings/enemies/sprayer.tscn",
-	"res://scenenodethings/enemies/splitter.tscn",
-	"res://scenenodethings/enemies/swarmling.tscn",
-	"res://scenenodethings/enemies/grenadier.tscn",
+	"res://game/enemies/enemy.tscn",
+	"res://game/enemies/runner.tscn",
+	"res://game/enemies/brute.tscn",
+	"res://game/enemies/charger.tscn",
+	"res://game/enemies/shooter.tscn",
+	"res://game/enemies/bomber.tscn",
+	"res://game/enemies/sprayer.tscn",
+	"res://game/enemies/splitter.tscn",
+	"res://game/enemies/swarmling.tscn",
+	"res://game/enemies/grenadier.tscn",
 ]
 
 
@@ -43,7 +43,7 @@ func test_elite_shooters_fire_a_fan_of_three() -> void:
 	for elite_one in [false, true]:
 		var world := Node2D.new()
 		add_child(world)
-		var shooter: Enemy = load("res://scenenodethings/enemies/shooter.tscn").instantiate()
+		var shooter: Enemy = load("res://game/enemies/shooter.tscn").instantiate()
 		world.add_child(shooter)
 		if elite_one:
 			shooter.make_elite(scaling)

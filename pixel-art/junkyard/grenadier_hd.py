@@ -1,4 +1,4 @@
-"""The junkyard's Grenadier (scripts/enemyai/grenadier.gd): a battered old
+"""The junkyard's Grenadier (game/enemies/grenadier.gd): a battered old
 toaster that hops along on its bottom and pops a slice of burning toast up
 out of its slot and flings it.
 

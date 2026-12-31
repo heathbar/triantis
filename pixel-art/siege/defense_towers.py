@@ -1,5 +1,5 @@
 """The towers that turn to aim (AIMS frames, frame k aimed at screen angle
-k * 360 / AIMS, as scripts/equipment/turret_art.gd reads them) and the ones
+k * 360 / AIMS, as game/equipment/turret_art.gd reads them) and the ones
 that don't."""
 from defense_common import *  # noqa: F401,F403
 

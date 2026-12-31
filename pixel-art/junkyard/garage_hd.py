@@ -1,4 +1,4 @@
-"""The Crusher's garage and its two propane tanks (scripts/bosses/crusher_garage.gd),
+"""The Crusher's garage and its two propane tanks (game/bosses/crusher_garage.gd),
 rendered photo-real with pixr.py like the act's other props.
 
   garage-back.png     104x116  what the truck drives over and into: the dark

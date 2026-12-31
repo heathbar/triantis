@@ -1,19 +1,19 @@
 extends "res://tests/test_case.gd"
-## The Tank's Chain Hook (scripts/equipment/chain_hook.gd, 2026-12-19), which
+## The Tank's Chain Hook (game/equipment/chain_hook.gd, 2026-12-19), which
 ## replaced the Barricade.
 
-const Equipment := preload("res://scripts/equipment.gd")
-const CharacterClasses := preload("res://scripts/character_classes.gd")
-const BossBody := preload("res://scripts/bosses/boss_body.gd")
-const ChainHook := preload("res://scripts/equipment/chain_hook.gd")
-const RUNNER_SCENE := "res://scenenodethings/enemies/runner.tscn"
+const Equipment := preload("res://game/equipment/equipment.gd")
+const CharacterClasses := preload("res://game/player/character_classes.gd")
+const BossBody := preload("res://game/bosses/boss_body.gd")
+const ChainHook := preload("res://game/equipment/chain_hook.gd")
+const RUNNER_SCENE := "res://game/enemies/runner.tscn"
 
 
 func test_the_tank_has_it_and_the_barricade_is_gone() -> void:
 	check_eq(CharacterClasses.starting_equipment("tank"), "chain_hook", "the Tank starts with it")
 	check(Equipment.find("barricade").is_empty(), "no Barricade")
 	check(not Equipment.SCRIPTS.has("barricade"), "no Barricade script")
-	check(not ResourceLoader.exists("res://scripts/equipment/barricade.gd"), "its script is gone")
+	check(not ResourceLoader.exists("res://game/equipment/barricade.gd"), "its script is gone")
 	var s := Equipment.stats(Equipment.find("chain_hook"), 0)
 	check_eq(s["duration"], 0.0, "instant: it goes when it's done")
 	check_near(s["cooldown"], 8.0, "8 s cooldown")

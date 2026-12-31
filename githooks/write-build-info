@@ -1,6 +1,6 @@
 #!/bin/sh
-# Writes scripts/build_info.gd (not in git) with the commit that's checked
-# out, for the game's version number (scripts/version.gd): "a3f9c2e", or
+# Writes game/core/build_info.gd (not in git) with the commit that's checked
+# out, for the game's version number (game/core/version.gd): "a3f9c2e", or
 # "a3f9c2e-dirty" when files git tracks have uncommitted changes, and that
 # commit's date as YYMMDD.
 #
@@ -16,11 +16,11 @@ if [ -n "$(git -C "$root" status --porcelain --untracked-files=no 2>/dev/null)" 
 fi
 date=$(git -C "$root" log -1 --format=%cd --date=format:%y%m%d 2>/dev/null) || date=000000
 
-file="$root/scripts/build_info.gd"
+file="$root/game/core/build_info.gd"
 new=$(cat <<GD
 extends RefCounted
 ## Written by githooks/write-build-info (or the export plugin); not in git,
-## don't edit. See scripts/version.gd.
+## don't edit. See game/core/version.gd.
 
 const COMMIT := "$commit"
 const DATE := "$date"

@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
-## The Vault's rules (scripts/bosses/vault.gd, scripts/bosses/vault_lasers.gd).
+## The Vault's rules (game/bosses/vault.gd, game/bosses/vault_lasers.gd).
 
-const Vault := preload("res://scripts/bosses/vault.gd")
-const VaultLasers := preload("res://scripts/bosses/vault_lasers.gd")
+const Vault := preload("res://game/bosses/vault.gd")
+const VaultLasers := preload("res://game/bosses/vault_lasers.gd")
 
 
 func test_codes_are_five_and_engineering_shortens_them() -> void:
@@ -192,7 +192,7 @@ func test_wander_spots_stay_on_the_map_and_go_somewhere() -> void:
 
 
 func test_note_flies_out_and_settles_full_screen() -> void:
-	var VaultWreck := preload("res://scripts/bosses/vault_wreck.gd")
+	var VaultWreck := preload("res://game/bosses/vault_wreck.gd")
 	check(VaultWreck.TIME > VaultWreck.BLOW_AT + EndingNote.FLY_TIME,
 		"the wave lasts until the note's settled")
 	var note := EndingNote.new()
@@ -216,7 +216,7 @@ func test_note_flies_out_and_settles_full_screen() -> void:
 
 func test_a_second_toss_lands_the_first_one_on_the_ground() -> void:
 	# The Vault blasting a player out of its wall while they're still in the air.
-	var player: Player = load("res://scenenodethings/player.tscn").instantiate()
+	var player: Player = load("res://game/player/player.tscn").instantiate()
 	add_child(player)
 	player.set_physics_process(false)
 	var rest := player.sprite.position

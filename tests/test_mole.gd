@@ -1,10 +1,10 @@
 extends "res://tests/test_case.gd"
-## The Great Mole (scripts/bosses/mole.gd) and its grass fire
-## (scripts/bosses/mole_fire.gd).
+## The Great Mole (game/bosses/mole.gd) and its grass fire
+## (game/bosses/mole_fire.gd).
 
-const Mole := preload("res://scripts/bosses/mole.gd")
-const MoleFire := preload("res://scripts/bosses/mole_fire.gd")
-const Boss := preload("res://scripts/bosses/boss.gd")
+const Mole := preload("res://game/bosses/mole.gd")
+const MoleFire := preload("res://game/bosses/mole_fire.gd")
+const Boss := preload("res://game/bosses/boss.gd")
 
 ## The arena's grid (640x360 at 16 px).
 const COLS := 40
@@ -182,7 +182,7 @@ func test_pinecones_light_little_fires_once_it_has_started() -> void:
 
 func test_it_is_a_boss_in_wave_five() -> void:
 	check(Boss.exists("mole"), "registered")
-	var wave: Resource = load("res://data/waves/wave_05.tres")
+	var wave: Resource = load("res://balance/waves/wave_05.tres")
 	check_eq(wave.boss_id, "mole", "wave 5's boss")
 
 

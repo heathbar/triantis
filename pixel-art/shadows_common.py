@@ -7,7 +7,7 @@ The sun is at the top left, as in all the art. A picture stands on the ground
 along its foot (the lowest opaque pixel of each column, as long as that's near
 the bottom: a branch in the air has no foot), and every pixel h px above its
 foot throws its shadow SLANT * h px right and down from there: the same slant
-as the shadows of the players and enemies (scripts/sun_shadows.gd). The shadow
+as the shadows of the players and enemies (game/visuals/sun_shadows.gd). The shadow
 is darkest and sharpest at the foot, and softer and paler with height.
 
 The act's palette is imported by name, so INK is the calling act's own.
@@ -136,7 +136,7 @@ def shade(alpha, colour=INK):
 def clumpy_edge(width=64, depth=6, seed=5):
     """The far edge of a hedge's or a reef's shadow (alpha), tiling: rounded
     clumps. The shadow itself is plain rectangles, all the walls' at once
-    (scripts/sun_shadows.gd); this goes along its edge, the first RIM rows
+    (game/visuals/sun_shadows.gd); this goes along its edge, the first RIM rows
     over its paler rim, the rest past it."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:depth, 0:width] + 0.5

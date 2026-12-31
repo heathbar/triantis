@@ -1,5 +1,5 @@
 """Helpers shared by every act's tide art (pixel-art/<act>/tide_hd.py; the
-tide's looks are scripts/braid/tide_looks/). Import it with the pixel-art
+tide's looks are game/braid/tide_looks/). Import it with the pixel-art
 folder on the path:  sys.path.insert(0, os.path.join(HERE, ".."))"""
 import numpy as np
 

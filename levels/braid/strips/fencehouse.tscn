@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://bvuixjc6a814k"]
 
-[ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_20b8c"]
-[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_dcxfp"]
-[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_yob4g"]
-[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://scripts/braid/braid_decal.gd" id="4_nnkg5"]
+[ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://game/braid/braid_strip.gd" id="1_20b8c"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://game/braid/braid_block.gd" id="2_dcxfp"]
+[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://game/braid/braid_spawn.gd" id="3_yob4g"]
+[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://game/braid/braid_decal.gd" id="4_nnkg5"]
 
 [node name="Glasshouse" type="Node2D" unique_id=1850166034]
 script = ExtResource("1_20b8c")

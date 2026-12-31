@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 
-const BraidLink := preload("res://scripts/braid/braid_link.gd")
-const ResourcePickup := preload("res://scripts/resource_pickup.gd")
-const Items := preload("res://scripts/items.gd")
+const BraidLink := preload("res://game/braid/braid_link.gd")
+const ResourcePickup := preload("res://game/items/resource_pickup.gd")
+const Items := preload("res://game/items/items.gd")
 
 const MATE := 1
 const RIVAL := 2
@@ -145,8 +145,8 @@ func test_leftovers_pay_once_whichever_screen_ends_first() -> void:
 
 func test_leftovers_are_even_between_screens() -> void:
 	_open()
-	var game: Node = load("res://scripts/braid/braid_game.gd").new()
-	var player: Node = load("res://scripts/player/character_body.gd").new()
+	var game: Node = load("res://game/braid/braid_game.gd").new()
+	var player: Node = load("res://game/player/player.gd").new()
 	game.all_players.append(player)
 	game.squads_game = true
 	game.my_team = 0

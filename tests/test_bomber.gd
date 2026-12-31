@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
-## Bombers (scripts/enemyai/bomber.gd): a melee kill's blast, and the blasts
+## Bombers (game/enemies/bomber.gd): a melee kill's blast, and the blasts
 ## it sets off, spare the player who struck it.
 
-const PLAYER_SCENE := "res://scenenodethings/player.tscn"
-const BOMBER_SCENE := "res://scenenodethings/enemies/bomber.tscn"
+const PLAYER_SCENE := "res://game/player/player.tscn"
+const BOMBER_SCENE := "res://game/enemies/bomber.tscn"
 
 
 func test_melee_kill_spares_the_striker_but_not_others() -> void:

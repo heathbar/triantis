@@ -338,7 +338,7 @@ def compose(f, look, state):
 
 
 STATES = ("normal", "hover", "pressed", "disabled", "focus", "lit", "rim")
-## Where --install puts the chosen look for Godot (scripts/ui/slab_style.gd).
+## Where --install puts the chosen look for Godot (game/ui/slab_style.gd).
 INSTALL_LOOK = "slab"
 INSTALL_DIR = os.path.join(HERE, "..", "..", "assets", "ui", "buttons")
 

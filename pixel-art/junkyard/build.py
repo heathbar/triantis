@@ -17,7 +17,7 @@
   cast_shadows.py  works out the shadow every block picture and lane wall
                 casts on the ground, and the Crusher's things
   decals_hd.py  draws the floor decals (decal-1..5)
-  tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
+  tide_hd.py    draws the tide's art (game/braid/tide_looks/)
   garage_hd.py  renders the Crusher's garage and propane tanks with pixr.py
   acid_hd.py    draws the Crusher's acid pools and their stains
   palette files palette.png (1px per colour), palette_swatch.png (labelled),

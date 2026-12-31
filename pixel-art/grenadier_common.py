@@ -1,5 +1,5 @@
 """Helpers shared by every act's Grenadier art (pixel-art/<act>/grenadier_hd.py;
-the enemy is scripts/enemyai/grenadier.gd). Import it with the pixel-art
+the enemy is game/enemies/grenadier.gd). Import it with the pixel-art
 folder on the path:  sys.path.insert(0, os.path.join(HERE, ".."))
 
 Each act models its Grenadier as pixr scenes (one per frame), turns the

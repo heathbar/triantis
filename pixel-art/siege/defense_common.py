@@ -33,7 +33,7 @@ LEAN = math.cos(PHI)
 # Half the plate, in world units: it's as deep as it looks once squashed.
 HALF_X = 16.0
 HALF_Z = 16.0 / SQUASH
-# Shadows as long and as slanted as the actors' (SLANT in scripts/sun_shadows.gd).
+# Shadows as long and as slanted as the actors' (SLANT in game/visuals/sun_shadows.gd).
 SUN = np.array([-0.55 * LEAN, 1.0, -0.34 * LEAN / SQUASH])
 SUN /= np.linalg.norm(SUN)
 

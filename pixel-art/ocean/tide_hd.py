@@ -1,4 +1,4 @@
-"""The ocean tide: a wave breaking along the lane (scripts/braid/tide_looks/wave_look.gd).
+"""The ocean tide: a wave breaking along the lane (game/braid/tide_looks/wave_look.gd).
 
   tide-body-1.png    512x512 seamless rough open water: dark swell, chop,
                      white caps and glints (the tide covers the calm, clear

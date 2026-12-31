@@ -5,7 +5,7 @@ folder on the path:
     sys.path.insert(0, os.path.join(HERE, ".."))
 
 A piece is a W x H RGBA array, whatever is on it rooted along its bottom row
-(scripts/braid/braid_block.gd). The act's grade, colour mixing and shadow
+(game/braid/braid_block.gd). The act's grade, colour mixing and shadow
 colour are imported by name, so they are the calling act's own.
 """
 import os

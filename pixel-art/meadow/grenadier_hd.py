@@ -1,4 +1,4 @@
-"""The meadow's Grenadier (scripts/enemyai/grenadier.gd): a red squirrel that
+"""The meadow's Grenadier (game/enemies/grenadier.gd): a red squirrel that
 hops along on its hind legs hugging a pinecone, then sits up tall with the
 pinecone held high over its head and lobs it.
 

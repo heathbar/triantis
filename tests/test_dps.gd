@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 ## The debug menu's per-player DPS readout (Player.record_damage / dps()).
 
-const PLAYER_SCENE := "res://scenenodethings/player.tscn"
-const ENEMY_SCENE := "res://scenenodethings/enemy.tscn"
+const PLAYER_SCENE := "res://game/player/player.tscn"
+const ENEMY_SCENE := "res://game/enemies/enemy.tscn"
 
 
 func test_hits_credit_the_player_without_overkill() -> void:

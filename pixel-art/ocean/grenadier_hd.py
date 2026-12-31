@@ -1,4 +1,4 @@
-"""The ocean's Grenadier (scripts/enemyai/grenadier.gd): a coral-red octopus
+"""The ocean's Grenadier (game/enemies/grenadier.gd): a coral-red octopus
 that creeps along on its arms, then curls one arm high over its head round a
 purple sea urchin and lobs it.
 

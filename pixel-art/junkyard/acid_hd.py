@@ -1,4 +1,4 @@
-"""The Crusher's trail: pools of acid it leaves behind (scripts/bosses/crusher_fire.gd),
+"""The Crusher's trail: pools of acid it leaves behind (game/bosses/crusher_fire.gd),
 in the same toxic green as the junkyard's ooze tide (tide_hd.py).
 
   acid-pool-1a..1c, 2a..2c, 3a..3c  24x16  three puddle shapes, three frames

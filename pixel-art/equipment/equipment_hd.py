@@ -6,7 +6,7 @@ in every act.
 
   tesla_coil.png          a standing tesla coil: steel plinth, copper
                           primary turns, a copper-wound column and a polished
-                          toroid on top (scripts/equipment/tesla_coil.gd)
+                          toroid on top (game/equipment/tesla_coil.gd)
   gravity_well.png        the gravity well's floor vortex: violet spiral
                           arms of dust being dragged in (drawn stretched to
                           the well's radius)
@@ -14,12 +14,12 @@ in every act.
                           three prongs holding a violet singularity
   healing_core.png        the Healing Bubble's emitter: a white enamel medical
                           puck with a red band, a glowing green ring and a
-                          green glass lens (scripts/equipment/healing_bubble.gd)
+                          green glass lens (game/equipment/healing_bubble.gd)
   healing_cross.png       the green glass cross that floats over it
   resource-a/b/c.png      resource pickups: a small glowing blue crystal
-                          cluster, three ways round (scripts/resource_pickup.gd)
+                          cluster, three ways round (game/items/resource_pickup.gd)
   resource_icon.png       the same crystal, big, for the UI
-                          (scripts/ui/resource_icon.gd)
+                          (game/ui/resource_icon.gd)
 
     python3 pixel-art/equipment/equipment_hd.py [name ...]
 

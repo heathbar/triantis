@@ -1,9 +1,10 @@
 extends "res://tests/test_case.gd"
 ## The pause menu's pages: stepping through MENU / STATS / MODS, and the MODS
 ## page showing each player's Class Mods as they are when it opens. And whose
-## Reset Position it is.
+## Reset Position it is. In Siege there's a PROGRESS page too.
 
-const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
+const PauseMenu := preload("res://game/ui/pause_menu.gd")
+const SiegeProgress := preload("res://game/siege/siege_progress.gd")
 
 
 ## Just what the STATS and MODS pages read off a player.
@@ -16,6 +17,8 @@ class StubPlayer extends Node2D:
 	var gun := {"name": "Arcane Staff", "tier": 0}
 	var melee := {"name": "Staff", "tier": 0}
 	var equipment := {}
+	var profile_id := ""
+	var bot: Node = null
 	var health := 6
 	var max_health := 6
 
@@ -32,11 +35,12 @@ class StubPlayer extends Node2D:
 		return melee["name"]
 
 
-func _menu(players: Array[Node]) -> PauseMenu:
+func _menu(players: Array[Node], siege := false) -> PauseMenu:
 	for p in players:
 		add_child(p)
 	var menu := PauseMenu.new()
 	menu.players = players
+	menu.siege = siege
 	add_child(menu)
 	return menu
 
@@ -96,6 +100,37 @@ func test_mods_page_shows_each_players_mods_when_it_opens() -> void:
 	check(_texts(cards[0]).has("Storm III"), "P1's mod at its new stage")
 	check(_texts(cards[1]).has("Frost"), "P2's new mod")
 	menu.close()
+
+
+func test_siege_has_a_progress_page() -> void:
+	SiegeProgress.reset_guests()
+	var mage := StubPlayer.new()
+	var tank := StubPlayer.new()
+	tank.player_index = 1
+	tank.class_id = "tank"
+	var menu := _menu([tank, mage] as Array[Node], true)
+	SiegeProgress.add_xp("", 1, "tank", SiegeProgress.xp_for_rank(2) + 10)
+	menu.open()
+	_tab(menu, "menu_prev_tab")
+	check_eq(menu._page, PauseMenu.Page.PROGRESS, "LB on MENU goes round to PROGRESS")
+	check(menu._progress_page.visible and not menu._menu_page.visible, "and only it shows")
+	var cards := menu._progress_row.get_children()
+	check_eq(cards.size(), 2, "a card per player")
+	var first := _texts(cards[0])
+	var second := _texts(cards[1])
+	check(first.has("P1") and first.has("Mage") and first.has("Rank 1"), "P1's rank with their class")
+	check(second.has("P2") and second.has("Tank") and second.has("10 / 80 XP to rank 3"), "P2's, and what the next takes")
+	for item: Dictionary in SiegeProgress.order("tank"):
+		check(second.has(item["name"]) and second.has(item["blurb"]), "%s is there" % item["name"])
+	check(second.has("Rank 3") and second.has("Rank 4"), "with when the locked ones come")
+	menu.close()
+	SiegeProgress.add_xp("", 1, "tank", 9999)
+	menu.open(PauseMenu.Page.PROGRESS)
+	check(_texts(menu._progress_row.get_child(1)).has("Everything unlocked"), "up to date each time it opens")
+	_tab(menu, "menu_next_tab")
+	check_eq(menu._page, PauseMenu.Page.MENU, "RB goes round to MENU")
+	menu.close()
+	SiegeProgress.reset_guests()
 
 
 ## Presses Reset Position with `event`, and returns who it asked for.

@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://bw35ypsivv158"]
 
-[ext_resource type="Script" uid="uid://dpwgdn1kr3u22" path="res://scripts/braid/braid_junction.gd" id="1_tu1gw"]
-[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_7ibni"]
-[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_rifjh"]
-[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://scripts/braid/braid_decal.gd" id="4_jd3pq"]
+[ext_resource type="Script" uid="uid://dpwgdn1kr3u22" path="res://game/braid/braid_junction.gd" id="1_tu1gw"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://game/braid/braid_block.gd" id="2_7ibni"]
+[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://game/braid/braid_spawn.gd" id="3_rifjh"]
+[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://game/braid/braid_decal.gd" id="4_jd3pq"]
 
 [node name="Crossing" type="Node2D" unique_id=1944192971]
 script = ExtResource("1_tu1gw")

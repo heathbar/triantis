@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
-## The Campaign's tide (scripts/braid/braid_tide.gd) and players.
+## The Campaign's tide (game/braid/braid_tide.gd) and players.
 
-const BraidTide := preload("res://scripts/braid/braid_tide.gd")
-const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
+const BraidTide := preload("res://game/braid/braid_tide.gd")
+const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 
 
 func test_tide_hurts_but_never_moves_players() -> void:

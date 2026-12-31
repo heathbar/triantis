@@ -1,16 +1,16 @@
 extends "res://tests/test_case.gd"
-## The end-of-run DAMAGE page's numbers (scripts/damage_stats.gd): what each
+## The end-of-run DAMAGE page's numbers (game/core/damage_stats.gd): what each
 ## hit counts as (gun, melee, equipment, Class Mods), marks' and shred's extra
 ## for whoever's mod it is, bomber blasts for the weapon that set them off,
-## and the page itself (scripts/ui/wave_summary.gd).
+## and the page itself (game/ui/wave_summary.gd).
 
-const PLAYER_SCENE := "res://scenenodethings/player.tscn"
-const ENEMY_SCENE := "res://scenenodethings/enemy.tscn"
-const BOMBER_SCENE := "res://scenenodethings/enemies/bomber.tscn"
-const ClassModFx := preload("res://scripts/class_mods/class_mod_fx.gd")
-const ModShot := preload("res://scripts/class_mods/mod_shot.gd")
-const Projectile := preload("res://scripts/projectile.gd")
-const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
+const PLAYER_SCENE := "res://game/player/player.tscn"
+const ENEMY_SCENE := "res://game/enemies/enemy.tscn"
+const BOMBER_SCENE := "res://game/enemies/bomber.tscn"
+const ClassModFx := preload("res://game/class_mods/class_mod_fx.gd")
+const ModShot := preload("res://game/class_mods/mod_shot.gd")
+const Projectile := preload("res://game/weapons/projectile.gd")
+const WaveSummary := preload("res://game/ui/wave_summary.gd")
 
 
 func test_hits_count_as_what_dealt_them() -> void:

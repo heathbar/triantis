@@ -1,5 +1,5 @@
 """Shop menu art options (mock-ups only): four photo-real pixel-art looks for
-the between-wave shop screen (scripts/ui/shop.gd).
+the between-wave shop screen (game/ui/shop.gd).
 
 Legibility first: every surface text sits on (the column's field, item rows,
 tabs, the details box, the price tags) is dark, flat and calm (texture kept to
@@ -954,7 +954,7 @@ def sheet(out):
     s.resize((W * 4, H * 4), Image.NEAREST).save(os.path.join(PREV, "sheet.png"))
 
 
-## The chalk look's pieces the game uses (scripts/ui/chalk_style.gd), copied
+## The chalk look's pieces the game uses (game/ui/chalk_style.gd), copied
 ## to assets/ui/shop/ by --install. The chalked-in price tag ("tag") is still
 ## drawn but no longer installed: prices are written on the slate (2026-12-19).
 INSTALL = ["panel", "panel-rim", "row", "row-rim", "tab-line", "tray-eraser", "tray-stick", "plaque", "strip"]

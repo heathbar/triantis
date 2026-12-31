@@ -4,7 +4,7 @@ a steel fuse cap, a lever (spoon) down its side and a gold pin ring.
 Drawn from shapes per frame so every tumble angle is crisp pixel art (the
 light stays top-left while the grenade turns). Writes
 assets/weapons/equipment/cluster_grenade.png: FRAMES frames side by side,
-each SIZE x SIZE, turning a full circle (scripts/equipment/cluster_grenade.gd
+each SIZE x SIZE, turning a full circle (game/equipment/cluster_grenade.gd
 plays them while it flies). Also previews/cluster_grenade.png (zoomed).
 
     python3 pixel-art/equipment/cluster_grenade.py

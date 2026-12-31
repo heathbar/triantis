@@ -6,7 +6,7 @@ Drawn from shapes per frame, so every angle is crisp pixel art with the
 light staying top-left while the head turns. Writes
 assets/weapons/equipment/chain_hook.png: FRAMES frames side by side, each
 SIZE x SIZE, turning a full circle from pointing right
-(scripts/equipment/chain_hook.gd picks the frame for the throw's angle),
+(game/equipment/chain_hook.gd picks the frame for the throw's angle),
 and previews/chain_hook.png (zoomed, with a throw mocked up on grass).
 
     python3 pixel-art/equipment/chain_hook.py

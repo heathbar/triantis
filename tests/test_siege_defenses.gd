@@ -1,18 +1,20 @@
 extends "res://tests/test_case.gd"
-## What each of Siege's defenses does (scripts/siege/defenses/), one at a
+## What each of Siege's defenses does (game/siege/defenses/), one at a
 ## time on a plate with enemies stood round it.
 
-const SiegeDefenses := preload("res://scripts/siege/siege_defenses.gd")
-const SiegeProgress := preload("res://scripts/siege/siege_progress.gd")
-const SiegeDefense := preload("res://scripts/siege/siege_defense.gd")
-const SiegeTuning := preload("res://scripts/siege/siege_tuning.gd")
-const ModFxCore := preload("res://scripts/class_mods/mod_fx_core.gd")
-const EnemyBullet := preload("res://scripts/enemyai/enemy_bullet.gd")
-const Projectile := preload("res://scripts/projectile.gd")
+const SiegeDefenses := preload("res://game/siege/siege_defenses.gd")
+const SiegeProgress := preload("res://game/siege/siege_progress.gd")
+const SiegeDefense := preload("res://game/siege/siege_defense.gd")
+const SiegeTuning := preload("res://game/siege/siege_tuning.gd")
+const ModFxCore := preload("res://game/class_mods/mod_fx_core.gd")
+const EnemyBullet := preload("res://game/enemies/enemy_bullet.gd")
+const Projectile := preload("res://game/weapons/projectile.gd")
+const Guns := preload("res://game/weapons/guns.gd")
+const CharacterClasses := preload("res://game/player/character_classes.gd")
 
 const TEST_PATH := "user://test_siege_defenses.cfg"
 const DEVICE := 90
-const ENEMIES := "res://scenenodethings/enemies/%s.tscn"
+const ENEMIES := "res://game/enemies/%s.tscn"
 
 var _game: GameBase
 var _real := {}
@@ -44,7 +46,7 @@ func _start() -> void:
 func _new_wave() -> void:
 	_game._start_wave()
 	_game._schedule.clear()
-	_game._schedule.append({"time": 9999.0, "group": null, "elite": false, "count": 1})
+	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
 
 
 func _stop() -> void:
@@ -101,7 +103,7 @@ func _clear(defense: Node) -> void:
 
 ## Standing still at `at`, whatever pulls or pushes it.
 func _enemy(at: Vector2, kind := "brute", still := true, health := 100000) -> Enemy:
-	var enemy: Enemy = _game.spawn_enemy_at(load(ENEMIES % kind if kind != "enemy" else "res://scenenodethings/enemy.tscn"), at)
+	var enemy: Enemy = _game.spawn_enemy_at(load(ENEMIES % kind if kind != "enemy" else "res://game/enemies/enemy.tscn"), at)
 	enemy.health = health
 	enemy.set_physics_process(not still)
 	return enemy
@@ -193,6 +195,219 @@ func test_everything_survives_a_fight() -> void:
 		await _frames(2)
 		_new_wave()
 		await _clear(defense)
+	_stop()
+
+
+# --- How strong they are ---------------------------------------------------------------------
+
+## Both, or each step would be that much longer instead of there being more.
+func _hurry(times: int) -> void:
+	Engine.time_scale = times
+	Engine.physics_ticks_per_second = 60 * times
+
+
+## How many of a tight group of `count` Grunts get past `defense`.
+func _get_past(defense: Node, count: int) -> int:
+	var from: Vector2 = defense.global_position + Vector2(260, 0)
+	for i in count:
+		var at := from + Vector2.from_angle(i * 2.4) * 12.0 * sqrt(i)
+		_game.spawn_enemy_at(load("res://game/enemies/enemy.tscn"), _game.map.nearest_floor(at))
+	var past := 0
+	for i in 3000:
+		await get_tree().physics_frame
+		var left := 0
+		for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+			if enemy.is_dead():
+				continue
+			if enemy.global_position.distance_to(_game.crystal.global_position) < 60.0:
+				past += 1
+				enemy.free()
+			else:
+				left += 1
+		if left == 0:
+			break
+	return past
+
+
+## Asked for: one tower stops a couple of enemies, but not a tight group.
+func test_one_tower_stops_a_couple_but_not_a_crowd() -> void:
+	await _start()
+	_hurry(6)
+	for id: String in ["gun_turret", "scrap_slinger", "dart_turret", "minigun_nest"]:
+		var tower := _build(id)
+		var past := await _get_past(tower, 2)
+		check(past <= 1, "%s: %d of 2 get past" % [id, past])
+		past = await _get_past(tower, 10)
+		check(past >= 3, "%s: %d of 10 get past" % [id, past])
+		await _clear(tower)
+	_hurry(1)
+	_stop()
+
+
+## Or it would hurt a whole pack a little and stop nobody.
+func test_a_tower_finishes_one_before_the_next() -> void:
+	await _start()
+	var tower := _build("gun_turret")
+	var first := _enemy(tower.global_position + Vector2(60, 0), "enemy")
+	await _frames(3)
+	check_eq(tower._target, first, "aims at the only one there")
+	var nearer := _enemy(tower.global_position + Vector2(0, 40), "enemy")
+	await _frames(60)
+	check_eq(tower._target, first, "and stays on it when someone comes nearer")
+	check_eq(_hurt(nearer), 0, "who isn't touched")
+	first.take_damage(999999)
+	await _frames(30)
+	check_eq(tower._target, nearer, "until it falls")
+	nearer.global_position = tower.global_position + Vector2(300, 0)
+	await _frames(30)
+	check(tower._target == null, "or walks out of range")
+	await _clear(tower)
+	_stop()
+
+
+## A shell or a slow shot aimed at where a walker is only lands behind it.
+func test_slow_shots_lead_their_target() -> void:
+	await _start()
+	_hurry(6)
+	for id: String in ["mortar", "grenade_launcher", "orb_spire"]:
+		var tower := _build(id)
+		var enemy := _enemy(tower.global_position + Vector2(180, 0), "enemy", false)
+		var ahead: Vector2 = tower._ahead(enemy, 1.0) - enemy.global_position
+		check_near(ahead.length(), 0.0, "standing still: right at it")
+		tower._cooldown = 0.5  # Until it's on its way.
+		for i in 600:
+			await get_tree().physics_frame
+			if tower.damage_done > 0.0:
+				break
+		check(tower.damage_done > 0.0, "%s hits someone walking" % id)
+		await _clear(tower)
+	_hurry(1)
+	_stop()
+
+
+## Hits are whole numbers, so one that's too small would hide a level, even
+## from the class that builds the worst.
+func test_every_level_hits_harder() -> void:
+	await _start()
+	_player().set_attribute("engineering", -30)
+	for item: Dictionary in SiegeDefenses.LIST:
+		if not item.has("damage"):
+			continue
+		var defense := _build(item["id"])
+		var before := 0
+		for level in 3:
+			defense.level = level + 1
+			check(defense._damage() > before, "%s hits harder at level %d (%d)" % [item["id"], level + 1, defense._damage()])
+			before = defense._damage()
+		await _clear(defense)
+	_stop()
+
+
+## Asked for: towers do most of the work, so no gun gets through a wave.
+func test_players_alone_are_no_match_for_a_wave() -> void:
+	await _start()
+	_game._start_wave()
+	var health := 0.0
+	for entry in _game._schedule:
+		var enemy: Enemy = entry["group"].enemy_scene.instantiate()
+		health += enemy.max_health * _game.wave_enemy_health() * SiegeTuning.ENEMY_HEALTH * entry["count"]
+		enemy.free()
+	# From the first enemy out to the last one's walk to the crystal.
+	var time: float = _game._schedule[-1]["time"] + 30.0
+	for class_id: String in SiegeProgress.ORDER:
+		var most := Guns.base_dps(Guns.get_gun(CharacterClasses.get_class_data(class_id)["gun"])) * time
+		check(most < health, "%s never missing: %d of %d" % [class_id, most, health])
+	_stop()
+
+
+# --- What they've dealt ---------------------------------------------------------------------
+
+func _panel(defense: Node) -> String:
+	_game.builder.open(_player(), defense.plate)
+	var text := str(_game.builder.panel(_player())["lines"])
+	_game.builder.close(_player())
+	return text
+
+
+## Asked for: each keeps count of its own damage, and its panel says so.
+func test_each_keeps_count_of_what_it_deals() -> void:
+	await _start()
+	for item: Dictionary in SiegeDefenses.LIST:
+		if not item.has("damage") or item["id"] in ["stake_wall", "crystal_wall", "explosive_barrel", "riposte_wall"]:
+			continue  # (Those need setting off: the next test.)
+		var defense := _build(item["id"])
+		var before := _player().damage_total
+		var far := 100.0 if item.has("min_range") else 24.0
+		var enemy := _enemy(defense.global_position + Vector2(far, 0))
+		if item["id"] in ["spike_trap", "razor_grass", "goo_pool", "razor_wire", "caltrops"]:
+			enemy.global_position = defense.global_position
+		for i in 60:
+			await _frames(5)
+			if defense.damage_done > 0.0:
+				break
+		check(defense.damage_done > 0.0, "%s counts its damage" % item["id"])
+		check_near(defense.damage_done, _player().damage_total - before, "%s: as much as its builder's credited" % item["id"])
+		check("Damage dealt: %d" % roundi(defense.damage_done) in _panel(defense), "%s says so" % item["id"])
+		await _clear(defense)
+	_stop()
+
+
+func test_the_count_outlives_hits_and_breaking() -> void:
+	await _start()
+	var turret := _build("dart_turret")
+	var enemy := _enemy(turret.global_position + Vector2(48, 0))
+	await _frames(40)
+	turret._cooldown = 9999.0
+	for shot in get_tree().get_nodes_in_group("projectiles"):
+		shot.free()
+	var before: float = turret.damage_done
+	await _frames(70)
+	check(turret.damage_done > before, "its poison counts while it ticks")
+	check_near(turret.damage_done, float(_hurt(enemy)), "it did all of this")
+	enemy.take_damage(50, _player())
+	check_near(turret.damage_done, float(_hurt(enemy)) - 50.0, "but not the player's own hit")
+	enemy.free()
+	before = turret.damage_done
+	turret.hurt(9999999)
+	check("Damage dealt: %d" % roundi(before) in _panel(turret), "there on the wreck's panel")
+	check(_game.try_rebuild(_player(), turret), "rebuilt")
+	_game.try_upgrade(_player(), turret)
+	check_near(turret.damage_done, before, "and still there after")
+	await _clear(turret)
+	for id: String in ["stake_wall", "deadfall_pit", "explosive_barrel", "crystal_wall"]:
+		var defense := _build(id)
+		check("Damage dealt: 0" in _panel(defense), "%s starts at nothing" % id)
+		enemy = _enemy(defense.global_position + (Vector2.ZERO if id == "deadfall_pit" else Vector2(30, 0)),
+			"runner", true, 40)
+		match id:
+			"stake_wall":
+				defense.stop_charge(enemy)
+			"explosive_barrel":
+				defense._go_off()
+			"crystal_wall":
+				var bullet := EnemyBullet.new()
+				bullet.direction = Vector2.LEFT
+				_game.add_child(bullet)
+				bullet.global_position = defense.global_position + Vector2(16, 0)
+				bullet.set_physics_process(false)
+				defense.bounce_bullet(bullet)
+				bullet.free()
+		await _frames(20)
+		check(defense.damage_done > 0.0, "%s counts" % id)
+		await _clear(defense)
+	_stop()
+
+
+## Asked for: no "back" hint at something built, and nothing about damage at
+## what deals none.
+func test_what_a_built_ones_panel_leaves_out() -> void:
+	await _start()
+	var wall := _build("wall")
+	check("sell" in _panel(wall) and not "back" in _panel(wall), "sell, but no back")
+	check(not "Damage" in _panel(wall), "a plain wall deals none")
+	wall.hurt(9999999)
+	check("clear" in _panel(wall) and not "back" in _panel(wall), "nor at a broken one")
+	await _clear(wall)
 	_stop()
 
 
@@ -514,6 +729,64 @@ func test_pulses() -> void:
 				check(enemy.is_asleep(), "asleep")
 		check(post._cooldown > 4.0, "%s then waits" % id)
 		await _clear(post)
+	_stop()
+
+
+## defenses.json is edited by hand: a slip is named, and costs no more than itself.
+func test_numbers_come_from_the_file() -> void:
+	SiegeDefenses.read_numbers()
+	check(SiegeDefenses.problems.is_empty(), "the file is in order %s" % [SiegeDefenses.problems])
+	var text := FileAccess.get_file_as_string(SiegeDefenses.NUMBERS)
+	var path := "user://test_defenses.json"
+	var write := func(from: String, to: String) -> void:
+		check(from in text, "(%s is in it)" % from)
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(text.replace(from, to))
+		file.close()
+		SiegeDefenses.read_numbers(path)
+	var turret: Dictionary = SiegeDefenses.find("gun_turret").duplicate(true)
+	var line := '"gun_turret": {"cost": %d,' % turret["cost"]
+
+	write.call(line, '"gun_turret": {"cost": 77,')
+	check_eq(SiegeDefenses.problems.size(), 0, "a changed price is no problem")
+	check_eq(str(SiegeDefenses.find("gun_turret")["cost"]), "77", "and counts at once, as a whole number")
+	check_eq(SiegeDefenses.find("gun_turret")["damage"], turret["damage"], "nothing else changes")
+	write.call(line, '"gun_turret": {"cost": 78, "dmg": 3,')
+	check("gun_turret" in SiegeDefenses.problems[0] and "dmg" in SiegeDefenses.problems[0], "a misspelt stat %s" % [SiegeDefenses.problems])
+	check_eq(SiegeDefenses.find("gun_turret")["cost"], 78, "costs only itself")
+	write.call(line, '"gun_turret": {"cost": "lots",')
+	check("cost" in SiegeDefenses.problems[0], "words for a number %s" % [SiegeDefenses.problems])
+	write.call('"gun_turret":', '"gnu_turret":')
+	check_eq(SiegeDefenses.problems.size(), 2, "a misspelt defense %s" % [SiegeDefenses.problems])
+	SiegeDefenses.read_numbers()
+	write.call(line, line + ",")
+	var at := text.substr(0, text.find(line)).count("\n") + 1
+	check("line %d:" % at in SiegeDefenses.problems[0], "a stray comma, on line %d: %s" % [at, SiegeDefenses.problems])
+	check_eq(SiegeDefenses.find("gun_turret"), turret, "leaves the last good numbers")
+
+	DirAccess.remove_absolute(path)
+	SiegeDefenses.read_numbers()
+	check(SiegeDefenses.problems.is_empty(), "and back")
+
+
+## However long its pull gets, it lets go: enemies held for good never end a wave.
+func test_gravity_well_lets_go() -> void:
+	await _start()
+	var well := _build("gravity_well")
+	well.level = SiegeDefenses.MAX_LEVEL
+	well.power = 2.0
+	_enemy(well.global_position + Vector2(60, 0))
+	var held := 0
+	var free := 0
+	for i in 60 * 9:
+		await _frames(1)
+		if well._pulling > 0.0:
+			held += 1
+		elif held > 0:
+			free += 1
+	check(held > 60 * 5, "a long pull (%d frames)" % held)
+	check(free >= 60 * 1.9, "then a rest (%d frames)" % free)
+	await _clear(well)
 	_stop()
 
 

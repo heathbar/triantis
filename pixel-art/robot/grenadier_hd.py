@@ -1,4 +1,4 @@
-"""The robot act's Grenadier (scripts/enemyai/grenadier.gd): a stocky
+"""The robot act's Grenadier (game/enemies/grenadier.gd): a stocky
 cyberpunk street droid, hunched forward. Dark gunmetal armour with a big
 power pack on its back, a chrome head with a cyan visor slit and a hot-pink
 neon mohawk, pink neon trim on its chest, shoulders, knees and boots. It

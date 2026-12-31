@@ -17,7 +17,7 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return false
 	_ran = true
-	var ActTheme = load("res://scripts/act_theme.gd")
+	var ActTheme = load("res://game/visuals/act_theme.gd")
 	var fails := 0
 	for pair_set in [[0, MEADOW], [1, OCEAN], [2, JUNKYARD], [3, ROBOT]]:
 		ActTheme.set_act(pair_set[0])
@@ -37,10 +37,10 @@ func _process(_delta: float) -> bool:
 	print("  no theme: current '%s'" % ActTheme.current)
 	if ActTheme.current != "":
 		fails += 1
-	for path in ["res://scripts/braid/braid_shop_building.gd", "res://scripts/braid/braid_door.gd",
-			"res://scripts/bosses/mole.gd", "res://scripts/bosses/crusher.gd",
-			"res://scripts/bosses/lighthouse.gd", "res://scripts/bosses/lighthouse_fence.gd",
-			"res://scripts/bosses/vault.gd", "res://scripts/bosses/vault_lasers.gd"]:
+	for path in ["res://game/braid/braid_shop_building.gd", "res://game/braid/braid_door.gd",
+			"res://game/bosses/mole.gd", "res://game/bosses/crusher.gd",
+			"res://game/bosses/lighthouse.gd", "res://game/bosses/lighthouse_fence.gd",
+			"res://game/bosses/vault.gd", "res://game/bosses/vault_lasers.gd"]:
 		var s: Script = load(path)
 		if s == null or not s.can_instantiate():
 			fails += 1

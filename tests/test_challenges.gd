@@ -1,17 +1,17 @@
 extends "res://tests/test_case.gd"
-## Challenges (scripts/challenges/): the list, what each profile keeps, guests
+## Challenges (game/challenges/): the list, what each profile keeps, guests
 ## keeping nothing, counters, Full Roster, HitContext nesting and the
 ## tracker's one-shot / one-swing / chain counting. Each test works on its own
 ## profiles file and puts the real one back afterwards.
 
-const ChallengeList := preload("res://scripts/challenges/challenge_list.gd")
-const ChallengeService := preload("res://scripts/challenges/challenge_service.gd")
-const HitContextScript := preload("res://scripts/challenges/hit_context.gd")
-const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
+const ChallengeList := preload("res://game/challenges/challenge_list.gd")
+const ChallengeService := preload("res://game/challenges/challenge_service.gd")
+const HitContextScript := preload("res://game/challenges/hit_context.gd")
+const WaveSummary := preload("res://game/ui/wave_summary.gd")
 const TEST_PATH := "user://test_challenges.cfg"
-const PLAYER_SCENE := "res://scenenodethings/player.tscn"
-const RUNNER_SCENE := "res://scenenodethings/enemies/runner.tscn"
-const BOMBER_SCENE := "res://scenenodethings/enemies/bomber.tscn"
+const PLAYER_SCENE := "res://game/player/player.tscn"
+const RUNNER_SCENE := "res://game/enemies/runner.tscn"
+const BOMBER_SCENE := "res://game/enemies/bomber.tscn"
 
 
 ## Stands in for a game: the tracker only needs its players and whether the
@@ -398,7 +398,7 @@ func test_flashover_needs_the_kills_in_time() -> void:
 func _fire(tracker: Node, player: Node) -> void:
 	tracker._clock += 1.0 / 60.0
 	player.trigger_pulls += 1
-	var shot: Node = load("res://scripts/projectile.gd").new()
+	var shot: Node = load("res://game/weapons/projectile.gd").new()
 	shot.trigger_pull = player.trigger_pulls
 	player.shot_fired.emit(shot)
 	shot.free()
@@ -440,7 +440,7 @@ func test_challenges_page_lists_everything() -> void:
 	var pat := Global.challenges.who_for_slot(0)
 	Global.challenges.unlock(pat, "shish_kebab")
 	Global.challenges.add_progress(pat, "band_aid_budget", 10)
-	var page: Control = load("res://scripts/ui/challenges_menu.gd").new()
+	var page: Control = load("res://game/ui/challenges_menu.gd").new()
 	var closed := [false]
 	page.closed.connect(func() -> void: closed[0] = true)
 	add_child(page)

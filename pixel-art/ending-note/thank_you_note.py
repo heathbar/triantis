@@ -1,4 +1,4 @@
-"""The note in the Vault (scripts/ui/ending_note.gd): beaten, the Vault blows
+"""The note in the Vault (game/ui/ending_note.gd): beaten, the Vault blows
 apart and a hand-written note flies out of it and ends up filling the screen.
 
   thank_you_note.png       a page torn out of a ruled notebook (ragged left

@@ -1,5 +1,5 @@
 """The junkyard tide: toxic green ooze oozing along the lane
-(scripts/braid/tide_looks/ooze_look.gd).
+(game/braid/tide_looks/ooze_look.gd).
 
   tide-body-1.png    512x512 seamless sludge: glossy, lumpy, oily film,
                      the odd bit of junk half sunk in it

@@ -1,5 +1,5 @@
 """What has gathered along the foot of the robot act's walls
-(scripts/braid/braid_block.gd), so they stand on the floor instead of ending
+(game/braid/braid_block.gd), so they stand on the floor instead of ending
 in a cut edge: what a works sweeps into its corners.
 
   tuft-1.png  192x12: twelve pieces side by side, 16x12 each, every one rooted

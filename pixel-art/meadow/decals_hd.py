@@ -1,4 +1,4 @@
-"""High-detail floor decals for the meadow act (scripts/braid/braid_decal.gd).
+"""High-detail floor decals for the meadow act (game/braid/braid_decal.gd).
 
 Copied from the junkyard's decals_hd.py (same Canvas, blades and clumps),
 recoloured and reworked for a meadow. No outlines: they're painted onto the

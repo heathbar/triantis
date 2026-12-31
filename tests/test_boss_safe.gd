@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 ## A beaten boss leaves our players unhurtable (Player.safe, set through
 ## GameBase.set_players_safe by Boss.tick) until the next round starts.
 
-const PLAYER_SCENE := "res://scenenodethings/player.tscn"
+const PLAYER_SCENE := "res://game/player/player.tscn"
 
 
 func test_safe_players_take_no_hits() -> void:

@@ -1,4 +1,4 @@
-"""High-detail floor decals for the junkyard act (scripts/braid/braid_decal.gd).
+"""High-detail floor decals for the junkyard act (game/braid/braid_decal.gd).
 
 No outlines: they're painted onto the ground. Shadows and stains are
 see-through (INK at partial alpha) so they darken whichever ground tone is

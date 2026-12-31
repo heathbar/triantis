@@ -11,11 +11,11 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames == 1:
 		root.size = Vector2i(1280, 720)
-		for path in ["res://scenenodethings/title_screen.tscn", "res://scenenodethings/character_select.tscn"]:
+		for path in ["res://game/ui/title_screen.tscn", "res://game/ui/character_select.tscn"]:
 			var m: Control = load(path).instantiate()
 			root.add_child(m)
 			_menus.append(m)
-		var mods: Control = load("res://scripts/ui/modifiers_menu.gd").new()
+		var mods: Control = load("res://game/ui/modifiers_menu.gd").new()
 		mods.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		root.add_child(mods)
 		_menus.append(mods)

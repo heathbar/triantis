@@ -94,7 +94,7 @@ Every pixel in the act goes through one grade, in OKLab:
 
 **The grade exists twice and the two must be kept in sync:**
 - `pixel-art/junkyard/grade.py`, which grades the art files.
-- The `"junkyard"` entry of `GRADES` in `scripts/act_theme.gd`.
+- The `"junkyard"` entry of `GRADES` in `game/visuals/act_theme.gd`.
   `ActTheme.grade(color)` applies it to colours drawn in code, and returns
   the colour unchanged in acts that have no grade.
 
@@ -158,7 +158,7 @@ and re-run `../robot/godot_checks/check_grade.gd`, which checks all four acts.
 
 ## What changed in the game code
 
-**`scripts/act_theme.gd`:**
+**`game/visuals/act_theme.gd`:**
 - `GRADES` and `grade()`: the grade for colours drawn in code.
 - `PHOTO_THEMES` (`["junkyard"]`) and `photo_real()`: what turns on the
   photo-real behaviour below. (Both are gone since 2026-12-27: every act has it.)
@@ -170,11 +170,11 @@ and re-run `../robot/godot_checks/check_grade.gd`, which checks all four acts.
 - `theme_environment_options()`: used for editor previews.
 - New roles: `"decal"` and `"store-sign"`.
 
-**`scripts/braid/braid_block.gd`:** in photo-real acts, variant-1 walls
+**`game/braid/braid_block.gd`:** in photo-real acts, variant-1 walls
 skip the outline and get a `FloorShadow` child (four offset INK rects at z
 -1105). (Replaced on 2026-12-27 by one shadow for all of a level's walls.)
 
-**`scripts/braid/braid_decal.gd`** (`BraidDecal`) is a new node for
+**`game/braid/braid_decal.gd`** (`BraidDecal`) is a new node for
 painting items into the floor:
 - It's a Node2D with no body, so it never collides with characters or
   enemies.
@@ -189,11 +189,11 @@ through `ActTheme.grade()`. Neon and LEDs are left ungraded so they still
 glow. The shop's sign uses the `store-sign` role.
 
 **Enemies get their contact shadow from:**
-- `Enemy._ready` (`scripts/enemyai/chasesplayer.gd`), via an inline
+- `Enemy._ready` (`game/enemies/enemy_base.gd`), via an inline
   preload because the subclasses declare their own `ActTheme`
 - `shooter.gd` and `sprayer.gd`, which call it themselves
 
-**`scripts/bosses/crusher.gd`:** the truck's shadow is two soft graded
+**`game/bosses/crusher.gd`:** the truck's shadow is two soft graded
 layers, always offset bottom-right on screen however the truck turns.
 
 **Levels:** `scatter_decals.py` placed 318 decals (`Decal1..N`) in all 27
@@ -274,7 +274,7 @@ The same staged scene, drawn by the game before and after:
 
 ### How it works in the game
 
-Every act is lit this way now (`ActTheme.SUNLIT` in `scripts/act_theme.gd`).
+Every act is lit this way now (`ActTheme.SUNLIT` in `game/visuals/act_theme.gd`).
 The meadow's page describes what that does. The junkyard's own parts:
 
 - **Shadow colour:** `#140d0e` (`"shade"` in `SUNLIT`), a little darker and

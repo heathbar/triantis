@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
-## The shared difficulty curve (scripts/waves/difficulty_curve.gd).
+## The shared difficulty curve (game/waves/difficulty_curve.gd).
 
-const DifficultyCurve := preload("res://scripts/waves/difficulty_curve.gd")
-const STANDARD_RUN := "res://data/waves/standard_run.tres"
+const DifficultyCurve := preload("res://game/waves/difficulty_curve.gd")
+const STANDARD_RUN := "res://balance/waves/standard_run.tres"
 
 
 func test_one_target_per_wave() -> void:
@@ -41,6 +41,6 @@ func test_apply_twice_changes_nothing() -> void:
 
 
 func test_splitter_counts_its_pieces() -> void:
-	var info: Dictionary = DifficultyCurve._scene_health(load("res://scenenodethings/enemies/splitter.tscn"))
+	var info: Dictionary = DifficultyCurve._scene_health(load("res://game/enemies/splitter.tscn"))
 	check_eq(info["pieces"], 3, "a splitter bursts into 3")
 	check(info["piece_health"] > 0.0, "pieces have health")

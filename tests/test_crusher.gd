@@ -1,10 +1,10 @@
 extends "res://tests/test_case.gd"
-## The Crusher's acid trail (scripts/bosses/crusher_fire.gd), its garage
-## (scripts/bosses/crusher_garage.gd) and its garage marks (crusher.gd).
+## The Crusher's acid trail (game/bosses/crusher_fire.gd), its garage
+## (game/bosses/crusher_garage.gd) and its garage marks (crusher.gd).
 
-const CrusherFire := preload("res://scripts/bosses/crusher_fire.gd")
-const CrusherGarage := preload("res://scripts/bosses/crusher_garage.gd")
-const Crusher := preload("res://scripts/bosses/crusher.gd")
+const CrusherFire := preload("res://game/bosses/crusher_fire.gd")
+const CrusherGarage := preload("res://game/bosses/crusher_garage.gd")
+const Crusher := preload("res://game/bosses/crusher.gd")
 
 
 func test_fire_burn_time_follows_its_health() -> void:

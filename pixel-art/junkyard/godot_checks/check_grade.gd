@@ -9,7 +9,7 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return false
 	_ran = true
-	var ActTheme = load("res://scripts/act_theme.gd")
+	var ActTheme = load("res://game/visuals/act_theme.gd")
 	var fails := 0
 	var expect := [[Color8(107, 84, 61), Vector3(104.6, 84.3, 63.3)], [Color8(92, 61, 36), Vector3(88.2, 58.8, 39.5)],
 		[Color8(255, 255, 255), Vector3(231.0, 229.2, 224.8)], [Color8(0, 0, 0), Vector3(23.4, 21.7, 22.3)],
@@ -28,7 +28,7 @@ func _process(_delta: float) -> bool:
 		fails += 1
 		print("  FAIL: meadow colours changed")
 	# Floor shadows: junkyard walls get one, meadow walls don't.
-	var Block = load("res://scripts/braid/braid_block.gd")
+	var Block = load("res://game/braid/braid_block.gd")
 	for act in [0, 2]:
 		ActTheme.set_act(act)
 		var b: StaticBody2D = Block.new()
@@ -38,7 +38,7 @@ func _process(_delta: float) -> bool:
 		if shadows.size() != (1 if act == 2 else 0):
 			fails += 1
 		b.free()
-	for path in ["res://scripts/braid/braid_shop_building.gd", "res://scripts/braid/braid_door.gd"]:
+	for path in ["res://game/braid/braid_shop_building.gd", "res://game/braid/braid_door.gd"]:
 		var s: Script = load(path)
 		if s == null or not s.can_instantiate():
 			fails += 1

@@ -1,6 +1,6 @@
 """The shadows the junkyard's block pictures, lane walls and the Crusher's
 garage cast on the ground, drawn by the game under everything else
-(scripts/braid/braid_block.gd, scripts/bosses/crusher_garage.gd).
+(game/braid/braid_block.gd, game/bosses/crusher_garage.gd).
 
   block-shadow-2a.png ...  one for each block-2 and block-3 picture, with the
                            same letter. Its top-left corner goes on the

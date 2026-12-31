@@ -18,7 +18,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
 ART = os.path.join(HERE, "out", "environment")
-SCRIPT = "res://scripts/braid/braid_decal.gd"
+SCRIPT = "res://game/braid/braid_decal.gd"
 BAND, WALL = 360, 16
 VARIANTS = {6: 2, 7: 1}     # variant -> weight: flowers twice as often as rocks
 AREA_PER_DECAL = 40000      # px of floor per new decal

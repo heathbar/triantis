@@ -2,7 +2,7 @@
 
 Every wave of the standard run, its tagline, the art theme it's played in,
 the Campaign chapter that borrows it, and how many of each enemy type it
-sends. Generated from `data/waves/wave_NN.tres` on 2026-12-08; if the wave
+sends. Generated from `balance/waves/wave_NN.tres` on 2026-12-08; if the wave
 files change, this goes stale.
 
 ## How to read it
@@ -15,7 +15,7 @@ files change, this goes stale.
   Hole", "Crossfire" and "Juggernauts" are never seen in a standard run
   (the Campaign does show them). Custom games pick their own interval
   (default 4); Objective mode makes every wave one.
-- **Theme**: the arena switches art every 5 waves (`game.gd`
+- **Theme**: the arena switches art every 5 waves (`arena_game.gd`
   WAVES_PER_THEME): Meadow, Ocean, Junkyard, Robot. The Campaign's acts use
   the same order (`ActTheme.ACT_THEMES`), so a wave looks the same in both.
   A custom game can lock one theme for the whole run.
@@ -29,9 +29,9 @@ files change, this goes stale.
   Campaign stretches each wave's counts to its chapter's length × 1.7
   (`ENEMY_DENSITY`), and boss waves' enemies are a trickle of adds alongside
   the boss. Health per enemy is set by the difficulty curve
-  (`scripts/waves/difficulty_curve.gd`), not by these files.
-- **Grunt** is `scenenodethings/enemy.tscn`; the rest are in
-  `scenenodethings/enemies/`. Each theme draws them with its own art.
+  (`game/waves/difficulty_curve.gd`), not by these files.
+- **Grunt** is `game/enemies/enemy.tscn`; the rest are in
+  `game/enemies/`. Each theme draws them with its own art.
 
 ## The run (waves 1–20)
 

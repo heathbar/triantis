@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://dck14wmeymh7m"]
 
-[ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://scripts/braid/braid_strip.gd" id="1_hdgk3"]
-[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://scripts/braid/braid_block.gd" id="2_cmm3n"]
-[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://scripts/braid/braid_spawn.gd" id="3_mgf7l"]
-[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://scripts/braid/braid_decal.gd" id="4_8l8o8"]
+[ext_resource type="Script" uid="uid://cxdh76gh1h5sy" path="res://game/braid/braid_strip.gd" id="1_hdgk3"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://game/braid/braid_block.gd" id="2_cmm3n"]
+[ext_resource type="Script" uid="uid://cxawcvhuwddeq" path="res://game/braid/braid_spawn.gd" id="3_mgf7l"]
+[ext_resource type="Script" uid="uid://blgd3w08ucgrh" path="res://game/braid/braid_decal.gd" id="4_8l8o8"]
 
 [node name="Maze" type="Node2D" unique_id=131306940]
 script = ExtResource("1_hdgk3")

@@ -1,4 +1,4 @@
-"""Siege's stand-in skybox (scripts/siege/siege_sky.gd): the meadow's ground at a
+"""Siege's stand-in skybox (game/siege/siege_sky.gd): the meadow's ground at a
 quarter of its size, so it looks far below the map while its pixels stay the
 size of everything else's. That makes it exactly one view (640 x 360), so it
 never shows twice on screen.

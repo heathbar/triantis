@@ -54,7 +54,7 @@ def parse(path):
         v = re.search(r"\nflip_h = true", chunk)
         node["flip_h"] = bool(v)
         nodes.append(node)
-    ids = dict(re.findall(r'path="res://scripts/braid/(\w+)\.gd" id="([^"]+)"', text))
+    ids = dict(re.findall(r'path="res://game/braid/(\w+)\.gd" id="([^"]+)"', text))
     kinds = {v: k for k, v in ids.items()}
     for n in nodes:
         n["kind"] = kinds.get(n["script"], "")

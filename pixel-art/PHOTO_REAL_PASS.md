@@ -75,7 +75,7 @@ numpy, scipy and Pillow.
 
 ### Game code (Godot 4.7.2, GDScript)
 
-- **`scripts/act_theme.gd`**
+- **`game/visuals/act_theme.gd`**
   - **`GRADES`**: a per-theme dictionary (`hues`, `l_ink`, `l_top`,
     `shadow_tint`, `highlight_tint`), a GDScript copy of the theme's
     `grade.py` constants.
@@ -86,24 +86,24 @@ numpy, scipy and Pillow.
     shadow.
   - **`ContactShadow`** and **`add_contact_shadow(enemy, sprite)`**.
   - **`theme_environment_options()`**.
-- **`scripts/braid/braid_block.gd`**: when `photo_real()`, variant-1
+- **`game/braid/braid_block.gd`**: when `photo_real()`, variant-1
   `"wall"` blocks skip the outline and get a `FloorShadow` child (4 offset
   INK rects, z -1105).
-- **`scripts/braid/braid_decal.gd`** (`BraidDecal`): an @tool Node2D that
+- **`game/braid/braid_decal.gd`** (`BraidDecal`): an @tool Node2D that
   draws `decal-<variant>.png` centred, with optional `flip_h`.
   - It sits at absolute z -1110, just above the floor (-1111).
   - It has no body, so it never collides.
   - Acts with no decal art draw nothing.
-- **`scripts/braid/braid_shop_building.gd`, `scripts/braid/braid_door.gd`**:
+- **`game/braid/braid_shop_building.gd`, `game/braid/braid_door.gd`**:
   colours drawn in code go through `ActTheme.grade()`. Neon and LEDs are
   deliberately left ungraded so they still glow.
 - **Enemies get a contact shadow:**
-  - `scripts/enemyai/chasesplayer.gd` (`Enemy._ready`) calls
+  - `game/enemies/enemy_base.gd` (`Enemy._ready`) calls
     `add_contact_shadow` via an inline `preload`, because the subclasses
     declare their own `ActTheme` const.
   - `shooter.gd` and `sprayer.gd` call it themselves, because their sprite
     is made later or lives under `Visual/`.
-- **`scripts/bosses/crusher.gd`**: the boss shadow is drawn in code in two
+- **`game/bosses/crusher.gd`**: the boss shadow is drawn in code in two
   soft graded layers, offset by `SHADOW_OFFSET.rotated(-rotation)` so it
   always falls bottom-right on screen.
 
@@ -127,8 +127,8 @@ numpy, scipy and Pillow.
 
 | Act | Theme | Boss (art / code) | Notes |
 |---|---|---|---|
-| 1 | meadow (`""`) | Great Mole: `assets/meadow/boss/mole-*` (drawn by `mole_hd.py`) / `scripts/bosses/mole.gd` | **Meadow-only:** block-1a..e, 2a..e, 3a..b; animated enemies from the user's sheet (beetle, rabbit, wasp, golem, ram, puffball, frog, mole, scarecrow); sprayer spray frames; charger dust; bomber cloud and fuse. **Shared:** its files are the fallback for every act and the title menu's ground (see above), so changes reach the menu and other acts. |
-| 2 | ocean | Lighthouse: `assets/ocean/boss/lighthouse.png`, `fence-log.png` / `lighthouse.gd` (lamp, beam, code colours), `lighthouse_fence.gd` | Several enemies are single images. No sprayer art. The tide (`scripts/braid/braid_tide.gd`) is drawn in code. |
+| 1 | meadow (`""`) | Great Mole: `assets/meadow/boss/mole-*` (drawn by `mole_hd.py`) / `game/bosses/mole.gd` | **Meadow-only:** block-1a..e, 2a..e, 3a..b; animated enemies from the user's sheet (beetle, rabbit, wasp, golem, ram, puffball, frog, mole, scarecrow); sprayer spray frames; charger dust; bomber cloud and fuse. **Shared:** its files are the fallback for every act and the title menu's ground (see above), so changes reach the menu and other acts. |
+| 2 | ocean | Lighthouse: `assets/ocean/boss/lighthouse.png`, `fence-log.png` / `lighthouse.gd` (lamp, beam, code colours), `lighthouse_fence.gd` | Several enemies are single images. No sprayer art. The tide (`game/braid/braid_tide.gd`) is drawn in code. |
 | 4 | robot | Vault: many sheets (`vault_closed`, `vault_rise`, `vault_walk_*`, `vault_stand_*`, `gate`, `keypad`) / `vault.gd` (~48 code colours), `vault_lasers.gd` | Has its own source pipeline: `pixel-art/vault-boss/`. Has the `"wall"` role (`wall-1a..e`, 64x16 lane walls) and `ROBOT_OUTLINE` (dropped automatically once photo-real). Only one block-1 tile. |
 
 **Before you design anything, look at every PNG the act has** (contact
@@ -324,7 +324,7 @@ go straight through.
   - Don't grade it in place for one act.
   - If it clashes, ask the user: per-act copies through an `ActTheme` role,
     or leave it.
-- **The arena** (`scripts/game.gd`) uses the same themes (no decals there);
+- **The arena** (`game/arena/arena_game.gd`) uses the same themes (no decals there);
   check it looks right.
 - **Out of scope unless asked:** player skins, UI, pickups, projectiles.
   - Players got no contact shadow in the junkyard. If they now look like

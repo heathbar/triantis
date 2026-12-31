@@ -1,4 +1,4 @@
-"""Scatters floor decals (scripts/braid/braid_decal.gd) into the Campaign's
+"""Scatters floor decals (game/braid/braid_decal.gd) into the Campaign's
 strips and junctions, as a starting point to move round by hand.
 
 Only touches pieces with no decals yet, so it never undoes hand placement:
@@ -15,7 +15,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
 ART = os.path.join(HERE, "out", "environment")
-SCRIPT = "res://scripts/braid/braid_decal.gd"
+SCRIPT = "res://game/braid/braid_decal.gd"
 BAND, WALL = 360, 16
 # variant -> (weight, is a plant)
 VARIANTS = {1: (3, True), 2: (2, True), 3: (2, False), 4: (2, False), 5: (2, True)}

@@ -5,7 +5,7 @@ Run from anywhere:  python3 pixel-art/shooter-orb/build.py [--install]
 Writes out/shooter-orb-1..6.png (1x, 11x11) and preview.png (zoomed, on
 grass, concrete and sea, next to the meadow's thistle dart for scale). With
 --install it copies them to assets/misc/shooter-orb-1..6.png, which
-scripts/enemyai/enemy_bullet.gd plays in a loop (never turned: the light
+game/enemies/enemy_bullet.gd plays in a loop (never turned: the light
 comes from the top left).
 
 The look: a hard yellow ball (white core, cream, yellow, gold rim, darker

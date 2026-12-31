@@ -1,4 +1,4 @@
-"""Weathered stone tablets for the menus' boards (scripts/ui/stone_panel_style.gd).
+"""Weathered stone tablets for the menus' boards (game/ui/stone_panel_style.gd).
 
 The old tablet was one nine-patch: every panel had the same corners and the
 same 48-texel tile repeating, so they all read as flat grey boxes. This is a
@@ -35,7 +35,7 @@ strips too short for the big corners (a controls hint, a player card).
 
 Everything is in texels (one meadow pixel); the atlas is saved x5 (UI units
 per texel) since the menus draw with linear filtering. Region data goes to
-scripts/ui/stone_kit.gd (generated).
+game/ui/stone_kit.gd (generated).
 
 python3 stone_kit_hd.py [--install] -> out/ui/stone/ (atlas, 1x, preview)
                                        --install: assets/ui/panel/ + the .gd
@@ -55,7 +55,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(HERE, "out", "ui", "stone")
 INSTALL_DIR = os.path.join(ROOT, "assets", "ui", "panel")
-INSTALL_GD = os.path.join(ROOT, "scripts", "ui", "stone_kit.gd")
+INSTALL_GD = os.path.join(ROOT, "game", "ui", "stone_kit.gd")
 G, SG, E, S, BK, Y, B, RO, VI = (RAMPS[k] for k in
                                  ("grass", "sage", "earth", "stone", "bark", "sun", "sky", "rose", "violet"))
 UI = 5
@@ -1197,7 +1197,7 @@ def main():
                                          (44, 26, SG[0], 0.34), (22, 16, INK, 0.3), (34, 20, TOP, 0.09),
                                          (20, 28, INK, 0.3), (48, 32, SG[0], 0.3), (40, 22, TOP, 0.07)]):
         add("stain", "stain%d" % i, stain(w, h, 760 + i, col, a))
-    # Field character (scripts/ui/stone_panel_style.gd _field).
+    # Field character (game/ui/stone_panel_style.gd _field).
     for i, (w, h, col, a) in enumerate([(64, 40, INK, 0.26), (84, 50, INK, 0.2), (60, 56, SG[0], 0.28),
                                          (76, 44, TOP, 0.08), (56, 38, "#24160c", 0.24), (96, 52, SG[0], 0.2),
                                          (70, 46, TOP, 0.07), (110, 60, INK, 0.18)]):

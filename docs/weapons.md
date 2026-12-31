@@ -1,6 +1,6 @@
 # Weapons
 
-Every gun and melee weapon and how its numbers change through the five rarity tiers (Scrap → Solid → Legit → Legendary → Mythic), generated from `scripts/guns.gd`, `scripts/melee.gd` and `scripts/rarity.gd`. Numbers are before the player's attributes (Ranged/Melee Dmg, Fire Rate, Range, Knockback), which scale them further.
+Every gun and melee weapon and how its numbers change through the five rarity tiers (Scrap → Solid → Legit → Legendary → Mythic), generated from `game/weapons/guns.gd`, `game/weapons/melee.gd` and `game/weapons/rarity.gd`. Numbers are before the player's attributes (Ranged/Melee Dmg, Fire Rate, Range, Knockback), which scale them further.
 
 ## How a weapon progresses
 

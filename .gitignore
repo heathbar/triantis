@@ -11,5 +11,5 @@
 .DS_Store
 
 # The commit the game was built from, written by githooks/write-build-info
-/scripts/build_info.gd
-/scripts/build_info.gd.uid
+/game/core/build_info.gd
+/game/core/build_info.gd.uid

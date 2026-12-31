@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
 ## Wave data: spawn schedules, player scaling, Boss Rush, the wave director.
 
-const WaveDirector := preload("res://scripts/waves/wave_director.gd")
-const BossRush := preload("res://scripts/waves/boss_rush.gd")
-const STANDARD_RUN := "res://data/waves/standard_run.tres"
+const WaveDirector := preload("res://game/waves/wave_director.gd")
+const BossRush := preload("res://game/waves/boss_rush.gd")
+const STANDARD_RUN := "res://balance/waves/standard_run.tres"
 
 
 ## An objective that never ends the wave and doesn't run on the wave clock

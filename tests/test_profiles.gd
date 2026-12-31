@@ -1,15 +1,18 @@
 extends "res://tests/test_case.gd"
-## Player profiles and sign-in (scripts/profiles/): the profile service, the
+## Player profiles and sign-in (game/profiles/): the profile service, the
 ## title screen's player bar (only player 1 drives the menus) and character
 ## select joining signed-in players. Each test works on its own profiles file
 ## and puts the real session back afterwards.
 
-const ProfileService := preload("res://scripts/profiles/profile_service.gd")
+const ProfileService := preload("res://game/profiles/profile_service.gd")
 const TEST_PATH := "user://test_profiles.cfg"
-const TITLE_SCENE := preload("res://scenenodethings/title_screen.tscn")
-const CHARACTER_SELECT_SCENE := preload("res://scenenodethings/character_select.tscn")
-const ProfilePicker := preload("res://scripts/profiles/profile_picker.gd")
-const ReconnectPrompt := preload("res://scripts/profiles/reconnect_prompt.gd")
+const TITLE_SCENE := preload("res://game/ui/title_screen.tscn")
+const CHARACTER_SELECT_SCENE := preload("res://game/ui/character_select.tscn")
+const ProfilePicker := preload("res://game/profiles/profile_picker.gd")
+const ReconnectPrompt := preload("res://game/profiles/reconnect_prompt.gd")
+const SiegeProgress := preload("res://game/siege/siege_progress.gd")
+const SiegeProgressCard := preload("res://game/siege/siege_progress_card.gd")
+const SiegeDefense := preload("res://game/siege/siege_defense.gd")
 
 
 ## Stands in for a Player in the reconnect prompt's test.
@@ -230,6 +233,82 @@ func test_character_select_joins_signed_in_players() -> void:
 	# Finish loading the game scene it started in the background, so quitting
 	# mid-load doesn't spill errors.
 	ResourceLoader.load_threaded_get(Global.game_scene())
+
+
+func _texts(node: Node) -> Array:
+	return node.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+
+
+func test_x_turns_a_card_to_its_siege_progress() -> void:
+	var profiles := Global.profiles
+	var sam := profiles.create_local_profile("Sam")
+	profiles.set_value(sam, "last_class", "mage")
+	SiegeProgress.add_xp(sam, 0, "mage", SiegeProgress.xp_for_rank(3))
+	profiles.sign_in(0, 0, sam)
+	profiles.sign_in_guest(1, 1)
+	var mode := Global.game_mode
+	Global.game_mode = Global.MODE_SIEGE
+	await get_tree().process_frame  # (the earlier tests' nodes go)
+	var select := CHARACTER_SELECT_SCENE.instantiate()
+	add_child(select)
+	var view: Dictionary = select.views[0]
+	check(view["stats"].visible and not view["progress"].visible, "opens on STATS")
+	_press(0, JOY_BUTTON_X)
+	check(view["progress"].visible and not view["stats"].visible and not view["gun"].visible, "X: PROGRESS")
+	check("Rank 3" in _texts(view["progress"]), "Sam's rank as a Mage")
+	check(select.views[1]["stats"].visible, "the other card stays as it was")
+	_press(0, JOY_BUTTON_RIGHT_SHOULDER)
+	var class_id: String = Global.CHARACTERS[select.slots[0]["character"]]["class"]
+	check(class_id != "mage" and "Rank 1" in _texts(view["progress"]), "RB: the next class's")
+	check(SiegeProgress.order(class_id)[0]["name"] in _texts(view["progress"]), "with its own defenses")
+	_press(0, JOY_BUTTON_A)
+	_press(0, JOY_BUTTON_X)
+	check(view["stats"].visible and select.slots[0]["ready"], "X back to STATS, still ready")
+	_press(1, JOY_BUTTON_X)
+	check("Sign in with a profile to keep your rank" in _texts(select.views[1]["progress"]), "a guest's told it won't last")
+	_press(1, JOY_BUTTON_Y)
+	check(not select.views[1]["progress"].visible, "choosing a profile hides it")
+	select.queue_free()
+	ResourceLoader.load_threaded_get(Global.game_scene())
+	Global.game_mode = Global.MODE_STANDARD
+	await get_tree().process_frame
+	select = CHARACTER_SELECT_SCENE.instantiate()
+	add_child(select)
+	check(not select.views[0]["tabs"].visible, "no tabs in the other modes")
+	_press(0, JOY_BUTTON_X)
+	check(select.views[0]["stats"].visible, "and X does nothing")
+	select.queue_free()
+	ResourceLoader.load_threaded_get(Global.game_scene())
+	Global.game_mode = mode
+
+
+## Cards would resize as players change class otherwise.
+func test_every_class_fits_on_its_progress_page() -> void:
+	for item: Dictionary in SiegeProgressCard.SiegeProgress.SiegeDefenses.LIST:
+		# Not through the importer: headless, textures have no pixels.
+		var art := Image.load_from_file(ProjectSettings.globalize_path(
+			SiegeDefense.ART % str(item.get("art", item["id"])).replace("_", "-")))
+		var frames := int(item.get("frames", 1))
+		@warning_ignore("integer_division")
+		var cell := Vector2i(art.get_width() / frames, art.get_height() / 2)
+		@warning_ignore("integer_division")
+		var frame := frames / 8 if item.has("tip") else 0
+		var cut := AtlasTexture.new()
+		cut.atlas = PlaceholderTexture2D.new()
+		cut.region = Rect2(art.get_region(Rect2i(Vector2i(frame * cell.x, 0), cell)).get_used_rect())
+		check(cut.region.size.x * SiegeProgressCard.ICON_SCALE <= SiegeProgressCard.ICON_WIDTH + 1.0,
+			"%s's picture fits its column" % item["id"])
+		SiegeProgressCard._icons[item["id"]] = cut
+	var select_script := preload("res://game/ui/character_select.gd")
+	for class_id: String in SiegeProgress.ORDER:
+		var card := SiegeProgressCard.new(select_script.SLOT_WIDTH - select_script.CARD_MARGIN * 2.0)
+		add_child(card)
+		card.show_progress(class_id, 0, true)
+		await get_tree().process_frame
+		var height := card.get_combined_minimum_size().y
+		check(height > 500.0 and height <= select_script.CARD_PAGE_HEIGHT, "%s: %d high" % [class_id, height])
+		card.queue_free()
+	SiegeProgressCard._icons.clear()
 
 
 func test_character_select_b_and_signing_out() -> void:

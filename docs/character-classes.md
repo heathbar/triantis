@@ -1,6 +1,6 @@
 # Character Classes
 
-Each class's starting stats, from `scripts/character_classes.gd`.
+Each class's starting stats, from `game/player/character_classes.gd`.
 
 Every stat except Hearts is on a −100 to +100 scale, where 0 is average. Hearts is a count of whole hearts; the average is 4.
 

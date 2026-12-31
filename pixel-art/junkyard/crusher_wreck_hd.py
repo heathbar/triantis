@@ -1,4 +1,4 @@
-"""What's left of the Crusher once it's beaten (scripts/bosses/crusher_wreck.gd),
+"""What's left of the Crusher once it's beaten (game/bosses/crusher_wreck.gd),
 made from its own art (out/boss/crusher.png from boss_hd.py, with the
 original orig/boss/crusher.png to tell its parts apart) so it matches:
 

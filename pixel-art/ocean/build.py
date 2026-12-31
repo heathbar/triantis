@@ -16,7 +16,7 @@
   fences_hd.py  renders the fences between lanes (fence-1, fence-side-1)
   props_hd.py   renders the new props (block-2e..f, block-3d..e) with pixr.py
   decals_hd.py  draws the floor decals (decal-1..5)
-  tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
+  tide_hd.py    draws the tide's art (game/braid/tide_looks/)
   grenadier_hd.py, shark_hd.py  draw the Grenadier and the Lighthouse's sharks
   cast_shadows.py  works out the shadows the pictures above cast, so it's last
   palette files palette.png (1px per colour), palette_swatch.png (labelled),

@@ -17,7 +17,7 @@
   tufts_hd.py   draws the grit and loose parts along the walls' foot (tuft-1)
   cast_shadows.py  works out the shadow every block picture casts
   decals_hd.py  draws the floor decals (decal-1..5)
-  tide_hd.py    draws the tide's art (scripts/braid/tide_looks/)
+  tide_hd.py    draws the tide's art (game/braid/tide_looks/)
   palette files palette.png (1px per colour), palette_swatch.png (labelled),
                 palette.gpl (GIMP/Aseprite/Krita palette)
 

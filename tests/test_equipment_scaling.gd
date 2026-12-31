@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-const Equipment := preload("res://scripts/equipment.gd")
+const Equipment := preload("res://game/equipment/equipment.gd")
 
 
 func test_cooldown_thirds_at_max_engineering() -> void:

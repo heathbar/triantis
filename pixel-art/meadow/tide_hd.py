@@ -1,4 +1,4 @@
-"""The meadow tide: a wildfire burning along the lane (scripts/braid/braid_tide.gd).
+"""The meadow tide: a wildfire burning along the lane (game/braid/braid_tide.gd).
 
   tide-flame-1.png  big flame, 8 looping frames side by side (34x46 each)
   tide-flame-2.png  small flame, 8 looping frames side by side (22x30 each)

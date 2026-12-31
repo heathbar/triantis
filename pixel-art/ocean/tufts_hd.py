@@ -1,5 +1,5 @@
 """What grows along the foot of the ocean's walls and reef
-(scripts/braid/braid_block.gd), so they stand on the sea floor instead of
+(game/braid/braid_block.gd), so they stand on the sea floor instead of
 ending in a cut edge.
 
   tuft-1.png  160x12: ten pieces side by side, 16x12 each, every one rooted at

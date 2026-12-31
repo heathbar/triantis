@@ -1,5 +1,5 @@
 """The robot tide: digital corruption eating along the lane
-(scripts/braid/tide_looks/glitch_look.gd).
+(game/braid/tide_looks/glitch_look.gd).
 
   tide-body-1.png    256x256 seamless dead space: the floor derezzed to a
                      dim wireframe grid over near-black, scanlines, dead

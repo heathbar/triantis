@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://bba4y1i5sdgaw"]
+
+[ext_resource type="PackedScene" path="res://game/braid/braid_game.tscn" id="1_braid"]
+[ext_resource type="Script" uid="uid://b2tph6i6ga2xu" path="res://game/tutorial/tutorial_game.gd" id="2_tutorial"]
+
+[node name="TutorialGame" instance=ExtResource("1_braid")]
+script = ExtResource("2_tutorial")

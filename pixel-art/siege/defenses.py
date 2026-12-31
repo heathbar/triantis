@@ -1,4 +1,4 @@
-"""Draws Siege's defenses (scripts/siege/siege_defense.gd) into assets/siege/.
+"""Draws Siege's defenses (game/siege/siege_defense.gd) into assets/siege/.
 
     python3 pixel-art/siege/defenses.py [name ...] [--sheet out.png]
 

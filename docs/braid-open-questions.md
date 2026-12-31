@@ -86,7 +86,7 @@ box. Claude's calls (unplaytested):
 - **15 normal greybox strips** now (+ start + rest): added columns,
   courtyard (a walled yard with a vent inside: an ambush), bunkers, pinch,
   split (pick the top or bottom corridor) and zigzag (tide 50 px/s).
-- **Braid has its own player-scaling table** (data/braid/
+- **Braid has its own player-scaling table** (balance/braid/
   braid_player_scaling.tres), starting at the arena's values.
 - **Not built:** Long runs (5 × 5) and the fifth boss they need; zone tags
   (calm/normal/ambush) driving the enemy budget within a segment; resource
@@ -139,7 +139,7 @@ box. Claude's calls (unplaytested):
 - **Other squads see modded shots as plain white shots** (only the effects
   are real); Fan bursts are shown; Flak isn't reshaped for them.
 - **A shared-script change:** enemies got a damage-taken multiplier
-  (chasesplayer.gd, always 1 in the arena) for marks.
+  (enemy_base.gd, always 1 in the arena) for marks.
 - All numbers are first guesses (e.g. mark +25%/+50%, poison 0.6×/1.0× the
   shot's damage per second).
 
@@ -225,7 +225,7 @@ box. Claude's calls (unplaytested):
   3200 px), the tide is a third slower (60 → 40 px/s; maze 27, zigzag 33),
   and enemies come twice as fast (ENEMY_DENSITY 0.85 → 1.7). Segments still
   last about the same time (median 67 s), so roughly twice the enemies
-  over a third less ground. All in scripts/braid/braid_tuning.gd.
+  over a third less ground. All in game/braid/braid_tuning.gd.
 - **Fast-forward at the checkpoint (2026-11-17, you asked: "don't keep them
   waiting").** Once every squad's standing players are within 96 px of the
   gate (a downed squad counts as arrived), the tide runs 10× as fast and
@@ -257,12 +257,12 @@ box. Claude's calls (unplaytested):
 - **Hearts, equipment, pack-up, Riot Shield and Air Strike in both modes
   (2026-11-18, you said make the arena match Braid).**
   - Hearts: every class's hearts are doubled in the class data itself
-    (scripts/character_classes.gd: 1 -> 2, 2 -> 4, 3 -> 6; the "average"
+    (game/player/character_classes.gd: 1 -> 2, 2 -> 4, 3 -> 6; the "average"
     is now 4), so the character screen shows the real number. Braid's own
     x2 is gone (it would have made 4x). Items that add or cost a heart
     still move it by one, so they matter half as much as before.
   - Equipment: Braid's numbers are now the shared numbers in
-    scripts/equipment.gd: cooldowns 24 s at 0 engineering (was 60; 4 s at
+    game/equipment/equipment.gd: cooldowns 24 s at 0 engineering (was 60; 4 s at
     +100, 48 s at -100), durations 12 s (was 20); Turret 20 s; Drone 20 s;
     Adrenaline Shot 10 s / 22.5 s cooldown; Cluster Grenade 9 s cooldown;
     Caltrop Trail 12 s cooldown; Dash Pack 7.2 s cooldown. Braid's

@@ -5,8 +5,8 @@ extends "res://tests/test_case.gd"
 const MEADOW := "res://assets/meadow/environment/background.ogg"
 const OCEAN := "res://assets/ocean/environment/background.ogg"
 const HURT := preload("res://assets/player/hurt-1.wav")
-const Turret := preload("res://scripts/equipment/turret.gd")
-const EquipmentData := preload("res://scripts/equipment.gd")
+const Turret := preload("res://game/equipment/turret.gd")
+const EquipmentData := preload("res://game/equipment/equipment.gd")
 
 
 ## Each test ends with this (not _exit_tree: the runner frees a test late,

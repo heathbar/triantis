@@ -1,12 +1,12 @@
 """Turret art, rendered with the junkyard's ray-marcher (pixel-art/junkyard/
 pixr.py) like the other equipment, not put through any act's grade.
 
-  turret.png               the Engineer's Turret (scripts/equipment/turret.gd,
+  turret.png               the Engineer's Turret (game/equipment/turret.gd,
                            also in the tutorial): a sentry
                            gun on a folding tripod. Its head is safety-yellow
                            armour round a six-barrel rotary gun, with a belt-fed
                            ammo can on its side and a red sensor eye on top.
-  mounted-turret.png       the gun in a Campaign gun port (scripts/braid/
+  mounted-turret.png       the gun in a Campaign gun port (game/braid/
                            braid_turret.gd): a twin heavy machine gun on a
                            pedestal, behind a curved armour shield, fed brass
                            belts from an ammo box each side, spade grips at the

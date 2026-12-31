@@ -1,17 +1,17 @@
 extends "res://tests/test_case.gd"
 ## Every act's one sun: wall shadows merged into one, which wall edges are open
 ## ground, actors' and bosses' shadows, and the art they need
-## (scripts/sun_shadows.gd, braid_block.gd, act_theme.gd).
+## (game/visuals/sun_shadows.gd, braid_block.gd, act_theme.gd).
 
-const ActTheme := preload("res://scripts/act_theme.gd")
-const SunShadows := preload("res://scripts/sun_shadows.gd")
-const BraidBlock := preload("res://scripts/braid/braid_block.gd")
-const BraidLevel := preload("res://scripts/braid/braid_level.gd")
-const BraidGenerator := preload("res://scripts/braid/braid_generator.gd")
-const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
+const ActTheme := preload("res://game/visuals/act_theme.gd")
+const SunShadows := preload("res://game/visuals/sun_shadows.gd")
+const BraidBlock := preload("res://game/braid/braid_block.gd")
+const BraidLevel := preload("res://game/braid/braid_level.gd")
+const BraidGenerator := preload("res://game/braid/braid_generator.gd")
+const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 
-const VaultArt := preload("res://scripts/bosses/vault_art.gd")
-const CrusherGarage := preload("res://scripts/bosses/crusher_garage.gd")
+const VaultArt := preload("res://game/bosses/vault_art.gd")
+const CrusherGarage := preload("res://game/bosses/crusher_garage.gd")
 
 const ACTS := 4
 ## The art each act's walls and fences are lit with, besides a shadow for every

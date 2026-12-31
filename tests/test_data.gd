@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
-## The hand-written data tables (scripts/data_check.gd).
+## The hand-written data tables (game/core/data_check.gd).
 
-const DataCheck := preload("res://scripts/data_check.gd")
+const DataCheck := preload("res://game/core/data_check.gd")
 
 
 func test_data_tables() -> void:
@@ -21,11 +21,11 @@ func test_data_check_catches_a_typo() -> void:
 ## unlock with a literal id) is a real one: ChallengeService ignores ids it
 ## doesn't know, so a typo would just never be earned.
 func test_awarded_challenge_ids_exist() -> void:
-	var ChallengeList := preload("res://scripts/challenges/challenge_list.gd")
+	var ChallengeList := preload("res://game/challenges/challenge_list.gd")
 	var award := RegEx.create_from_string(
 		"(?:_award|_add|\\.award|\\.unlock)\\([^,()]*(?:\\([^()]*\\))?[^,()]*, \"([a-z_]+)\"")
 	var found := 0
-	var stack := ["res://scripts"]
+	var stack := ["res://game"]
 	while not stack.is_empty():
 		var dir: String = stack.pop_back()
 		for sub in DirAccess.get_directories_at(dir):

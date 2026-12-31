@@ -9,11 +9,11 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return false
 	_ran = true
-	var ActTheme = load("res://scripts/act_theme.gd")
-	var Gen = load("res://scripts/braid/braid_generator.gd")
-	var Level = load("res://scripts/braid/braid_level.gd")
-	var Decal = load("res://scripts/braid/braid_decal.gd")
-	var Tuning = load("res://scripts/braid/braid_tuning.gd")
+	var ActTheme = load("res://game/visuals/act_theme.gd")
+	var Gen = load("res://game/braid/braid_generator.gd")
+	var Level = load("res://game/braid/braid_level.gd")
+	var Decal = load("res://game/braid/braid_decal.gd")
+	var Tuning = load("res://game/braid/braid_tuning.gd")
 	var fails := 0
 	for lanes in [1, 3]:
 		for act in [0, 1, 2]:

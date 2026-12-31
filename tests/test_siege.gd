@@ -1,16 +1,17 @@
 extends "res://tests/test_case.gd"
-## Siege (scripts/siege/): the map's lanes and build plates, and building at
+## Siege (game/siege/): the map's lanes and build plates, and building at
 ## them with a controller.
 
-const SiegeMap := preload("res://scripts/siege/siege_map.gd")
-const SiegeFlow := preload("res://scripts/siege/siege_flow.gd")
-const SiegeTuning := preload("res://scripts/siege/siege_tuning.gd")
-const SiegeDefenses := preload("res://scripts/siege/siege_defenses.gd")
-const SiegeProgress := preload("res://scripts/siege/siege_progress.gd")
-const CharacterClasses := preload("res://scripts/character_classes.gd")
-const BpIcon := preload("res://scripts/siege/bp_icon.gd")
-const ModFxCore := preload("res://scripts/class_mods/mod_fx_core.gd")
-const DifficultyCurve := preload("res://scripts/waves/difficulty_curve.gd")
+const SiegeMap := preload("res://game/siege/siege_map.gd")
+const SiegeFlow := preload("res://game/siege/siege_flow.gd")
+const SiegeTuning := preload("res://game/siege/siege_tuning.gd")
+const SiegeDefenses := preload("res://game/siege/siege_defenses.gd")
+const SiegeProgress := preload("res://game/siege/siege_progress.gd")
+const SiegePacks := preload("res://game/siege/siege_packs.gd")
+const CharacterClasses := preload("res://game/player/character_classes.gd")
+const BpIcon := preload("res://game/siege/bp_icon.gd")
+const ModFxCore := preload("res://game/class_mods/mod_fx_core.gd")
+const DifficultyCurve := preload("res://game/waves/difficulty_curve.gd")
 
 const TEST_PATH := "user://test_siege.cfg"
 const DEVICE := 90
@@ -58,7 +59,7 @@ func _stop() -> void:
 	if _game == null:
 		return
 	for i in 2:
-		for button: int in [JOY_BUTTON_X, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_Y]:
+		for button: int in [JOY_BUTTON_X, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER]:
 			_button(button, false, i)
 		_stick(0.0, i)
 	_game.free()
@@ -160,6 +161,41 @@ func test_one_lane_per_squad() -> void:
 	_stop()
 
 
+func test_every_strip_is_sound() -> void:
+	var files := Array(ResourceLoader.list_directory(SiegeMap.STRIP_DIR)).filter(
+		func(file: String) -> bool: return file.ends_with(".tscn"))
+	check(files.size() >= 6, "the strips are found (%d)" % files.size())
+	check_eq(SiegeMap.strips().size(), files.size(), "and all of them used")
+	for file: String in files:
+		var strip: Node = load(SiegeMap.STRIP_DIR + file).instantiate()
+		check_eq(Array(strip.problems()), [], file)
+		check(not strip.shape()["plates"].is_empty(), "%s has somewhere to build" % file)
+		strip.free()
+
+
+## The warnings in the editor, for whoever draws the next one.
+func test_a_broken_strip_says_so() -> void:
+	var strip: Node = load(SiegeMap.STRIP_DIR + "choke.tscn").instantiate()
+	var said := func(what: String) -> bool:
+		return Array(strip.problems()).any(func(problem: String) -> bool: return what in problem)
+	var block: Node = strip.get_node("Block1")
+	block.size = Vector2(112, 160)
+	check(said.call("No way through"), "a wall right across %s" % strip.problems())
+	check(said.call("isn't on open floor"), "with plates under it")
+	block.position = Vector2(0, -80)
+	check(said.call("blocks the left end"), "a wall in the entrance")
+	block.size = Vector2(112, 40)
+	check(said.call("off the 16 px grid"), "an odd size")
+	block.size = Vector2(16, 16)
+	block.position = Vector2(96, -80)
+	check(strip.problems().is_empty(), "mended %s" % strip.problems())
+	strip.get_node("Plate1").position = strip.get_node("Plate2").position
+	check(said.call("overlaps another plate"), "two plates in one spot")
+	strip.exit = 80.0
+	check(said.call("Exit should be"), "an exit too far over")
+	strip.free()
+
+
 func test_plates_are_clear_ground_on_every_map() -> void:
 	var kinds := {}
 	var hubs := {}
@@ -169,10 +205,10 @@ func test_plates_are_clear_ground_on_every_map() -> void:
 		map.setup(run, 4)
 		hubs[SiegeMap.HUB_LAYOUTS.find(map.hub_blocks)] = true
 		var before := []
-		for act in SiegeMap.MAX_PIECES - SiegeMap.START_PIECES + 1:
+		for act in SiegeMap.MAX_STRIPS - SiegeMap.START_STRIPS + 1:
 			map.set_act(act)
-			for i in map.lanes[0]["pieces"]:
-				kinds[map.lanes[0]["kinds"][i]] = true
+			for i in map.lanes[0]["strip_count"]:
+				kinds[map.lanes[0]["strips"][i]] = true
 			var spots: Array = map.plates.map(func(p: Dictionary) -> Vector2: return p["at"])
 			for at: Vector2 in before:
 				check(at in spots, "run %d act %d: the plate at %s is still there" % [run, act + 1, at])
@@ -184,7 +220,7 @@ func test_plates_are_clear_ground_on_every_map() -> void:
 			for i in spots.size():
 				var at: Vector2 = spots[i]
 				var r := Rect2(at - Vector2(16, 16), Vector2(32, 32))
-				var where := "run %d act %d, %s: plate at %s" % [run, act + 1, map.lanes[0]["kinds"], at]
+				var where := "run %d act %d, %s: plate at %s" % [run, act + 1, map.lanes[0]["strips"], at]
 				check_eq(at.posmod(16.0), Vector2.ZERO, "%s is on the grid" % where)
 				for dy in 4:
 					for dx in 4:
@@ -195,7 +231,7 @@ func test_plates_are_clear_ground_on_every_map() -> void:
 					check(not r.intersects(Rect2(spots[j] - Vector2(16, 16), Vector2(32, 32))),
 						"%s doesn't overlap the one at %s" % [where, spots[j]])
 		map.free()
-	check_eq(kinds.size(), SiegeMap.PIECE_KINDS.size(), "every kind of piece was tried")
+	check_eq(kinds.size(), SiegeMap.strips().size(), "every strip was tried")
 	check_eq(hubs.size(), SiegeMap.HUB_LAYOUTS.size(), "every hub was tried")
 
 
@@ -226,8 +262,8 @@ func test_a_stuck_enemy_steps_aside() -> void:
 	_player().place_at(Vector2(-300, 200))  # (out of its sight)
 	_game._start_wave()
 	_game._schedule.clear()
-	_game._schedule.append({"time": 9999.0, "group": null, "elite": false, "count": 1})
-	var enemy: Enemy = _game.spawn_enemy_at(load("res://scenenodethings/enemies/brute.tscn"),
+	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
+	var enemy: Enemy = _game.spawn_enemy_at(load("res://game/enemies/brute.tscn"),
 		_game.map.spawn_point(0))
 	enemy.set_physics_process(false)
 	var targeting: RefCounted = _game.targeting
@@ -239,6 +275,115 @@ func test_a_stuck_enemy_steps_aside() -> void:
 	check(absf(way.angle_to(targeting.steer(enemy, _game.crystal))) > 1.0, "getting nowhere: another way")
 	targeting.advance(SiegeTuning.NUDGE_TIME + 0.1)
 	check_eq(targeting.steer(enemy, _game.crystal), way, "then on along it")
+	_stop()
+
+
+## Two turrets side by side in the middle of the lane, with room either side
+## for anything but an elite brute.
+func _start_with_turrets() -> Array:
+	await _start(1)
+	_player().place_at(Vector2(-300, 200))
+	_set_bp(500)
+	var built := []
+	for v: float in [-16.0, 16.0]:
+		var plate: Node = _game.plate_near(_game.map.lanes[0]["xform"] * Vector2(200, v), _player())
+		check(_game.try_place(_player(), SiegeDefenses.find("gun_turret"), plate), "a turret up")
+		plate.defense._cooldown = 9999.0
+		built.append(plate.defense)
+	_game._start_wave()
+	_game._schedule.clear()
+	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
+	_game.flow.rebuild(_game.crystal.rect())
+	return built
+
+
+func _send(scene: String, elite := false, grudge := false) -> Enemy:
+	var enemy: Enemy = _game.spawn_enemy_at(load("res://game/%s.tscn" % scene),
+		_game.map.lanes[0]["xform"] * Vector2(290, 0), elite)
+	_game.targeting.pick(enemy)
+	_game.targeting._memory[enemy.get_instance_id()]["grudge"] = grudge
+	return enemy
+
+
+func test_enemies_go_round_defenses() -> void:
+	var built: Array = await _start_with_turrets()
+	for scene: String in ["enemies/enemy", "enemies/splitter", "enemies/brute", "enemies/charger", "enemies/shooter"]:
+		var enemy := _send(scene)
+		var past: float = built[0].global_position.x - 60.0
+		for i in 1200:
+			await _frames(1)
+			for turret in built:
+				turret._cooldown = 9999.0
+			if enemy.global_position.x < past:
+				break
+		check(enemy.global_position.x < past, "%s gets by" % scene)
+		check(built.all(func(d: Node) -> bool: return d.hp == d.max_hp), "%s leaves the turrets be" % scene)
+		enemy.free()
+	_stop()
+
+
+func test_enemies_break_what_they_cant_get_round() -> void:
+	var built: Array = await _start_with_turrets()
+	var at: Vector2 = _game.map.lanes[0]["xform"] * Vector2(290, 0)
+	check(_game.flow.dist_at(at, 39.0) < SiegeTuning.BLOCKER_COST, "a brute fits past")
+	check(_game.flow.dist_at(at, 52.6) > SiegeTuning.BLOCKER_COST, "an elite one doesn't")
+	var enemy := _send("enemies/brute", true)
+	for i in 1200:
+		await _frames(1)
+		for turret in built:
+			turret._cooldown = 9999.0
+		if built.any(func(d: Node) -> bool: return d.rubble):
+			break
+	check(built.any(func(d: Node) -> bool: return d.rubble), "so it breaks one")
+	for i in 900:
+		await _frames(1)
+		for turret in built:
+			turret._cooldown = 9999.0
+	check(enemy.global_position.x < built[0].global_position.x - 40.0, "and goes on through")
+	check(built.any(func(d: Node) -> bool: return not d.rubble), "leaving the other")
+	_stop()
+
+
+func test_a_few_enemies_bear_a_grudge() -> void:
+	var built: Array = await _start_with_turrets()
+	var enemy := _send("enemies/enemy", false, true)
+	for i in 600:
+		await _frames(1)
+		for turret in built:
+			turret._cooldown = 9999.0
+		if built.any(func(d: Node) -> bool: return d.hp < d.max_hp):
+			break
+	check(built.any(func(d: Node) -> bool: return d.hp < d.max_hp), "it stops to attack")
+	for turret in built:
+		if turret.hp < turret.max_hp:
+			turret.hurt(9999)
+	_game.targeting.advance(1.0)
+	check_eq(_game.targeting.pick(enemy), _game.crystal, "one is enough for it")
+	enemy.free()
+	var grudges := 0
+	for i in 400:
+		var one: Enemy = _game.spawn_enemy_at(load("res://game/enemies/enemy.tscn"), _game.map.spawn_point(0))
+		_game.targeting.pick(one)
+		grudges += int(_game.targeting._memory[one.get_instance_id()]["grudge"])
+		one.free()
+	check(grudges > 4 and grudges < 45, "about one in twenty (%d of 400)" % grudges)
+	_stop()
+
+
+func test_everyone_down_ends_the_run() -> void:
+	await _start(2)
+	_game._start_wave()
+	_game._schedule.clear()
+	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
+	var first := _player(0)
+	var second := _player(1)
+	first.take_hit(999, first.global_position)
+	check(first.is_dead(), "one down")
+	check(_game.is_wave_running(), "the other fights on")
+	second.take_hit(999, second.global_position)
+	check(second.is_dead(), "both down")
+	check_eq(_game.state, _game.State.GAME_OVER, "it's over, crystal or no crystal")
+	check(_game.crystal.hp > 0, "which still stood")
 	_stop()
 
 
@@ -407,13 +552,75 @@ func test_upgrade_sell_and_no_accidental_ready() -> void:
 	check(plate.defense == null, "Y sells it")
 	check_eq(_game.bp_of(_player()), 500, "for all of it, this build phase")
 	check(_picking() == null, "and closes the panel")
-	check(not _game.builder.is_ready(_player()), "still holding Y isn't readying up")
+	check(not _game.builder.is_ready(_player()), "Y doesn't ready up")
 	_button(JOY_BUTTON_Y, false)
+	await _press(JOY_BUTTON_X)
+	_button(JOY_BUTTON_RIGHT_SHOULDER, true)
 	await _frames(2)
-	check(_game.is_build_phase(), "still building")
-	_button(JOY_BUTTON_Y, true)
+	await _press(JOY_BUTTON_B)
+	await _frames(60)
+	check(_game.is_build_phase(), "nor does RB still held from choosing a defense")
+	_button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	await _frames(2)
+	_button(JOY_BUTTON_RIGHT_SHOULDER, true)
 	await _frames(50)
-	check(not _game.is_build_phase(), "holding it afresh is")
+	check(not _game.is_build_phase(), "holding RB afresh does")
+	_stop()
+
+
+## Asked for: an upgrade throws the repair in.
+func test_upgrading_repairs_for_free() -> void:
+	await _start(1)
+	var plate: Node = _game.plates[2]
+	await _stand_by(plate)
+	_set_bp(500)
+	_game.try_place(_player(), SiegeDefenses.find("wall"), plate)
+	var wall: Node = plate.defense
+	_game._start_build_phase(60.0)
+	wall.max_hp = 120
+	wall.hp = 12
+	check_eq(_game.repair_price(wall), 9, "nearly broken")
+	await _press(JOY_BUTTON_X)
+	var lines: Array = _game.builder.panel(_player())["lines"].map(func(line: Array) -> String: return line[0])
+	check(lines.any(func(line: String) -> bool: return line.begins_with("{A} upgrade + repair")), "the panel says so %s" % [lines])
+	await _press(JOY_BUTTON_A)
+	check_eq(wall.level, 2, "upgraded")
+	check_eq(wall.hp, wall.max_hp, "and whole again")
+	check_eq(wall.max_hp, wall._full_hp(), "at the new level's health")
+	check_eq(_game.bp_of(_player()), 500 - 10 - 10, "for the upgrade's price alone")
+	lines = _game.builder.panel(_player())["lines"].map(func(line: Array) -> String: return line[0])
+	check(lines.any(func(line: String) -> bool: return line.begins_with("{A} upgrade  ")), "nothing left to repair %s" % [lines])
+	var back: int = _game.refunds(wall)[_player()]
+	check(back < 20 - 9 + 2, "selling now doesn't pay the repair back too (%d)" % back)
+	_stop()
+
+
+## Asked for: too little for all of it repairs what it can.
+func test_repairing_with_too_little_repairs_a_part() -> void:
+	await _start(1)
+	var plate: Node = _game.plates[2]
+	await _stand_by(plate)
+	_set_bp(500)
+	_game.try_place(_player(), SiegeDefenses.find("wall"), plate)
+	var wall: Node = plate.defense
+	wall.max_hp = 120
+	wall.hp = 24
+	check_eq(_game.repair_price(wall), 8, "all of it costs 8")
+	_set_bp(2)
+	await _press(JOY_BUTTON_X)
+	var lines: Array = _game.builder.panel(_player())["lines"].map(func(line: Array) -> String: return line[0])
+	check(lines.any(func(line: String) -> bool: return line.begins_with("{X} repair to 40%") and line.ends_with(" 2")),
+		"the panel says how much %s" % [lines])
+	await _press(JOY_BUTTON_X)
+	check_eq(wall.hp, 24 + 24, "2 mend a quarter of what's missing")
+	check_eq(_game.bp_of(_player()), 0, "for all there was")
+	check_eq(_picking(), plate, "the panel stays open")
+	check(not _game.try_repair(_player(), wall), "with nothing there's nothing to do")
+	check_eq(wall.hp, 48, "so it stays as it is")
+	_set_bp(100)
+	await _press(JOY_BUTTON_X)
+	check_eq(wall.hp, wall.max_hp, "enough mends the rest")
+	check_eq(_game.bp_of(_player()), 100 - 6, "for what's left of the price")
 	_stop()
 
 
@@ -448,7 +655,7 @@ func test_holding_x_repairs_and_rebuilds() -> void:
 	_game.try_place(_player(), SiegeDefenses.find("wall"), plate)
 	_game._start_wave()
 	_game._schedule.clear()
-	_game._schedule.append({"time": 9999.0, "group": null, "elite": false, "count": 1})
+	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
 	var wall: Node = plate.defense
 	wall.hurt(60)
 	_button(JOY_BUTTON_X, true)
@@ -514,23 +721,83 @@ func test_waves_are_three_times_the_standard_run() -> void:
 	for i in 3000:
 		_game._drop_resources(Vector2(0, 72), 1)
 	await _frames(2)
-	check(absi(dropped[0] - 1000) < 150, "but a third of the drops each (%d of 3000)" % dropped[0])
+	check(absi(dropped[0] - 1150) < 100, "but a third of the drops each, and 15%% more (%d of 3000)" % dropped[0])
 	_stop()
 
 
-func test_enemies_are_three_times_as_tough_but_defenses_no_stronger() -> void:
+## Asked for: they come in packs, not in one long line.
+func test_enemies_come_in_packs() -> void:
+	await _start(1)
+	var scaling: PlayerScaling = _game.siege_waves.get_player_scaling()
+	for players: int in [1, 4]:
+		for i in _game.siege_waves.waves.size():
+			var where := "wave %d with %d players: " % [i + 1, players]
+			var wave: WaveDefinition = _game.siege_waves.waves[i]
+			var sizes := {}
+			var total := 0
+			for entry: Dictionary in SiegePacks.schedule(wave, players, scaling):
+				sizes[entry["time"]] = sizes.get(entry["time"], 0) + entry["count"]
+				total += entry["count"]
+				check(entry["count"] >= mini(2, entry["group"].count), where + "nobody comes alone")
+				check(entry["elites"] >= 0 and entry["elites"] <= entry["count"], where + "no more elites than enemies")
+			check_eq(total, wave.enemy_count(players, scaling), where + "everyone comes")
+			var times := sizes.keys()
+			check_eq(times[0], 0.0, where + "starting at once")
+			check_near(times[-1], wave.duration * wave.spawn_window, where + "and going on as long as ever")
+			for k in times.size() - 1:
+				check(absf(times[k + 1] - times[k] - SiegeTuning.PACK_GAP) < 1.0, where + "evenly apart")
+			check(sizes.values().min() >= 5, where + "too many for one tower (%d)" % sizes.values().min())
+			check(sizes.values().max() <= sizes.values().min() * 2.5, where + "all much alike (%s)" % [sizes.values()])
+
+	_game.wave_index = 7
+	_game._start_wave()
+	var pack: Array = _game._schedule.filter(func(entry: Dictionary) -> bool: return entry["time"] == 0.0)
+	pack[0]["elites"] = 1
+	_game._spawn_entry(pack[0])
+	var group := get_tree().get_nodes_in_group("enemies")
+	check_eq(group.size(), pack[0]["count"], "all of a kind together")
+	check_eq(group.filter(func(enemy: Enemy) -> bool: return enemy.is_elite).size(), 1, "with one elite among them")
+	for enemy: Enemy in group:
+		check(enemy.global_position.distance_to(group[0].global_position) < 100.0, "close together")
+	_stop()
+
+
+func test_enemies_are_tougher_and_faster_but_defenses_no_stronger() -> void:
 	await _start(1)
 	_game._start_wave()
 	var wave: WaveDefinition = _game.current_wave()
 	var scene: PackedScene = wave.enemy_groups[0].enemy_scene
 	var plain: Enemy = scene.instantiate()
 	var scaling: PlayerScaling = _game.siege_waves.get_player_scaling()
-	var expected := plain.max_health * wave.enemy_health_multiplier * scaling.health_multiplier(1) * 3.0
+	var expected := plain.max_health * wave.enemy_health_multiplier * scaling.health_multiplier(1) * SiegeTuning.ENEMY_HEALTH
 	plain.free()
 	var enemy: Enemy = _game.spawn_enemy_at(scene, Vector2(0, 72))
-	check(absf(enemy.max_health - expected) <= 1.0, "three times the health (%d, not %.1f)" % [enemy.max_health, expected])
+	check(absf(enemy.max_health - expected) <= 1.0, "Siege's own health (%d, not %.1f)" % [enemy.max_health, expected])
+	var runner: PackedScene = load("res://game/enemies/runner.tscn")
+	plain = runner.instantiate()
+	var pace := plain.speed * wave.enemy_speed_multiplier * scaling.speed_multiplier(1) * 1.5
+	plain.free()
+	check_near(_game.spawn_enemy_at(runner, Vector2(0, 72)).speed, pace, "and half as fast again")
 	check_near(_game.wave_enemy_health(), DifficultyCurve.TARGETS[0],
 		"what defenses and equipment grow with is unchanged")
+	_stop()
+
+
+## Asked for: every wave's enemies are tougher, so standing still loses.
+func test_enemies_get_tougher_every_wave() -> void:
+	await _start(1)
+	_game._start_wave()
+	var scene: PackedScene = load("res://game/enemies/enemy.tscn")
+	var health := 0.0
+	var against_towers := 0.0
+	for i in _game.siege_waves.waves.size():
+		_game.wave_index = i
+		var enemy: Enemy = _game.spawn_enemy_at(scene, Vector2(0, 72))
+		var hits: float = enemy.max_health / SiegeDefenses.wave_damage(_game.wave_enemy_health())
+		check(enemy.max_health > health, "wave %d: more health (%d after %d)" % [i + 1, enemy.max_health, health])
+		check(hits > against_towers * 1.02, "and more than towers grow by themselves (%.1f after %.1f)" % [hits, against_towers])
+		health = enemy.max_health
+		against_towers = hits
 	_stop()
 
 
@@ -560,7 +827,7 @@ func test_time_to_loot_after_the_last_enemy() -> void:
 	_game._waiting = 0
 	_game._wave_size = 2
 	var spot: Vector2 = _game.map.spawn_point(0)
-	var grunt: PackedScene = load("res://scenenodethings/enemies/brute.tscn")
+	var grunt: PackedScene = load("res://game/enemies/brute.tscn")
 	var last := [_game.spawn_enemy_at(grunt, spot), _game.spawn_enemy_at(grunt, spot)]
 	await _frames(2)
 	check_near(_game.wave_share_done(), 0.0, "the bar starts empty")
@@ -619,12 +886,12 @@ func test_damage_stays_until_someone_pays_for_it() -> void:
 	await _press(JOY_BUTTON_X)
 	check(_picking() == null, "so X closes it again")
 	turret.hp = 1
-	_set_bp(3)
+	_set_bp(0)
 	await _press(JOY_BUTTON_X)
 	await _press(JOY_BUTTON_X)
-	check_eq(turret.hp, 1, "too dear")
-	check_eq(_game.bp_of(_player()), 3, "costs nothing")
+	check_eq(turret.hp, 1, "with nothing to pay it stays as it is")
 	await _press(JOY_BUTTON_B)
+	_set_bp(3)
 	_button(JOY_BUTTON_X, true)
 	await _frames(60)
 	_button(JOY_BUTTON_X, false)
@@ -639,7 +906,7 @@ func test_turrets_hit_what_they_aim_at() -> void:
 	_player().place_at(Vector2(-300, 200))
 	_game._start_wave()
 	_game._schedule.clear()
-	_game._schedule.append({"time": 9999.0, "group": null, "elite": false, "count": 1})
+	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
 	for id: String in ["gun_turret", "flame_turret"]:
 		for plate: Node in _game.plates.slice(2, 8):
 			for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
@@ -648,7 +915,7 @@ func test_turrets_hit_what_they_aim_at() -> void:
 					continue
 				_set_bp(999)
 				_game.try_place(_player(), SiegeDefenses.find(id), plate)
-				var enemy: Enemy = _game.spawn_enemy_at(load("res://scenenodethings/enemies/brute.tscn"), at)
+				var enemy: Enemy = _game.spawn_enemy_at(load("res://game/enemies/brute.tscn"), at)
 				enemy.set_physics_process(false)
 				var before: int = enemy.health
 				await _frames(45)
@@ -665,7 +932,7 @@ func test_turrets_hit_what_they_aim_at() -> void:
 
 ## An enemy with `health` that player i hits for `hits[i]`, then dies.
 func _kill(hits: Array) -> void:
-	var enemy: Enemy = _game.spawn_enemy_at(load("res://scenenodethings/enemy.tscn"), _game.map.spawn_point(0))
+	var enemy: Enemy = _game.spawn_enemy_at(load("res://game/enemies/enemy.tscn"), _game.map.spawn_point(0))
 	enemy.health = hits.reduce(func(sum: int, n: int) -> int: return sum + n, 0)
 	for i in hits.size():
 		if hits[i] > 0:

@@ -92,7 +92,7 @@ and highlights lean slightly cyan, like fluorescent tubes. The Vault uses
 the boss grade (knee 0.17, scale 1.0) so it stays the loudest thing.
 
 **Two copies, kept in sync:** `pixel-art/robot/grade.py` and the `"robot"`
-entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
+entry of `GRADES` in `game/visuals/act_theme.gd`. Parity was checked to within
 0.05 of 255 per channel, and the other three acts still match theirs.
 
 ## What changed in the art
@@ -164,7 +164,7 @@ entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
 
 ## What changed in the game code
 
-**`scripts/act_theme.gd`:**
+**`game/visuals/act_theme.gd`:**
 - `GRADES["robot"]`: the robot grade with its strengths and `"ink"`
   (`#12131c`).
 - `PHOTO_THEMES` includes `"robot"`. Variant-1 walls drop the robot
@@ -173,14 +173,14 @@ entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
   (`PHOTO_THEMES`, `ROBOT_OUTLINE`, `FLOOR_SHADOW` and the grade's `"ink"` are
   gone since 2026-12-27.)
 
-**`scripts/bosses/vault.gd`:**
+**`game/bosses/vault.gd`:**
 - `WALL_SHADOW` (the Campaign walls' `FLOOR_SHADOW` from `braid_block.gd`).
 - `paint_wall()`: in a photo-real act the wall ring casts that floor shadow
   (fading in as it rises) and loses its outline.
 - The shield drones' steel goes through `ActTheme.grade()`.
 - The shadow under airborne players uses the act's ink in a photo-real act.
 
-**`scripts/bosses/vault_lasers.gd`:** the laser posts go through
+**`game/bosses/vault_lasers.gd`:** the laser posts go through
 `ActTheme.grade()`; the beams and warnings are light and stay as they were.
 
 The shop building and lane doors already grade their code colours, so they
@@ -255,12 +255,12 @@ The same staged scene, drawn by the game before and after:
 
 ### How it works in the game
 
-Every act is lit this way now (`ActTheme.SUNLIT` in `scripts/act_theme.gd`).
+Every act is lit this way now (`ActTheme.SUNLIT` in `game/visuals/act_theme.gd`).
 The meadow's page describes what that does. The robot act's own parts:
 
 - **Walls have a front:** `block-front-1.png`, drawn along a wall's open bottom
   edge (`BraidBlock.paint_stone()`). The other acts shade their stones instead.
-- **The Vault** (`scripts/bosses/vault.gd`, `vault_art.gd`):
+- **The Vault** (`game/bosses/vault.gd`, `vault_art.gd`):
   - Its shadow is a sheet of its own for each of its sheets, frame for frame.
     It's drawn on the ground, under the players.
   - Its ring of wall is drawn and lit by the same code as a level's walls, and

@@ -1,6 +1,6 @@
 # Shop items
 
-Every item the between-wave shop can offer, generated from `scripts/items.gd` and `scripts/equipment.gd`. Prices are first-shop prices. Each later shop adds 50% of the listed price (×1.5 after wave 2, ×5.5 after wave 10), each extra player in your squad adds another 50%, and each Coupon you own takes 10% off. Buying the same item again in a later wave stacks its effects. Attribute changes are points (hearts for Hearts); attributes stay within −100 … +100.
+Every item the between-wave shop can offer, generated from `game/items/items.gd` and `game/equipment/equipment.gd`. Prices are first-shop prices. Each later shop adds 50% of the listed price (×1.5 after wave 2, ×5.5 after wave 10), each extra player in your squad adds another 50%, and each Coupon you own takes 10% off. Buying the same item again in a later wave stacks its effects. Attribute changes are points (hearts for Hearts); attributes stay within −100 … +100.
 
 Each shop offers 4 items per player. Equipment turns up 0.35× as often as an ordinary item, and buying it replaces the equipment you hold. Re-rolls cost 8, then double each time in the same wave (also rising with the wave). Guns and melee weapons aren't sold; see [weapons.md](weapons.md) for Upgrade Kits.
 

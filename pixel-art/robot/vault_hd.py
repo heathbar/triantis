@@ -1,4 +1,4 @@
-"""The Vault's sheets (scripts/bosses/vault_art.gd), 128 px a frame: closed,
+"""The Vault's sheets (game/bosses/vault_art.gd), 128 px a frame: closed,
 standing up, standing and walking.
 
 The art is finished: drawn by ../vault-boss/build.py, put through this act's

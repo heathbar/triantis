@@ -1,5 +1,5 @@
 """Loose grass tufts the game grows along the foot of the meadow's walls,
-hedges and fences (scripts/braid/braid_block.gd), so they stand in the grass
+hedges and fences (game/braid/braid_block.gd), so they stand in the grass
 instead of ending in a cut edge.
 
   tuft-1.png  160x12: ten tufts side by side, 16x12 each, every one rooted at

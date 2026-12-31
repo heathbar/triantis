@@ -87,7 +87,7 @@ surface). The Lighthouse and the anemone decal use a softer knee (0.16-0.17,
 scale 1.0) so they keep more colour.
 
 **Two copies, kept in sync:** `pixel-art/ocean/grade.py` and the `"ocean"`
-entry of `GRADES` in `scripts/act_theme.gd` (with `"ink": #0f1726`). Parity
+entry of `GRADES` in `game/visuals/act_theme.gd` (with `"ink": #0f1726`). Parity
 was checked to within 0.05 of 255 per channel; the meadow's and junkyard's
 entries still match their Python.
 
@@ -158,12 +158,12 @@ entries still match their Python.
 
 ## What changed in the game code
 
-**`scripts/act_theme.gd`:** `GRADES["ocean"]` (constants printed from
+**`game/visuals/act_theme.gd`:** `GRADES["ocean"]` (constants printed from
 `grade.py`, plus `"ink"`), and `"ocean"` added to `PHOTO_THEMES`. That gives
 ocean walls their floor shadow and every enemy kind a `ContactShadow`, in
 the ocean's ink. (`PHOTO_THEMES` and the grade's `"ink"` are gone since 2026-12-27.)
 
-**`scripts/bosses/lighthouse.gd`:**
+**`game/bosses/lighthouse.gd`:**
 - `paint_shadow()`: the lighthouse's own outline in the act's ink, offset
   (4, 5), two soft layers at alpha 0.3, under the art; fades as it dies.
   Drawn in the fight and in the intro preview, only in photo-real acts.
@@ -173,10 +173,10 @@ the ocean's ink. (`PHOTO_THEMES` and the grade's `"ink"` are gone since 2026-12-
   steam and the flying glass. The beam, glow, flash and sparks stay
   ungraded so they still glow.
 
-**`scripts/bosses/lighthouse_fence.gd`:** the foam round the rising logs is
+**`game/bosses/lighthouse_fence.gd`:** the foam round the rising logs is
 graded.
 
-**`scripts/braid/braid_block.gd`:** the smeared-wall fix, below.
+**`game/braid/braid_block.gd`:** the smeared-wall fix, below.
 
 ## The smeared walls
 
@@ -274,7 +274,7 @@ fences in it were redrawn the same day, separately: see `fences_hd.py`.)
 
 ### How it works in the game
 
-The ocean's settings are in `ActTheme.SUNLIT` (`scripts/act_theme.gd`), next to
+The ocean's settings are in `ActTheme.SUNLIT` (`game/visuals/act_theme.gd`), next to
 the other acts'. The meadow's page describes what they do. The ocean's own
 parts:
 

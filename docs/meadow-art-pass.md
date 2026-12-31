@@ -105,7 +105,7 @@ the colour decals use a softer knee (0.16-0.17, scale 1.0) so they keep
 more colour.
 
 **Two copies, kept in sync:** `pixel-art/meadow/grade.py` and the `""`
-entry of `GRADES` in `scripts/act_theme.gd`. Parity was checked to within
+entry of `GRADES` in `game/visuals/act_theme.gd`. Parity was checked to within
 0.05 of 255 per channel, and the junkyard's entry still matches its Python.
 
 **The `""` key:** in game the meadow has no theme name (`ActTheme.current`
@@ -172,7 +172,7 @@ water every act shares).
 
 ## What changed in the game code
 
-**`scripts/act_theme.gd`:**
+**`game/visuals/act_theme.gd`:**
 - `GRADES[""]`: the meadow grade. Entries can now carry their own strengths
   (`hue_pull`, `chroma_scale`, `chroma_knee`, `tone`; the junkyard's are the
   defaults) and an `"ink"` colour. `_apply_grade` reads them.
@@ -182,14 +182,14 @@ water every act shares).
 - `environment_options()`: with no theme set, it now uses the meadow's own
   files for a role (so the meadow's `store-sign-1` loads).
 
-**`scripts/braid/braid_block.gd`:** the wall floor shadow uses
+**`game/braid/braid_block.gd`:** the wall floor shadow uses
 `ActTheme.shadow_ink()` (the junkyard's colour is unchanged).
 
-**`scripts/bosses/fruit_bowl.gd`:** `paint_texture_shadow()` draws the
+**`game/bosses/fruit_bowl.gd`:** `paint_texture_shadow()` draws the
 bowl's and the landed fruit's shadows (their outlines in the act's ink,
 offset 3,4, two soft layers). The flying-fruit shadow uses the ink too.
 
-**`scripts/ui/menu_decals.gd`** (new): `MenuDecals.attach(grass, seed)`
+**`game/ui/menu_decals.gd`** (new): `MenuDecals.attach(grass, seed)`
 scatters the meadow decals over a menu's grass, in the grass's own texels
 (the in-game pixel size). It uses a jittered 128-texel grid (60% chance per
 square, about 10 a screen), weighted toward the colour decals, so the layout
@@ -272,7 +272,7 @@ The same staged scene, drawn by the game before and after:
 ### How it works in the game
 
 Every act is lit this way, each with its own settings in `SUNLIT`
-(`scripts/act_theme.gd`): the
+(`game/visuals/act_theme.gd`): the
 [ocean](ocean-art-pass.md#composition-pass-2026-12-26) since later the same
 day, the [junkyard](junkyard-art-pass.md#composition-pass-2026-12-27) and the
 [robot act](robot-art-pass.md#composition-pass-2026-12-27) since 2026-12-27.
@@ -281,7 +281,7 @@ What's below goes for all four; what's special to one is on its own page.
 this page mentions further up, are gone.)
 
 - **Walls, hedges and shops:** `SunShadows.light_walls()`
-  (`scripts/sun_shadows.gd`) casts one shadow for all of a level's walls, so
+  (`game/visuals/sun_shadows.gd`) casts one shadow for all of a level's walls, so
   two that touch don't darken the same ground twice. It also works out which
   edges have open ground beside them.
   - `braid_level.gd` and `siege_map.gd` call it once the walls are built.
@@ -310,7 +310,7 @@ this page mentions further up, are gone.)
   `fence-shadow`, `fence-side-shadow`, `wall-shadow`) is optional: what's
   missing isn't drawn. The act's own art has to be lit from the top left.
 - **An enemy that flies or swims** goes in `ActTheme.FLOATS` or `SWIMS`.
-- **The slant is in two places:** `SLANT` in `scripts/sun_shadows.gd` and in
+- **The slant is in two places:** `SLANT` in `game/visuals/sun_shadows.gd` and in
   `pixel-art/shadows_common.py`. Keep them the same.
 - **Every act uses `pixel-art/upgrade_common.py` and `shadows_common.py`.**
   After changing one, rebuild all four and compare.

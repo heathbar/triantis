@@ -1,5 +1,5 @@
 """What has gathered along the foot of the junkyard's walls
-(scripts/braid/braid_block.gd), so they stand on the ground instead of ending
+(game/braid/braid_block.gd), so they stand on the ground instead of ending
 in a cut edge: weeds nobody pulls, and rubble nobody clears.
 
   tuft-1.png  192x12: twelve pieces side by side, 16x12 each, every one rooted

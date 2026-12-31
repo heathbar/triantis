@@ -14,7 +14,7 @@ Writes assets/weapons/equipment/riot_shield.png: FRAMES frames side by side,
 each W x H, frame k facing screen angle k * 360 / FRAMES degrees (0 = right,
 90 = down, toward the camera, like Godot's angles). In every frame the point
 on the ground under the shield's middle is at pixel ANCHOR
-(scripts/equipment/riot_shield.gd). Previews go to previews/.
+(game/equipment/riot_shield.gd). Previews go to previews/.
 
     python3 pixel-art/equipment/riot_shield.py
 """

@@ -1,0 +1,47 @@
+[gd_scene format=3 uid="uid://wldiyq1koute"]
+
+[ext_resource type="Script" uid="uid://dale37aemd6fd" path="res://game/siege/siege_strip.gd" id="1_3ysw7"]
+[ext_resource type="Script" uid="uid://egj3ep8817xs" path="res://game/siege/siege_floor.gd" id="2_ojn60"]
+[ext_resource type="Script" uid="uid://rjebii07ei8a" path="res://game/braid/braid_block.gd" id="3_fxbyj"]
+[ext_resource type="Script" uid="uid://0ko6jffhv263" path="res://game/siege/siege_plate_spot.gd" id="4_swc2x"]
+
+[node name="Bumps" type="Node2D" unique_id=1087924876]
+script = ExtResource("1_3ysw7")
+
+[node name="Floor1" type="Node2D" parent="." unique_id=1070208568]
+position = Vector2(0, -80)
+script = ExtResource("2_ojn60")
+
+[node name="Block1" type="StaticBody2D" parent="." unique_id=1156157249]
+position = Vector2(64, 32)
+script = ExtResource("3_fxbyj")
+size = Vector2(64, 48)
+
+[node name="Block2" type="StaticBody2D" parent="." unique_id=765246335]
+position = Vector2(176, -80)
+script = ExtResource("3_fxbyj")
+size = Vector2(64, 48)
+
+[node name="Plate1" type="Node2D" parent="." unique_id=2133614252]
+position = Vector2(96, 16)
+script = ExtResource("4_swc2x")
+
+[node name="Plate2" type="Node2D" parent="." unique_id=1393811935]
+position = Vector2(96, -16)
+script = ExtResource("4_swc2x")
+
+[node name="Plate3" type="Node2D" parent="." unique_id=1683677130]
+position = Vector2(48, 64)
+script = ExtResource("4_swc2x")
+
+[node name="Plate4" type="Node2D" parent="." unique_id=598857163]
+position = Vector2(208, -16)
+script = ExtResource("4_swc2x")
+
+[node name="Plate5" type="Node2D" parent="." unique_id=662548917]
+position = Vector2(208, 16)
+script = ExtResource("4_swc2x")
+
+[node name="Plate6" type="Node2D" parent="." unique_id=2031647101]
+position = Vector2(160, -64)
+script = ExtResource("4_swc2x")

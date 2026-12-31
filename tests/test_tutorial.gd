@@ -1,15 +1,15 @@
 extends "res://tests/test_case.gd"
-## The tutorial (scripts/tutorial/): played from start to end by made-up
+## The tutorial (game/tutorial/): played from start to end by made-up
 ## controllers (tutorial_player.gd), and its lane, cards, practice players,
 ## practice shop and line-up on their own.
 
-const TutorialGame := preload("res://scripts/tutorial/tutorial_game.gd")
-const TutorialShop := preload("res://scripts/tutorial/tutorial_shop.gd")
-const LessonCard := preload("res://scripts/tutorial/lesson_card.gd")
+const TutorialGame := preload("res://game/tutorial/tutorial_game.gd")
+const TutorialShop := preload("res://game/tutorial/tutorial_shop.gd")
+const LessonCard := preload("res://game/tutorial/lesson_card.gd")
 const TutorialPlayer := preload("res://tests/tutorial_player.gd")
-const BraidModifiers := preload("res://scripts/braid/braid_modifiers.gd")
-const Projectile := preload("res://scripts/projectile.gd")
-const FitToScreen := preload("res://scripts/ui/fit_to_screen.gd")
+const BraidModifiers := preload("res://game/braid/braid_modifiers.gd")
+const Projectile := preload("res://game/weapons/projectile.gd")
+const FitToScreen := preload("res://game/ui/fit_to_screen.gd")
 
 const TEST_PATH := "user://test_tutorial.cfg"
 ## The game runs this many times as fast as it's meant to (or as fast as it
@@ -409,7 +409,7 @@ func test_enemies_next_door_find_their_way() -> void:
 	var block := Rect2(Vector2(3748, 400), Vector2(48, 32))
 	check(not _game.level.grid.is_free_at(block.get_center()), "there's a block next door")
 	var neighbour: Node2D = _game.add_extra(SNIPER, _game.level.point_at(lane, 3710.0, 56.0), "")
-	var enemy: Enemy = _game._add_enemy(preload("res://scenenodethings/enemy.tscn"),
+	var enemy: Enemy = _game._add_enemy(preload("res://game/enemies/enemy.tscn"),
 		_game.level.point_at(lane, 3840.0, 56.0), 1.0, 1.35, false)
 	enemy.target_picker = func(_e: Enemy) -> Node2D: return neighbour
 	var there := func() -> bool:

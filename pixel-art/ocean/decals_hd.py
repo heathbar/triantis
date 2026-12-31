@@ -1,4 +1,4 @@
-"""High-detail floor decals for the ocean act (scripts/braid/braid_decal.gd).
+"""High-detail floor decals for the ocean act (game/braid/braid_decal.gd).
 
 Copied from the meadow's decals_hd.py (same Canvas, blades and clumps),
 reworked for a sea floor. No outlines: they're painted onto the ground.

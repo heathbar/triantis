@@ -9,13 +9,13 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return false
 	_ran = true
-	var ActTheme = load("res://scripts/act_theme.gd")
+	var ActTheme = load("res://game/visuals/act_theme.gd")
 	var fails := 0
 	var scenes := {}
-	for f in ["enemy.tscn", "enemies/shooter.tscn", "enemies/splitter.tscn", "enemies/bomber.tscn",
+	for f in ["enemies/enemy.tscn", "enemies/shooter.tscn", "enemies/splitter.tscn", "enemies/bomber.tscn",
 			"enemies/charger.tscn", "enemies/brute.tscn", "enemies/swarmling.tscn", "enemies/sprayer.tscn",
 			"enemies/runner.tscn"]:
-		scenes[f] = load("res://scenenodethings/" + f)
+		scenes[f] = load("res://game/" + f)
 	print("enemy scenes: ", scenes.keys())
 	for act in [0, 2]:
 		ActTheme.set_act(act)
@@ -34,7 +34,7 @@ func _process(_delta: float) -> bool:
 				fails += 1
 				print("    FAIL: shadow")
 			e.free()
-	var crusher: Script = load("res://scripts/bosses/crusher.gd")
+	var crusher: Script = load("res://game/bosses/crusher.gd")
 	if crusher == null or not crusher.can_instantiate():
 		fails += 1
 		print("  FAIL: crusher.gd")

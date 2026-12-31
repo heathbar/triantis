@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
-## Nobody leaves the map, whatever shoves them (scripts/player/map_guard.gd),
+## Nobody leaves the map, whatever shoves them (game/player/map_guard.gd),
 ## and the pause menu's Reset Position (GameBase.reset_player). In real games:
 ## each test starts one, then does everything in a single frame of it.
 
-const BraidTuning := preload("res://scripts/braid/braid_tuning.gd")
+const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 
 const TEST_PATH := "user://test_map_guard.cfg"
 ## Half a player.
@@ -310,7 +310,7 @@ func test_reset_keeps_away_from_enemies() -> void:
 	me.place_at(middle + Vector2(300, 200))
 	_game.reset_player(me)
 	check(me.global_position.distance_to(middle) < 1.0, "alone in the arena: the middle")
-	var enemy: Enemy = _game.spawn_enemy_at(load("res://scenenodethings/enemies/brute.tscn"), middle)
+	var enemy: Enemy = _game.spawn_enemy_at(load("res://game/enemies/brute.tscn"), middle)
 	me.place_at(middle + Vector2(300, 200))
 	_game.reset_player(me)
 	check(me.global_position.distance_to(enemy.global_position)

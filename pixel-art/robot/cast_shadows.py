@@ -1,5 +1,5 @@
 """The shadows the robot act's block pictures cast on the ground, drawn by the
-game under everything else (scripts/braid/braid_block.gd).
+game under everything else (game/braid/braid_block.gd).
 
   block-shadow-2a.png ...  one for each block-2 and block-3 picture, with the
                            same letter. Its top-left corner goes on the

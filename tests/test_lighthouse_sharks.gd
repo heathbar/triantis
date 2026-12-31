@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
-## The Lighthouse's sharks (scripts/bosses/lighthouse_sharks.gd), against a
+## The Lighthouse's sharks (game/bosses/lighthouse_sharks.gd), against a
 ## stand-in Lighthouse at the origin.
 
-const Sharks := preload("res://scripts/bosses/lighthouse_sharks.gd")
-const BossBody := preload("res://scripts/bosses/boss_body.gd")
+const Sharks := preload("res://game/bosses/lighthouse_sharks.gd")
+const BossBody := preload("res://game/bosses/boss_body.gd")
 const DT := 1.0 / 60.0
 
 

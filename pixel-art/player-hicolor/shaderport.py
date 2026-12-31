@@ -1,4 +1,4 @@
-"""Python port of scripts/player/armor_swap.gdshader, for previews. Keep in sync."""
+"""Python port of game/player/armor_swap.gdshader, for previews. Keep in sync."""
 import colorsys
 
 # Armour key ramp: level k (0 darkest .. 4 lightest). Green carries the level,

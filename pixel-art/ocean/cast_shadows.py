@@ -1,6 +1,6 @@
 """The shadows the ocean's block pictures, reef and Lighthouse cast on the
 sea floor, drawn by the game under everything else
-(scripts/braid/braid_block.gd, scripts/bosses/lighthouse.gd).
+(game/braid/braid_block.gd, game/bosses/lighthouse.gd).
 
   block-shadow-2a.png ...  one for each block-2 and block-3 picture, with the
                            same letter. Its top-left corner goes on the

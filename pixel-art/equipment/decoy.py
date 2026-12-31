@@ -11,7 +11,7 @@ every act.
 
 Writes assets/weapons/equipment/decoy.png and a zoomed preview in
 previews/. Prints BASE, the picture's pixel where the stake meets the
-ground (scripts/equipment/decoy.gd draws the picture so that point sits
+ground (game/equipment/decoy.gd draws the picture so that point sits
 at its feet).
 
     python3 pixel-art/equipment/decoy.py

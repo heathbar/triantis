@@ -1,13 +1,13 @@
 extends "res://tests/test_case.gd"
 ## The last game's end-of-run screen seen again from character select
 ## ({VIEW}: Global.last_run, WaveSummary.show_replay), and the high score
-## screen's {B} back to the end-of-run screen (scripts/ui/wave_summary.gd,
-## scripts/ui/high_score_screen.gd).
+## screen's {B} back to the end-of-run screen (game/ui/wave_summary.gd,
+## game/ui/high_score_screen.gd).
 
 const TEST_PATH := "user://test_last_game_profiles.cfg"
-const CHARACTER_SELECT_SCENE := preload("res://scenenodethings/character_select.tscn")
-const WaveSummary := preload("res://scripts/ui/wave_summary.gd")
-const HighScoreScreen := preload("res://scripts/ui/high_score_screen.gd")
+const CHARACTER_SELECT_SCENE := preload("res://game/ui/character_select.tscn")
+const WaveSummary := preload("res://game/ui/wave_summary.gd")
+const HighScoreScreen := preload("res://game/ui/high_score_screen.gd")
 
 var _saved_run := {}
 

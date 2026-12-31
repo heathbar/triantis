@@ -1,4 +1,4 @@
-"""Siege's build plate (scripts/siege/siege_plate.gd): a square granite slab
+"""Siege's build plate (game/siege/siege_plate.gd): a square granite slab
 set flush in the ground, with a crystal inlay round its rim, seen from above
 and lit by the acts' one sun at the top left.
 
