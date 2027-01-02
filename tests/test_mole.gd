@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Great Mole (game/bosses/mole.gd) and its grass fire
-## (game/bosses/mole_fire.gd).
 
 const Mole := preload("res://game/bosses/mole.gd")
 const MoleFire := preload("res://game/bosses/mole_fire.gd")
@@ -18,8 +16,6 @@ func test_fire_is_the_same_on_every_copy() -> void:
 	check(a != MoleFire.burn_order(COLS, ROWS, 99), "another run's fire differs")
 
 
-## Cells of `order` (a burn_order) caught at `level` reachable from cell `from`
-## through cells that are (`burnt`) or aren't.
 func _flood(order: PackedFloat32Array, level: float, from: Array[int], burnt: bool) -> int:
 	var seen := {}
 	var queue: Array[int] = []
@@ -65,7 +61,6 @@ func test_fire_comes_in_from_the_edge_and_leaves_one_lopsided_patch() -> void:
 			check_eq(_flood(order, level, edge, true), burnt, "all the fire joins up with the edge")
 			var grass: Array[int] = [first_grass]
 			check_eq(_flood(order, level, grass, false), n - burnt, "the grass left is in one piece")
-		# Where the last fifth of the grass is.
 		var mid := Vector2.ZERO
 		var count := 0
 		for i in n:
@@ -98,6 +93,34 @@ func test_fire_goes_with_the_moles_health_not_time() -> void:
 	fire.free()
 
 
+func test_the_fire_slides_and_never_jumps() -> void:
+	var fire := MoleFire.new()
+	fire.setup(Rect2(0, 0, 640, 360), 7)
+	fire.start(0.0)
+	fire.level = 0.5  # As if the Mole lost half its health in one blow.
+	var was := {}
+	var jumps := 0
+	for step in 80:
+		fire.advance(0.5, 0.3)
+		var alight := {}
+		for y in 45:
+			for x in 80:
+				if not fire.burning_at(Vector2(x, y) * 8.0 + Vector2(4, 4)):
+					continue
+				alight[Vector2i(x, y)] = true
+				if was.has(Vector2i(x, y)) or mini(mini(x, 79 - x), mini(y, 44 - y)) < 2:
+					continue
+				var near := false
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						near = near or was.has(Vector2i(x + dx, y + dy))
+				jumps += int(not near)
+		was = alight
+	check_eq(jumps, 0, "ground only catches from fire beside it")
+	check(absf(fire.burning_share() - 0.5) < 0.01, "and it all gets there")
+	fire.free()
+
+
 func test_the_mole_is_kept_out_of_the_fire() -> void:
 	var fire := MoleFire.new()
 	var rect := Rect2(0, 0, 640, 360)
@@ -122,8 +145,6 @@ func test_the_mole_is_kept_out_of_the_fire() -> void:
 func test_the_floor_beyond_the_fire_is_burning_ash() -> void:
 	var fire := MoleFire.new()
 	fire.setup(Rect2(100, 0, 640, 360), 7)
-	# A lane mouth to the left, overlapping the grid a little; a wall's worth of
-	# floor above it.
 	var floor_rects: Array[Rect2] = [Rect2(0, 0, 150, 360), Rect2(100, -60, 640, 60)]
 	fire.set_outside(floor_rects)
 	for r in fire.outside:
@@ -131,7 +152,9 @@ func test_the_floor_beyond_the_fire_is_burning_ash() -> void:
 	var mouth := Vector2(50, 180)
 	check(not fire.burning_at(mouth), "not before the fire starts")
 	fire.start(0.0)
-	fire.now = 1.0
+	fire.now = MoleFire.CATCH_TIME - 0.1
+	check(not fire.burning_at(mouth), "nor while it's only catching")
+	fire.now = MoleFire.CATCH_TIME
 	check(fire.burning_at(mouth) and fire.burning_at(Vector2(300, -30)), "burning once it has")
 	check(not fire.burning_at(Vector2(50, 400)), "off the floor isn't")
 	check(not fire.clear_at(mouth), "the Mole can't go there")
@@ -146,7 +169,7 @@ func test_earth_puts_it_out_for_a_while() -> void:
 	fire.start(0.0)
 	fire.now = 10.0
 	fire.level = 0.6
-	# Find a burning spot.
+	fire.advance(0.6, 40.0)
 	var spot := Vector2.INF
 	for y in range(8, 360, 16):
 		for x in range(8, 640, 16):
@@ -159,7 +182,10 @@ func test_earth_puts_it_out_for_a_while() -> void:
 	fire.douse(spot, 30.0)
 	check(not fire.burning_at(spot), "smothered")
 	fire.now += MoleFire.DOUSE_TIME + MoleFire.DOUSE_EDGE_LAG + 0.1
-	check(fire.burning_at(spot), "it creeps back")
+	fire.advance(0.6, MoleFire.CATCH_TIME * 0.4)
+	check(not fire.burning_at(spot), "it doesn't come back all at once")
+	fire.advance(0.6, 20.0)
+	check(fire.burning_at(spot), "but creeps back")
 	fire.put_out(fire.now)
 	check(not fire.burning_at(spot), "out once the Mole's dead")
 	fire.free()
@@ -175,8 +201,12 @@ func test_pinecones_light_little_fires_once_it_has_started() -> void:
 	fire.now = 1.0
 	fire.light_spot(mid)
 	check(fire.burning_at(mid), "a pinecone fire in the middle")
+	fire._rebuild_ground()
 	fire.now += MoleFire.SPOT_TIME + 0.1
 	check(not fire.burning_at(mid), "and it burns out")
+	fire._rebuild_ground()
+	check(not fire._scorched_mesh.is_empty(), "leaving a black patch")
+	check(fire._burning_mesh.is_empty(), "with nothing alight")
 	fire.free()
 
 
@@ -214,7 +244,6 @@ func test_only_hurt_while_up_and_stage_two_starts_at_half() -> void:
 	mole.free()
 
 
-## A stand-in game: just the arena's bounds (no squads).
 class _ArenaGame extends Node2D:
 	var squads_game := false
 	var link = null

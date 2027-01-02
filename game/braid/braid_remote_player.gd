@@ -1,17 +1,12 @@
 extends "res://game/net/remote_player.gd"
-## Another squad's player in a Braid game (game/braid/braid_link.gd moves
-## it). Unlike the arena's version it's shown wherever it is (all squads share
-## one world: we see them through fences and in junctions), and our enemies
-## only chase it inside a junction room (`chase_rects`): elsewhere each squad's
-## enemies are after that squad alone. A team-mate (a player of another game
-## in our lane squad) is chased everywhere: our lane's enemies are theirs too.
+## All squads share one world, so it's shown wherever it is. Our enemies only
+## chase it inside a junction room (`chase_rects`): elsewhere each squad's
+## enemies are after that squad alone. A team-mate is chased everywhere: our
+## lane's enemies are theirs too.
 
-## Junction rooms (world rects) where our enemies may go after it.
 var chase_rects: Array[Rect2] = []
-## Its game (Squads squad) and player slot there.
 var squad := -1
 var slot := 0
-## In our lane squad (Squads team): set by the link with every update.
 var teammate := false
 
 

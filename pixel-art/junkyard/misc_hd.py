@@ -1,18 +1,4 @@
-"""Photo-real junkyard pieces for the shop and the lane doors.
-
-  door-1.png        28x16   lane door: two rusted, ribbed steel leaves with
-                            a faded hazard stripe on the lane side
-  roof-1.png        128x328 the shop's roof: corrugated sheets (one a patch
-                            in another colour), a ridge cap, bolts, rust runs
-  store-mat-1.png   48x96   the checkpoint plate: worn diamond-plate steel
-  store-sign-1.png  24x24   the shop signs' board tile: dark riveted panel
-The fences between lanes are in fences_hd.py.
-
-Each is a height field and a colour map, lit from the top left like the
-ground (ground.py), then put through the act's grade (grade.py).
-
-python3 misc_hd.py -> out/environment/*.png, previews/hd_misc.png
-"""
+"""python3 misc_hd.py"""
 import math, os
 import numpy as np
 from scipy import ndimage
@@ -39,7 +25,6 @@ def noise(rng, shape, sigma, wrap=True):
 
 
 def render(height, albedo, wrap=True, bump=2.0, ambient=0.22, exposure=1.1, shadow_len=3, shine=None, alpha=None):
-    """Light a height field (top-left light), shade albedo (linear), grade."""
     mode = "wrap" if wrap else "nearest"
     roll = (lambda a, s, ax: np.roll(a, s, ax)) if wrap else \
         (lambda a, s, ax: ndimage.shift(a, [s if ax == 0 else 0, s if ax == 1 else 0], order=0, mode="nearest"))
@@ -73,26 +58,22 @@ def save(img, name):
     return img
 
 
-# ---------------------------------------------------------------------------
-
 def door():
     rng = np.random.default_rng(61)
     h, w = 16, 28
     y, x = np.mgrid[0:h, 0:w].astype(float)
     leaf = np.where(x < 14, 0, 1)
     lx = np.where(leaf == 0, x, x - 14)
-    # Vertical ribs on each leaf, a frame rail at the top, the leaves' edges.
     height = 1.0 + 0.45 * (np.mod(lx - 1, 3) < 1.2)
     height[(lx == 0) | (lx == 13)] = 0.6
-    height[:2] = 1.8                     # the track the doors hang from
+    height[:2] = 1.8
     height[x == 13] = -0.8
-    height[x == 14] = -0.8               # the gap between the leaves
+    height[x == 14] = -0.8
     height += 0.12 * noise(rng, (h, w), 0.7, wrap=False)
     steel = lin("#6d6a66") * 0.6 + lin(RU[1]) * 0.15
     albedo = np.broadcast_to(steel, (h, w, 3)).copy()
     rust = np.clip(noise(rng, (h, w), 1.3, wrap=False) * 0.7 + 0.1 + y / h * 0.5, 0, 1)
     albedo = albedo * (1 - 0.65 * rust[..., None]) + lin(RU[0]) * 0.65 * rust[..., None]
-    # Faded hazard stripes along the lane side (the bottom edge).
     stripe = (y >= 12) & (y <= 14)
     band = np.mod(x + y, 6) < 3
     albedo[stripe & band] = lin(Y[0]) * 0.7
@@ -100,7 +81,6 @@ def door():
     albedo[:2] = lin(S[1]) * 0.7
     albedo[(x == 13) | (x == 14)] = lin(INK) * 0.5
     albedo *= (1 + 0.08 * rng.standard_normal((h, w)))[..., None]
-    # Handles either side of the gap.
     for hx in (11, 16):
         height[6:9, hx] += 0.9
         albedo[6:9, hx] = lin(S[3])
@@ -112,29 +92,23 @@ def roof():
     h, w = 328, 128
     y, x = np.mgrid[0:h, 0:w].astype(float)
     mid = h / 2
-    # Corrugations run down the slopes (vertical ridges), 4px apart.
     corr = 0.7 * np.sin(x * 2 * math.pi / 4.0)
     height = corr.copy()
-    # Sheets: three across, each slightly offset, overlapping at seams.
     seams = [0, 43, 86]
     sheet = np.digitize(x, seams) - 1
     height += sheet * 0.15
     for sx in seams[1:]:
         height[:, sx:sx + 1] += 0.8
-    # Rows of sheets down each slope, with an overlap line.
     for ry in (60, 268):
         height[ry:ry + 2] += 0.5
-    # Ridge cap along the middle.
     ridge = np.abs(y - mid) < 5
     height[ridge] = 1.6 + 0.9 * np.cos((y[ridge] - mid) / 5 * math.pi / 2)
     height += 0.08 * noise(rng, (h, w), 0.8)
     base = lin("#5f5b55")
     albedo = np.broadcast_to(base, (h, w, 3)).copy()
     albedo *= (0.9 + 0.2 * np.array([0.0, 0.5, 1.0])[sheet])[..., None]
-    # One sheet replaced with a faded olive-green patch.
     patch = (x >= 43) & (x < 86) & (y >= 196) & (y < 268)
     albedo[patch] = lin(O[1]) * 0.75 + lin(S[1]) * 0.25
-    # Rust: blotches, plus runs from the bolts down each slope.
     blotch = np.clip(noise(rng, (h, w), 7) * 0.6 + noise(rng, (h, w), 2) * 0.4 - 0.35, 0, 1)
     run = np.zeros((h, w))
     bolts = []
@@ -155,7 +129,6 @@ def roof():
     for by, bx in bolts:
         height[by, bx] += 0.8
         albedo[by, bx] = lin(S[3])
-    # Dirt collects in the corrugation troughs.
     trough = corr < -0.45
     albedo[trough] *= 0.82
     albedo *= (1 + 0.06 * rng.standard_normal((h, w)))[..., None]
@@ -166,7 +139,6 @@ def store_mat():
     rng = np.random.default_rng(63)
     h, w = 96, 48
     y, x = np.mgrid[0:h, 0:w].astype(float)
-    # Diamond plate: raised lugs on a diagonal lattice, alternating direction.
     u, v = np.mod(x, 8), np.mod(y, 8)
     cell = (np.floor(x / 8) + np.floor(y / 8)) % 2
     du = np.where(cell == 0, (u - 4) + (v - 4), (u - 4) - (v - 4))
@@ -176,7 +148,6 @@ def store_mat():
     edge = (x < 2) | (x >= w - 2) | (y < 2) | (y >= h - 2)
     height[edge] = 0.8
     albedo = np.broadcast_to(lin("#7a766f") * 0.7, (h, w, 3)).copy()
-    # Worn bright where boots go (the middle), rusty and dirty at the edges.
     worn = np.exp(-(((x - w / 2) / 14) ** 2 + ((y - h / 2) / 34) ** 2))
     albedo *= (0.85 + 0.35 * worn * lug)[..., None]
     rim = np.clip(1 - np.minimum.reduce([x, w - 1 - x, y, h - 1 - y]) / 9, 0, 1)
@@ -196,7 +167,7 @@ def store_sign():
     h = w = 24
     y, x = np.mgrid[0:h, 0:w].astype(float)
     height = 0.1 * noise(rng, (h, w), 1.0)
-    # Panel seams at the tile's edges (they line up into a grid of panels).
+    # They line up into a grid of panels.
     seam = (x == 0) | (y == 0)
     height[seam] -= 0.6
     albedo = np.broadcast_to(lin("#2c302c"), (h, w, 3)).copy()

@@ -1,12 +1,5 @@
-"""What Siege's defense pictures share (defenses.py draws them): materials,
-shapes, and rendering with the junkyard's ray-marcher from the game's 3/4
-camera under the acts' one sun.
-
-Every picture is a sheet of frames side by side, with the same frames'
-shadows on the ground in a second row underneath (white, so the game can
-tint them with the act's shadow colour and draw them under everything). In
-each frame the middle of the build plate is at (width / 2, height - BELOW).
-"""
+"""The frames' shadows are a second row under them, in white, so the game can
+tint them with the act's shadow colour and draw them under everything."""
 import math
 import os
 import sys
@@ -30,10 +23,11 @@ PREV = os.path.join(HERE, "previews")
 BELOW = 32
 SQUASH = math.sin(PHI)
 LEAN = math.cos(PHI)
-# Half the plate, in world units: it's as deep as it looks once squashed.
+# As deep as it looks once squashed.
 HALF_X = 16.0
 HALF_Z = 16.0 / SQUASH
-# Shadows as long and as slanted as the actors' (SLANT in game/visuals/sun_shadows.gd).
+# Shadows as long and as slanted as the actors' (SLANT in
+# game/visuals/sun_shadows.gd).
 SUN = np.array([-0.55 * LEAN, 1.0, -0.34 * LEAN / SQUASH])
 SUN /= np.linalg.norm(SUN)
 
@@ -70,12 +64,14 @@ RAMPS = {
     "straw": (["#3a2a0e", "#6a4e1a", "#9c782a", "#cca444", "#ecce74", "#fff0b0"], dict(albedo=1.0, ks=0.05, shin=6)),
     "tar": (["#04040a", "#0a0a12", "#12121c", "#1c1c2a", "#2e2e42", "#565672"], dict(albedo=0.9, ks=1.1, shin=40)),
     "goo": (["#1c2c04", "#3a5a08", "#64900c", "#9cc418", "#cfec48", "#f6ffa8"], dict(albedo=1.05, ks=0.8, shin=30)),
+    "muck": (["#14140a", "#2a2a10", "#484a18", "#6e7424", "#9ca43c", "#d6da80"], dict(albedo=1.0, ks=0.8, shin=28)),
+    "frog": (["#0a2008", "#1a4410", "#34741c", "#58a62e", "#90d44e", "#dcf8a4"], dict(albedo=1.05, ks=0.7, shin=26)),
     "grass": (["#0c1c10", "#183420", "#285434", "#40784e", "#6ca47c", "#b0d8b8"], dict(albedo=1.05, ks=0.7, shin=24)),
     "dirt": (["#120c08", "#22180f", "#362619", "#4e3926", "#694f38", "#886c50"], dict(albedo=0.95, ks=0.0, shin=5)),
     "violet": (["#1a0c2a", "#34145a", "#5a2296", "#8840d0", "#b77cf0", "#e6c8ff"], dict(albedo=1.0, ks=0.9, shin=30)),
     "ice": (["#123048", "#1e5478", "#3a86ac", "#6cb8d6", "#aee4f4", "#f0fdff"], dict(albedo=1.1, ks=0.9, shin=30)),
     "glass": (["#0c1a1c", "#183236", "#2c5254", "#4a7a78", "#80aea6", "#d0ece2"], dict(albedo=1.0, ks=1.0, shin=36)),
-    # Lights: repainted by an overlay.
+    # Repainted by an overlay.
     "lamp": (["#401010", "#802020", "#c04040", "#ff8080"], dict(albedo=1.0)),
     "lamp2": (["#104010", "#208020", "#40c040", "#80ff80"], dict(albedo=1.0)),
 }
@@ -94,10 +90,7 @@ def scene():
     return Scene({name: Material(ramp, **args) for name, (ramp, args) in RAMPS.items()})
 
 
-# --- textures ----------------------------------------------------------------------
-
 def worn(mat, seed=1, amp=0.2, scale=0.8, chip=None, chip_at=0.72, extra=None):
-    """Mottled `mat`, chipped down to `chip`; extra(pl, n, m, mult) for more."""
     def paint(pl, pw, n):
         m = np.array([mat] * len(pl), object)
         mult = 1 - amp / 2 + amp * fbm(pl * scale + 31.7, 3, seed=seed)
@@ -110,7 +103,6 @@ def worn(mat, seed=1, amp=0.2, scale=0.8, chip=None, chip_at=0.72, extra=None):
 
 
 def rusty(mat="iron", seed=1, amount=0.5, extra=None):
-    """Bare metal with rust blooming over it."""
     def more(pl, n, m, mult):
         bloom = fbm(pl * 0.55 + 7.1, 4, seed=seed + 40)
         m[bloom > 1.02 - amount] = "rust"
@@ -121,8 +113,6 @@ def rusty(mat="iron", seed=1, amount=0.5, extra=None):
 
 
 def grain(mat="wood", axis=0, seed=1, plank=0.0, across=2, extra=None):
-    """Wood grain running along `axis`; planks `plank` wide side by side along
-    `across`."""
     other = [k for k in (0, 1, 2) if k != axis]
 
     def paint(pl, pw, n):
@@ -148,7 +138,6 @@ def grain(mat="wood", axis=0, seed=1, plank=0.0, across=2, extra=None):
 
 
 def rough(mat="stone", seed=1, crack=True, extra=None):
-    """Stone or concrete: blotches, pits, hairline cracks, grime low down."""
     def paint(pl, pw, n):
         m = np.array([mat] * len(pl), object)
         mult = 0.78 + 0.44 * fbm(pl * 0.35 + 3.3, 4, seed=seed)
@@ -168,12 +157,10 @@ def pits(seed=1, depth=0.35, scale=0.9):
 
 
 def weave(p):
-    """Sacking: threads over and under."""
     return 0.10 * (np.sin(p[:, 0] * 5.2) * np.sin((p[:, 1] + p[:, 2]) * 5.2)) + 0.5 * fbm(p * 0.5, 2, seed=4)
 
 
 def stripes(a="hazard", b="black", width=3.0, along=(0, 1), seed=1, chip="steel"):
-    """Slanting hazard stripes over the two local axes `along`."""
     def extra(pl, n, m, mult):
         k = np.mod((pl[:, along[0]] + pl[:, along[1]]) / (2 * width), 1.0) < 0.5
         keep = m == a
@@ -182,10 +169,7 @@ def stripes(a="hazard", b="black", width=3.0, along=(0, 1), seed=1, chip="steel"
     return worn(a, seed, 0.18, 0.8, chip=chip, chip_at=0.76, extra=extra)
 
 
-# --- shapes ------------------------------------------------------------------------
-
 def sd_cone(p, r, h):
-    """Standing on y = 0, its point at h."""
     q = np.linalg.norm(p[:, [0, 2]], axis=-1)
     return np.maximum((q * h + p[:, 1] * r - r * h) / math.hypot(h, r), np.maximum(-p[:, 1], p[:, 1] - h))
 
@@ -212,7 +196,6 @@ def ball(sc, radii, at, mat, **kw):
 
 
 def spike(sc, at, to, r, mat="blade", **kw):
-    """A cone from `at` to its point `to`."""
     at, to = np.asarray(at, float), np.asarray(to, float)
     y = to - at
     h = np.linalg.norm(y)
@@ -226,7 +209,6 @@ def spike(sc, at, to, r, mat="blade", **kw):
 
 
 def bag(sc, at, half=(7.5, 2.7, 4.6), yaw=0.0, seed=1, mat="jute", tint=1.0, obj=None):
-    """A filled sandbag, its neck tied at one end."""
     half = np.asarray(half, float)
 
     def sdf(p):
@@ -246,7 +228,6 @@ def bag(sc, at, half=(7.5, 2.7, 4.6), yaw=0.0, seed=1, mat="jute", tint=1.0, obj
 
 
 def log(sc, a, b, r, seed=1, mat="bark", ends="cutwood", obj=None):
-    """A round log from a to b with bark, its sawn ends showing rings."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     y = b - a
     h = np.linalg.norm(y)
@@ -283,8 +264,6 @@ def rivets(sc, points, r=0.6, mat="chrome", obj=None):
     return add(sc, sdf, mat, obj=obj)
 
 
-# --- pictures ----------------------------------------------------------------------
-
 class Prop:
     def __init__(self, name, w, h, frames, zoom, exposure, draw, pit=None):
         self.name, self.w, self.h, self.frames = name, w, h + BELOW - 24, frames
@@ -295,8 +274,6 @@ PROPS = {}
 
 
 def prop(name, w, h, frames=1, zoom=1.0, exposure=1.7, pit=None):
-    """draw(frame) -> scene, or (scene, overlay(img, buf, project)). `pit`: half
-    the width and depth of a hole in the ground, seen only through its mouth."""
     def register(draw):
         PROPS[name] = Prop(name, w, h, frames, zoom, exposure, draw, pit)
         return draw
@@ -322,7 +299,6 @@ def _ground(w, h, center, zoom, ss=2):
 
 
 def shadow(sc, w, h, center, zoom):
-    """How dark the ground is at each pixel (0..1)."""
     p = _ground(w, h, center, zoom)
     up = np.tile(np.array([0.0, 1.0, 0.0]), (len(p), 1))
     near, _ = sc.dist(p)
@@ -335,7 +311,6 @@ def shadow(sc, w, h, center, zoom):
 
 
 def frame(name, k):
-    """One frame of prop `name`: (picture, shadow), both w x h RGBA."""
     it = PROPS[name]
     out = it.draw(k)
     sc, overlay = out if isinstance(out, tuple) else (out, None)
@@ -360,8 +335,6 @@ def frame(name, k):
 
 
 def light(sc, mat, ramp, fn=None, glow_at=None, radius=8.0, color="#ffffff", strength=0.5):
-    """An overlay that makes `mat` glow: fn(x, y, light) 0..1 along `ramp`,
-    and a soft light round the world point `glow_at`."""
     def overlay(img, buf, project):
         lit = buf["light"]
         f = fn or (lambda x, y, l: 0.45 + 0.55 * min(l, 1.0))
@@ -382,7 +355,7 @@ def together(*overlays):
 
 
 def save(name, frames):
-    """Crops (keeping the plate's middle where it is) and writes the sheet."""
+    """Keeps the plate's middle where it is."""
     pics = [f[0] for f in frames]
     shades = [f[1] for f in frames]
     h, w = pics[0].shape[:2]

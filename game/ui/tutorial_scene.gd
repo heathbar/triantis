@@ -1,14 +1,5 @@
 extends Node2D
-## The moving picture on one of the tutorial's cards
-## (game/tutorial/lesson_card.gd): a tiny scripted scene in world pixels,
-## drawn with the game's own art (player skins and guns, meadow enemies,
-## walls, fences, turrets, explosions) and shown through a SubViewport scaled
-## up like the game's pixel-art view.
-##
-## `kind` picks the scene (set it before adding the node). Nothing here
-## touches the real game: no physics, no damage, no sound. Enemies, shots,
-## pickups and effects are plain dictionaries moved by hand each frame, and
-## scenes that tell a little story loop every LOOPS[kind] seconds.
+## Nothing here touches the real game: no physics, no damage, no sound.
 
 const PlayerSprite := preload("res://game/player/player_sprite.gd")
 const PlayerGun := preload("res://game/player/player_gun.gd")
@@ -23,7 +14,6 @@ const TargetMarker := preload("res://game/visuals/target_marker.gd")
 const Revives := preload("res://game/player/revives.gd")
 const BraidShopBuilding := preload("res://game/braid/braid_shop_building.gd")
 
-## The picture, in world pixels (the card shows it at STAGE_SCALE x).
 const SIZE := Vector2i(350, 143)
 
 const GRASS := preload("res://assets/meadow/environment/background-1.png")
@@ -55,8 +45,6 @@ const SHOT_COLOR := Color(1.0, 0.95, 0.7)
 const OTHER_SQUAD_SHOT := Color(0.75, 0.9, 1.0)
 const TEXT := Color(1, 1, 1)
 const OUTLINE := Color(0, 0, 0, 0.85)
-## The lanes scenes: walls along the top and bottom, and a wall between two
-## lanes with a fence in it (in "turret", a gun port instead).
 const TOP_WALL := Rect2(0, 0, 350, 12)
 const BOTTOM_WALL := Rect2(0, 131, 350, 12)
 const MID_WALL := Rect2(0, 60, 350, 26)
@@ -64,10 +52,8 @@ const FENCE_X := 150.0
 const FENCE_TILES := 2
 const PORT_X := 175.0
 const TWO_LANES := ["fences", "turret", "airstrike"]
-## Inside of the top lane and the bottom lane.
 const TOP_LANE := Rect2(0, 12, 350, 48)
 const BOTTOM_LANE := Rect2(0, 86, 350, 45)
-## Seconds before a story scene starts over.
 const LOOPS := {
 	"revive": 6.5,
 	"equipment": 8.0,
@@ -77,49 +63,38 @@ const LOOPS := {
 	"checkpoint": 5.5,
 	"tide": 11.0,
 }
-## "checkpoint": the shop, and when everyone's on its mat and going in.
 const SHOP := Rect2(238, 0, 112, 143)
 const ON_MAT := 2.2
 const GOING_IN := 3.4
 
 var kind := "move"
-## "cheer": who's in it, [class id, skin] each. Set it before adding the node.
 var cast: Array = []
 
 var _t := 0.0
 var _actors := Node2D.new()
 var _over := Node2D.new()
 var _rng := RandomNumberGenerator.new()
-## {"node", "sprite", "gun", "aim"} per player in the scene.
 var _players: Array[Dictionary] = []
-## Enemies, shots and drops (Dictionaries; untyped so filter() can refill them).
+## Untyped so filter() can refill them.
 var _enemies: Array = []
 var _shots: Array = []
 var _dots: Array = []
-## Little white rings where enemies died: {"pos", "age"}.
 var _puffs: Array = []
-## Airstrike bombs: {"pos", "age"} (age < 0: still falling, marker shown).
 var _bombs: Array = []
-## Floating words ("+1", "-1/2"...): {"pos", "text", "age", "color"}.
 var _pops: Array = []
-## "cheer": {"pos", "fall" (px/s), "sway" (phase), "color"}.
 var _confetti: Array = []
 var _spawn_clock := 0.0
 var _spawned := 0
-## Resources scene: which pass across the field it's on.
 var _pass := -1
 var _slash_age := 9.0
 var _slash_angle := 0.0
 var _collected := 0
-## Equipment scene: the turret out (age, or -1), its aim, and its fire clock.
 var _turret_age := -1.0
 var _turret_pos := Vector2.ZERO
 var _turret_aim := 0.0
 var _turret_clock := 0.0
-## Turret scene: the mounted gun's aim.
 var _mount_aim := PI / 2.0
 var _mount_flash := 0.0
-## Which barrel fired last (-1 or 1): they take turns.
 var _mount_side := 1
 
 
@@ -137,7 +112,7 @@ func _ready() -> void:
 		shop.size = SHOP.size
 		add_child(shop)
 		move_child(shop, 0)
-		shop.z_index = 0  # (over our grass)
+		shop.z_index = 0  # Over our grass.
 	_setup()
 
 
@@ -224,9 +199,6 @@ func _process(delta: float) -> void:
 	_over.queue_redraw()
 
 
-# --- The scenes -----------------------------------------------------------------
-
-## Running a loop round the field, two beetles chasing.
 func _step_move(delta: float) -> void:
 	var p := _players[0]
 	var centre := Vector2(175, 72)
@@ -239,7 +211,6 @@ func _step_move(delta: float) -> void:
 	_step_enemies(delta)
 
 
-## Standing ground: beetles come in from the right and get shot.
 func _step_shoot(delta: float) -> void:
 	var p := _players[0]
 	var at := Vector2(110, 72 + 22.0 * sin(_t * 0.7))
@@ -254,7 +225,6 @@ func _step_shoot(delta: float) -> void:
 	_fight(p, delta)
 
 
-## Letting them come: whatever gets close, from either side, gets the bat.
 func _step_swing(delta: float) -> void:
 	var p := _players[0]
 	var at := Vector2(175 + 14.0 * sin(_t * 0.6), 72 + 10.0 * sin(_t * 0.9))
@@ -288,7 +258,6 @@ func _step_swing(delta: float) -> void:
 		_enemies = _enemies.filter(func(e): return e["hp"] > 0)
 
 
-## Walking through a field of drops: the magnet pulls the near ones in.
 func _step_resources(_delta: float) -> void:
 	var p := _players[0]
 	var x := -20.0 + fmod(_t, 9.0) * 45.0
@@ -301,8 +270,6 @@ func _step_resources(_delta: float) -> void:
 	_aim(p, Vector2(1, 1.3 * 26.0 / 45.0 * cos(_t * 1.3)).angle())
 
 
-## Equipment: the Engineer drops a turret (LT), it fights for a while, and
-## the disc in the corner fills back up while it recharges.
 func _step_equipment(delta: float) -> void:
 	var p := _players[0]
 	var at := Vector2(100, 72 + 14.0 * sin(_t * 0.9))
@@ -315,7 +282,6 @@ func _step_equipment(delta: float) -> void:
 		e["goal"] = at
 	_step_enemies(delta)
 	_fight(p, delta)
-	# Used at 0.6 s; out for 4 s; recharges for 6 s from the use.
 	if _turret_age < 0.0 and _t >= 0.6 and _t < 1.0:
 		_turret_age = 0.0
 		_turret_pos = at + Vector2(26, -16)
@@ -336,7 +302,6 @@ func _step_equipment(delta: float) -> void:
 					_fire(_turret_pos + TurretArt.muzzle(_turret_aim), dir, 360.0)
 
 
-## Reviving: the Medic runs over to the knocked-out Soldier and holds X.
 func _step_revive(_delta: float) -> void:
 	var medic := _players[0]
 	var downed := _players[1]
@@ -358,14 +323,11 @@ func _step_revive(_delta: float) -> void:
 		_aim(downed, 0.2)
 
 
-## The tide rolls in from the left; the squad keeps ahead of it, fighting.
-## The Mage stops too long and gets burned.
 func _step_tide(delta: float) -> void:
 	var front := _tide_front()
 	var lead := _players[0]
 	var lagger := _players[1]
 	lead["node"].position = Vector2(front + 75.0, 40 + 8.0 * sin(_t)).round()
-	# The Mage keeps up, then stands and fights while the tide catches up.
 	var lag_x := front + 45.0
 	if _t > 4.0 and _t < 7.0:
 		lag_x = front + 45.0 - (_t - 4.0) * 16.0
@@ -384,7 +346,6 @@ func _step_tide(delta: float) -> void:
 			Rect2(-50, 14, 500, 115))
 	for e in _enemies:
 		e["goal"] = lead["node"].position if e["pos"].y < 72 else lagger["node"].position
-		# The tide swallows them.
 		if e["pos"].x < front:
 			e["hp"] = 0
 	_enemies = _enemies.filter(func(e): return e["hp"] > 0)
@@ -393,15 +354,12 @@ func _step_tide(delta: float) -> void:
 	_fight(lagger, delta)
 
 
-## Two lanes: our Sniper shoots through the fence, helping the other squad's
-## Duelist below.
 func _step_fences(delta: float) -> void:
 	_step_other_squad(_players[1], delta)
 	_fight(_players[0], delta, 0.45, SHOT_COLOR,
 		Rect2(100, BOTTOM_LANE.position.y, 170, BOTTOM_LANE.size.y))
 
 
-## The other squad's player in the lane below, fighting off a crowd.
 func _step_other_squad(other: Dictionary, delta: float) -> void:
 	other["node"].position = Vector2(60 + 12.0 * sin(_t * 0.8), 108 + 8.0 * sin(_t * 1.1)).round()
 	_spawn_clock -= delta
@@ -415,11 +373,9 @@ func _step_other_squad(other: Dictionary, delta: float) -> void:
 	_fight(other, delta, 0.35, OTHER_SQUAD_SHOT)
 
 
-## Our Engineer mans the gun port's turret and sweeps the lane below.
 func _step_turret(delta: float) -> void:
 	var gunner := _players[0]
 	_step_other_squad(_players[1], delta)
-	# Walks to the seat, presses X, and is on the gun from 1.5 s.
 	var seat := Vector2(PORT_X, MID_WALL.position.y - 14)
 	if _t < 1.0:
 		gunner["node"].position = Vector2(100, 30).lerp(seat, _t).round()
@@ -443,8 +399,6 @@ func _step_turret(delta: float) -> void:
 	_mount_flash -= delta
 
 
-## An airstrike pad: the Tank stands on it, holds X, and bombs carpet the
-## lane across the fence; then the pad recharges.
 func _step_airstrike(delta: float) -> void:
 	var p := _players[0]
 	var pad := _pad_position()
@@ -477,8 +431,6 @@ func _step_airstrike(delta: float) -> void:
 		_aim(p, 0.0)
 
 
-## The end of a chapter: the squad steps on the mat, the shop opens, and in
-## they go.
 func _step_checkpoint(_delta: float) -> void:
 	var door := Vector2(SHOP.position.x + 4.0, SHOP.get_center().y)
 	for i in _players.size():
@@ -497,7 +449,6 @@ func _step_checkpoint(_delta: float) -> void:
 			"color": Color(0.45, 0.95, 0.45)})
 
 
-## Everyone who's just finished, hopping about under falling confetti.
 func _step_cheer(delta: float) -> void:
 	for i in _players.size():
 		var p := _players[i]
@@ -513,8 +464,6 @@ func _step_cheer(delta: float) -> void:
 		bit["pos"] += Vector2(sin(_t * 3.0 + bit["sway"]) * 12.0, bit["fall"]) * delta
 	_confetti = _confetti.filter(func(bit): return bit["pos"].y < SIZE.y + 4)
 
-
-# --- Shared pieces ----------------------------------------------------------------
 
 func _add_player(class_id: String, skin: int, at: Vector2) -> Dictionary:
 	var body := Node2D.new()
@@ -533,7 +482,6 @@ func _add_player(class_id: String, skin: int, at: Vector2) -> Dictionary:
 	return p
 
 
-## The colour Global.CHARACTERS gives class `class_id`.
 static func class_color(class_id: String) -> Color:
 	for c in Global.CHARACTERS:
 		if c["class"] == class_id:
@@ -576,7 +524,6 @@ func _step_enemies(delta: float) -> void:
 		e["flash"] -= delta
 
 
-## The nearest enemy within `reach` of `from` (in `inside`, if given), or {}.
 func _nearest(from: Vector2, reach: float, inside := Rect2()) -> Dictionary:
 	var best := {}
 	var best_d := reach
@@ -592,8 +539,6 @@ func _nearest(from: Vector2, reach: float, inside := Rect2()) -> Dictionary:
 	return best
 
 
-## Player `p` aims at the nearest enemy (in `inside`, if given) and shoots
-## every `interval` seconds.
 func _fight(p: Dictionary, delta: float, interval := 0.2, color := SHOT_COLOR,
 		inside := Rect2()) -> void:
 	var from: Vector2 = p["node"].position
@@ -629,8 +574,6 @@ func _step_shots(delta: float) -> void:
 	_enemies = _enemies.filter(func(e): return e["hp"] > 0)
 
 
-## Shots stop at walls in the lanes scenes, but fly through the fence and
-## the gun port.
 func _in_solid_wall(at: Vector2) -> bool:
 	if kind != "tide" and not kind in TWO_LANES:
 		return false
@@ -658,8 +601,6 @@ func _scatter_dots() -> void:
 			"speed": 0.0, "to": -1})
 
 
-## Drops fly to the first player whose magnet reaches them, speeding up, as
-## in resource_pickup.gd.
 func _step_dots(delta: float) -> void:
 	for i in range(_dots.size() - 1, -1, -1):
 		var d: Dictionary = _dots[i]
@@ -693,8 +634,6 @@ func _pad_position() -> Vector2:
 	return Vector2(FENCE_X - 18.0, MID_WALL.position.y - 16.0)
 
 
-# --- Drawing ----------------------------------------------------------------------
-
 func _draw() -> void:
 	draw_texture_rect_region(GRASS, Rect2(Vector2.ZERO, SIZE), Rect2(Vector2(300, 200), SIZE))
 	if kind == "tide" or kind in TWO_LANES:
@@ -718,8 +657,6 @@ func _draw() -> void:
 		draw_rect(Rect2(s["pos"].round() - Vector2(1, 1), Vector2(3, 3)), s["color"])
 
 
-## Over the players: the tide, the wall's front, bubbles, rings, words, and
-## the little controller hints.
 func _draw_over() -> void:
 	var c := _over
 	if kind == "tide":
@@ -799,7 +736,6 @@ func _draw_lanes() -> void:
 	_draw_wall(Rect2(MID_WALL.position + Vector2(0, MID_WALL.size.y - 16), Vector2(MID_WALL.size.x, 16)))
 	if kind == "turret":
 		return
-	# The fence: you can see and shoot through it, but not walk through it.
 	var pane := Rect2(FENCE_X, MID_WALL.position.y, FENCE.get_width() * FENCE_TILES, MID_WALL.size.y)
 	draw_texture_rect_region(GRASS, pane, Rect2(Vector2(300, 260), pane.size))
 	for i in FENCE_TILES:
@@ -811,7 +747,6 @@ func _draw_wall(rect: Rect2) -> void:
 	draw_texture_rect(WALL, rect, true)
 
 
-## The tide: a burning band from the left edge to its front.
 func _draw_tide(c: CanvasItem) -> void:
 	var front := _tide_front()
 	if front <= -20.0:
@@ -836,19 +771,17 @@ func _draw_pad() -> void:
 	draw_circle(pad, 12.0, Color(col, 0.35))
 	draw_arc(pad, 12.0, 0.0, TAU, 32, col, 1.5)
 	if strike_done:
-		# Recharging (shown faster than the real FAVOUR_RECHARGE).
+		# Faster than the real FAVOUR_RECHARGE., to fit the loop.
 		var k := clampf((_t - 1.6 - BraidTuning.FAVOUR_HOLD) / 5.5, 0.0, 1.0)
 		draw_arc(pad, 9.0, -PI / 2.0, -PI / 2.0 + TAU * k, 32, Color(0.95, 0.75, 0.3), 1.5)
 
 
 func _draw_turret() -> void:
 	TurretArt.draw(self, _turret_pos.round(), _turret_aim)
-	# Time left, like the real equipment's ring.
 	BraidPrompt.draw_ring(self, _turret_pos + Vector2(0, 2), 14.0, 1.0 - _turret_age / 4.0,
 		class_color("engineer").lightened(0.3), 1.0)
 
 
-## The gun port's turret, in the wall, facing the lane below.
 func _draw_mount(c: CanvasItem) -> void:
 	var port := Vector2(PORT_X, MID_WALL.get_center().y)
 	MountedTurretArt.draw(c, port, Vector2.DOWN, _mount_aim)
@@ -856,8 +789,6 @@ func _draw_mount(c: CanvasItem) -> void:
 		MountedTurretArt.draw_flash(c, port, _mount_aim, _mount_side)
 
 
-## The HUD's equipment disc: the wrench when ready, else a dark disc filling
-## with white clockwise as it recharges (equipment_icon.gd).
 func _draw_equipment_disc(c: CanvasItem, at: Vector2) -> void:
 	var radius := 11.0
 	var used := 0.6
@@ -877,7 +808,6 @@ func _draw_equipment_disc(c: CanvasItem, at: Vector2) -> void:
 	c.draw_arc(at, radius - 0.5, 0.0, TAU, 32, Color(0.45, 0.45, 0.45), 1.0)
 
 
-## A thumbstick: the ring, and the cap pushed along `dir`.
 func _draw_stick(c: CanvasItem, at: Vector2, dir: Vector2, letter: String) -> void:
 	c.draw_circle(at, 13.0, Color(0, 0, 0, 0.55))
 	c.draw_arc(at, 13.0, 0.0, TAU, 32, Color(1, 1, 1, 0.75), 1.0)
@@ -887,7 +817,6 @@ func _draw_stick(c: CanvasItem, at: Vector2, dir: Vector2, letter: String) -> vo
 	_text(c, cap + Vector2(0, 4), letter, Color(0.1, 0.1, 0.1), HORIZONTAL_ALIGNMENT_CENTER, false)
 
 
-## A trigger, lit while it's pulled.
 func _draw_key(c: CanvasItem, at: Vector2, label: String, pressed: bool) -> void:
 	var rect := Rect2(at - Vector2(11, 7), Vector2(22, 14))
 	c.draw_rect(rect, Color(1, 1, 1) if pressed else Color(0, 0, 0, 0.55))
@@ -896,8 +825,6 @@ func _draw_key(c: CanvasItem, at: Vector2, label: String, pressed: bool) -> void
 		HORIZONTAL_ALIGNMENT_CENTER, false)
 
 
-## Pixel text (the 8 px font the world uses), centred on `at`'s x by default,
-## `at` being the baseline.
 func _text(c: CanvasItem, at: Vector2, text: String, color: Color,
 		align := HORIZONTAL_ALIGNMENT_CENTER, outline := true) -> void:
 	var font := UiFonts.SMALL

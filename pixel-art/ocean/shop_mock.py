@@ -1,5 +1,4 @@
-"""Mock-up of the Campaign shop (braid_shop_building.gd) in ocean art, with
-the code-drawn colours put through the act's grade as ActTheme.grade does.
+"""The code-drawn colours go through the act's grade as ActTheme.grade does.
 
 python3 shop_mock.py out.png
 """
@@ -22,14 +21,12 @@ def C(r, gg, b, a=1.0):
 
 
 def rect(canvas, box, fill=None, outline=None, width=1):
-    """A rectangle composited over the canvas (blending alpha)."""
     layer = Image.new("RGBA", canvas.size)
     ImageDraw.Draw(layer).rectangle(box, fill=fill, outline=outline, width=width)
     canvas.alpha_composite(layer)
 
 
 def tiled(im, size):
-    """`im` tiled from its top-left to `size` (as the game's texture repeat)."""
     out = Image.new("RGBA", size)
     for y in range(0, size[1], im.size[1]):
         for x in range(0, size[0], im.size[0]):
@@ -38,8 +35,7 @@ def tiled(im, size):
 
 
 def main(out, env=ENV, graded=True):
-    """env: an environment/ folder (out/ or orig/; orig/ has no sign: the
-    shared one). graded=False draws the code colours as they were."""
+    """orig/ has no sign, so it gets the shared one."""
     global g
     if not graded:
         g = lambda c: c
@@ -50,14 +46,12 @@ def main(out, env=ENV, graded=True):
     size = (128, 328)
     ox, oy = 180, 16
     mid = size[1] // 2
-    # Plate (welcome mat) to the left.
     mat = tiled(Image.open(os.path.join(env, "store-mat-1.png")).convert("RGBA"), (48, 96))
     px, py = ox - 48 - 4, oy + (size[1] - 96) // 2
     rect(canvas, (px + 2, py + 3, px + 49, py + 98), fill=g(C(0, 0, 0, 0.3)))
     canvas.alpha_composite(mat, (px, py))
     d = ImageDraw.Draw(canvas, "RGBA")
     rect(canvas, (px, py, px + 47, py + 95), outline=g(C(0.24, 0.15, 0.08)))
-    # Building.
     rect(canvas, (ox + 4, oy + 6, ox + 4 + size[0] - 1, oy + 6 + size[1] - 1), fill=g(C(0, 0, 0, 0.3)))
     roof = tiled(Image.open(os.path.join(env, "roof-1.png")).convert("RGBA"), size)
     canvas.alpha_composite(roof.crop((0, 0) + size), (ox, oy))
@@ -84,5 +78,5 @@ def main(out, env=ENV, graded=True):
 
 if __name__ == "__main__":
     main(sys.argv[1])
-    if len(sys.argv) > 2:      # a before/after pair: python3 shop_mock.py after.png before.png
+    if len(sys.argv) > 2:
         main(sys.argv[2], os.path.join(HERE, "orig", "environment"), graded=False)

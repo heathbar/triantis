@@ -1,31 +1,17 @@
 extends "res://game/braid/tide_looks/tide_look.gd"
-## The junkyard's tide: toxic green ooze (art: pixel-art/junkyard/tide_hd.py).
-## Behind the front, glossy sludge (tide-body) with bubbles swelling and
-## sinking (tide-layer a, pulsing) and lighter swirls creeping across it
-## (tide-layer b); the front is a bulging lip (tide-front frames laid along
-## it as a ribbon: the lip, its dark meniscus, drips and a corroded stain
-## ahead) under a sickly glow, in slow gloopy lobes. Bubbles swell and pop
-## in the ooze near the front (tide-bubble frames) and toxic vapour rises.
 
-## The lip ribbon runs this far behind the front edge (where its crest
-## sits: tide_hd.py's LIP_ROW) and this far ahead of it.
+## LIP_BACK is where the art's crest sits: tide_hd.py's LIP_ROW.
 const LIP_BACK := 22.0
 const LIP_AHEAD := 18.0
 const LIP_FPS := 6.0
-## The sickly glow on the ground ahead.
 const GLOW := Color(0.55, 1.0, 0.15, 0.34)
 const GLOW_DEPTH := 36.0
-## How fast the swirls creep (px/s), and how fast the bubble layer pulses.
 const SWIRL_DRIFT := Vector2(-3.0, 2.0)
 const BUBBLE_PULSE := 1.7
-## Popping bubbles: one per BUBBLE_GAP along the front, somewhere up to
-## BUBBLE_DEPTH behind it, each a loop of BUBBLE_LIFE (most of it unseen).
 const BUBBLE_GAP := 9.0
 const BUBBLE_DEPTH := 90.0
 const BUBBLE_LIFE := 2.2
-## The frames play over the first BUBBLE_SHOW of the loop.
 const BUBBLE_SHOW := 0.45
-## Toxic vapour rising.
 const VAPOUR_LIFE := 3.2
 const VAPOUR_RISE := 10.0
 const VAPOUR_ALPHA := 0.55
@@ -51,7 +37,6 @@ func load_art() -> bool:
 	return true
 
 
-## Slow, heavy lobes.
 func bulge(y: float) -> float:
 	return sin(y * 0.022 + time * 0.7) * 10.0 + sin(y * 0.07 + time * 1.2) * 4.0
 
@@ -88,8 +73,7 @@ func finish() -> void:
 	_fronts.clear()
 
 
-## A bubble swelling and popping in the ooze behind front point `at` (it
-## stays put as the front moves on).
+## It stays put as the front moves on.
 func _pop(at: Vector2, fwd: Vector2, h: int) -> void:
 	if _bubble.is_empty():
 		return

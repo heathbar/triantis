@@ -1,19 +1,7 @@
 extends Control
-## Chalk dot leaders, like a menu board's: a dotted line from the end of a
-## shop row's name to its price (game/ui/shop.gd). Lies over the name
-## label (`label`), filling it, and dots the space the text leaves; nothing
-## for centred text (the READY row) or when there's no room for a few dots.
-##
-## Dots are one chalk texel (TEXEL, as the shop art in chalk_style.gd) on
-## the text's baseline, every third texel, each a little fainter or
-## stronger, like chalk-soft's strokes.
-##
-## `struck` (a SOLD row): no leaders; a quick chalk line through the name
-## instead, rising a texel along its length like a hand's.
 
 const TEXEL := 5.0
 const GAP := 16.0
-## Fewer than this many dots' worth of room: no leader at all.
 const MIN_DOTS := 3
 const COLOR := Color(0.93, 0.93, 0.88)
 
@@ -67,9 +55,6 @@ func _draw() -> void:
 		x += step
 
 
-## A line of chalk through the text (`width` wide, `ascent` its cap top to
-## baseline): a texel thick, a texel past each end, stepping up a texel
-## halfway; a few faint skips.
 func _draw_strike(width: float, ascent: float, origin: Vector2) -> void:
 	var y := snappedf(origin.y + ascent * 0.62, TEXEL) - origin.y
 	var x := snappedf(origin.x - TEXEL, TEXEL) - origin.x

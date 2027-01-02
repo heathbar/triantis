@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## The shared difficulty curve (game/waves/difficulty_curve.gd).
 
 const DifficultyCurve := preload("res://game/waves/difficulty_curve.gd")
 const STANDARD_RUN := "res://balance/waves/standard_run.tres"

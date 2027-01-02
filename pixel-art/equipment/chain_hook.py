@@ -1,15 +1,7 @@
-"""Chain Hook (the Tank's equipment, 2026-12-19): a steel grapnel head, an
-eye at the back for the chain, a shank, and two prongs curving back from
-the nose with their points turned out like an anchor's.
+"""Drawn from shapes per frame, so every angle is crisp pixel art with the
+light staying top-left while the head turns.
 
-Drawn from shapes per frame, so every angle is crisp pixel art with the
-light staying top-left while the head turns. Writes
-assets/weapons/equipment/chain_hook.png: FRAMES frames side by side, each
-SIZE x SIZE, turning a full circle from pointing right
-(game/equipment/chain_hook.gd picks the frame for the throw's angle),
-and previews/chain_hook.png (zoomed, with a throw mocked up on grass).
-
-    python3 pixel-art/equipment/chain_hook.py
+python3 pixel-art/equipment/chain_hook.py
 """
 import math
 import os
@@ -26,15 +18,12 @@ FRAMES = 16
 SS = 6
 
 OUTLINE = (26, 24, 42, 255)
-# Steel, darkest -> lightest (as the grenade's cap and the chain in the game).
+# As the grenade's cap and the chain in the game.
 STEEL = [(60, 64, 86, 255), (98, 104, 124, 255), (146, 152, 168, 255), (204, 208, 216, 255)]
 GLINT = (240, 244, 250, 255)
-# The chain drawn in the game (for the mock-up): outline, dark, light.
 CHAIN = [(26, 24, 42, 255), (98, 104, 124, 255), (204, 208, 216, 255)]
 
-# Shapes in hook space (pointing +x, y down, origin the cell centre):
-# capsules (polyline, radius) and the eye (ring).
-EYE = ((-5.4, 0.0), 2.3, 1.05)            # centre, outer r, inner r
+EYE = ((-5.4, 0.0), 2.3, 1.05)
 SHANK = ([(-3.2, 0.0), (5.4, 0.0)], 0.95)
 PRONGS = [
     ([(4.6, 0.0), (3.4, s * 2.6), (1.4, s * 4.4), (-1.0, s * 5.1)], 0.8)
@@ -69,7 +58,6 @@ def _inside(p):
 
 
 def frame(angle):
-    """The head turned `angle` radians (clockwise on screen, y down)."""
     img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     c = (SIZE - 1) / 2.0
     ca, sa = math.cos(-angle), math.sin(-angle)
@@ -87,7 +75,6 @@ def frame(angle):
                         hits += 1
             mask[y][x] = hits >= SS * SS * 0.36
     filled = lambda x, y: 0 <= x < SIZE and 0 <= y < SIZE and mask[y][x]
-    # Light from the top left: lit rims up-left, shade down-right.
     for y in range(SIZE):
         for x in range(SIZE):
             if not mask[y][x]:
@@ -101,13 +88,11 @@ def frame(angle):
             else:
                 col = STEEL[2]
             img.putpixel((x, y), col)
-    # One glint on the shank where the light catches it.
     gx = c + math.cos(angle) * 1.5 - 0.5
     gy = c + math.sin(angle) * 1.5 - 0.5
     for x, y in [(round(gx), round(gy))]:
         if filled(x, y):
             img.putpixel((x, y), GLINT)
-    # 1 px outline outside.
     src = img.copy()
     for y in range(SIZE):
         for x in range(SIZE):
@@ -121,8 +106,7 @@ def frame(angle):
 
 
 def mock_throw(frames):
-    """A Tank on grass with the hook thrown up-right, the chain drawn the way
-    the game draws it (a 3 px dark line, 2 light / 2 dark pixels along it)."""
+    """The chain is drawn the way the game draws it."""
     img = Image.new("RGBA", (110, 70), (63, 107, 58, 255))
     tank = os.path.join(ROOT, "assets", "player", "army.png")
     hand = (22, 46)

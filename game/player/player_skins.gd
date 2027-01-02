@@ -1,30 +1,8 @@
 extends RefCounted
-## The looks a player can pick on character select (Up / Down), independent of
-## their class: the class still sets the colour, which armor_swap.gdshader
-## paints over the art's green. Purely cosmetic: hitbox and gameplay are the
-## same whichever is picked.
-##
-## To add one: drop a PNG in assets/player/ and add an entry below. The art
-## should face right and draw the armour with the 5-step key ramp of greens
-## (21,60,21) (36,105,36) (52,150,52) (68,195,68) (84,240,84), darkest to
-## lightest: (68,195,68) shows as exactly the class colour, the others as its
-## shadows / highlight (see armor_swap.gdshader). Everything else keeps its own
-## colours, but must not be strongly green (green > red and blue by 25+).
-## pixel-art/player-hicolor/build.py made the current art from the old
-## two-green versions.
-## Centring comes from the picture's opaque area, so any canvas size works.
-## The art is drawn at its own pixel size in game (1 texture pixel = 1 world
-## pixel), so draw it at the size it should appear (~25px tall).
-##
-## Optional "walk": a strip of WALK_FRAMES frames side by side, each the same
-## size as "texture" (player_sprite.gd plays it while the player moves).
-## Skins without one bounce instead. pixel-art/player-hicolor/walk.py makes
-## the strips (and pads the standing picture to match).
-##
-## Picks are stored and sent over the network as indexes into SKINS, so add
-## new ones at the end.
+## Picks are stored and sent over the network as indexes into SKINS, so add new
+## ones at the end. Art must not be strongly green outside the armour (green
+## above red and blue by 25+), or armor_swap.gdshader recolours it.
 
-## Frames in a skin's walk strip.
 const WALK_FRAMES := 4
 
 const SKINS := [
@@ -115,9 +93,7 @@ const SKINS := [
 	
 ]
 
-## texture -> Rect2 of its opaque pixels (see art_rect()). 
 static var _rects := {}
-## index -> AtlasTexture (see cropped_texture()).
 static var _cropped := {}
 
 
@@ -125,8 +101,7 @@ static func count() -> int:
 	return SKINS.size()
 
 
-## The skin at `index`, or the first one if it's out of range (e.g. a squad
-## player on a build with more skins).
+## Out of range for a squad player on a build with more skins.
 static func get_skin(index: int) -> Dictionary:
 	return SKINS[index] if index >= 0 and index < SKINS.size() else SKINS[0]
 
@@ -135,13 +110,11 @@ static func texture(index: int) -> Texture2D:
 	return get_skin(index)["texture"]
 
 
-## The walk strip for `index`, or null if it has none.
 static func walk_texture(index: int) -> Texture2D:
 	return get_skin(index).get("walk")
 
 
-## The part of `index`'s picture the figure covers (the PNGs have empty
-## margins), worked out once per picture.
+## The PNGs have empty margins.
 static func art_rect(index: int) -> Rect2:
 	var tex := texture(index)
 	if not _rects.has(tex):
@@ -155,8 +128,7 @@ static func art_rect(index: int) -> Rect2:
 	return _rects[tex]
 
 
-## The figure cropped out of its picture, for UI (character select), so every
-## skin fills its preview the same way.
+## So every skin fills its preview the same way.
 static func cropped_texture(index: int) -> Texture2D:
 	if not _cropped.has(index):
 		var atlas := AtlasTexture.new()

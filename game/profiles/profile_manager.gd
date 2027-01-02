@@ -1,15 +1,5 @@
 extends Control
-## Settings > Profiles on the title screen: rename or delete this computer's
-## local profiles (Global.profiles). Opened over the settings page; player 1
-## drives it (the title screen's player bar keeps everyone else out).
-##
-##   The list      - every local profile, most recently used first. A opens
-##                   the chosen one's actions, B closes the page.
-##   Its actions   - Rename (the on-screen keyboard, or just type on the
-##                   keyboard), Delete (asks first; not while it's signed
-##                   in), Back.
-## Xbox profiles aren't listed: their names come from Xbox. The mouse works
-## too: click a row to choose it, right-click to go back.
+## Xbox profiles aren't listed: their names come from Xbox.
 
 signal closed
 
@@ -24,8 +14,6 @@ const MENU_THEME := preload("res://game/ui/menu_theme.tres")
 const ACCENT := Color(1, 0.86, 0.5)
 const MAX_ROWS := 8
 const ROW_SIZE := Vector2(1000, 84)
-## Rows are shallow cuts in the stone (StoneInsetStyle); the cursor's is
-## filled with the accent and ringed in white.
 const ROW_FILL := Color(0, 0, 0, 0.3)
 const MUTED := Color(1, 1, 1, 0.6)
 const NOTE_COLOR := Color(1, 0.45, 0.4)
@@ -34,13 +22,11 @@ enum Mode { LIST, ACTIONS, CONFIRM_DELETE, RENAME }
 
 var menu_input := MenuInput.new()
 var _mode := Mode.LIST
-## The profile chosen from the list (its actions, renaming, deleting).
 var _id := ""
-## {"text", "action", "id"} rows for the current mode.
 var _choices: Array[Dictionary] = []
 var _cursor := 0
 var _first := 0
-## The list's cursor, for coming back to it.
+## For coming back to the list.
 var _list_cursor := 0
 var _heading: Label
 var _sub: Label
@@ -64,7 +50,6 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var panel := PanelContainer.new()
-	# Floats over the dimmed settings page (which shows round it).
 	panel.add_theme_stylebox_override("panel", StonePanelStyle.floating(70))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(panel)
@@ -120,7 +105,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		return
 	if device == ProfileService.NO_DEVICE:
-		get_viewport().set_input_as_handled()  # (no focus wandering behind)
+		get_viewport().set_input_as_handled()  # No focus wandering behind.
 		return
 	if device != Global.profiles.menu_device():
 		return

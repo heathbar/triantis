@@ -1,7 +1,4 @@
 extends "res://tests/test_case.gd"
-## The tutorial (game/tutorial/): played from start to end by made-up
-## controllers (tutorial_player.gd), and its lane, cards, practice players,
-## practice shop and line-up on their own.
 
 const TutorialGame := preload("res://game/tutorial/tutorial_game.gd")
 const TutorialShop := preload("res://game/tutorial/tutorial_shop.gd")
@@ -12,15 +9,11 @@ const Projectile := preload("res://game/weapons/projectile.gd")
 const FitToScreen := preload("res://game/ui/fit_to_screen.gd")
 
 const TEST_PATH := "user://test_tutorial.cfg"
-## The game runs this many times as fast as it's meant to (or as fast as it
-## can), with the same physics steps.
 const SPEED := 32
-## Global.CHARACTERS indexes: long and short range.
 const SNIPER := 2
 const TANK := 8
 
-## The test whose game is running (the runner frees a test only after the next
-## one has begun).
+## The runner frees a test only after the next one has begun.
 static var _playing: Node
 
 var _game: TutorialGame
@@ -40,8 +33,6 @@ func _exit_tree() -> void:
 	release_test_profiles(TEST_PATH)
 
 
-## A tutorial with a player for each of `characters` (Global.CHARACTERS
-## indexes), on made-up controllers. `profiles`: a profile id each, or none.
 func _start(characters: Array, profiles := []) -> void:
 	_playing = self
 	_real_players = Global.players
@@ -51,7 +42,7 @@ func _start(characters: Array, profiles := []) -> void:
 			"name": "", "profile": profiles[i] if i < profiles.size() else "", "bot": false})
 	Global.players = players
 	Global.run_seed = 7
-	_hurry()
+	await _hurry()
 	_game = (load(Global.TUTORIAL_SCENE) as PackedScene).instantiate()
 	add_child(_game)
 	for player in _game.all_players:
@@ -59,10 +50,23 @@ func _start(characters: Array, profiles := []) -> void:
 
 
 func _hurry() -> void:
+	# With --fixed-fps every frame is a sixtieth of a second already: speeding the
+	# clock up too would leave the physics behind.
+	if await _has_fixed_clock():
+		return
 	Engine.time_scale = SPEED
 	Engine.physics_ticks_per_second = 60 * SPEED
 	Engine.max_physics_steps_per_frame = 1
-	OS.low_processor_usage_mode_sleep_usec = 1  # (headless, it sleeps this long every frame)
+	OS.low_processor_usage_mode_sleep_usec = 1  # Headless, it sleeps this long every frame.
+
+
+func _has_fixed_clock() -> bool:
+	OS.delay_msec(50)
+	var longest := 0.0
+	for i in 3:
+		await get_tree().process_frame
+		longest = maxf(longest, get_process_delta_time())
+	return longest < 0.03
 
 
 func _stop() -> void:
@@ -81,8 +85,6 @@ func _stop() -> void:
 		"application/run/low_processor_mode_sleep_usec", 6900)
 
 
-## Waits for `what` to be true, `seconds` of play at most; with `playing` the
-## made-up players play on meanwhile. False if it never was.
 func _until(what: Callable, seconds: float, playing := true) -> bool:
 	for i in int(seconds * 60.0):
 		if what.call():
@@ -91,6 +93,14 @@ func _until(what: Callable, seconds: float, playing := true) -> bool:
 			for bot in _bots:
 				bot.think()
 		await get_tree().physics_frame
+	return what.call()
+
+
+## Loading takes real time, however fast the frames go by.
+func _loaded(what: Callable) -> bool:
+	var give_up := Time.get_ticks_msec() + 60000
+	while not what.call() and Time.get_ticks_msec() < give_up:
+		await get_tree().process_frame
 	return what.call()
 
 
@@ -105,19 +115,16 @@ func _all_freed(things: Array) -> bool:
 	return things.all(func(thing: Variant) -> bool: return not is_instance_valid(thing))
 
 
-## Where it's got to, for a message.
 func _place() -> String:
 	return "\"%s\"" % _game.lesson.title if _game.lesson else "the last card"
 
 
-## Everyone's far enough along for the next lesson's card, which comes up.
 func _walk_to(s: float) -> void:
 	for player: Node2D in _game.all_players:
 		player.global_position = _game.level.nearest_open(
 			_game.level.lane_point(_game.OURS, s) + Vector2(0, 24.0 * player.player_index))
 
 
-## The title screen's the scene now: checks that, and gets rid of it.
 func _check_and_leave_title() -> void:
 	var scene := get_tree().current_scene
 	check_eq(scene.scene_file_path if scene else "", Global.TITLE_SCENE, "on the title screen")
@@ -127,11 +134,9 @@ func _check_and_leave_title() -> void:
 	Global.profiles.menu_gate = Callable()
 
 
-# --- All of it --------------------------------------------------------------------------
-
 func test_two_players_play_it_through() -> void:
 	var ids := [Global.profiles.create_local_profile("Ann"), Global.profiles.create_local_profile("Bob")]
-	_start([TANK, SNIPER], ids)
+	await _start([TANK, SNIPER], ids)
 	var seen := {}
 	var last_card := func() -> bool:
 		if _game.lesson:
@@ -150,9 +155,8 @@ func test_two_players_play_it_through() -> void:
 		check_eq(player.gun_level + player.melee_level, 1, "one Upgrade Kit each")
 	for id: String in ids:
 		check(not Global.challenges.earned_by(id).has("read_the_manual"), "not finished yet")
-	# Off the last card, and back to the title screen.
 	var home := func() -> bool: return get_tree().current_scene != null
-	check(await _until(home, 20.0), "it ends")
+	check(await _until(home, 20.0) or await _loaded(home), "it ends")
 	for id: String in ids:
 		check(Global.challenges.earned_by(id).has("read_the_manual"), "Read the Manual for everyone")
 		check_eq(Global.challenges.earned_by(id).size(), 1, "and no other challenge")
@@ -160,16 +164,15 @@ func test_two_players_play_it_through() -> void:
 	_stop()
 
 
-## In from the title screen's button, and out again with Leave Tutorial.
 func test_from_the_title_screen_and_back() -> void:
 	_playing = self
 	_real_players = Global.players
-	_hurry()
+	await _hurry()
 	Global.profiles.sign_in_guest(0, 90)
 	Global.profiles.sign_in_guest(1, 91)
 	Global.start_tutorial()
 	var started := func() -> bool: return get_tree().current_scene != null
-	check(await _until(started, 60.0, false), "it starts")
+	check(await _loaded(started), "it starts")
 	var game := get_tree().current_scene as TutorialGame
 	check(game != null, "the tutorial")
 	if game:
@@ -180,14 +183,13 @@ func test_from_the_title_screen_and_back() -> void:
 		var left := func() -> bool:
 			var scene := get_tree().current_scene
 			return scene != null and not scene is TutorialGame
-		check(await _until(left, 60.0, false), "it's left")
+		check(await _loaded(left), "it's left")
 	_check_and_leave_title()
 	_stop()
 
 
-## Skipping every lesson as soon as it's going gets to the end too.
 func test_every_lesson_can_be_skipped() -> void:
-	_start([TANK])
+	await _start([TANK])
 	_bots[0].shopping = [JOY_BUTTON_START, JOY_BUTTON_START]
 	var skipped := {}
 	var skip_on := func() -> bool:
@@ -196,15 +198,13 @@ func test_every_lesson_can_be_skipped() -> void:
 			_game.pause_menu.lesson_skipped.emit()
 		return _game.lesson == null and skipped.size() > 0 and _card() != null
 	check(await _until(skip_on, 200.0), "skipped to the end (stuck in %s)" % _place())
-	# (The shop has nothing to skip in the game itself.)
+	# The shop has nothing to skip in the game itself.
 	check_eq(skipped.size(), TutorialGame.LESSONS.size() - 1, "every other lesson skipped")
 	_stop()
 
 
-# --- The lane ----------------------------------------------------------------------------
-
 func test_the_lane_fits_the_lessons() -> void:
-	_start([TANK])
+	await _start([TANK])
 	var level: Node2D = _game.level
 	check_eq(level.segment_count(), 3, "three chapters")
 	var before := 0.0
@@ -227,10 +227,8 @@ func test_the_lane_fits_the_lessons() -> void:
 	_stop()
 
 
-# --- Cards -------------------------------------------------------------------------------
-
 func test_a_card_waits_for_everyone() -> void:
-	_start([TANK, SNIPER])
+	await _start([TANK, SNIPER])
 	check(await _until(func() -> bool: return _card() != null, 5.0, false), "the first card comes up")
 	check(get_tree().paused, "the game stops for it")
 	var card := _card()
@@ -251,11 +249,9 @@ func test_a_card_waits_for_everyone() -> void:
 	_stop()
 
 
-## What to do now is written between P1's and P2's hearts, not over them, with
-## four players and the most dots there are.
 func test_the_task_keeps_clear_of_the_hearts() -> void:
-	_start([TANK, 4, 7, 6])
-	_game.process_mode = Node.PROCESS_MODE_DISABLED  # (only its HUD's needed)
+	await _start([TANK, 4, 7, 6])
+	_game.process_mode = Node.PROCESS_MODE_DISABLED  # Only its HUD's needed.
 	for i in 2:
 		await get_tree().process_frame
 	var hearts: Array[Rect2] = []
@@ -268,7 +264,7 @@ func test_the_task_keeps_clear_of_the_hearts() -> void:
 		_game.tutorial_hud.show_task(l)
 		for i in 2:
 			await get_tree().process_frame
-		# (With some room for more points and hearts than they start with.)
+		# With some room for more points and hearts than they start with.
 		var task: Rect2 = _game.tutorial_hud._panel.get_global_rect().grow_individual(80, 0, 80, 0)
 		check(not hearts.any(func(r: Rect2) -> bool: return r.intersects(task)),
 			"\"%s\" is clear of them (it's %d wide)" % [l.title, task.size.x - 160.0])
@@ -278,13 +274,12 @@ func test_the_task_keeps_clear_of_the_hearts() -> void:
 	_stop()
 
 
-## The cards and the practice shop aren't too tall for the screen, even with
-## the most there can be on them: they'd be shrunk to fit, and their pixel
-## letters blur. (Four boards are too wide for it, but so are the real shop's.)
+## They'd be shrunk to fit, and their pixel letters blur. Four boards are too
+## wide for it, but so are the real shop's.
 func test_cards_and_the_shop_fit_the_screen() -> void:
-	_start([4, TANK, 7, 6])  # (the Breacher's shield takes the most explaining)
+	await _start([4, TANK, 7, 6])  # The Breacher's shield takes the most explaining.
 	_game.process_mode = Node.PROCESS_MODE_DISABLED
-	_game.all_players[0].device = Global.KEYBOARD  # (a line more on each card)
+	_game.all_players[0].device = Global.KEYBOARD  # A line more on each card.
 	var room := Global.BASE_RESOLUTION.y * FitToScreen.ROOM
 	for l in _game.lessons:
 		var card := LessonCard.new()
@@ -307,10 +302,8 @@ func test_cards_and_the_shop_fit_the_screen() -> void:
 	_stop()
 
 
-# --- Nobody loses -------------------------------------------------------------------------
-
 func test_whoever_is_knocked_out_gets_back_up() -> void:
-	_start([TANK, SNIPER])
+	await _start([TANK, SNIPER])
 	for player in _game.all_players:
 		player.take_hit(player.max_health)
 	check(_game.all_players.all(func(p: Node) -> bool: return p.is_dead()), "everyone's down")
@@ -321,11 +314,10 @@ func test_whoever_is_knocked_out_gets_back_up() -> void:
 	_stop()
 
 
-## The modifiers picked for the last Campaign run aren't played here.
 func test_the_campaigns_modifiers_stay_out() -> void:
 	var picked := Global.campaign_modifiers
 	Global.campaign_modifiers = _game_modifiers()
-	_start([TANK])
+	await _start([TANK])
 	check_eq(_game.mods, [], "none of them on")
 	var player: Node = _game.all_players[0]
 	check_eq(int(player.attributes["lives"]), int(Global.loadout_for_character(TANK)["attributes"]["lives"]),
@@ -336,16 +328,14 @@ func test_the_campaigns_modifiers_stay_out() -> void:
 	_stop()
 
 
-## Every modifier's id but Glass Heart's (it and Lionheart would even out).
+## Not Glass Heart: it and Lionheart would even out.
 func _game_modifiers() -> Array:
 	return BraidModifiers.LIST.map(func(m: Dictionary) -> String: return m["id"]).filter(
 		func(id: String) -> bool: return id != "glass_heart")
 
 
-# --- Practice players ----------------------------------------------------------------------
-
 func test_practice_players_are_nobodys() -> void:
-	_start([TANK])
+	await _start([TANK])
 	var extra: Node2D = _game.add_extra(SNIPER, _game.level.lane_point(_game.OURS, 200.0), "Sniper")
 	check(not extra.is_in_group("players") and not extra.is_in_group("all_players"),
 		"not in the players' groups")
@@ -362,12 +352,11 @@ func test_practice_players_are_nobodys() -> void:
 	for shooter: Node in [extra, _game.all_players[0]]:
 		var shot := Projectile.new()
 		shot.shooter = shooter
-		shot.position = _game.level.lane_point(_game.OURS, 300.0)  # (in the open)
+		shot.position = _game.level.lane_point(_game.OURS, 300.0)  # In the open.
 		shot.speed = 0.0
 		shot.lifetime = 60.0
 		_game.add_child(shot)
 		shots.append(shot)
-	# Nor is the X on them left lying there, if they're down.
 	extra.take_hit(extra.max_health)
 	var marker: Node2D = extra._death_marker
 	check(is_instance_valid(marker), "down again, with an X on them")
@@ -380,10 +369,9 @@ func test_practice_players_are_nobodys() -> void:
 	_stop()
 
 
-## A lesson can end in the very frame the next enemy's due: none comes, as
-## nobody would clear it away again.
+## None comes, as nobody would clear it away again.
 func test_no_enemy_comes_once_the_lesson_is_over() -> void:
-	_start([TANK])
+	await _start([TANK])
 	var lesson: Node = _game.lessons[1]
 	_game.add_child(lesson)
 	var enemies: Node = lesson.send_enemies(_game.OURS, 0.0, 640.0, 4)
@@ -391,19 +379,19 @@ func test_no_enemy_comes_once_the_lesson_is_over() -> void:
 	enemies.place(at)
 	check_eq(get_tree().get_nodes_in_group("enemies").size(), 1, "one's here")
 	enemies._coming.append({"at": at, "left": 0.0})
-	# (The game's step, which ends a lesson, comes before that of everything in it.)
+	# The game's step, which ends a lesson, comes before that of everything in
+	# it.
 	_game.ticked.connect(enemies.stop, CONNECT_ONE_SHOT)
 	check(await _until(_all_freed.bind([enemies]), 0.5, false), "the lesson's over")
 	check_eq(get_tree().get_nodes_in_group("enemies").size(), 0, "and nobody's left")
 	_stop()
 
 
-## Enemies next door get round the block between them and their target (they
-## once got stuck behind it, out of everyone's reach).
+## They could get stuck behind the block, out of everyone's reach.
 func test_enemies_next_door_find_their_way() -> void:
-	_start([TANK])
+	await _start([TANK])
 	await _until(func() -> bool: return _card() != null, 5.0, false)
-	get_tree().paused = false  # (never mind the card)
+	get_tree().paused = false  # Never mind the card.
 	_walk_to(3560.0)
 	var lane := _game.NEXT_DOOR
 	var block := Rect2(Vector2(3748, 400), Vector2(48, 32))
@@ -418,9 +406,8 @@ func test_enemies_next_door_find_their_way() -> void:
 	_stop()
 
 
-## An enemy counts for everyone who hit it, not only whoever finished it.
 func test_an_enemy_counts_for_everyone_who_hit_it() -> void:
-	_start([TANK, SNIPER])
+	await _start([TANK, SNIPER])
 	var lesson: Node = _game.lessons[8]
 	check_eq(lesson.title, "Fences", "the lesson on fences")
 	_game.lesson = lesson
@@ -438,10 +425,8 @@ func test_an_enemy_counts_for_everyone_who_hit_it() -> void:
 	_stop()
 
 
-# --- The practice shop ---------------------------------------------------------------------
-
 func test_the_shop_has_a_list_to_try() -> void:
-	_start([TANK, SNIPER])
+	await _start([TANK, SNIPER])
 	get_tree().paused = true
 	var shop := TutorialShop.new()
 	_game.add_child(shop)
@@ -452,7 +437,6 @@ func test_the_shop_has_a_list_to_try() -> void:
 	var player: Node = seat.player
 	check(player.resources >= shop.POCKET_MONEY, "everyone has something to spend")
 	check_eq(shop._lists[seat].size(), shop.LIST.size(), "a list each")
-	# READY UP with it all still to do: asks first.
 	shop._handle(seat, "start")
 	check(not seat.ready, "not ready yet")
 	check_eq(seat.names[shop._ready_row(seat)].text, "SKIP THE REST?", "it asks")
@@ -460,7 +444,6 @@ func test_the_shop_has_a_list_to_try() -> void:
 	check_eq(seat.names[shop._ready_row(seat)].text, "READY UP", "moving off it takes that back")
 	shop._process(5.0)
 	check(shop._time_left >= shop.SHOP_TIME, "no hurry while everyone's trying things")
-	# The list, one after the other.
 	var ticked := func() -> Array:
 		return shop._lists[seat].keys().filter(func(id: String) -> bool: return shop._lists[seat][id].ticked)
 	seat.cursor = 0
@@ -478,7 +461,6 @@ func test_the_shop_has_a_list_to_try() -> void:
 	check(seat.ready, "ready at once with the list done")
 	shop._process(5.0)
 	check(shop._time_left < shop.SHOP_TIME, "someone's ready: the countdown runs")
-	# Pressed twice, READY UP skips what's left.
 	var other: Variant = shop._seats[1]
 	var done := [false]
 	shop.all_ready.connect(func() -> void: done[0] = true)
@@ -489,8 +471,6 @@ func test_the_shop_has_a_list_to_try() -> void:
 	check(done[0], "on to the next chapter")
 	_stop()
 
-
-# --- Who plays ------------------------------------------------------------------------------
 
 func test_everyone_signed_in_plays() -> void:
 	var profiles := Global.profiles

@@ -1,21 +1,7 @@
-"""The robot tide: digital corruption eating along the lane
-(game/braid/tide_looks/glitch_look.gd).
+"""Put through the act's grade gently: it's light from a screen. The static is
+its own picture so the game can jump it about and it flickers.
 
-  tide-body-1.png    256x256 seamless dead space: the floor derezzed to a
-                     dim wireframe grid over near-black, scanlines, dead
-                     pixels
-  tide-layer-1a.png  128x128 seamless see-through static (the game jumps it
-                     about every tick, so it flickers), and
-  tide-layer-1b.png  128x128 seamless scan band (the game rolls it down)
-  tide-glitch-1.png  128x128 corrupted pixels: the act's own ground and
-                     enemies, posterized, channel-shifted, rows torn and
-                     sorted, stripes of solid signal colour. The game tears
-                     blocks out of it along the front.
-
-Everything goes through the act's grade (grade.py), gently (it's light
-from a screen).
-
-python3 tide_hd.py  -> out/environment/tide-*.png
+python3 tide_hd.py
 """
 import glob
 import os
@@ -55,12 +41,9 @@ def body(size=256, seed=41):
     major = (yy % 64 == 0) | (xx % 64 == 0)
     rgb[minor] = GRID * 0.9
     rgb[major] = GRID_MAJOR * 0.85
-    # Where the lines cross, a brighter node.
     node = (yy % 64 == 0) & (xx % 64 == 0)
     rgb[node] = np.array(SIGNAL[0], float) * 0.8
-    # Scanlines.
     rgb[yy % 2 == 1] *= 0.86
-    # Dead pixels: dim stuck ones of every signal colour.
     for _ in range(140):
         x, y = rng.integers(0, size, 2)
         rgb[y, x] = np.array(SIGNAL[rng.integers(0, len(SIGNAL))], float) * rng.uniform(0.25, 0.5)
@@ -91,11 +74,10 @@ def scan_layer(size=128):
 
 
 def glitch_atlas(size=128, seed=43):
-    """The act's own art, corrupted."""
     rng = np.random.default_rng(seed)
     ground = np.asarray(Image.open(os.path.join(ASSETS, "environment", "background-1.png")).convert("RGB"))
     atlas = ground[200:200 + size, 300:300 + size].astype(float).copy()
-    # Paste some enemies in, whole, so bits of them show up torn.
+    # Whole, so bits of them show up torn.
     sprites = sorted(glob.glob(os.path.join(ASSETS, "enemies", "*.png")))
     for path in rng.choice(sprites, size=min(10, len(sprites)), replace=False):
         spr = np.asarray(Image.open(path).convert("RGBA")).astype(float)
@@ -105,22 +87,18 @@ def glitch_atlas(size=128, seed=43):
         x, y = rng.integers(0, size - w), rng.integers(0, size - h)
         a = spr[..., 3:4] / 255
         atlas[y:y + h, x:x + w] = atlas[y:y + h, x:x + w] * (1 - a) + spr[..., :3] * a
-    # Posterize hard and push toward the signal colours.
     atlas = np.round(atlas / 64) * 64
     lum = atlas.mean(-1, keepdims=True) / 255
     tint = np.array(SIGNAL[0], float)
     atlas = atlas * 0.55 + tint * lum * 0.6
-    # Channel shift: red and blue slide apart.
     atlas[..., 0] = np.roll(atlas[..., 0], 3, axis=1)
     atlas[..., 2] = np.roll(atlas[..., 2], -3, axis=1)
-    # Tear rows: runs of rows slid sideways.
     y = 0
     while y < size:
         run = int(rng.integers(1, 7))
         if rng.random() < 0.6:
             atlas[y:y + run] = np.roll(atlas[y:y + run], int(rng.integers(-24, 24)), axis=1)
         y += run
-    # Pixel-sorted rows and stripes of solid signal colour.
     for _ in range(22):
         y = int(rng.integers(0, size))
         x0 = int(rng.integers(0, size - 16))
@@ -131,7 +109,6 @@ def glitch_atlas(size=128, seed=43):
         y = int(rng.integers(0, size))
         h = int(rng.integers(1, 3))
         atlas[y:y + h] = np.array(SIGNAL[rng.integers(0, len(SIGNAL))], float) * rng.uniform(0.6, 1.0)
-    # Blocks inverted.
     for _ in range(8):
         x, y = rng.integers(0, size - 16, 2)
         w, h = rng.integers(4, 24), rng.integers(2, 10)

@@ -1,108 +1,43 @@
 extends GameBase
-## Spawns the players chosen on the character select screen, keeps a shared
-## camera framing all of them, and runs the waves:
-##   wave (timed) -> summary -> shop (everyone readies up) -> next wave ...
-## Surviving the last wave in `wave_set` wins; losing every player ends it.
-## Either way the run ends on a score summary that cashes in everyone's
-## unspent resources for points.
-##
-## Squads game (game/net/squads.gd): the host's wave clock rules. Joiners
-## follow it, the next wave starts once every squad has left the shop, and a
-## wiped-out squad sits out the rest of the wave (everyone is revived when it
-## ends). It's game over only when every squad is down at once. Each squad's
-## map overlaps its neighbours'; game/net/squad_link.gd shows other squads'
-## players and enemies where they overlap ours and settles hits and kills.
-## Our enemies stay on our map and spawn on it.
-##
-## Objective waves (has_objective: every Global.objective_every()th wave)
-## also have a random objective (game/objectives/objective.gd), introduced by a how-to screen
-## first (unless that's turned off in the settings). The objective can end
-## the wave early, or keep it going past its time; failing it ends the run.
-## In a squads game a squad that fails it is knocked out for the rest of the
-## wave, the same as a wiped-out squad: it's only game over if every squad is
-## out (a shared objective failing, like the crystal, fails every squad).
-##
-## Standard mode has one every 4th wave; a custom game picks how often.
-##
-## Custom game (Global.MODE_CUSTOM): the run is rebuilt from `wave_set` by
-## game/waves/custom_run.gd, and objectives (if any were picked) are drawn
-## from the picked types only, every `objective_every` waves.
-##
-## Boss waves (WaveDefinition.boss_id: waves 5, 10, 15 and 20 of the standard run):
-## the boss's intro plays first (game/bosses/boss_intro.gd), then the boss
-## fight (game/bosses/boss.gd) runs the wave in place of an objective (in
-## any mode) until the boss dies. It pays a bigger reward
-## (WaveDefinition.reward) and points for the kill.
-##
-## Boss Rush (Global.MODE_BOSS_RUSH): the run is just the boss waves
-## (game/waves/boss_rush.gd), starting with resources and a shop.
-##
-## Boss Test (picked on character select, local games only): one boss, with
-## the resources and hearts a run would have by then and a shop first
-## (game/waves/boss_test.gd). It ends back on character select.
-##
-## Player spawning, the pixel-art view, enemy drops and the end-of-run
-## summary are shared with Braid: see game/core/game_base.gd.
 
 enum State { WAVE, SUMMARY, SHOP, WAITING, BRIEFING, GAME_OVER, VICTORY }
 
-## Squads game: why our squad failed this wave's objective ("" if it hasn't).
 var _squad_fail_reason := ""
 
 const WaveDirector := preload("res://game/waves/wave_director.gd")
 const Shop := preload("res://game/ui/shop.gd")
-## New enemies appear this far beyond the edge of the visible area.
 const ENEMY_SPAWN_MARGIN := 50.0
 const CAMERA_MARGIN := Vector2(180, 140)
 const MIN_ZOOM := 0.35
 const SquadLink := preload("res://game/net/squad_link.gd")
-## Squads game: spawn points tried before settling for one on screen; the
-## first SPAWN_RING_ATTEMPTS are just off screen, the rest anywhere on the map.
 const SPAWN_ATTEMPTS := 16
 const SPAWN_RING_ATTEMPTS := 8
-## Squads game: enemies spawn at least this far inside our map's edges.
 const SPAWN_EDGE_INSET := 24.0
-## Spots tried for an enemy before giving up on the objective's spawn_ok.
 const SPAWN_OK_TRIES := 24
 const CustomRun := preload("res://game/waves/custom_run.gd")
 const ActTheme := preload("res://game/visuals/act_theme.gd")
-## Waves per art theme: the theme changes after each boss (waves 5, 10, ...),
-## in the campaign's act order (ActTheme.ACT_THEMES).
 const WAVES_PER_THEME := 5
-## The arena's own ground (the meadow), for themes without one.
 const GROUND_TEXTURE := preload("res://assets/meadow/environment/background-1.png")
 const ObjectiveTutorial := preload("res://game/objectives/objective_tutorial.gd")
 const BossIntro := preload("res://game/bosses/boss_intro.gd")
 const BossRush := preload("res://game/waves/boss_rush.gd")
 const BossTest := preload("res://game/waves/boss_test.gd")
 
-## The map's ground. Its tiled region sets grass_bounds.
 @onready var grass: Sprite2D = $Grass
 
-## World-space rectangle covered by the grass background. Players can't leave
-## it and the camera never shows past it.
 var grass_bounds := Rect2()
 
 var state := State.WAVE
 var director: WaveDirector
-## Each player's totals when the current wave began, for the summary:
-## player -> {"kills", "points", "resources"}.
 var _wave_start_stats := {}
 var _clock_sync_timer := 0.0
-## Every how many waves an objective wave comes; 0 = never (Global.objective_every()).
 var objective_every := 0
-## Seconds spent fighting bosses that were beaten (Boss Rush's final time).
 var _boss_time := 0.0
-## Boss Test (game/waves/boss_test.gd, picked on character select): the
-## run is one boss, with a run's worth of resources and hearts and a shop
-## first. It ends back on character select, to go again.
 var boss_test := false
-## The current wave's objective while it's being fought (else null).
 var objective: Node2D
 
 
 func _ready() -> void:
-	# Running arena_game.tscn directly from the editor: use keyboard + all controllers.
 	if Global.players.is_empty():
 		Global.players = _default_players()
 
@@ -170,17 +105,14 @@ func _ready() -> void:
 			player.shot_fired.connect(link.report_shot)
 
 	if boss_test:
-		# Kit up as if the run so far had been played.
 		for player in all_players:
 			if test_kit["hearts"] > 0:
 				player.change_attribute("lives", test_kit["hearts"])
 				player.restore_all_lives()
 			player.add_resources(test_kit["resources"])
-		# The Class Mods a run would have picked by now, one pick per
-		# earlier boss.
 		var picks: int = test_kit["mod_picks"]
 		if picks > 0:
-			state = State.SHOP  # between waves; the shop or the boss intro follows
+			state = State.SHOP
 			pause_menu.enabled = false
 			get_tree().paused = true
 		for i in picks:
@@ -191,7 +123,6 @@ func _ready() -> void:
 		else:
 			_prepare_wave(0)
 	elif Global.current_mode() == Global.MODE_BOSS_RUSH:
-		# Kit up before the first boss.
 		for player in all_players:
 			player.add_resources(BossRush.START_RESOURCES)
 		_go_shopping(0)
@@ -201,38 +132,25 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	super()
-	ActTheme.reset()  # Back to the default art for whatever comes next.
+	ActTheme.reset()
 
 
-## True while a wave is being fought (not between waves or after the end).
 func is_wave_running() -> bool:
 	return state == State.WAVE
 
 
-# --- Waves --------------------------------------------------------------------
-
-## True if wave `index` has an objective: every objective_every-th wave
-## (never a boss wave).
 func has_objective(index: int) -> bool:
 	if objective_every <= 0 or wave_set.waves[index].is_boss_wave():
 		return false
 	return (index + 1) % objective_every == 0
 
 
-## Wave `index`'s objective type (Objective.TYPES entry), if it has one. The
-## objective waves are numbered among themselves, so two in a row never
-## repeat a type.
 func objective_type(index: int) -> Dictionary:
 	@warning_ignore("integer_division")
 	index = (index + 1) / maxi(1, objective_every) - 1
 	return Objective.type_for_wave(Global.run_seed, index, Global.allowed_objectives())
 
 
-## Gets wave `index` going: a boss's entrance or (in objective mode) the
-## how-to comes first, and in a squads game every squad has to be ready
-## (after the shop, or the how-to) before it starts for everyone at once
-## (_on_squads_wave_begin). A squads game's boss entrance comes after that,
-## just before the countdown.
 func _prepare_wave(index: int) -> void:
 	_apply_theme(index)
 	var wave := wave_set.waves[index]
@@ -268,9 +186,6 @@ func _is_boss(index: int) -> bool:
 	return wave.is_boss_wave() and Boss.exists(wave.boss_id)
 
 
-## Wave `index`'s boss makes its entrance (the game is paused). Skippable,
-## except in a squads game, where every squad watches it together before
-## the countdown.
 func _boss_intro(index: int) -> void:
 	var intro := BossIntro.new()
 	intro.skippable = not squads_game
@@ -283,7 +198,7 @@ func _boss_intro(index: int) -> void:
 func _start_wave(index: int) -> void:
 	state = State.WAVE
 	_squad_fail_reason = ""
-	set_players_safe(false)  # Safe since the last boss died.
+	set_players_safe(false)
 	get_tree().paused = false
 	pause_menu.enabled = true
 	_wave_start_stats.clear()
@@ -292,7 +207,7 @@ func _start_wave(index: int) -> void:
 			"kills": player.kills, "deaths": player.deaths, "points": player.points,
 			"resources": player.resources,
 		}
-		player.recharge_equipment()  # Every wave starts with equipment ready.
+		player.recharge_equipment()
 	challenges.round_started(index + 1 >= ChallengeTracker.UNTOUCHABLE_FROM_WAVE)
 	var wave := wave_set.waves[index]
 	_set_equipment_wave(wave)
@@ -321,8 +236,6 @@ func _start_wave(index: int) -> void:
 		subtitle = objective.info["summary"]
 	elif objective:
 		subtitle = "%s: %s" % [objective.info["name"], objective.info["summary"]]
-	# A boss has had its own intro (name and epithet): the banner just starts
-	# the fight (it said "FINAL WAVE" in a Boss Test or Boss Rush's last).
 	hud.show_wave_start(index, wave_set.wave_count(), subtitle,
 		"FIGHT!" if objective and wave.is_boss_wave() else "")
 	_update_wave_hud()
@@ -332,11 +245,9 @@ func _on_wave_finished(index: int, failed := false) -> void:
 	if state != State.WAVE:
 		return
 	if squads_game:
-		Squads.end_wave(index, failed)  # Host only; tells the other squads.
+		Squads.end_wave(index, failed)
 	var wave := wave_set.waves[index]
 	var fail_reason := _objective_fail_reason() if failed else ""
-	# A boss wave that ended with the boss dead (not every squad falling):
-	# its kill points, and how long it took.
 	var boss_points := 0
 	var boss_note := ""
 	if objective and wave.is_boss_wave() and objective.is_defeated():
@@ -351,15 +262,12 @@ func _on_wave_finished(index: int, failed := false) -> void:
 	hud.set_wave_time(0.0)
 	hud.hide_objective()
 
-	# Freeze the world while the between-wave screens are up.
 	state = State.SUMMARY
-	pause_menu.close()  # In a squads game it may be open; the world never paused.
+	pause_menu.close()
 	pause_menu.enabled = false
 	get_tree().paused = true
-	# The Vault's thank-you note (game/ui/ending_note.gd) is read first.
 	await EndingNote.wait_for(get_tree())
 
-	# A failed objective ends the run.
 	if failed:
 		_game_over("Wave %d of %d failed: %s" % [index + 1, wave_set.wave_count(), fail_reason],
 			_game_over_prompt())
@@ -374,11 +282,10 @@ func _on_wave_finished(index: int, failed := false) -> void:
 		player.add_resources(bonus)
 		if wave.bonus_hearts > 0:
 			player.change_attribute("lives", wave.bonus_hearts)
-		player.restore_all_lives()  # also revives knocked-out players
+		player.restore_all_lives()
 
 	if wave_set.is_final_wave(index):
 		state = State.VICTORY
-		# A full Standard run beats the game (the class diplomas).
 		challenges.game_won(not boss_test and Global.current_mode() == Global.MODE_STANDARD)
 		var won := "All %d waves survived" % wave_set.wave_count()
 		if boss_test:
@@ -412,8 +319,6 @@ func _on_wave_finished(index: int, failed := false) -> void:
 			"Press {A} to continue to the shop", wave.bonus_hearts)
 	_squad_fail_reason = ""
 	await summary.continued
-	# After a boss (not the run's last wave, handled above): every player
-	# picks a Class Mod, as in the campaign.
 	if wave.is_boss_wave():
 		var squad := Squads.my_squad() if squads_game else 0
 		await _pick_class_mods(Global.run_seed + index * 7 + squad * 101,
@@ -421,19 +326,17 @@ func _on_wave_finished(index: int, failed := false) -> void:
 	_go_shopping(index + 1)
 
 
-## The shop before wave `next_index`, then that wave.
 func _go_shopping(next_index: int) -> void:
 	state = State.SHOP
 	pause_menu.enabled = false
 	get_tree().paused = true
-	_apply_theme(next_index)  # The shop after a boss already shows the next theme.
+	_apply_theme(next_index)
 	var shop := Shop.new()
 	add_child(shop)
-	# Prices go by how far into a standard run this is (Boss Rush skips waves).
 	var price_waves := wave_set.price_waves
 	var waves_done := price_waves[next_index] if next_index < price_waves.size() else -1
 	var next_wave := wave_set.waves[next_index]
-	_set_equipment_wave(next_wave)  # The shop shows equipment as it'll be next wave.
+	_set_equipment_wave(next_wave)
 	var label := ""
 	if next_wave.is_boss_wave() and Boss.exists(next_wave.boss_id):
 		label = "BOSS: %s" % Boss.boss_info(next_wave.boss_id)["name"]
@@ -444,10 +347,7 @@ func _go_shopping(next_index: int) -> void:
 	_prepare_wave(next_index)
 
 
-## Switches the art (enemies, ground, shop) to wave `index`'s theme: a custom
-## game's fixed pick, else by where the wave falls in a standard run
-## (WAVES_PER_THEME a theme, like the campaign's acts). Before the wave's
-## enemies spawn: they pick their look as they come in.
+## Before the wave's enemies spawn: they pick their look as they come in.
 func _apply_theme(index: int) -> void:
 	var theme := CustomRun.CAMPAIGN_THEME
 	if Global.current_mode() == Global.MODE_CUSTOM:
@@ -456,21 +356,17 @@ func _apply_theme(index: int) -> void:
 		var standard_index := wave_set.price_waves[index] if index < wave_set.price_waves.size() else index
 		theme = ActTheme.act_theme(floori(standard_index / float(WAVES_PER_THEME)))
 	ActTheme.set_theme(theme)
-	# A new theme's track (the shop after a boss) cross-fades in from the
-	# last; a boss's track still cuts in.
 	var boss := wave_set.waves[index].is_boss_wave()
 	Global.play_theme_music(ActTheme.current, boss,
 		Global.ACT_MUSIC_FADE if index > 0 and not boss else 0.0)
 	grass.texture = ActTheme.environment("background", GROUND_TEXTURE)
 
 
-## Equipment grows with the wave's enemy health (Equipment.WAVE_SCALING).
 func _set_equipment_wave(wave: WaveDefinition) -> void:
 	for player in all_players:
 		player.wave_enemy_health = wave.enemy_health_multiplier
 
 
-## Resources every player gets for surviving wave `index`.
 func _wave_reward(index: int) -> int:
 	var bonus := wave_set.waves[index].reward()
 	if Global.current_mode() == Global.MODE_BOSS_RUSH and not wave_set.is_final_wave(index):
@@ -478,16 +374,13 @@ func _wave_reward(index: int) -> int:
 	return bonus
 
 
-## Why the current wave's objective failed (asked before it's cleared away).
 func _objective_fail_reason() -> String:
 	if objective == null:
 		return "Objective failed"
 	if objective.fail_reason.is_empty():
-		objective.outcome()  # A squad other than the host's works it out from the state.
+		objective.outcome()
 	return objective.fail_reason if not objective.fail_reason.is_empty() else "Objective failed"
 
-
-# --- Squads game ----------------------------------------------------------
 
 func _on_host_wave_clock(index: int, elapsed: float) -> void:
 	if state == State.WAVE and index == director.index:
@@ -500,11 +393,11 @@ func _on_host_wave_ended(index: int, failed: bool) -> void:
 		_on_wave_finished(index, failed)
 
 
-## Every squad is ready: a 3-second countdown, then the wave starts.
 func _on_squads_wave_begin(index: int) -> void:
 	if state != State.WAITING or _counting_down:
 		return
-	# Before a boss: its entrance first (shop, campfire, entrance, countdown).
+	# The boss entrance goes here so every squad watches it together before the
+	# countdown.
 	if _is_boss(index):
 		_counting_down = true
 		hide_waiting_campfire()
@@ -524,7 +417,6 @@ func _on_all_squads_down(index: int) -> void:
 		_game_over_prompt())
 
 
-## What the game over screen tells the player to press.
 func _game_over_prompt() -> String:
 	if boss_test or not squads_game:
 		return "Press {B} to return to character select"
@@ -532,7 +424,6 @@ func _game_over_prompt() -> String:
 		else "Waiting for the host...     {B} leave game"
 
 
-## What each player did during the wave that just ended (before the bonus).
 func _wave_summary_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for player in all_players:
@@ -543,19 +434,16 @@ func _wave_summary_rows() -> Array[Dictionary]:
 			"deaths": player.deaths - int(start.get("deaths", 0)),
 			"points": player.points - start["points"],
 			"resources": player.resources - start["resources"],
-			"health": player.health,  # half hearts as the wave ended, before refill
+			"health": player.health,
 		})
 	return rows
 
 
-## Ricochet shots bounce off the edges of the map (the arena has no walls).
 func shot_bounds() -> Rect2:
 	return grass_bounds
 
 
-## Removes the wave's leftovers: enemies vanish, uncollected resources are
-## handed out, and shots in flight and everything equipment put down
-## (turrets, mines, ...) disappear.
+## Enemies vanish rather than die, so nobody is paid for them.
 func _clear_field() -> void:
 	_clear_class_mods()
 	if objective:
@@ -563,7 +451,7 @@ func _clear_field() -> void:
 		objective = null
 	director.objective = null
 	if link:
-		link.clear_wave()  # Other squads' enemies go too.
+		link.clear_wave()
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		enemy.remove_from_group("enemies")
 		enemy.queue_free()
@@ -576,8 +464,8 @@ func _clear_field() -> void:
 		deployed.queue_free()
 
 
-## Squads game: another squad's enemy one of our players killed may have
-## died just off our map (shots reach a little past the edge).
+## Another squad's enemy may have died just off our map (shots reach a little
+## past the edge).
 func _remote_drop_point(at: Vector2) -> Vector2:
 	var inset := Vector2(ResourcePickup.RADIUS, ResourcePickup.RADIUS) * 2.0
 	return at.clamp(grass_bounds.position + inset, grass_bounds.end - inset)
@@ -596,7 +484,6 @@ func _spawn_enemy(group: WaveEnemyGroup, wave: WaveDefinition, elite: bool, coun
 		var from: Vector2 = objective.spawn_point()
 		if from != Vector2.INF:
 			at = from
-	# A pack spreads out around one spot (more members, wider spread).
 	var spread := CLUSTER_SPACING * sqrt(float(count))
 	for i in count:
 		var offset := Vector2.ZERO
@@ -607,9 +494,6 @@ func _spawn_enemy(group: WaveEnemyGroup, wave: WaveDefinition, elite: bool, coun
 			wave.enemy_speed_multiplier * group.speed_multiplier, elite)
 
 
-## Spawns an enemy from `scene` at `at` mid-wave (a splitter's pieces),
-## scaled like the current wave's enemies and shoved by `knockback`. Does
-## nothing between waves.
 func spawn_enemy_at(scene: PackedScene, at: Vector2, elite := false,
 		knockback := Vector2.ZERO) -> Enemy:
 	if not is_inside_tree() or state != State.WAVE or director.wave == null:
@@ -620,10 +504,8 @@ func spawn_enemy_at(scene: PackedScene, at: Vector2, elite := false,
 	return enemy
 
 
-## A random point just outside what the camera currently shows, so new
-## enemies walk in from off-screen instead of popping in on top of players.
+## Off screen, so enemies walk in instead of popping in on top of players.
 func _offscreen_spawn_point() -> Vector2:
-	# (Somewhere the objective allows: not in the Great Mole's fire.)
 	var p := _offscreen_spawn_try()
 	if objective == null or objective.spawn_ok(p):
 		return p
@@ -642,10 +524,10 @@ func _offscreen_spawn_try() -> Vector2:
 	return camera.global_position + Vector2.RIGHT.rotated(randf() * TAU) * radius
 
 
-## Squads game: our enemies can't leave our map, so they spawn on it: off
-## screen where possible, and preferably not in a strip another squad's map
-## overlaps (so they don't pop in on that squad's screen). Points just off
-## screen are tried first, to keep them close to the action.
+## Our enemies can't leave our map, so they must spawn on it, and preferably not
+## in a strip another squad's map overlaps, or they'd pop in on that squad's
+## screen. Points just off screen are tried first, to keep them close to the
+## action.
 func _spawn_point_on_map(half_view: Vector2, radius: float) -> Vector2:
 	var view := Rect2(camera.global_position - half_view, half_view * 2.0).grow(ENEMY_SPAWN_MARGIN)
 	var area := grass_bounds.grow(-SPAWN_EDGE_INSET)
@@ -664,7 +546,6 @@ func _spawn_point_on_map(half_view: Vector2, radius: float) -> Vector2:
 			return p
 	if not off_screen.is_empty():
 		return off_screen[0]
-	# Nearly the whole map is on screen: the corner furthest from the middle of it.
 	var corners := [area.position, Vector2(area.end.x, area.position.y),
 		Vector2(area.position.x, area.end.y), area.end]
 	var furthest: Vector2 = corners[0]
@@ -678,7 +559,6 @@ func _on_player_died(_hit_position: Vector2) -> void:
 	if state != State.WAVE or not get_tree().get_nodes_in_group("players").is_empty():
 		return
 	if squads_game:
-		# The other squads play on; everyone is revived when the wave ends.
 		if _squad_fail_reason.is_empty():
 			hud.show_notice("Squad down! Waiting for the wave to end...")
 		else:
@@ -689,13 +569,10 @@ func _on_player_died(_hit_position: Vector2) -> void:
 	_game_over("Fell on wave %d of %d" % [director.index + 1, wave_set.wave_count()])
 
 
-## A squad that failed its objective stays out for the wave: no reviving.
 func can_revive(player: Node) -> bool:
 	return super(player) and _squad_fail_reason.is_empty()
 
 
-## Another squad revived one of ours after we were all down (the one just
-## revived is the only one up): back in the wave.
 func _squad_back_in() -> void:
 	if squads_game and state == State.WAVE \
 			and get_tree().get_nodes_in_group("players").size() == 1:
@@ -703,9 +580,6 @@ func _squad_back_in() -> void:
 		Squads.report_squad_up(director.index)
 
 
-## Squads game: our squad failed the objective (the host says so), so it's
-## out for the rest of the wave, as if it had been wiped out
-## (_on_player_died reports it down).
 func squad_failed_objective(reason: String) -> void:
 	if state != State.WAVE:
 		return
@@ -715,13 +589,10 @@ func squad_failed_objective(reason: String) -> void:
 			player.take_hit(player.health, player.global_position)
 
 
-## Boss Tests are practice: no high scores.
 func _records_high_scores() -> bool:
 	return super() and not boss_test
 
 
-## The run is lost: the same score summary as a victory (unspent resources
-## cashed in), minus the wave bonus.
 func _game_over(subtitle: String, prompt: String = "Press {B} to return to character select") -> void:
 	state = State.GAME_OVER
 	director.stop()
@@ -738,7 +609,6 @@ func _game_over(subtitle: String, prompt: String = "Press {B} to return to chara
 	pause_menu.enabled = false
 	get_tree().paused = true
 
-	# As the prompts say: only B / Esc (in a squads game it makes a joiner leave).
 	var summary := _show_final_summary("GAME OVER", Color(1, 0.25, 0.25), subtitle, 0,
 		prompt, true)
 	await summary.continued
@@ -747,7 +617,7 @@ func _game_over(subtitle: String, prompt: String = "Press {B} to return to chara
 	elif Squads.is_host():
 		Squads.return_to_lobby()
 	else:
-		Global.go_to_title()  # Joiners leave the squads game.
+		Global.go_to_title()
 
 
 ## The camera follows the players at the rate they move (the physics rate):
@@ -793,23 +663,15 @@ func _update_camera(weight: float) -> void:
 	camera.global_position = _clamp_to_grass(center, view / new_zoom)
 
 
-## The furthest the camera zooms out: MIN_ZOOM, but never so far that the
-## view is bigger than the grass.
 func _min_zoom() -> float:
 	var view := view_size()
 	return maxf(MIN_ZOOM, maxf(view.x / grass_bounds.size.x, view.y / grass_bounds.size.y))
 
 
-## How far apart (centre to centre, on each axis) our living players can get
-## and still all be on screen with the camera zoomed all the way out. Players
-## can't walk further apart than this (player.gd _stay_in_bounds).
 func max_player_spread() -> Vector2:
 	return view_size() / _min_zoom() - CAMERA_MARGIN
 
 
-## Moves our players to around `at` (in their usual spawn formation, kept on
-## the grass) and the camera straight there. For objectives that start the
-## squad somewhere in particular (the VIP's side).
 func place_players(at: Vector2) -> void:
 	var area := grass_bounds.grow(-40.0)
 	for player in all_players:
@@ -818,13 +680,10 @@ func place_players(at: Vector2) -> void:
 	_update_camera(1.0)
 
 
-## Keep the camera centre far enough from the grass edges that a view of
-## `view` (in world units) stays entirely on the grass.
+## The view must never show past the grass.
 func _clamp_to_grass(center: Vector2, view: Vector2) -> Vector2:
 	var lo := grass_bounds.position + view / 2.0
 	var hi := grass_bounds.end - view / 2.0
-	# If the view is bigger than the grass on an axis, just centre on it.
 	return Vector2(
 		clampf(center.x, lo.x, hi.x) if lo.x <= hi.x else grass_bounds.get_center().x,
 		clampf(center.y, lo.y, hi.y) if lo.y <= hi.y else grass_bounds.get_center().y)
-

@@ -1,4 +1,4 @@
-"""The walls: each fills its whole plate, since that's what blocks the way."""
+"""Each fills its whole plate, since that's what blocks the way."""
 from defense_common import *  # noqa: F401,F403
 
 
@@ -6,7 +6,6 @@ from defense_common import *  # noqa: F401,F403
 def wall(k):
     sc = scene()
     n = 0
-    # Three courses, each drawn in a little and laid across the joints below.
     for row, (y, zs, xs) in enumerate([
             (2.7, (-20.5, -11.4, -2.3, 6.8, 15.9, 20.6), (-8.2, 8.2)),
             (7.6, (-18.0, -8.9, 0.2, 9.3, 17.6), (-11.5, 0.6, 11.6)),
@@ -26,7 +25,6 @@ def wall(k):
 def spike_wall(k):
     sc = scene()
     box(sc, (12.6, 5.4, 20.5), (0, 5.4, 0), "wood", 0.6, paint=grain("wood", 0, 3, plank=5.2, across=2))
-    # The front face reads as three stacked boards.
     box(sc, (13.2, 1.55, 0.7), (0, 2.0, 21.0), "wood", 0.4, paint=grain("wood", 0, 12))
     box(sc, (13.2, 1.55, 0.7), (0, 5.4, 21.1), "wood", 0.4, paint=grain("wood", 0, 13))
     box(sc, (13.2, 1.55, 0.7), (0, 8.8, 21.0), "wood", 0.4, paint=grain("wood", 0, 14))
@@ -60,7 +58,6 @@ def _heap(stage):
         lumps = 2.4 * fbm(p * 0.22 + 9, 3, seed=6)
         return (p[:, 1] - 8.6 * np.sqrt(np.clip(1.12 - r * r, 0, 1)) - lumps + 1.6) * 0.55
 
-    # Compressed junk underneath: dark, every scrap of it another metal.
     def junk(pl, n, m, mult):
         ident, edge = cells(pl * 0.34, seed=12)
         m[ident < 0.24] = "gunmetal"
@@ -147,14 +144,12 @@ def piston_wall(k):
     box(sc, (12.6, 6.6, 20.6), (0, 7.2, 0), "gunmetal", 1.2, paint=worn("gunmetal", 4, 0.24, 0.6, chip="steel", chip_at=0.78,
                                                                       extra=housing))
     box(sc, (13.0, 1.2, 21.2), (0, 1.2, 0), "iron", 0.4, paint=rusty("iron", 6, 0.3))
-    # Pressure tanks and the gauge between them.
     for z in (-14.0, 14.0):
         add(sc, lambda p: sd_capsule(p, (-6.0, 0, 0), (6.0, 0, 0), 2.6), "steel", (0, 14.6, z),
             paint=worn("steel", 9, 0.2, 0.8, extra=lambda pl, n, m, mult: (
                 np.where(np.abs(np.abs(pl[:, 0]) - 4.0) < 0.6, "black", m), mult)))
     cyl(sc, 2.6, 0.9, (0, 14.4, 0), "brass", 0.3)
     cyl(sc, 1.9, 1.05, (0, 14.4, 0), "lamp2", 0.2)
-    # Rams: a hazard-striped plate on two chrome rods, front and sides (and the far side).
     plates = [((0, 6.6, 22.0 + out / SQUASH * 0.7), (10.6, 4.9, 1.3), 0), ((0, 6.6, -22.0 - out / SQUASH * 0.7), (10.6, 4.9, 1.3), 0),
               ((-13.9 - out, 6.6, 0), (1.2, 4.9, 16.6), 1), ((13.9 + out, 6.6, 0), (1.2, 4.9, 16.6), 1)]
     for at, half, side in plates:
@@ -169,7 +164,7 @@ def piston_wall(k):
                      color="#58ff80" if k == 0 else "#ffb040", strength=0.35)
 
 
-CRYSTALS = [  # x, z, radius, height, tip, lean x, lean z
+CRYSTALS = [
     (0.5, -4.0, 5.0, 15.0, 7.0, 0, 0), (-8.6, -12.0, 4.2, 11.0, 5.6, -8, 8), (8.8, -14.0, 4.3, 12.4, 6.0, -8, -9),
     (-9.6, 2.6, 4.0, 10.4, 5.4, 4, 12), (9.4, 1.0, 4.2, 9.6, 5.6, 4, -13), (0.4, 9.6, 4.4, 9.6, 5.4, 12, 2),
     (-8.4, 15.2, 3.5, 6.4, 4.6, 20, 12), (8.8, 14.6, 3.6, 6.8, 4.4, 18, -12), (0.0, -19.0, 3.8, 10.0, 5.0, -14, 0),
@@ -221,13 +216,11 @@ def hazard_wall(k):
         wear = fbm(pl * 0.9 + 2.0, 3, seed=9) > 0.36
         m[band & wear] = "hazard"
         m[band & wear & k_] = "black"
-        # Slime run down the front.
         run = (n[:, 1] < 0.6) & (fbm(np.stack([pl[:, 0] * 0.7, pl[:, 1] * 0.06, pl[:, 2] * 0.7], -1), 3, seed=17) > 0.60)
         m[run & (pl[:, 1] < 4.6) & (pl[:, 2] > 21.0)] = "lamp2"
         return m, mult
 
     def profile(p):
-        # A traffic barrier's foot: wide below, narrow above.
         flare = np.interp(p[:, 1], [-7.0, -4.6, -2.0, 7.0], [2.4, 2.4, 0.5, 0.0])
         q = p.copy()
         q[:, 0] = np.sign(p[:, 0]) * np.maximum(np.abs(p[:, 0]) - flare, 0)
@@ -235,7 +228,6 @@ def hazard_wall(k):
         return sd_box(q, (12.4, 7.0, 21.4), 0.7) * 0.8
 
     add(sc, profile, "concrete", (0, 7.0, 0), paint=rough("concrete", 4, extra=body), bump=pits(6, 0.5, 0.9))
-    # Tanks of the stuff let into the top.
     for i, (x, z) in enumerate(((-5.6, -11.5), (5.6, -11.5), (-5.6, 3.6), (5.6, 3.6))):
         cyl(sc, 4.5, 1.1, (x, 14.2, z), "iron", 0.3, paint=rusty("iron", 20 + i, 0.35))
         cyl(sc, 3.6, 3.2, (x, 16.4, z), "lamp2", 0.8)
@@ -243,7 +235,6 @@ def hazard_wall(k):
         cyl(sc, 1.2, 0.7, (x, 21.4, z), "rubber", 0.3)
     rod(sc, (-5.6, 21.6, -11.5), (-5.6, 21.6, 3.6), 0.8, "rubber")
     rod(sc, (5.6, 21.6, -11.5), (5.6, 21.6, 3.6), 0.8, "rubber")
-    # The warning sign.
     cyl(sc, 4.6, 0.5, (0, 8.4, 22.0), "hazard", 0.2, R=rot(pitch=90), paint=worn("hazard", 3, 0.1, extra=_trefoil))
     return sc, light(sc, "lamp2", GLOW_TOXIC, lambda x, y, l: 0.34 + 0.5 * min(l, 1.0),
                      glow_at=[(-5.6, 17, -11), (5.6, 17, -11), (-5.6, 17, 4), (5.6, 17, 4)], radius=9, color="#b4ff30", strength=0.4)
@@ -263,7 +254,6 @@ def gun_slit_wall(k):
 
     def bunker(p):
         body = sd_box(p, (13.8, 7.2, 22.4), 1.4)
-        # Slits that widen toward the outside, all the way through both ways.
         across = np.maximum(np.abs(p[:, 1] - 2.0) - (1.5 + 0.10 * np.maximum(np.abs(p[:, 0]) - 8.0, 0)), np.abs(p[:, 2]) - 15.5)
         along = np.maximum(np.abs(p[:, 1] - 2.0) - (1.5 + 0.10 * np.maximum(np.abs(p[:, 2]) - 14.0, 0)), np.abs(p[:, 0]) - 9.6)
         return np.maximum(body, -np.minimum(across, along)) * 0.9
@@ -274,7 +264,6 @@ def gun_slit_wall(k):
         return m, mult * np.where(dark, 0.12, 1.0) * np.where(joints, 0.6, 1.0)
 
     add(sc, bunker, "concrete", (0, 7.2, 0), paint=rough("concrete", 14, extra=inside), bump=pits(16, 0.6, 0.8))
-    # Steel lips round the front slit, and rust weeping off their bolts.
     for y in (7.0, 11.4):
         box(sc, (10.6, 0.5, 0.6), (0, y, 22.6), "iron", 0.2, paint=rusty("iron", 31, 0.4))
     rivets(sc, [(x, y, 23.2) for x in (-9.6, -3.2, 3.2, 9.6) for y in (7.0, 11.4)], 0.45)
@@ -284,7 +273,6 @@ def gun_slit_wall(k):
             n += 1
             bag(sc, (x + 0.5 * math.sin(n * 2.9), 16.6, z), (6.9, 2.5, 4.3), 5 * math.sin(n * 1.3), seed=60 + n,
                 tint=0.9 + 0.2 * ((n * 29) % 7) / 6)
-    # Spent brass on the ledge.
     for i in range(7):
         x, z = -9 + i * 3.1, 21.0 + 0.5 * math.sin(i * 3.3)
         rod(sc, (x, 14.9, z), (x + 1.2 * math.cos(i * 2.1), 14.9, z + 0.8 * math.sin(i * 2.1)), 0.42, "brass")
@@ -305,20 +293,17 @@ def iron_bulwark(k):
     box(sc, (14.6, 1.7, 23.0), (0, 1.7, 0), "gunmetal", 0.5, paint=rusty("gunmetal", 22, 0.3))
     box(sc, (14.6, 1.5, 23.0), (0, 19.2, 0), "iron", 0.6, paint=rusty("gunmetal", 23, 0.3, extra=lambda pl, n, m, mult: (
         m, mult * np.where((np.abs(np.mod(pl[:, 2] + 7.6, 15.2) - 7.6) < 0.35) | (np.abs(pl[:, 0]) < 0.3), 0.45, 1.0))), bump=pits(9, 0.5, 0.5))
-    # Merlons along the top edge.
     for z in (-20.6, 20.6):
         for x in (-11.4, 0.0, 11.4):
             box(sc, (3.0, 2.0, 2.0), (x, 22.4, z), "iron", 0.5, paint=rusty("iron", int(x) + 40, 0.24))
     for x in (-11.8, 11.8):
         for z in (-10.2, 0.0, 10.2):
             box(sc, (2.0, 1.7, 2.9), (x, 22.0, z), "iron", 0.5, paint=rusty("iron", int(x + z) + 60, 0.24))
-    # Buttresses on the front, and the crest between them.
     for x in (-11.6, 11.6):
         add(sc, lambda p: np.maximum(sd_box(p, (1.7, 9.0, 4.0), 0.4), (p[:, 1] * 0.42 + p[:, 2] - 1.6) / 1.085), "steel",
             (x, 9.0, 23.0), paint=worn("steel", int(x) + 30, 0.3, 0.7, chip="rust", chip_at=0.68))
 
     def crest(p):
-        # A kite shield: round-shouldered above, pointed below.
         half = np.interp(p[:, 1], [-6.6, -2.0, 2.0, 5.4], [0.1, 3.9, 5.4, 5.4])
         return np.maximum(np.maximum(np.abs(p[:, 0]) - half, np.abs(p[:, 1]) - 5.6) * 0.75, np.abs(p[:, 2]) - 0.9)
 
@@ -341,7 +326,6 @@ def riposte_wall(k):
     sc = scene()
 
     def lames(pl, n, m, mult):
-        # Rows of lacquered scales laced with gold cord.
         side = n[:, 1] < 0.6
         u = np.where(np.abs(n[:, 0]) > 0.6, pl[:, 2], pl[:, 0])
         row = np.floor((pl[:, 1] + 8) / 3.2)
@@ -364,7 +348,6 @@ def riposte_wall(k):
             ball(sc, 1.7, (x, 19.4, z), "gold")
 
     def katana(a, b, bow, seed):
-        """A curved blade from its guard at a to its point at b."""
         a, b = np.asarray(a, float), np.asarray(b, float)
         mid = (a + b) / 2 + np.asarray(bow, float)
         pts = [(1 - t) ** 2 * a + 2 * t * (1 - t) * mid + t * t * b for t in np.linspace(0, 1, 7)]
@@ -381,13 +364,117 @@ def riposte_wall(k):
 
     katana((-8.4, 4.2, 24.0), (9.0, 14.6, 24.0), (0.6, -2.4, 0), 1)
     katana((8.4, 4.2, 24.8), (-9.0, 14.6, 24.8), (-0.6, -2.4, 0), 2)
-    # More blades racked on top, edges out.
     for i, z in enumerate((-15.5, -6.0, 3.5, 13.0)):
         katana((-7.6, 18.8, z), (12.4, 18.8, z - 1.0), (0, 1.4, 1.2), 3 + i)
     if not hot:
         return sc
     return sc, light(sc, "lamp", GLOW_AMBER, lambda x, y, l: 0.62 + 0.38 * min(l, 1.0),
                      glow_at=[(0, 9, 24)] + [(2, 19, z) for z in (-15, -6, 3, 13)], radius=11, color="#ffb040", strength=0.35)
+
+
+@prop("powder_wall", 80, 84, frames=3, zoom=0.84)
+def powder_wall(k):
+    sc = scene()
+
+    def keg(at, r, h, R=None, seed=1, mark=False):
+        def sdf(p):
+            y = p[:, 1] / h
+            return np.maximum(np.hypot(p[:, 0], p[:, 2]) - r * (1.0 - 0.17 * y * y), np.abs(p[:, 1]) - h) * 0.85
+
+        def staves(pl, pw, n):
+            m, mult = grain("wood", 1, seed)(pl, pw, n)
+            a = np.arctan2(pl[:, 2], pl[:, 0])
+            y = pl[:, 1] / h
+            m[(np.abs(np.abs(y) - 0.52) < 0.09) | (np.abs(y) > 0.9) & (np.abs(n[:, 1]) < 0.7)] = "iron"
+            mult = mult * np.where(np.mod(a / (2 * math.pi) * 12, 1.0) < 0.1, 0.55, 1.0)
+            u, v = np.arctan2(pl[:, 0], pl[:, 2]) * r, pl[:, 1]
+            if mark:
+                face = (np.hypot(u, v) < 2.5) & (pl[:, 2] > 0)
+                m[face] = "red"
+                m[face & (np.hypot(u, v - 0.4) < 1.3)] = "enamel"
+            return m, mult
+        add(sc, sdf, "wood", at, R=R, paint=staves)
+
+    n = 0
+    for z in (-15.0, -1.6, 11.8):
+        for x in (-7.2, 7.2):
+            n += 1
+            keg((x, 7.4, z), 6.3, 7.4, seed=n, mark=z > 10)
+    for i, z in enumerate((-11.6, 3.0)):
+        keg((0.6 * (-1) ** i, 18.4, z), 4.8, 8.4, R=rot(roll=90, yaw=0) @ rot(pitch=12 * i), seed=n + 3 + i)
+    for y in (3.0, 10.8):
+        box(sc, (14.6, 1.2, 0.6), (0, y, 19.4), "oldwood", 0.2, paint=grain("oldwood", 0, int(y) + 3))
+    for x in (-13.8, 13.8):
+        box(sc, (0.9, 7.4, 1.0), (x, 7.4, 19.0), "oldwood", 0.3, paint=grain("oldwood", 1, int(x) + 30))
+    path = [(-7.2, 15.0, 11.6), (-3.4, 17.0, 14.4), (1.0, 17.6, 14.0), (4.4, 15.6, 16.4), (5.2, 11.0, 20.8), (3.4, 6.6, 21.2)]
+    for i, (a, b) in enumerate(zip(path, path[1:])):
+        rod(sc, a, b, 0.6, "rope", obj=60 + i)
+    tip = path[-1]
+    ball(sc, 0.8, tip, "lamp" if k else "black")
+    if not k:
+        return sc
+
+    def fizz(img, buf, project):
+        x, y = project(tip)
+        light(sc, "lamp", GLOW_AMBER, lambda x, y, l: 1.0)(img, buf, project)
+        glow(img, x, y, 11 + k, "#ffb040", 0.85)
+        rng = np.random.default_rng(k)
+        for i in range(9):
+            a, far = rng.uniform(0, 2 * math.pi), rng.uniform(2, 8)
+            px, py = int(x + math.cos(a) * far), int(y + math.sin(a) * far)
+            if 0 <= py < img.shape[0] and 0 <= px < img.shape[1]:
+                img[py, px] = (255, 236, 170, 255)
+    return sc, fizz
+
+
+@prop("riot_screen", 80, 88, frames=2, zoom=0.86, exposure=1.75)
+def riot_screen(k):
+    sc = scene()
+    box(sc, (14.0, 1.4, 21.4), (0, 1.4, 0), "gunmetal", 0.5, paint=worn("gunmetal", 5, 0.26, chip="rust", chip_at=0.63))
+
+    def shield(at, wide, yaw, seed, text=False):
+        R = rot(yaw=yaw) @ rot(pitch=-5)
+
+        def pane(pl, pw, n):
+            u, v = np.abs(pl[:, 0]) / wide, pl[:, 1] / 9.4
+            m = np.array(["glass"] * len(pl), object)
+            edge = (u > 0.86) | (np.abs(v) > 0.93)
+            m[edge] = "black"
+            bar = np.abs(v - 0.34) < 0.14
+            m[bar & ~edge] = "blue"
+            if text:
+                m[bar & ~edge & (np.abs(v - 0.34) < 0.075) & (np.mod(pl[:, 0], 1.9) < 1.3) & (u < 0.72)] = "enamel"
+            glint = np.abs(np.mod((pl[:, 0] + pl[:, 1] * 0.8) / 11.0 + 0.2 + 0.34 * k, 1.0) - 0.5) < (0.08 + 0.1 * k)
+            streak = fbm(pl * np.array([0.7, 0.12, 0.7]) + seed, 3, seed=seed) > 0.62
+            mult = np.where(glint & (m == "glass"), 1.9 + 0.5 * k, 1.0) * np.where(streak, 0.82, 1.0)
+            return m, mult
+        add(sc, lambda p: sd_box(p, (wide, 9.4, 0.5), 0.4), "glass", at, R=R, paint=pane, obj=40 + seed)
+
+    shield((-6.9, 11.8, 20.4), 6.6, 0, 1, True)
+    shield((6.9, 11.8, 20.4), 6.6, 0, 2, True)
+    shield((-6.9, 11.8, -20.0), 6.6, 180, 3)
+    shield((6.9, 11.8, -20.0), 6.6, 180, 4)
+    for i, z in enumerate((-13.0, 0.0, 13.0)):
+        shield((-13.6, 11.8, z), 6.2, -90, 5 + i)
+        shield((13.6, 11.8, z), 6.2, 90, 8 + i)
+    for x in (-13.8, 0.0, 13.8):
+        for z in (-20.4, 20.4):
+            cyl(sc, 1.2, 10.8, (x, 10.8, z), "gunmetal", 0.3, paint=worn("gunmetal", int(x + z) + 60, 0.24, chip="steel", chip_at=0.66))
+    for z in (-10.0, 10.0):
+        rod(sc, (-12.8, 18.0, z), (12.8, 18.0, z), 0.8, "steel")
+        rod(sc, (-12.8, 17.0, z), (0, 2.6, z), 0.7, "steel")
+        rod(sc, (12.8, 17.0, z), (0, 2.6, z), 0.7, "steel")
+    n = 0
+    for z in (-13.0, -4.4, 4.2, 12.8):
+        for x in (-6.0, 6.0):
+            n += 1
+            bag(sc, (x, 4.6, z), (5.4, 2.2, 3.8), 4 * math.sin(n * 2.3), seed=n + 9, tint=0.86 + 0.05 * (n % 4))
+    if not k:
+        return sc
+
+    def flash(img, buf, project):
+        glow(img, *project((3, 14, 21)), 12, "#d8f4ff", 0.5)
+    return sc, flash
 
 
 @prop("rubble", 72, 60)

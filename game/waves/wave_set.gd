@@ -1,17 +1,11 @@
 class_name WaveSet
 extends Resource
-## An ordered list of waves making up one run. Surviving the last wave wins.
-## The standard run is res://balance/waves/standard_run.tres.
 
 @export var display_name := "Standard"
 @export var waves: Array[WaveDefinition] = []
-## How the run gets harder with more players. Left empty, the defaults in
-## game/waves/player_scaling.gd are used.
 @export var player_scaling: PlayerScaling
-## Runs built from the standard run that skip waves (Boss Rush, Boss Test):
-## for each of its waves, the standard run's wave index it stands for, so the
-## shop prices as if the waves in between had been played. Empty = each
-## wave's own index.
+## Runs that skip waves (Boss Rush, Boss Test) price their shops as if the waves
+## in between had been played.
 var price_waves: Array[int] = []
 
 

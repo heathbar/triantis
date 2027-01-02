@@ -1,19 +1,11 @@
 extends RefCounted
-## Loading and saving ConfigFiles (profiles, high scores, settings) without
-## losing them.
-##
-## Saving writes `<path>.tmp` and then renames it over `path`, so a crash or
-## power cut mid-save leaves the old file (or, on Windows, which can't rename
-## over a file, the finished .tmp, which load_config picks up), never half a
-## file.
-##
-## A file that won't parse is copied aside to `<path>.bad-<unix time>` before
-## anything can save over it, and the error is logged. Whatever loaded before
-## the error is kept, so the player still has that much; the copy is there to
-## recover the rest by hand.
+## Saving writes a .tmp and renames it over the file, so a crash or power cut
+## mid-save never leaves half a file. Windows can't rename over a file, so there
+## the finished .tmp may be what's left; load_config picks it up. A file that
+## won't parse is copied aside before anything can save over it, so the rest can
+## be recovered by hand.
 
 
-## Loads `path` into a new ConfigFile. A missing file gives an empty one.
 static func load_config(path: String) -> ConfigFile:
 	var config := ConfigFile.new()
 	var tmp := path + ".tmp"
@@ -30,8 +22,6 @@ static func load_config(path: String) -> ConfigFile:
 	return config
 
 
-## Saves `config` to `path` (see the top of this file). Returns the error, if
-## any, after logging it.
 static func save_config(config: ConfigFile, path: String) -> Error:
 	var tmp := path + ".tmp"
 	var err := config.save(tmp)

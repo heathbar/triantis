@@ -1,14 +1,6 @@
-"""Helpers shared by every act's pixr-rendered block props
-(pixel-art/<act>/props_hd.py: block-2 pictures 64x64, block-3 48x48).
-Import it with the pixel-art folder on the path:
-    sys.path.insert(0, os.path.join(HERE, ".."))
-
-The act's modules (palette, grade, pixr) are imported by name, so they
-resolve to the calling act's copies: each prop comes out in its own act's
-grade, photo-real like the junkyard's props_hd.py (pixr.to_photo: no
-outline, soft dark edges, a see-through contact shadow baked in on the
-ground to the bottom right).
-"""
+"""Import it with the pixel-art folder on the path. The act's modules
+(palette, grade, pixr) are imported by name, so they resolve to the calling
+act's copies: each prop comes out in its own act's grade."""
 import math, os
 import numpy as np
 from PIL import Image
@@ -18,13 +10,8 @@ ASSETS = os.path.normpath(os.path.join(HERE, "..", "assets"))
 
 
 def finish(scene, w, h, name, act, anchor="bottom", margin=2, overlay=None, zoom=None, side=1, **photo):
-    """Renders `scene` into a w x h picture and saves it as
-    pixel-art/<act>/out/environment/<name>.png, with an 8x preview on the
-    act's own ground in pixel-art/<act>/previews/hd_<name>.png.
-
-    Blocks collide as their whole rectangle, so by default (zoom None) the
-    scene is scaled to fill the canvas: `side` px clear left and right and
-    at the top, `margin` px at the bottom for the contact shadow."""
+    """Blocks collide as their whole rectangle, so by default the scene is
+    scaled to fill the canvas."""
     import pixr
     if zoom is None:
         _, raw = pixr.fit_center(scene, w, h, margin, anchor, 1.0)
@@ -53,7 +40,6 @@ def finish(scene, w, h, name, act, anchor="bottom", margin=2, overlay=None, zoom
 
 
 def on_ground(img, act, at=(200, 200)):
-    """The picture over a patch of the act's ground (as an RGBA image)."""
     pic = Image.fromarray(img, "RGBA") if isinstance(img, np.ndarray) else img
     bg = Image.open(os.path.join(ASSETS, act, "environment", "background-1.png")).convert("RGBA")
     tile = bg.crop((at[0], at[1], at[0] + pic.width, at[1] + pic.height))
@@ -62,9 +48,6 @@ def on_ground(img, act, at=(200, 200)):
 
 
 def sheet(act, names, path, scale=4, gap=2):
-    """A contact sheet of the act's block-2/3 pictures on its ground: the
-    ones already installed in assets/ first, then the new ones (from out/,
-    marked with a light bar underneath)."""
     import glob
     env = os.path.join(ASSETS, act, "environment")
     old = [p for p in sorted(glob.glob(os.path.join(env, "block-[23]*.png")))
@@ -84,10 +67,7 @@ def sheet(act, names, path, scale=4, gap=2):
     return out
 
 
-# --- shapes ----------------------------------------------------------------
-
 def tube(points, r):
-    """A bent rod through `points` (world units), radius r (or one per point)."""
     from pixr import sd_capsule
     pts = [np.asarray(p, float) for p in points]
     rs = r if isinstance(r, (list, tuple)) else [r] * len(pts)
@@ -102,25 +82,20 @@ def tube(points, r):
 
 
 def radial(p, axis=(0, 2)):
-    """Radius and angle of local points round the axis left out of `axis`."""
     return np.linalg.norm(p[:, list(axis)], axis=-1), np.arctan2(p[:, axis[1]], p[:, axis[0]])
 
 
 def rand1(x, seed=0):
-    """A repeatable pseudo-random value in [0, 1) per (integer-ish) x."""
     return np.mod(np.sin(np.asarray(x, float) * 12.9898 + seed * 78.233) * 43758.5453, 1.0)
 
 
 def gear_sd(r_root, r_tip, teeth, half_t, round_=0.3, hole=0.0, windows=0):
-    """A cog lying flat (axis local y): teeth round the rim, an optional
-    hole in the middle and `windows` round holes cut between hub and rim."""
     from pixr import sd_cyl
 
     def sd(p):
         r, ang = radial(p)
         sector = 2 * math.pi / teeth
         a = np.mod(ang + sector / 2, sector) - sector / 2
-        # Tooth profile: flat-topped trapezoid, half as wide as the pitch.
         tooth = np.abs(a) * r - (sector * r_tip * 0.22 + (r_tip - r) * 0.35)
         rim = np.maximum(r - r_tip, tooth)
         d2 = np.minimum(r - r_root, rim)

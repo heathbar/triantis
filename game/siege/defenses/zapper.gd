@@ -30,7 +30,9 @@ func _act(_delta: float) -> void:
 
 
 func _chain() -> Array:
-	var next: Enemy = game.crowd.nearest(global_position, stat("range"))
+	var next := _called_in_reach()
+	if next == null:
+		next = game.crowd.nearest(global_position, stat("range"))
 	var hit := []
 	var path := PackedVector2Array([global_position + _tip()])
 	while next != null and hit.size() <= int(stat("chain")):
@@ -78,6 +80,7 @@ func _draw_over(canvas: CanvasItem) -> void:
 			for k in parts:
 				line.append(a.lerp(b, float(k) / parts) + side * (randf_range(-KINK, KINK) if k > 0 else 0.0))
 		line.append(to_local(bolt[-1]))
-		canvas.draw_polyline(line, Color(BOLT_COLOR, 0.35 * fade), 5.0)
-		canvas.draw_polyline(line, Color(BOLT_COLOR, fade), 2.0)
+		var color: Color = item.get("bolt", BOLT_COLOR)
+		canvas.draw_polyline(line, Color(color, 0.35 * fade), 5.0)
+		canvas.draw_polyline(line, Color(color, fade), 2.0)
 		canvas.draw_polyline(line, Color(1, 1, 1, fade), 1.0)

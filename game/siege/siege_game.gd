@@ -27,6 +27,11 @@ const PLAYER_START := Vector2(0, 72)
 # Under everyone and everything built: those are sorted by how far down the
 # screen they stand, and the map isn't one of them.
 const MAP_Z := -4
+# Over every tower and enemy, whoever stands further down the screen: players
+# mustn't lose sight of themselves.
+const PLAYERS_Z := 3
+const UP_LANE_LOOKS := 16
+const UP_LANE_REACH := 96.0
 const CRYSTAL_COLOR := Color(0.45, 0.85, 1.0)
 # One lane per squad, always: a squad sharing one screen can't hold two.
 const SQUADS := 1
@@ -79,6 +84,7 @@ func _ready() -> void:
 	_add_sky()
 	y_sort_enabled = true
 	players_root.y_sort_enabled = true
+	players_root.z_index = PLAYERS_Z
 	map = SiegeMap.new()
 	map.z_index = MAP_Z
 	add_child(map)
@@ -186,6 +192,10 @@ func is_wave_running() -> bool:
 
 func is_build_phase() -> bool:
 	return state == State.BUILD
+
+
+func wave_seconds() -> float:
+	return _elapsed
 
 
 func is_wave_cleared() -> bool:
@@ -305,6 +315,7 @@ func _physics_process(delta: float) -> void:
 				_cleared_for += delta
 				if _cleared_for >= SiegeTuning.LOOT_TIME:
 					_finish_wave()
+			_check_everyone_down()
 			# A shot still in the air mustn't end a run whose wave is won.
 			crystal.invulnerable = is_wave_cleared()
 
@@ -379,8 +390,8 @@ func _on_crystal_destroyed() -> void:
 func _on_enemy_died(killer: Node, at: Vector2, enemy: Enemy) -> void:
 	super(killer, at, enemy)
 	_pay_for_kill(enemy)
-	for heap in get_tree().get_nodes_in_group("siege_scrap_heaps"):
-		heap.enemy_fell(at)
+	for watcher in get_tree().get_nodes_in_group("siege_death_watch"):
+		watcher.enemy_fell(at)
 	targeting.forget(enemy)
 	_last_progress = _elapsed
 
@@ -390,9 +401,18 @@ func _on_enemy_died(killer: Node, at: Vector2, enemy: Enemy) -> void:
 func _drop_resources(at: Vector2, count: int) -> void:
 	var kept := 0
 	for i in count:
-		if randf() * SiegeTuning.ENEMY_COUNT < SiegeTuning.DROPS:
+		if _keeps_drop():
 			kept += 1
 	super(at, kept)
+
+
+func drop_mined(at: Vector2) -> void:
+	if _keeps_drop():
+		super(at)
+
+
+func _keeps_drop() -> bool:
+	return randf() * SiegeTuning.ENEMY_COUNT < SiegeTuning.DROPS
 
 
 func drop_extra(at: Vector2, count: int) -> void:
@@ -524,8 +544,16 @@ func _wave_summary_rows() -> Array[Dictionary]:
 
 
 func _on_player_died(_hit_position: Vector2) -> void:
+	_check_everyone_down()
+
+
+# Every frame too: the Revive Beacon they were counting on may be broken.
+func _check_everyone_down() -> void:
 	if state != State.WAVE or is_wave_cleared() or not get_tree().get_nodes_in_group("players").is_empty():
 		return
+	for beacon in get_tree().get_nodes_in_group("siege_beacons"):
+		if beacon.will_revive():
+			return
 	_game_over("Everyone fell on wave %d of %d" % [wave_index + 1, siege_waves.wave_count()])
 
 
@@ -577,7 +605,6 @@ func _bp_each() -> float:
 	return _squad_bp() / all_players.size()
 
 
-# What nobody of ours dealt is split evenly.
 func _pay_for_kill(enemy: Enemy) -> void:
 	var big := enemy.is_elite or SiegeTargeting.role_name(enemy) == "brute"
 	var worth := (SiegeTuning.BIG_KILL_BP if big else SiegeTuning.KILL_BP) * _squad_bp() \
@@ -725,7 +752,6 @@ func try_upgrade(player: Node, defense: Node) -> bool:
 	return true
 
 
-# Whoever paid gets it back, whoever sells.
 func refunds(defense: Node) -> Dictionary:
 	var out := {}
 	if defense.rubble:
@@ -734,7 +760,7 @@ func refunds(defense: Node) -> Dictionary:
 	var share: float = SiegeTuning.SELL_SHARE * (1.0 - defense.missing_share())
 	for payer: Node in defense.paid:
 		var fresh: int = defense.phase_paid.get(payer, 0) if state == State.BUILD else 0
-		out[payer] = fresh + roundi((defense.paid[payer] - fresh) * share)
+		out[payer] = fresh + roundi((defense.paid[payer] - fresh) * share * defense.resale)
 	return out
 
 
@@ -755,10 +781,17 @@ func try_sell(_player: Node, defense: Node) -> void:
 
 
 func repair_price(defense: Node) -> int:
-	return ceili(defense.spent * defense.missing_share())
+	return ceili(defense.spent * defense.missing_share() * (1.0 - _bargain(defense)))
 
 
-# Too little for all of it repairs a part.
+func _bargain(defense: Node) -> float:
+	var best := 0.0
+	if defense.rubble:
+		for recycler in get_tree().get_nodes_in_group("siege_recyclers"):
+			best = maxf(best, recycler.cheaper(defense))
+	return best
+
+
 func hp_after_repair(player: Node, defense: Node) -> int:
 	var paid := minf(float(bp_of(player)) / maxi(repair_price(defense), 1), 1.0)
 	return defense.hp + ceili((defense.max_hp - defense.hp) * paid)
@@ -777,8 +810,11 @@ func try_repair(player: Node, defense: Node) -> bool:
 func try_rebuild(player: Node, defense: Node) -> bool:
 	if not defense.rubble or not can_build() or (defense.solid and _enemy_on(defense.rect())):
 		return false
+	var bargain := _bargain(defense)
 	if not spend_bp(player, repair_price(defense)):
 		return false
+	# Or rebuilding cheaply and selling would pay.
+	defense.resale *= 1.0 - bargain
 	defense.set_rubble(false)
 	if defense.solid:
 		flow.set_occupied(defense.rect(), defense)
@@ -834,12 +870,19 @@ func flow_dist(at: Vector2) -> int:
 	return flow.dist_at(at)
 
 
-# Followed a little way, because right beside a wall the way turns aside.
+# From all round, because right beside a defense the way itself turns aside.
 func up_lane(at: Vector2) -> Vector2:
-	var ahead := at
-	for i in 6:
-		ahead += flow.way_at(ahead) * SiegeTuning.FLOW_CELL * 0.75
-	return ahead.direction_to(at) if ahead.distance_to(at) > SiegeTuning.FLOW_CELL else at.normalized()
+	var points: Array[Vector2] = []
+	var mean := 0.0
+	for i in UP_LANE_LOOKS:
+		var point := at + Vector2.from_angle(TAU * i / UP_LANE_LOOKS) * UP_LANE_REACH
+		if flow.dist_at(point) < SiegeTuning.BLOCKER_COST and flow.occupant_at(point) == null:
+			points.append(point)
+			mean += flow.dist_at(point)
+	var up := Vector2.ZERO
+	for point in points:
+		up += at.direction_to(point) * (flow.dist_at(point) - mean / points.size())
+	return up.normalized() if up != Vector2.ZERO else at.normalized()
 
 
 func _rebuild_flow() -> void:

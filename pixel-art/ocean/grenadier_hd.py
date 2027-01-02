@@ -1,18 +1,7 @@
-"""The ocean's Grenadier (game/enemies/grenadier.gd): a coral-red octopus
-that creeps along on its arms, then curls one arm high over its head round a
-purple sea urchin and lobs it.
-
-Out (out/enemies/, installed into assets/ocean/enemies/ by build.py):
-  grenadier-1a..d       creeping (arms stepping in two alternating sets)
-  grenadier-throw-1     the wind-up: one arm up, the urchin over its head
-  grenadier-shell-1a..d the urchin in flight, a quarter turn per frame
-All frames of the octopus share one canvas, arms on the bottom row, facing
+"""All frames of the octopus share one canvas, arms on the bottom row, facing
 right (the game mirrors it to face left).
 
-Modelled with pixr, outlined by ../grenadier_common.py, then given the same
-treatment and grade as the ocean's other creatures (harmonize.WET).
-
-python3 grenadier_hd.py  -> out/enemies/grenadier-*.png + previews/grenadier.png
+python3 grenadier_hd.py
 """
 import math, os, sys
 import numpy as np
@@ -31,7 +20,7 @@ PREVIEW = os.path.join(HERE, "previews", "grenadier.png")
 
 W, H = 28, 33
 SHELL = 13
-# (No `halo`: the pale tips of the urchin's spines aren't stray specks.)
+# No `halo`: the pale tips of the urchin's spines aren't stray specks.
 WET = {"spec": 0.9, "halo": False}
 SMALL = {"spec": 0.3, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04, "halo": False}
 
@@ -52,15 +41,12 @@ EYE, URCHIN = 20, 30
 
 
 def skin_paint(pl, pw, n):
-    """Skin mottled with darker spots; paler underneath (the suckers' side)."""
     spots = fbm(pw * 0.9, 2, 5)
     under = n[:, 1] < -0.35
     return np.where(under, "under", "skin"), 0.86 + 0.32 * spots
 
 
 def arm(base, contact, tip_dir, lift=0.0, z=0.0, r0=1.6):
-    """One arm from the body (`base`) down to the ground at `contact` (x),
-    its last part curling up and outward (`tip_dir` +-1)."""
     bx, by, bz = base
     gy = 0.8 + lift
     pts = list(bezier((bx, by, bz), (bx + (contact - bx) * 0.2, gy + 2.0, z), (contact, gy, z), 5))
@@ -70,17 +56,13 @@ def arm(base, contact, tip_dir, lift=0.0, z=0.0, r0=1.6):
 
 
 def octopus(pose):
-    """pose: bob (body up, px), step (0 or 1: which set of arms is lifted),
-    arm ("walk" or "up"), squash (mantle squash, 0-1)."""
     s = Scene(dict(MATS))
     bob, sq = pose["bob"], pose["squash"]
     up = np.array([0.0, bob, 0.0])
-    # The mantle: a big bulb leaning back, over a rounder head with the eyes.
     mantle = ell(np.array([-1.6, 15.0 - sq, -0.2]) + up, (5.4, 6.6 - sq, 4.8), rot(roll=28))
     head = ell(np.array([1.6, 9.2, 0.0]) + up, (4.6, 3.8, 4.2))
     s.add(Shape(blend([mantle, head], 2.4), "skin", paint=skin_paint,
                 bump=lambda p: fbm(p * 1.1, 3, 9) * 0.35, bump_k=0.8, obj=0))
-    # Eyes: yellow with a dark slit, under a bump of brow.
     for z, o in ((3.4, EYE), (-3.2, EYE + 1)):
         ec = np.array([3.2, 10.4, z]) + up
         def eye_paint(pl, pw, n, ec=ec):
@@ -89,7 +71,6 @@ def octopus(pose):
         s.add(Shape(ell(ec, (1.35, 1.2, 0.9)), "eye", paint=eye_paint, obj=o))
         s.add(Shape(ell(ec + np.array([-0.3, 1.0, -0.2]), (1.6, 0.8, 1.0)), "skin", obj=o + 2))
 
-    # Arms: near and far sets; one set lifts while the other is planted.
     step = pose["step"]
     near = [((3.6, 6.4, 2.6), 9.0, 1), ((1.0, 6.0, 3.0), 3.4, 1), ((-1.6, 6.4, 2.4), -5.6, -1)]
     far = [((3.0, 6.4, -2.4), 7.0, 1), ((-0.4, 6.0, -2.8), -1.0, -1), ((-2.4, 6.6, -2.0), -8.0, -1)]
@@ -113,13 +94,12 @@ def octopus(pose):
     return s
 
 
-URCHIN_CENTRE = (3.6, 26.2, 3.0)   # where the raised arm holds it (before bob)
+URCHIN_CENTRE = (3.6, 26.2, 3.0)
 
 
 def urchin_pixels(n=SHELL):
-    """A sea urchin drawn pixel by pixel (spines are thinner than the
-    renderer can hold): a dark purple ball, lit from the top left, with
-    sixteen spines radiating out, pale at their tips. Ungraded."""
+    """Drawn pixel by pixel: its spines are thinner than the renderer can
+    hold."""
     from grade import to_oklab, from_oklab
     img = np.zeros((n, n, 4), np.uint8)
     c = (n - 1) / 2
@@ -131,7 +111,7 @@ def urchin_pixels(n=SHELL):
         i = int(min(np.floor(f), len(L) - 2))
         t = f - i
         return np.clip(np.round(from_oklab((L[i] * (1 - t) + L[i + 1] * t)[None])[0]), 0, 255)
-    # Spines first (the ball covers their roots): 16 directions, long and short.
+    # Spines first: the ball covers their roots.
     for k in range(16):
         ang = k * math.pi / 8 + 0.2
         length = 5.4 if k % 2 == 0 else 4.4
@@ -148,7 +128,7 @@ def urchin_pixels(n=SHELL):
             if r <= 2.7:
                 nz = math.sqrt(max(0.0, 1 - (r / 2.9) ** 2))
                 lit = 0.25 + 0.6 * max(0.0, (-dx * 0.6 - dy * 0.6) / 2.9 + nz * 0.5) * 0.9
-                knob = 0.12 if (x + y) % 2 == 0 and r < 2.2 else 0.0   # the tubercles
+                knob = 0.12 if (x + y) % 2 == 0 and r < 2.2 else 0.0
                 img[y, x, :3] = col(body, lit + knob)
                 img[y, x, 3] = 255
                 if r > 2.2:

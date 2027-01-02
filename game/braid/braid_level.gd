@@ -1,54 +1,13 @@
 @tool
 extends Node2D
-## A Braid level: one lane per squad, side by side, built from the
-## generator's layout (game/braid/braid_generator.gd): lane strips
-## (levels/braid/strips/) and junctions (levels/braid/junctions/) in slots
-## that line up across every lane.
-##
-## The lanes run together, like a ribbon. Mostly the ribbon runs right, lane
-## 1 on top. At a vertical slice it turns up or down through a corner, runs
-## that way for a while, and turns back to running right through a second
-## corner: turns always come in pairs. Lanes keep their order across the way
-## they run (running up, lane 1 is on the left; running down, on the right).
-## In a corner each lane follows its own L, the lanes nested round the inside
-## corner, so a lane on the inside of the turn has a short way round and one
-## on the outside a long way; the second corner turns the other way, so over
-## a whole slice every lane is exactly as long. The corners' long arms get a
-## few pillars and spawn vents of their own.
-##
-## Places along a lane are "progress": pixels along that lane from the
-## level's start (progress(), point_at(); every function here that takes or
-## returns a place along a lane means progress). Outside slices progress is
-## the same in every lane straight across the ribbon; inside a slice each
-## lane has its own. So everything that has to line up across lanes
-## (checkpoints, junctions, fences, the convergence room) is where the ribbon
-## runs right, outside slices, and the tide (at one progress in every lane)
-## runs at one speed across a whole slice.
-##
-## Each segment ends at a checkpoint across every lane: a shop building
-## (game/braid/braid_shop_building.gd) over a solid gate block, with a
-## metal plate before its door. Squads stand on the plates to go into the
-## shop, and come out past the building (it stays solid behind them). The
-## level adds the walls along both edges of each lane (between two lanes
-## that's a separator, 2 x OUTER_WALL), fences where the layout says (fence
-## panes between posts: shots pass, bodies don't), doors in the lane walls
-## (game/braid/braid_door.gd), a wall closing the start, the floor, and
-## the pathing grid (game/braid/braid_grid.gd) enemies use.
-##
-## After the last gate comes the convergence room (unless built without it):
-## one open room every lane opens into, where the act's boss is fought. The
-## first MOUTH_DEPTH of it (the lane mouths) is kept clear of the boss.
-##
-## Squads swap lanes at junctions. lane_at(start_lane, s) says which lane a
-## squad that started in `start_lane` is in at progress s. In a squad's own
-## game, add_seals closes each junction's exit back into the lane that squad
-## came in by (so it has to cross).
-##
-## World layout: the level starts at the origin, running right, lane k's band
-## from y k*BAND_HEIGHT to (k+1)*BAND_HEIGHT (until it first turns). Positions
-## here are relative to the level (it sits at the origin in a game), so it can
-## also be built outside the scene tree: the Braid preview dock
-## (addons/braid_tools/) builds one in the editor.
+## Turns always come in pairs, and the second corner turns the other way, so over
+## a whole slice every lane is exactly as long: the tide, at one progress in
+## every lane, can run at one speed across it. Inside a slice each lane's
+## progress is its own, so everything that has to line up across lanes
+## (checkpoints, junctions, the convergence room) goes where the ribbon runs
+## right. Positions are relative to the level, so it can also be built outside
+## the scene tree: the Braid preview dock (addons/braid_tools/) builds one in the
+## editor.
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const BraidBlock := preload("res://game/braid/braid_block.gd")
@@ -58,118 +17,65 @@ const BraidTurret := preload("res://game/braid/braid_turret.gd")
 const BraidShopBuilding := preload("res://game/braid/braid_shop_building.gd")
 const BraidDoor := preload("res://game/braid/braid_door.gd")
 const FLOOR_TEXTURE := preload("res://assets/meadow/environment/background-1.png")
-## The act's own floor texture replaces FLOOR_TEXTURE, when it has one.
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 const SunShadows := preload("res://game/visuals/sun_shadows.gd")
 
 const STRIP_DIR := "res://levels/braid/strips/%s.tscn"
 const JUNCTION_DIR := "res://levels/braid/junctions/%s.tscn"
-## Checkpoint gates (the shop buildings) are this wide.
 const GATE_WIDTH := 128.0
-## The ways the ribbon can run (a layout's corner slots name the way out).
 const DIRECTIONS := {"right": Vector2.RIGHT, "up": Vector2.UP, "down": Vector2.DOWN}
-## Along a lane, the square where it turns in a corner counts as a quarter
-## circle through its middle.
+## Along a lane, the square where it turns counts as a quarter circle through its
+## middle.
 const CORNER_CELL := BraidTuning.BAND_HEIGHT * PI / 4.0
-## Corner arms: a pillar this big every band's length, this far in from the
-## lane's wall on alternate sides, and a spawn vent this far in on the other.
 const ARM_PILLAR := 64.0
 const ARM_PILLAR_INSET := 80.0
 const ARM_VENT_INSET := 64.0
 const VOID_COLOR := Color(0.06, 0.05, 0.07)
-## Where along a slot a gun port may go (fractions of its length, tried in
-## order): first spots clear of the door spots (BraidTuning.DOOR_SPOTS_*),
-## then anywhere (a door there is left out instead).
+## Tried in order: first spots clear of the door spots
+## (BraidTuning.DOOR_SPOTS_*), then anywhere (a door there is left out instead).
 const TURRET_SPOTS: Array[float] = [0.58, 0.33, 0.83, 0.1]
 const TURRET_FALLBACK_SPOTS: Array[float] = [0.5, 0.65, 0.4, 0.75, 0.25, 0.9, 0.15, 0.05, 0.95]
-## Room kept clear of the strips' blocks round cross-lane equipment, so
-## players can get to it: in front of a turret's port on both sides of the
-## wall (pixels out from the wall, and either side of the port), and round a
-## favour plate (either side of it, and from the wall to past it).
+## So players can get to cross-lane equipment past the strips' blocks, and a
+## turret's shots get out.
 const TURRET_CLEAR_DEPTH := 48.0
 const TURRET_CLEAR_SIDE := 24.0
 const FAVOUR_CLEAR := 24.0
-## Where along a fence favour plates may go (share of its length), in order
-## of preference: the lane-0-side plate's; the other side's are 1 - these.
 const FAVOUR_SPOTS: Array[float] = [0.33, 0.25, 0.42, 0.17, 0.5, 0.1, 0.58]
-## Past the listed spots, turrets and favour plates try every this many
-## pixels along for a clear one.
 const SCAN_STEP := 16.0
-## A barrier (add_barriers) takes this many seconds to draw back into the
-## wall, down to this many pixels long, when it opens.
 const BARRIER_TIME := 0.55
 const BARRIER_STUB := 4.0
 
-## How many lanes.
 var lanes := 1
-## The whole level (walls included).
 var bounds := Rect2()
-## Pathing for enemies: walls and the flow field toward the players.
 var grid: BraidGrid
-## Per segment: {"start": progress where it begins, "gate_x": progress at the
-## gates' near edge, "gates": [BraidBlock per lane], "shops":
-## [BraidShopBuilding per lane], "slice": true if it has a vertical slice}.
 var segments: Array[Dictionary] = []
-## Progress where the act's start strip ends (its opener slot in the first
-## segment; -1 if it has none). No doors there, and braid_game.gd holds the
-## first chapter's spawns until the squad walks past it.
+## No doors there, and braid_game.gd holds the first chapter's spawns until the
+## squad walks past it.
 var start_end := -1.0
-## Every spawn vent: {"pos": Vector2, "lanes": [lanes it serves], "s":
-## progress}, by progress.
 var vents: Array[Dictionary] = []
-## Doors in the lanes' walls (game/braid/braid_door.gd), by progress
-## (their `s`).
 var doors: Array[Node] = []
-## Every junction: {"x0", "x1" (progress at its ends), "pair" (lanes pair,
-## pair+1), "node", "rect" (where it is)}, by progress.
 var junctions: Array[Dictionary] = []
-## Every fence: {"x0", "x1" (lane "pair"'s progress), "pair", "shift" (how
-## far lane pair + 1's progress runs ahead of it there: 0 but in a vertical
-## slice)}, by progress.
+## "shift" is how far lane pair + 1's progress runs ahead of it there: 0 but in a
+## vertical slice.
 var fences: Array[Dictionary] = []
-## Every vertical slice: {"from", "to" (progress, the same in every lane at
-## both ends), "up": true going up}, by progress.
 var slices: Array[Dictionary] = []
-## Favour plates (game/braid/braid_favour.gd), by progress.
 var favours: Array[Node] = []
-## Mounted turrets (game/braid/braid_turret.gd), in build order.
 var turrets: Array[Node] = []
-## World points of the gun ports' slits (doors keep away from them).
+## Doors keep away from them.
 var _ports: Array[Vector2] = []
-## The convergence room, walls excluded (Rect2() if there isn't one), the part
-## of it past the lane mouths (where the boss fights), and the progress where
-## it starts.
 var room := Rect2()
 var arena := Rect2()
 var room_start := 0.0
-## The level's pieces from its start, each {"kind", "s0" (per lane: progress
-## at its start), "len" (per lane: its length along that lane), "rect" (its
-## part of the world, walls included), "width" (across the ribbon)} and
-##   "straight": "origin" (where it starts, on the ribbon's left-hand edge),
-##     "dir" (the way it runs), "normal" (dir turned right: across the
-##     ribbon, lane 0 first);
-##   "corner": "pivot" (the inside corner), "d_in", "d_out" (the way the
-##     ribbon runs in and out), "left" (a left turn: the pivot is on lane 0's
-##     side), "c_lo" (per lane: how far from the pivot its inner wall is).
 var pieces: Array[Dictionary] = []
-## Tide speed, from the start: {"from": progress, "to": progress,
-## "tide_speed": px/s}.
 var _spans: Array[Dictionary] = []
-## Where progress() found something last (it's asked about nearby points in a
-## row).
+## Kept because it's asked about nearby points in a row.
 var _last_piece := 0
-## Top of lane 0's band where the level ends (band_rect).
 var _end_y := 0.0
-## Wall runs being built, by name: each new wall that lines up with the last
-## one of its name joins it.
 var _runs := {}
-## Per piece file: [modified time, its problems()] (see _piece_problems).
 static var _problems_seen := {}
 
 
-## Builds the level from `layout` (BraidGenerator's format). Returns the
-## problems found in its pieces and the level as a whole (empty = none: see
-## check()); the level is built either way.
+## The level is built whether or not there are problems.
 func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 	var problems := PackedStringArray()
 	lanes = clampi(int(layout.get("lanes", 1)), 1, BraidTuning.MAX_LANES)
@@ -178,11 +84,9 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 	var width := band * lanes
 	var origin := Vector2.ZERO
 	var dir := Vector2.RIGHT
-	# Progress per lane at the cursor (all the same outside slices).
 	var at_s: Array[float] = []
 	at_s.resize(lanes)
 	at_s.fill(0.0)
-	# The slice we're in: {"from", "speed", "up"}.
 	var slice := {}
 	var door_spots := []
 	_wall_run("Start", _frame_rect(origin, dir, Rect2(-wall, 0, wall, width)))
@@ -232,7 +136,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 						_add_vents(piece, [int(pair), int(pair) + 1])
 						junctions.append({"x0": s0[0], "x1": s0[0] + length, "pair": int(pair),
 							"node": piece, "rect": Rect2(jat, Vector2(length, band * 2.0))})
-			var placed := {}  # lane -> its strip in this slot
+			var placed := {}
 			for lane in lanes:
 				var strip_name: String = slot["strips"][lane]
 				if strip_name.is_empty() or lane in junction_lanes:
@@ -243,8 +147,6 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 					placed[lane] = strip
 					slowest = minf(slowest, _speed(strip))
 					_add_vents(strip, [lane])
-			# What a fence's pads and a gun port's seat must keep clear of:
-			# the strips, and any junction piece (lane -> piece).
 			var blockers := placed.duplicate()
 			for j in junctions:
 				if j["x0"] == s0[0] and is_instance_valid(j["node"]):
@@ -252,13 +154,12 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 					blockers[int(j["pair"]) + 1] = j["node"]
 			var seams: Array = slot["seams"].duplicate()
 			var halves: Dictionary = slot.get("fence_half", {})
-			# Wall k -> [from, to] along the slot of a half fence in it.
 			var half_fences := {}
 			for k in lanes - 1:
 				var seam: String = seams[k]
 				if seam == "junction" and (k in junction_lanes):
 					continue
-				# The plain part of the wall (gun ports go in it).
+				# Gun ports go in the plain part of the wall.
 				var plain_from := 0.0
 				var plain_to := length
 				if seam == "fence":
@@ -266,7 +167,6 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 						for problem in _add_fence(p, 0.0, length, k, blockers):
 							problems.append(problem)
 						continue
-					# A fence over one half; plain wall over the other.
 					var w0 := 0.0 if int(halves[k]) == 0 else length / 2.0
 					for problem in _add_fence(p, w0, length / 2.0, k, blockers):
 						problems.append(problem)
@@ -296,7 +196,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 				_wall_run("Separator%d" % (k + 1), _frame_rect(origin, dir,
 					Rect2(from, (k + 1) * band - wall, plain_to - from, BraidTuning.SEPARATOR)))
 			if seg_index == 0 and slot.get("opener", false):
-				start_end = s0[0] + length  # The start strip: no doors in it.
+				start_end = s0[0] + length  # No doors in the start strip.
 			else:
 				door_spots.append_array(_door_spots(p, slot["strips"], seams, junction_lanes, half_fences))
 			var speed := slowest if slowest < INF else BraidTuning.TIDE_SPEED
@@ -307,7 +207,6 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 			origin += dir * length
 			for k in lanes:
 				at_s[k] += length
-		# The checkpoint, across every lane: a solid gate under a shop.
 		if not slice.is_empty() or dir != Vector2.RIGHT:
 			problems.append("Segment %d ends inside a vertical slice: checkpoints need the lanes running right."
 				% (segments.size() + 1))
@@ -318,7 +217,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 			var at: Vector2 = origin + gp["normal"] * (lane * band + wall)
 			var gate_size := Vector2(GATE_WIDTH, band - 2.0 * wall)
 			var gate := _block(at, gate_size, "Gate%d_%d" % [segments.size() + 1, lane + 1])
-			gate.visible = false  # the shop draws it (still solid)
+			gate.visible = false  # The shop draws it; it's still solid.
 			gates.append(gate)
 			var shop := BraidShopBuilding.new()
 			shop.name = "Shop%d_%d" % [segments.size() + 1, lane + 1]
@@ -369,7 +268,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 		ground.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		ground.centered = false
 		ground.region_enabled = true
-		ground.region_rect = p["rect"]  # world-aligned, so it tiles on across pieces
+		ground.region_rect = p["rect"]  # World-aligned, so it tiles on across pieces.
 		ground.position = p["rect"].position
 		ground.z_index = -1111
 		add_child(ground)
@@ -382,8 +281,7 @@ func build(layout: Dictionary, with_room := true) -> PackedStringArray:
 	return problems
 
 
-## Works out the level's shadows and which of its walls' edges are open ground
-## (SunShadows). Again whenever a wall is added.
+## Again whenever a wall is added.
 func light_walls() -> void:
 	var others := []
 	for seg in segments:
@@ -391,17 +289,13 @@ func light_walls() -> void:
 			shop.own_shadow = false
 			others.append([Rect2(shop.position, shop.size), SunShadows.SHOP_REACH])
 	for door: Node2D in doors:
-		# (Nothing grows in a doorway. A door's drawn in the wall behind `at`.)
+		# Nothing grows in a doorway. A door's drawn in the wall behind `at`.
 		others.append([Rect2(door.position - Vector2(14, 14), Vector2(28, 28)), 0])
 	var ground := pieces.map(func(p: Dictionary) -> Rect2: return p["rect"])
 	var void_rects := SunShadows.outside(bounds.grow(SunShadows.SHOP_REACH + 1.0), ground)
 	SunShadows.light_walls(self, _blocks(), others, ActTheme.shadow_ink(), BraidBlock.SHADOW_Z, void_rects)
 
 
-# --- Building --------------------------------------------------------------------
-
-## Rectangle `local` of the ribbon running `dir` from `origin` (x along the
-## ribbon, y across it from its left-hand edge), in the world.
 func _frame_rect(origin: Vector2, dir: Vector2, local: Rect2) -> Rect2:
 	var n := _normal(dir)
 	var a := origin + dir * local.position.x + n * local.position.y
@@ -409,13 +303,10 @@ func _frame_rect(origin: Vector2, dir: Vector2, local: Rect2) -> Rect2:
 	return Rect2(a.min(b), (a - b).abs())
 
 
-## Across the ribbon (lane 0 first) when it runs `dir`.
 static func _normal(dir: Vector2) -> Vector2:
 	return Vector2(-dir.y, dir.x)
 
 
-## A straight piece `length` long from `origin` running `dir`, `width`
-## across, starting at progress `s0` (per lane), with walls along both edges.
 func _add_straight(origin: Vector2, dir: Vector2, s0: Array, length: float, width: float) -> Dictionary:
 	var wall := BraidTuning.OUTER_WALL
 	var lens := []
@@ -430,13 +321,6 @@ func _add_straight(origin: Vector2, dir: Vector2, s0: Array, length: float, widt
 	return p
 
 
-## A corner from running `d_in` to `d_out`, entered at `origin` (the ribbon's
-## left-hand edge), with progress per lane `at_s` (moved on to its far end).
-## Each lane turns along its own L round the pivot: walls at every lane
-## boundary, and pillars and vents along the long arms. `fence_seeds`: the
-## layout's seed per pair of lanes for its corner fence (see
-## _add_corner_fence). Returns where the ribbon carries on (its new
-## left-hand edge).
 func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[float],
 		fence_seeds: Array = []) -> Vector2:
 	var band := BraidTuning.BAND_HEIGHT
@@ -459,16 +343,11 @@ func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[flo
 		"rect": Rect2(center - Vector2(half, half), Vector2(width, width)),
 		"pivot": pivot, "d_in": d_in, "d_out": d_out, "left": left}
 	pieces.append(p)
-	# An L-shaped wall at every lane boundary (the first is a post in the
-	# inside corner, the last the outside walls). Between two lanes, the L's
-	# horizontal arm is part fence, part wall (_add_corner_fence), up to the
-	# solid post at its elbow.
-	var in_flat := absf(d_in.x) > 0.5  # the arm in runs across the screen
+	var in_flat := absf(d_in.x) > 0.5
 	for j in lanes + 1:
 		var c_from := maxf(j * band - wall, 0.0)
 		var c_to := minf(j * band + wall, width)
 		var between := j > 0 and j < lanes
-		# The lanes either side: lane `pair` and lane `pair` + 1.
 		var pair := j - 1 if left else lanes - 1 - j
 		var fence_seed: int = fence_seeds[pair] if between and pair < fence_seeds.size() \
 			else hash([pivot, j])
@@ -480,7 +359,6 @@ func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[flo
 			_add_corner_fence(p, c_from, c_to, false, pair, fence_seed)
 		else:
 			_block_at(_ab_rect(p, 0.0, c_to, c_from, c_to), "CornerWall")
-	# The long arms: a pillar and a vent every band's length.
 	for k in lanes:
 		var lo: float = c_lo[k]
 		for i in floori(lo / band + 0.01):
@@ -489,7 +367,6 @@ func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[flo
 			var pillar := lo + wall + ARM_PILLAR_INSET if side else lo + band - wall - ARM_PILLAR_INSET - ARM_PILLAR
 			var vent := lo + band - wall - ARM_VENT_INSET if side else lo + wall + ARM_VENT_INSET
 			var h := ARM_PILLAR / 2.0
-			# The arm in (a across, b along), then the one out (a along, b across).
 			# Pillars stand in the lane, so they're drawn as blocks, not wall.
 			for r in [_ab_rect(p, pillar, pillar + ARM_PILLAR, along - h, along + h),
 					_ab_rect(p, along - h, along + h, pillar, pillar + ARM_PILLAR)]:
@@ -499,15 +376,8 @@ func _add_corner(origin: Vector2, d_in: Vector2, d_out: Vector2, at_s: Array[flo
 	return center + d_out * half - _normal(d_out) * half
 
 
-## The fence on one arm of corner `p`'s wall between lanes `pair` and
-## `pair` + 1 (`c_from` to `c_to` out from the pivot): the arm in (`arm_in`)
-## or the arm out, from the ribbon's edge to the elbow post (left to the
-## other arm's wall). It's cut into spaces as near FENCE_PANE + FENCE_POST
-## long as fit evenly; `fence_seed` picks one or two of them (always one
-## when there are only two) to be fence, a post and a pane (the same blocks
-## as a fence: _add_fence), and the rest is solid wall, so the arm is always
-## part fence and part wall. The fenced stretch is a fence like any other
-## (in `fences`, with an airstrike pad on each side).
+## One or two spaces are fence, and always one when there are only two, so the
+## arm is always part fence and part wall.
 func _add_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: bool, pair: int,
 		fence_seed: int) -> void:
 	var post := BraidTuning.FENCE_POST
@@ -515,7 +385,7 @@ func _add_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: bool, 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = fence_seed
 	var order := range(spaces)
-	# Shuffled by the seed (Array.shuffle uses the global generator).
+	# Array.shuffle uses the global generator, not the seed.
 	for i in range(spaces - 1, 0, -1):
 		var k := rng.randi_range(0, i)
 		var swap: int = order[i]
@@ -524,7 +394,7 @@ func _add_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: bool, 
 	var count := 1 if spaces == 2 else rng.randi_range(1, 2)
 	var fenced := order.slice(0, count)
 	fenced.sort()
-	var panes: Array[Vector2] = []  # each pane's [from, to] along the arm
+	var panes: Array[Vector2] = []
 	var solid_from := 0.0
 	for i in fenced:
 		var t0 := roundf(c_from * i / spaces)
@@ -537,8 +407,6 @@ func _add_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: bool, 
 	_register_corner_fence(p, c_from, c_to, arm_in, pair, panes)
 
 
-## One block of a corner fence's arm (see _add_corner_fence), `from` to `to`
-## along it.
 func _corner_fence_part(p: Dictionary, c_from: float, c_to: float, arm_in: bool, from: float,
 		to: float, block_name: String, style: String) -> void:
 	if to - from < 1.0:
@@ -547,10 +415,6 @@ func _corner_fence_part(p: Dictionary, c_from: float, c_to: float, arm_in: bool,
 	_block(r.position, r.size, block_name, style)
 
 
-## Records a corner fence (its `panes`, [from, to] along the arm) in `fences`,
-## from the first pane to the last, and gives it an airstrike pad on each
-## side: by the first pane on lane `pair`'s side and the last on the other
-## (a third and two thirds of the way along when there's one pane).
 func _register_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: bool, pair: int,
 		panes: Array[Vector2]) -> void:
 	var band := BraidTuning.BAND_HEIGHT
@@ -559,8 +423,6 @@ func _register_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: b
 	var pair_inside: bool = p["left"]
 	var at := func(across: float, along: float) -> Vector2:
 		return _ab(p, across, along) if arm_in else _ab(p, along, across)
-	# Each lane's progress at both ends of the fenced stretch, just off the
-	# wall on its side.
 	var ends: Array[float] = []
 	for lane in [pair, pair + 1]:
 		var off := -1.0 if (lane == pair) == pair_inside else 1.0
@@ -583,12 +445,11 @@ func _register_corner_fence(p: Dictionary, c_from: float, c_to: float, arm_in: b
 		plate.position = at.call(c_from - 28.0 if inside else c_to + 28.0, along)
 		plate.s = _progress_in(p, lane, plate.position)
 		plate.crush_at = at.call(mid + band / 2.0 if inside else mid - band / 2.0, along)
-		plate.crush_turned = false  # the arm runs across the screen, as a lane running right
+		plate.crush_turned = false  # The arm runs across the screen, as a lane running right.
 		add_child(plate)
 		favours.append(plate)
 
 
-## Corner `p`'s point `a` from the pivot back along the way in, `b` along it.
 func _ab(p: Dictionary, a: float, b: float) -> Vector2:
 	return p["pivot"] - p["d_out"] * a + p["d_in"] * b
 
@@ -599,8 +460,6 @@ func _ab_rect(p: Dictionary, a0: float, a1: float, b0: float, b1: float) -> Rect
 	return Rect2(x.min(y), (x - y).abs())
 
 
-## Adds wall `r` to the run `run_name`: joined to its last wall if they line
-## up end to end, else that one is built and `r` starts a new run.
 func _wall_run(run_name: String, r: Rect2) -> void:
 	if r.size.x <= 0.0 or r.size.y <= 0.0:
 		return
@@ -624,7 +483,6 @@ func _block_at(r: Rect2, block_name: String) -> BraidBlock:
 	return _block(r.position, r.size, block_name)
 
 
-## Instances the piece at `path` at `at`; null (and a problem) if it's missing.
 func _place(path: String, at: Vector2, piece_name: String, problems: PackedStringArray) -> Node2D:
 	var scene: PackedScene = load(path) if ResourceLoader.exists(path) else null
 	if scene == null:
@@ -634,16 +492,15 @@ func _place(path: String, at: Vector2, piece_name: String, problems: PackedStrin
 	piece.position = at
 	for child in piece.get_children():
 		if child.get_script() == BraidBlock:
-			child.own_shadow = false  # (light_walls)
+			child.own_shadow = false  # light_walls casts one shadow for the whole level.
 	add_child(piece)
 	for p in _piece_problems(path, piece):
 		problems.append("%s: %s" % [piece_name, p])
 	return piece
 
 
-## piece.problems() (`piece` freshly placed from `path`), remembered per file
-## until it changes: the way-through checks take tens of ms a strip and over
-## a second a junction, too slow to redo on every build.
+## Remembered per file until it changes: the way-through checks take tens of ms a
+## strip and over a second a junction, too slow to redo on every build.
 static func _piece_problems(path: String, piece: Node) -> PackedStringArray:
 	var stamp := FileAccess.get_modified_time(path)
 	var known: Array = _problems_seen.get(path, [])
@@ -653,10 +510,8 @@ static func _piece_problems(path: String, piece: Node) -> PackedStringArray:
 	return known[1]
 
 
-## Places a strip as _place does, laid along `dir` from `origin` (its band's
-## left-hand edge): a strip that runs up or down has its blocks and vents
-## moved and turned into place (the strip node itself isn't rotated, so
-## blocks stay axis-aligned and drawn the right way up).
+## The strip node itself isn't rotated, so blocks stay axis-aligned and drawn the
+## right way up.
 func _place_turned(path: String, origin: Vector2, dir: Vector2, piece_name: String,
 		problems: PackedStringArray) -> Node2D:
 	var piece := _place(path, origin, piece_name, problems)
@@ -690,16 +545,12 @@ func _block(at: Vector2, size: Vector2, block_name: String, style := "wall") -> 
 	block.position = at
 	block.size = size
 	block.style = style
-	block.lane_wall = true  # drawn with the act's wall art, if any
-	block.own_shadow = false  # (light_walls)
+	block.lane_wall = true
+	block.own_shadow = false  # light_walls casts one shadow for the whole level.
 	add_child(block)
 	return block
 
 
-## Door spots along straight piece `p` (one slot, `strips` per lane): in each
-## lane's walls where they're plain wall (not a fence, not in a junction;
-## `half_fences`: wall k -> [from, to] of a half fence in it, keeping DOOR_WIDTH
-## clear of it). [pos, inward, lane, s].
 func _door_spots(p: Dictionary, strips: Array, seams: Array, junction_lanes: Array,
 		half_fences := {}) -> Array:
 	var out := []
@@ -725,8 +576,6 @@ func _door_spots(p: Dictionary, strips: Array, seams: Array, junction_lanes: Arr
 	return out
 
 
-## Whether `x` along a slot is at (or within DOOR_WIDTH of) wall k's half
-## fence (`half_fences`, see _door_spots).
 static func _in_fence(half_fences: Dictionary, k: int, x: float) -> bool:
 	if not half_fences.has(k):
 		return false
@@ -734,8 +583,6 @@ static func _in_fence(half_fences: Dictionary, k: int, x: float) -> bool:
 	return x > float(span[0]) - BraidTuning.DOOR_WIDTH and x < float(span[1]) + BraidTuning.DOOR_WIDTH
 
 
-## Puts a door at each spot whose way into the lane is open floor, turned to
-## face into it.
 func _add_doors(spots: Array) -> void:
 	var half := BraidTuning.DOOR_WIDTH / 2.0
 	for spot in spots:
@@ -765,9 +612,6 @@ func _add_doors(spots: Array) -> void:
 	doors.sort_custom(func(a: Node2D, b: Node2D) -> bool: return a.s < b.s)
 
 
-## The convergence room from `origin` (running right; its straight piece is
-## already in): the wall closing the bands below the lanes (when the room is
-## taller than them), and the wall closing its far end. Nothing stands inside.
 func _add_room(origin: Vector2, room_lanes: int) -> void:
 	var band := BraidTuning.BAND_HEIGHT
 	var wall := BraidTuning.OUTER_WALL
@@ -780,18 +624,12 @@ func _add_room(origin: Vector2, room_lanes: int) -> void:
 		Vector2(BraidTuning.ROOM_LENGTH - BraidTuning.MOUTH_DEPTH, height - 2.0 * wall))
 
 
-## A fence in the wall between lanes `pair` and `pair` + 1 of straight
-## piece `p` (one slot, running any way), `length` long from `from` along it:
-## fence panes between posts, and a favour plate on each side, where the
-## strips in `placed` (lane -> strip) leave it room (FAVOUR_SPOTS). Returns
-## problems (a side with no room gets no plate).
 func _add_fence(p: Dictionary, from: float, length: float, pair: int, placed: Dictionary) -> PackedStringArray:
 	var problems := PackedStringArray()
 	var origin: Vector2 = p["origin"]
 	var dir: Vector2 = p["dir"]
 	var normal: Vector2 = p["normal"]
 	var band := BraidTuning.BAND_HEIGHT
-	# Across the piece (lane 0's edge = 0): the wall's near face, and its depth.
 	var top := (pair + 1) * band - BraidTuning.OUTER_WALL
 	var h := BraidTuning.SEPARATOR
 	var end := from + length
@@ -805,13 +643,11 @@ func _add_fence(p: Dictionary, from: float, length: float, pair: int, placed: Di
 		at += BraidTuning.FENCE_POST
 	if end - at > 0.0:
 		_fence_part(p, at, end - at, top, "FencePost", "wall")
-	# Progress is lane `pair`'s; in a vertical slice lane `pair` + 1's runs
-	# `shift` ahead of it (each lane turns its own corner).
+	# Each lane turns its own corner, so in a vertical slice lane `pair` + 1's
+	# progress runs `shift` ahead.
 	var s0: float = p["s0"][pair]
 	fences.append({"x0": s0 + from, "x1": s0 + end, "pair": pair,
 		"shift": float(p["s0"][pair + 1]) - s0})
-	# A favour plate on each side (about a third of the way along from its
-	# own end), clear of the strips' blocks from the wall to past the plate.
 	var half_width := BraidFavour.RADIUS + FAVOUR_CLEAR
 	var reach := 28.0 + BraidFavour.RADIUS + FAVOUR_CLEAR
 	for side in 2:
@@ -848,15 +684,12 @@ func _add_fence(p: Dictionary, from: float, length: float, pair: int, placed: Di
 	return problems
 
 
-## One post or pane of a fence (see _add_fence): `length` long from
-## `along` on piece `p`, across from `top`.
 func _fence_part(p: Dictionary, along: float, length: float, top: float, block_name: String,
 		style: String) -> void:
 	var r := _frame_rect(p["origin"], p["dir"], Rect2(along, top, length, BraidTuning.SEPARATOR))
 	_block(r.position, r.size, block_name, style)
 
 
-## Whether any block of the strips in `placed` (lane -> strip) overlaps `r`.
 func _blocked(r: Rect2, placed: Dictionary) -> bool:
 	for strip: Node2D in placed.values():
 		for child in strip.get_children():
@@ -866,20 +699,13 @@ func _blocked(r: Rect2, placed: Dictionary) -> bool:
 	return false
 
 
-## Where along straight piece `p` (one slot, `length` long) the wall between
-## lanes `pair` and `pair` + 1 can take a gun port whose turret sits in lane
-## `lane`: clear of the strips' blocks on both sides (TURRET_CLEAR_DEPTH out
-## from the wall and TURRET_CLEAR_SIDE either side of the port, so the
-## gunner can get to the seat and its shots get out), of the door spots and
-## of the other `ports` ([along, ...]) on that wall, and between `from` and
-## `to` along it (the plain part, beside a half fence; `to` < 0: the whole
-## slot). Distance along the piece, or -1 if nowhere.
+## Clear of the strips' blocks on both sides, so the gunner can get to the seat
+## and its shots get out.
 func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: Dictionary,
 		ports: Array, from := 0.0, to := -1.0) -> float:
 	if to < 0.0:
 		to = length
 	var band := BraidTuning.BAND_HEIGHT
-	# Across the piece (lane 0's edge = 0): the wall's two faces.
 	var top := (pair + 1) * band - BraidTuning.OUTER_WALL
 	var bottom := top + BraidTuning.SEPARATOR
 	var port := BraidTuning.TURRET_PORT
@@ -890,7 +716,7 @@ func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: D
 	var tries: Array[float] = []
 	tries.append_array(TURRET_SPOTS)
 	tries.append_array(TURRET_FALLBACK_SPOTS)
-	# Then every SCAN_STEP pixels along, for a gap the listed spots miss.
+	# For a gap the listed spots miss.
 	var step := SCAN_STEP
 	while step < length:
 		tries.append(step / length)
@@ -907,7 +733,6 @@ func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: D
 				crowded = true
 		if crowded:
 			continue
-		# Both sides of the wall: the seat's lane and the lane it fires into.
 		var depth := TURRET_CLEAR_DEPTH
 		var above := _frame_rect(p["origin"], p["dir"], Rect2(x - seat_width / 2.0, top - depth, seat_width, depth))
 		var below := _frame_rect(p["origin"], p["dir"], Rect2(x - seat_width / 2.0, bottom, seat_width, depth))
@@ -916,9 +741,6 @@ func _turret_spot(p: Dictionary, length: float, pair: int, _lane: int, placed: D
 	return -1.0
 
 
-## A gun port `x` along straight piece `p` in the wall between lanes `pair`
-## and `pair` + 1: a fence-style slit (shots pass, bodies don't) under a
-## turret seated in `lane` firing into `target`.
 func _add_turret(p: Dictionary, pair: int, x: float, lane: int, target: int) -> void:
 	var top := (pair + 1) * BraidTuning.BAND_HEIGHT - BraidTuning.OUTER_WALL
 	var port := BraidTuning.TURRET_PORT
@@ -937,11 +759,7 @@ func _add_turret(p: Dictionary, pair: int, x: float, lane: int, target: int) -> 
 	_ports.append(turret.position)
 
 
-# --- Junctions and lanes ----------------------------------------------------------
-
-## Closes, for a squad that started in lane `start_lane`, each junction's exit
-## into the lane it entered by (seals drawn in `tint`). Call once, in that
-## squad's game.
+## Call once, in that squad's game.
 func add_seals(start_lane: int, tint: Color) -> void:
 	for j in junctions:
 		var lane := lane_at(start_lane, j["x0"])
@@ -954,10 +772,6 @@ func add_seals(start_lane: int, tint: Color) -> void:
 	rebuild_grid()
 
 
-## Barriers: fences right across lane `lane`, one at each progress in
-## `places` (where the lane runs right), that keep players in the part of it
-## they're in until open_barrier() (the tutorial's lessons:
-## game/tutorial/tutorial_game.gd). Returns them, in that order.
 func add_barriers(lane: int, places: Array, tint: Color) -> Array[Node]:
 	var out: Array[Node] = []
 	var wall := BraidTuning.OUTER_WALL
@@ -971,8 +785,7 @@ func add_barriers(lane: int, places: Array, tint: Color) -> Array[Node]:
 	return out
 
 
-## Barrier `bar` draws back into the wall and is gone. Bodies can pass as
-## soon as it starts to.
+## Bodies can pass as soon as it starts to.
 func open_barrier(bar: Node) -> void:
 	if not is_instance_valid(bar) or bar.is_queued_for_deletion() or bar.collision_layer == 0:
 		return
@@ -985,8 +798,6 @@ func open_barrier(bar: Node) -> void:
 	slide.tween_callback(bar.queue_free)
 
 
-## The lane a squad that started in `start_lane` is in at progress `x`: it
-## swaps at the end of each junction its lane is part of.
 func lane_at(start_lane: int, x: float) -> int:
 	var lane := start_lane
 	for j in junctions:
@@ -999,7 +810,6 @@ func lane_at(start_lane: int, x: float) -> int:
 	return lane
 
 
-## The junction lane `lane` is in at progress x ({} if none).
 func junction_at(lane: int, x: float) -> Dictionary:
 	for j in junctions:
 		if x >= j["x0"] and x < j["x1"] and (lane == j["pair"] or lane == j["pair"] + 1):
@@ -1007,7 +817,6 @@ func junction_at(lane: int, x: float) -> Dictionary:
 	return {}
 
 
-## The fence beside lane `lane` at progress x ({} if none).
 func fence_at(lane: int, x: float) -> Dictionary:
 	for w in fences:
 		if lane != w["pair"] and lane != w["pair"] + 1:
@@ -1019,7 +828,6 @@ func fence_at(lane: int, x: float) -> Dictionary:
 	return {}
 
 
-## The vertical slice at progress x ({} if none).
 func slice_at(x: float) -> Dictionary:
 	for sl in slices:
 		if x >= sl["from"] and x < sl["to"]:
@@ -1027,48 +835,34 @@ func slice_at(x: float) -> Dictionary:
 	return {}
 
 
-## Lane `lane`'s band (its whole height, walls included) where the level
-## ends, running right (the convergence room's end of the level).
 func band_rect(lane: int) -> Rect2:
 	return Rect2(bounds.position.x, _end_y + lane * BraidTuning.BAND_HEIGHT, bounds.size.x,
 		BraidTuning.BAND_HEIGHT)
 
 
-# --- Progress -----------------------------------------------------------------------
-
-## Progress (pixels along its lane from the level's start) at world point
-## `at`.
 func progress(at: Vector2) -> float:
 	var p := _piece_containing(at)
 	return _progress_in(p, _lane_in(p, at), at)
 
 
-## The lane world point `at` is in (by where it is across the ribbon; in the
-## room, the band it's in).
 func lane_of(at: Vector2) -> int:
 	return _lane_in(_piece_containing(at), at)
 
 
-## Whether world point `at` is in one of the level's pieces (their walls
-## included), not in the void round them.
 func is_ground_at(at: Vector2) -> bool:
-	# (As far out as _piece_containing looks, or a point on the line between
-	# two pieces would be in neither.)
+	# As far out as _piece_containing looks, or a point on the line between two
+	# pieces would be in neither.
 	return (_piece_containing(at)["rect"] as Rect2).grow(0.5).has_point(at)
 
 
-## The world point at progress `s` in lane `lane`, `v` across the lane from
-## its left-hand edge (its top edge while it runs right).
 func point_at(lane: int, s: float, v: float) -> Vector2:
 	return point_in(_piece_at(lane, s), lane, s, v)
 
 
-## The middle of lane `lane` at progress `s`.
 func lane_point(lane: int, s: float) -> Vector2:
 	return point_at(lane, s, BraidTuning.BAND_HEIGHT / 2.0)
 
 
-## The way lane `lane` runs at progress `s` (round a corner, along its curve).
 func dir_at(lane: int, s: float) -> Vector2:
 	var p := _piece_at(lane, s)
 	if p["kind"] == "straight":
@@ -1083,19 +877,16 @@ func dir_at(lane: int, s: float) -> Vector2:
 	return (sin(t) * p["d_out"] + cos(t) * p["d_in"] as Vector2).normalized()
 
 
-## The way the lane runs at world point `at`.
 func dir_at_point(at: Vector2) -> Vector2:
 	var p := _piece_containing(at)
 	var lane := _lane_in(p, at)
 	return dir_at(lane, _progress_in(p, lane, at))
 
 
-## True if world points `a` and `b` are in the same lane.
 func same_lane(a: Vector2, b: Vector2) -> bool:
 	return lane_of(a) == lane_of(b)
 
 
-## `at` if it's in lane `lane`, else the nearest edge of that lane to it.
 func clamp_to_lane(at: Vector2, lane: int) -> Vector2:
 	var p := _piece_containing(at)
 	var other := _lane_in(p, at)
@@ -1106,8 +897,6 @@ func clamp_to_lane(at: Vector2, lane: int) -> Vector2:
 	return point_at(lane, _progress_in(p, other, at), v)
 
 
-## The world x span (as Vector2(from, to)) the flow field needs to cover every
-## lane from progress `from_s` to `to_s`.
 func flow_range(from_s: float, to_s: float) -> Vector2:
 	var lo := INF
 	var hi := -INF
@@ -1133,15 +922,12 @@ func flow_range(from_s: float, to_s: float) -> Vector2:
 	return Vector2(lo, hi)
 
 
-## Piece `p`'s point in lane `lane` at progress `s` (past a straight piece's
-## ends it carries on straight), `v` across from the lane's left-hand edge.
 func point_in(p: Dictionary, lane: int, s: float, v: float) -> Vector2:
 	var band := BraidTuning.BAND_HEIGHT
 	if p["kind"] == "straight":
 		return p["origin"] + p["dir"] * (s - p["s0"][lane]) + p["normal"] * (lane * band + v)
 	var lo: float = p["c_lo"][lane]
 	var d: float = s - p["s0"][lane]
-	# How far out from the lane's inside wall.
 	var r := v if p["left"] else band - v
 	if d < lo:
 		return _ab(p, lo + r, d)
@@ -1179,8 +965,6 @@ func _progress_in(p: Dictionary, lane: int, at: Vector2) -> float:
 	return s0 + lo + t / (PI / 2.0) * CORNER_CELL
 
 
-## The piece lane `lane` is in at progress `s` (the first or last past the
-## ends).
 func _piece_at(lane: int, s: float) -> Dictionary:
 	for p in pieces:
 		if s < p["s0"][lane] + p["len"][lane]:
@@ -1188,7 +972,6 @@ func _piece_at(lane: int, s: float) -> Dictionary:
 	return pieces[-1]
 
 
-## The piece world point `at` is in (the nearest, if none).
 func _piece_containing(at: Vector2) -> Dictionary:
 	var n := pieces.size()
 	for k in n:
@@ -1209,12 +992,6 @@ func _piece_containing(at: Vector2) -> Dictionary:
 	return pieces[best]
 
 
-# --- Checks and the grid -------------------------------------------------------------
-
-## What's wrong with the level as a whole (empty = nothing): with every gate
-## open (and no squad's seals), a way at least BraidTuning.MIN_CORRIDOR wide
-## must lead from the start of every lane to the far end, and every segment
-## without a slice must be whole screens long.
 func check() -> PackedStringArray:
 	var out := PackedStringArray()
 	if pieces.is_empty():
@@ -1226,9 +1003,9 @@ func check() -> PackedStringArray:
 			walls.append(_rect_of(block))
 	var end_s: float = room_start + BraidTuning.ROOM_LENGTH - BraidTuning.MIN_CORRIDOR if room.has_area() \
 		else (gate_x(segments.size() - 1) - 8.0 if not segments.is_empty() else pieces[-1]["s0"][0])
-	# Coarse cells (a whole level at the fine default takes seconds): this
-	# lets gaps up to 2 cells under MIN_CORRIDOR through, but each strip and
-	# junction has already had the exact check in its own problems().
+	# Coarse cells (a whole level at the fine default takes seconds): this lets
+	# gaps up to 2 cells under MIN_CORRIDOR through, but each strip and junction
+	# has already had the exact check in its own problems().
 	for lane in lanes:
 		if not BraidGrid.new().has_way_through(bounds, walls, lane_point(lane, BraidTuning.MIN_CORRIDOR),
 				lane_point(lane, end_s), BraidTuning.FLOW_CELL):
@@ -1237,25 +1014,23 @@ func check() -> PackedStringArray:
 		if segments[i]["slice"]:
 			continue
 		var seg_len: float = segments[i]["gate_x"] - segments[i]["start"]
-		# (Progress after a slice isn't a whole number: corners are part circles.)
+		# Progress after a slice isn't a whole number: corners are part circles.
 		var over := fposmod(seg_len, BraidTuning.SCREEN_WIDTH)
 		if over > 0.01 and over < BraidTuning.SCREEN_WIDTH - 0.01:
 			out.append("Segment %d is %d px, not whole screens." % [i + 1, seg_len])
 	return out
 
 
-## (Not a barrier that's opening: it no longer stops anyone.)
+## Not a barrier that's opening: it no longer stops anyone.
 func _blocks() -> Array[Node]:
 	return find_children("*", "StaticBody2D", true, false).filter(func(n: Node) -> bool:
 		return n.get_script() == BraidBlock and not n.is_queued_for_deletion() and n.collision_layer != 0)
 
 
-## A block's rectangle relative to the level.
 func _rect_of(block: Node2D) -> Rect2:
 	return Rect2(block.get_relative_transform_to_parent(self).origin, block.size)
 
 
-## Every wall rectangle (blocks, fences, gun ports, closed gates, seals).
 func wall_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	for block in _blocks():
@@ -1272,13 +1047,10 @@ func rebuild_grid() -> void:
 	grid.block_outside(floor_rects)
 
 
-# --- Segments and checkpoints --------------------------------------------------------
-
 func segment_count() -> int:
 	return segments.size()
 
 
-## Progress at segment `i`'s checkpoint gates (their near edge).
 func gate_x(i: int) -> float:
 	return segments[i]["gate_x"]
 
@@ -1287,40 +1059,31 @@ func segment_start(i: int) -> float:
 	return segments[i]["start"]
 
 
-## Segment `i`'s checkpoint is done with: its shops' doors stand open. The
-## buildings stay solid (squads come out past them).
+## The buildings stay solid: squads come out past them.
 func open_gate(i: int) -> void:
 	for shop: Node in segments[i]["shops"]:
 		shop.open()
 
 
-## Every checkpoint gets a light for each of `squads` (in `colors`).
 func set_shop_squads(squads: Array, colors: Array) -> void:
 	for seg in segments:
 		for shop: Node in seg["shops"]:
 			shop.set_squads(squads, colors)
 
 
-## Segment `i`'s checkpoint lights, in every lane: {squad: BraidShopBuilding.Light}.
 func set_shop_lights(i: int, states: Dictionary) -> void:
 	for shop: Node in segments[i]["shops"]:
 		shop.set_lights(states)
 
 
-## Segment `i`'s checkpoint plate in lane `lane` (relative to the level).
 func plate_rect(i: int, lane: int) -> Rect2:
 	return segments[i]["shops"][lane].plate_rect()
 
 
-# --- The tide ---------------------------------------------------------------------
-
-## Every tide speed in the level is multiplied by this (the Riptide
-## modifier: game/braid/braid_modifiers.gd). The layout isn't: the same
-## level, crossed faster.
+## The layout isn't scaled: it's the same level, crossed faster.
 var tide_speed_scale := 1.0
 
 
-## The tide's speed (px/s) with its front at progress `x`.
 func tide_speed_at(x: float) -> float:
 	for span in _spans:
 		if x < span["to"]:
@@ -1328,12 +1091,11 @@ func tide_speed_at(x: float) -> float:
 	return BraidTuning.TIDE_SPEED * tide_speed_scale
 
 
-## Seconds the tide takes from progress `from_x` to `to_x`.
 func tide_time(from_x: float, to_x: float) -> float:
 	var t := 0.0
 	var x := from_x
 	if x < 0.0:
-		t += minf(-x, to_x - x) / (BraidTuning.TIDE_SPEED * tide_speed_scale)  # before the first slot
+		t += minf(-x, to_x - x) / (BraidTuning.TIDE_SPEED * tide_speed_scale)
 		x = 0.0
 	for span in _spans:
 		if x >= to_x:
@@ -1346,13 +1108,11 @@ func tide_time(from_x: float, to_x: float) -> float:
 	return t
 
 
-## Where the tide is `seconds` after it left `from_x` (never past `stop_x`).
 func tide_after(from_x: float, seconds: float, stop_x: float) -> float:
 	var x := from_x
 	var left := seconds
 	while left > 0.0 and x < stop_x:
 		var speed := tide_speed_at(x)
-		# To the end of this span (or the first slot, before it).
 		var span_end := 0.0 if x < 0.0 else stop_x
 		if x >= 0.0:
 			for span in _spans:
@@ -1369,9 +1129,6 @@ func tide_after(from_x: float, seconds: float, stop_x: float) -> float:
 	return minf(x, stop_x)
 
 
-# --- Spawning -------------------------------------------------------------------------
-
-## Spawn vents with progress in [from_x, to_x] serving lane `lane`.
 func vents_between(lane: int, from_x: float, to_x: float) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for v in vents:
@@ -1382,7 +1139,6 @@ func vents_between(lane: int, from_x: float, to_x: float) -> Array[Vector2]:
 	return out
 
 
-## Doors with progress in [from_x, to_x] opening into lane `lane`.
 func doors_between(lane: int, from_x: float, to_x: float) -> Array[Node]:
 	var out: Array[Node] = []
 	for d: Node2D in doors:
@@ -1393,9 +1149,8 @@ func doors_between(lane: int, from_x: float, to_x: float) -> Array[Node]:
 	return out
 
 
-## A random open spot (a cell centre) across lane `lane` at progress `x`, or
-## Vector2.INF if it's all wall. Spots a cell clear of walls first (bigger
-## enemies spawned right against a wall start out overlapping it).
+## Spots a cell clear of walls first: bigger enemies spawned right against a wall
+## start out overlapping it.
 func random_open_point_at(lane: int, x: float) -> Vector2:
 	var spots: Array[Vector2] = []
 	var roomy: Array[Vector2] = []
@@ -1414,8 +1169,6 @@ func random_open_point_at(lane: int, x: float) -> Vector2:
 	return spots.pick_random() if not spots.is_empty() else Vector2.INF
 
 
-## `at` if it's open floor, else the nearest open cell centre (searching a
-## few cells out), else `at`.
 func nearest_open(at: Vector2) -> Vector2:
 	var c := grid.cell_of(at)
 	if grid.is_free(c):

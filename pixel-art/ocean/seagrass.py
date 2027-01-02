@@ -1,15 +1,9 @@
-"""Seagrass round a prop's foot, so it stands on the sea floor instead of
-ending in a cut edge: flat ribbons, dark at the root and light at the tip,
-swaying right with the current like the ones drawn on the ground (ground.py).
-Their colours are the ground's own seagrass, a little lighter (they stand up
-out of it), so they need no grade or water veil of their own.
+"""So a prop stands on the sea floor instead of ending in a cut edge. The
+colours are the ground's own seagrass, a little lighter as these stand up
+out of it, so they need no grade or water veil of their own. Run it once: a
+second time adds more.
 
-Used on the pictures whose bottom edge is a straight cut (PICTURES), and for
-the tufts the game grows along walls (tufts_hd.py). build.py runs main()
-after harmonize.py, on its finished pictures.
-
-python3 seagrass.py  -> PICTURES in out/environment, in place
-                        (once: a second time adds more)
+python3 seagrass.py
 """
 import math, os
 import numpy as np
@@ -17,9 +11,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "environment")
-# Dark to light.
 RAMP = ["#0b2136", "#0d324c", "#114861", "#195f78", "#287d92", "#4aa0a8"]
-KELP = ["#0c2430", "#12353a", "#1c4c42", "#2f6a4a", "#4d8a56", "#7aa96a"]   # (a greener weed)
+KELP = ["#0c2430", "#12353a", "#1c4c42", "#2f6a4a", "#4d8a56", "#7aa96a"]
 
 
 def _rgb(h):
@@ -27,7 +20,6 @@ def _rgb(h):
 
 
 def colour(t, ramp=RAMP):
-    """Colour at t (0 dark .. 1 light) along `ramp`."""
     f = np.clip(t, 0, 1) * (len(ramp) - 1)
     i = int(min(np.floor(f), len(ramp) - 2))
     return _rgb(ramp[i]) * (1 - (f - i)) + _rgb(ramp[i + 1]) * (f - i)
@@ -41,9 +33,6 @@ def put(img, x, y, col):
 
 
 def blade(img, x0, y0, tall, sway, light=0.0, wide=True, ramp=RAMP):
-    """One ribbon from its root (x0, y0) up `tall` px, its tip `sway` px to
-    the side; 2 px wide for most of its length, the px on the right (away
-    from the sun) in shade. `light` shifts its colours (0..1)."""
     for k in range(int(tall) + 1):
         t = k / max(tall, 1)
         x = int(round(x0 + sway * math.sin(t * 1.5)))
@@ -54,8 +43,7 @@ def blade(img, x0, y0, tall, sway, light=0.0, wide=True, ramp=RAMP):
 
 
 def tuft(img, x, y, rng, blades=(3, 5), tall=(3, 8), spread=2.0, sway=(0.2, 3.2), light=0.0, ramp=RAMP):
-    """A few blades fanning out from round (x, y), the tallest in the middle
-    and the back ones drawn first."""
+    """The back ones are drawn first."""
     n = int(rng.integers(blades[0], blades[1] + 1))
     for b in rng.permutation(n):
         side = (b / max(n - 1, 1) - 0.5) * 2 if n > 1 else 0.0
@@ -65,10 +53,6 @@ def tuft(img, x, y, rng, blades=(3, 5), tall=(3, 8), spread=2.0, sway=(0.2, 3.2)
 
 
 def round_foot(img, seed, gap=(2, 7), tall=(3, 8), sides=0.85):
-    """img: (H, W, 4) uint8 RGBA, the prop's opaque pixels (alpha 255) its
-    body. Returns a copy with tufts of seagrass along its foot, `gap` px of
-    bare edge between them, wherever that is lower than `sides` of the way
-    down the prop."""
     rng = np.random.default_rng(seed)
     out = img.copy()
     body = img[..., 3] == 255
@@ -89,7 +73,7 @@ def round_foot(img, seed, gap=(2, 7), tall=(3, 8), sides=0.85):
     return out
 
 
-# picture -> round_foot settings: the ones with a straight cut bottom.
+# The ones with a straight cut bottom.
 PICTURES = {
     "block-2d.png": {"seed": 31},
     "block-3a.png": {"seed": 32, "tall": (3, 6)},

@@ -1,23 +1,12 @@
 extends Control
-## Junction test (the Braid dock's "Play junction", addons/braid_tools/): the
-## editor runs this scene, which hosts a Squads Campaign game, starts dummy
-## squads (game/net/dummy_squad.gd) to fill the other lanes, and once
-## they've joined and readied up, starts the run: one act with the chosen
-## junction in every chapter, in the chosen act's art (braid_game.gd reads
-## the test from Squads.custom_settings["braid_test"], so every game builds
-## the same act).
-##
-## The test comes in braid_game.gd's DEBUG_FILE: [test] junction = scene name
-## ("" = the seed's own), act = 1-based act for the art, lanes = 2 to 4 (one
-## for us, dummies in the rest), written = unix time. Plays with every
-## connected controller, or the keyboard if there are none, like a strip test.
+## The test goes in Squads.custom_settings["braid_test"], so every game builds
+## the same act.
 
 const BraidGame := preload("res://game/braid/braid_game.gd")
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const DummySquad := preload("res://game/net/dummy_squad.gd")
 
-## Seconds to wait for the dummies to join and ready up (each starts a whole
-## copy of the game first).
+## Long, because each dummy starts a whole copy of the game first.
 const JOIN_TIMEOUT := 60.0
 
 var _label: Label
@@ -103,8 +92,6 @@ func _on_game_starting() -> void:
 	Global.start_game(_players)
 
 
-## Every connected controller, or the keyboard if there are none (as a strip
-## test run straight from the editor).
 func _default_players() -> Array[Dictionary]:
 	var pads := Input.get_connected_joypads().filter(func(joy: int) -> bool:
 		return joy != DummySquad.DEVICE)

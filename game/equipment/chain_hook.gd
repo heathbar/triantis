@@ -1,67 +1,39 @@
 extends Deployable
-## Chain Hook (the Tank's, 2026-12-19; replaced the Barricade): a hook on a
-## chain, thrown where its owner faces at THROW_SPEED, out to `range` px.
-## Auto-aim: if an enemy in reach is within AUTO_AIM_ARC either side of
-## that (with no block between), it's thrown straight at the closest one.
-##   - Each enemy it catches takes `damage`. One the bite kills, it pierces
-##     and flies on (asked 2026-12-25), to the end of its reach or the next
-##     enemy it doesn't kill.
-##   - That enemy is yanked back (or shoved out) to LAND_GAP px short of
-##     its owner's hurtbox, clear of touching it, stunned for `stun` s. The yank is one hard shove
-##     (Enemy.apply_knockback, sized by knockback_for so it lands where it
-##     should), so walls and fences still stop it, and another squad's enemy
-##     is moved by its own game.
-##   - A boss, or anything else that can't be moved (a nest), takes the hit
-##     and pulls its owner to it instead (Player.start_dash: unhurt on the
-##     way, stopped by whatever's in it).
-##   - A block (a wall, PhysicsLayers.WALLS) catches it too: the hook bites
-##     in and pulls its owner up to it, the same way.
-##   - A boss's barrier (BossBody.blocks_shots: the Lighthouse's logs, the
-##     Vault's wall) stops it, and it comes back empty, as it does from the
-##     end of its reach.
-## Engineering raises the range and the stun (game/equipment/equipment.gd).
-##
-## The node rides on the hook's head; the chain is drawn back to its owner's
-## hand. Squads: a ghost (another squad's) draws the chain back to where it
-## was thrown from, and turns its head by ghost_state().
+## The yank is one hard shove (Enemy.apply_knockback), so walls and fences still
+## stop it, and another squad's enemy is moved by its own game.
 
 const TEXTURE := preload("res://assets/weapons/equipment/chain_hook.png")
-## The head, turned a full circle in FRAMES steps, side by side
-## (pixel-art/equipment/chain_hook.py); frame 0 points right.
+const GRAPPLE_TEXTURE := preload("res://assets/weapons/equipment/grapple_hook.png")
 const FRAMES := 16
-## Placeholders until the user's own sounds replace them.
+## Placeholders until the final sounds replace them.
 const THROW_SOUND := preload("res://assets/weapons/equipment/chain_hook.wav")
 const CATCH_SOUND := preload("res://assets/weapons/equipment/chain_hook_catch.wav")
+const SLAM_SOUND := preload("res://assets/weapons/equipment/grapple_slam.wav")
 const THROW_VOLUME := 0.45
 const CATCH_VOLUME := 0.5
+const SLAM_VOLUME := 0.6
+const Visuals := preload("res://game/class_mods/mod_fx_visuals.gd")
+const ModArt := preload("res://game/class_mods/mod_art.gd")
 
 const THROW_SPEED := 620.0
 const RETURN_SPEED := 900.0
-## How fast it pulls its owner to something it can't move.
 const PULL_SPEED := 520.0
-## Enemies this close to the hook's path are caught (it's a rectangle this
-## wide either side, like a shot's).
 const CATCH_REACH := 5.0
-## Where the chain leaves the owner, from their centre.
 const HAND := 8.0
-## The owner's half size, if they have no shapes to measure (player.tscn's):
-## their hurtbox (what an enemy hurts them by touching) and their body (what
-## stops them against a wall).
 const OWNER_HURT_HALF := Vector2(15.0, 14.5)
 const OWNER_BODY_HALF := Vector2(13.0, 12.5)
-## The gap a caught enemy lands at, from its edge to its owner's hurtbox, so
-## it doesn't hurt them the moment it lands (asked 2026-12-25: 30 px).
+## So it doesn't hurt them the moment it lands.
 const LAND_GAP := 30.0
-## Auto-aim: enemies this far either side of where its owner aims pull the
-## throw onto the closest of them (asked 2026-12-25: 30 degrees).
 const AUTO_AIM_ARC := PI / 6.0
-## The gap its owner is pulled up to, short of a block or a boss.
 const PULL_GAP := 1.0
-## Seconds the chain stays taut on a caught enemy as it flies in.
 const YANK_TIME := 0.3
+# The Grapple Hook's landing would otherwise put its owner in touch with
+# everything it just stunned.
+const SLAM_SHOVE := 24.0
+const SLAM_COLOR := Color(0.9, 0.8, 0.6)
+const SLAM_DUST := 6
 ## Gone after this long whatever happens (a pull that never ends...).
 const MAX_LIFE := 2.5
-## The chain: outline, dark links, light links.
 const CHAIN_OUTLINE := Color8(26, 24, 42)
 const CHAIN_DARK := Color8(98, 104, 124)
 const CHAIN_LIGHT := Color8(204, 208, 216)
@@ -69,14 +41,10 @@ const CHAIN_LIGHT := Color8(204, 208, 216)
 enum Phase { OUT, YANK, PULL, BACK }
 
 var phase := Phase.OUT
-## Which way it was thrown.
 var _dir := Vector2.RIGHT
-## Where it was thrown from (world).
 var _from := Vector2.ZERO
 var _travelled := 0.0
-## What it caught (YANK, PULL), and when.
 var _caught: Node2D = null
-## Enemies it has bitten and killed on the way out (never caught again).
 var _pierced: Array[Node] = []
 var _caught_at := 0.0
 var _clock := 0.0
@@ -86,9 +54,9 @@ var _sweep_query: PhysicsShapeQueryParameters2D
 
 func _ready() -> void:
 	super()
-	z_index = 12  # Over its owner: the chain comes out of their hand.
+	z_index = 12
 	if ghost:
-		return  # (Follows the real one's reports.)
+		return
 	if is_instance_valid(owner_player):
 		_dir = Vector2.from_angle(owner_player.body.rotation)
 	_from = global_position
@@ -124,6 +92,8 @@ func _tick(delta: float) -> void:
 			global_position = _caught.global_position
 		Phase.PULL:
 			if not owner_player.is_dashing():
+				if stats.has("pull_owner"):
+					_slam()
 				expire()
 				return
 		Phase.BACK:
@@ -137,8 +107,6 @@ func _tick(delta: float) -> void:
 	queue_redraw()
 
 
-## Out along _dir: catches the first enemy on this frame's stretch, or
-## stops at a wall, a barrier or the end of its reach and comes back.
 func _fly_out(delta: float) -> void:
 	var reach: float = stats.get("range", 160.0)
 	var step := minf(THROW_SPEED * delta, reach - _travelled)
@@ -158,16 +126,13 @@ func _fly_out(delta: float) -> void:
 	global_position = b
 	_travelled += step
 	if hit != null:
-		phase = Phase.BACK  # A barrier.
+		phase = Phase.BACK
 	elif blocked != Vector2.INF:
 		_bite_block()
 	elif _travelled >= reach - 0.01:
 		phase = Phase.BACK
 
 
-## `aim`, or the way to the closest enemy within AUTO_AIM_ARC of it that the
-## hook can reach: alive, in range, no block in the way, not a boss's
-## barrier, a sleeping boss part or an objective structure (a nest).
 func _auto_aim(aim: Vector2) -> Vector2:
 	var reach: float = stats.get("range", 160.0) + HAND
 	var best_d := INF
@@ -191,8 +156,6 @@ func _auto_aim(aim: Vector2) -> Vector2:
 	return best
 
 
-## The nearest enemy the hook's stretch a -> b touches (a Node2D), `true` if
-## a boss's barrier is in the way first, or null.
 func _first_on(a: Vector2, b: Vector2) -> Variant:
 	if _sweep_query == null:
 		_sweep_shape = RectangleShape2D.new()
@@ -221,9 +184,13 @@ func _first_on(a: Vector2, b: Vector2) -> Variant:
 	return true if barrier else null
 
 
-## Bites `target`: the hit, then the yank (or the pull, for something that
-## can't be moved), and true. False if the bite killed it (it flies on).
 func _catch(target: Node2D) -> bool:
+	if stats.has("pull_owner"):
+		Global.play_sfx(CATCH_SOUND, CATCH_VOLUME)
+		if target.has_method("apply_slow") and not target is BossBody:
+			target.apply_slow(0.02, YANK_TIME)
+		_pull_owner()
+		return true
 	HitContext.push(StringName(kind), self)
 	DamageStats.push(DamageStats.EQUIPMENT)
 	BossBody.deal(target, int(stats.get("damage", 6)), credit(), Vector2.ZERO, global_position, true)
@@ -233,7 +200,6 @@ func _catch(target: Node2D) -> bool:
 	_caught = target
 	_caught_at = _clock
 	if not _caught_still_there():
-		# The bite killed it: the hook flies on (_fly_out).
 		_pierced.append(target)
 		_caught = null
 		return false
@@ -248,8 +214,7 @@ func _catch(target: Node2D) -> bool:
 	var land := reach_along(owner_player.get_node_or_null("Hurtbox/CollisionShape2D"), along, OWNER_HURT_HALF) \
 		+ _enemy_reach(target, along) + LAND_GAP
 	if absf(dist - land) > 1.0:
-		# A shove carries an enemy knockback / mass pixels: this lands it
-		# (in from further out, or out from closer in).
+		# A shove carries an enemy knockback / mass pixels.
 		var mass: Variant = target.get("mass")
 		target.apply_knockback(along * knockback_for(dist - land) * (float(mass) if mass != null else 1.0))
 	if target.has_method("apply_slow"):
@@ -258,28 +223,51 @@ func _catch(target: Node2D) -> bool:
 	return true
 
 
-## A block caught it: it bites in and pulls its owner up to it.
 func _bite_block() -> void:
 	Global.play_sfx(CATCH_SOUND, CATCH_VOLUME)
 	_pull_owner()
 
 
-## Its owner is pulled along the chain to just short of the hook.
 func _pull_owner() -> void:
 	var to_hook: Vector2 = global_position - owner_player.global_position
 	var dir := to_hook.normalized()
 	var go := to_hook.length() - PULL_GAP \
 		- reach_along(owner_player.get_node_or_null("CollisionShape2D"), dir, OWNER_BODY_HALF)
 	if go <= 2.0:
+		if stats.has("pull_owner"):
+			_slam()
 		phase = Phase.BACK
 		return
 	owner_player.start_dash(dir * PULL_SPEED, go / PULL_SPEED)
 	phase = Phase.PULL
 
 
-## The knockback (before mass) that carries an enemy `distance` px. A shove
-## of N starts at N x KNOCKBACK_DECAY px/s and shrinks every physics step,
-## which carries it a little over N (~10% at 60 steps a second).
+func _slam() -> void:
+	var at: Vector2 = owner_player.global_position
+	var stunned := 0
+	HitContext.push(StringName(kind), self)
+	DamageStats.push(DamageStats.EQUIPMENT)
+	for enemy in enemies_within(at, stats["radius"]):
+		BossBody.deal(enemy, int(stats["damage"]), credit(),
+			at.direction_to(enemy.global_position) * SLAM_SHOVE, at, true)
+		if not enemy is BossBody and enemy.has_method("apply_slow"):
+			stunned += 1
+			if is_instance_valid(enemy) and not enemy.is_dead():
+				enemy.apply_slow(0.02, float(stats["stun"]))
+	DamageStats.pop()
+	HitContext.pop()
+	Visuals.ring(get_parent(), at, stats["radius"], SLAM_COLOR)
+	for i in SLAM_DUST:
+		var way := Vector2.from_angle(TAU * i / SLAM_DUST)
+		ModArt.play(get_parent(), "dash_dust", at + way * stats["radius"] * 0.5, 0.06, 0.0, way.x < 0.0)
+	Global.play_sfx(SLAM_SOUND, SLAM_VOLUME)
+	var tracker := ChallengeTracker.find(self)
+	if tracker:
+		tracker.kit_goals.slam_landed(owner_player, stunned)
+
+
+## A shove of N starts at N x KNOCKBACK_DECAY px/s and shrinks every physics
+## step, which carries it a little over N (about 10% at 60 steps a second).
 func knockback_for(distance: float) -> float:
 	var k := Enemy.KNOCKBACK_DECAY * get_physics_process_delta_time()
 	if k <= 0.0:
@@ -287,8 +275,6 @@ func knockback_for(distance: float) -> float:
 	return distance * (1.0 - exp(-k)) / k
 
 
-## How far `shape_node`'s rectangle reaches from its centre along `dir` (a
-## unit vector): `fallback` half size if it has none.
 static func reach_along(shape_node: Node, dir: Vector2, fallback: Vector2) -> float:
 	var half := fallback
 	if shape_node is CollisionShape2D and (shape_node as CollisionShape2D).shape is RectangleShape2D:
@@ -297,9 +283,6 @@ static func reach_along(shape_node: Node, dir: Vector2, fallback: Vector2) -> fl
 	return absf(dir.x) * half.x + absf(dir.y) * half.y
 
 
-## How far `enemy` reaches from its centre along `dir`: its collision
-## rectangle (scaled for elites), else a circle's radius, else Deployable's
-## guess.
 static func _enemy_reach(enemy: Node2D, dir: Vector2) -> float:
 	var shape_node := enemy.get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if shape_node and shape_node.shape is RectangleShape2D:
@@ -315,14 +298,12 @@ func _caught_still_there() -> bool:
 	return not _caught.is_dead()
 
 
-## Where a wall cuts a -> b (world), or Vector2.INF.
 func _wall_between(a: Vector2, b: Vector2) -> Vector2:
 	var query := PhysicsRayQueryParameters2D.create(a, b, PhysicsLayers.WALLS)
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	return hit["position"] if not hit.is_empty() else Vector2.INF
 
 
-## The owner's hand (world): HAND out from them towards the hook.
 func _hand() -> Vector2:
 	if ghost or not is_instance_valid(owner_player):
 		return _from
@@ -331,7 +312,6 @@ func _hand() -> Vector2:
 	return centre + (out if out != Vector2.ZERO else _dir) * HAND
 
 
-## Which way the head points: out along the throw, or along a taut chain.
 func _head_angle() -> float:
 	if phase == Phase.OUT or phase == Phase.BACK or ghost:
 		return _dir.angle()
@@ -348,12 +328,10 @@ func _draw() -> void:
 	var size := float(TEXTURE.get_height())
 	var f := posmod(roundi(angle / (TAU / FRAMES)), FRAMES)
 	var half := floorf(size / 2.0)
-	draw_texture_rect_region(TEXTURE, Rect2(Vector2(-half, -half), Vector2(size, size)),
+	draw_texture_rect_region(GRAPPLE_TEXTURE if stats.has("pull_owner") else TEXTURE, Rect2(Vector2(-half, -half), Vector2(size, size)),
 		Rect2(f * size, 0.0, size, size))
 
 
-## The chain from `a` to `b` (local): a dark line, links of steel along it
-## (two light pixels, two dark).
 func _draw_chain(a: Vector2, b: Vector2) -> void:
 	var length := a.distance_to(b)
 	if length < 1.0:

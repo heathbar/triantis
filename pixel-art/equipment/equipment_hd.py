@@ -1,30 +1,7 @@
-"""Photo-real pixel art for equipment and pickups that show up in every act,
-rendered with the junkyard's ray-marcher (pixel-art/junkyard/pixr.py: lit
-from the top left, seen from above at the props' angle, soft edges and a
-baked-in ground shadow). Not put through any act's grade, since they appear
-in every act.
+"""Not put through any act's grade, since these appear in every act. Prints
+the anchor numbers the scripts use.
 
-  tesla_coil.png          a standing tesla coil: steel plinth, copper
-                          primary turns, a copper-wound column and a polished
-                          toroid on top (game/equipment/tesla_coil.gd)
-  gravity_well.png        the gravity well's floor vortex: violet spiral
-                          arms of dust being dragged in (drawn stretched to
-                          the well's radius)
-  gravity_well_core.png   its emitter: a dark puck with a glowing ring and
-                          three prongs holding a violet singularity
-  healing_core.png        the Healing Bubble's emitter: a white enamel medical
-                          puck with a red band, a glowing green ring and a
-                          green glass lens (game/equipment/healing_bubble.gd)
-  healing_cross.png       the green glass cross that floats over it
-  resource-a/b/c.png      resource pickups: a small glowing blue crystal
-                          cluster, three ways round (game/items/resource_pickup.gd)
-  resource_icon.png       the same crystal, big, for the UI
-                          (game/ui/resource_icon.gd)
-
-    python3 pixel-art/equipment/equipment_hd.py [name ...]
-
-Writes into assets/weapons/equipment/ (resources: assets/pickups/), and
-zoomed previews into previews/. Prints the anchor numbers the scripts use.
+python3 pixel-art/equipment/equipment_hd.py [name ...]
 """
 import math
 import os
@@ -46,7 +23,6 @@ EQUIP = os.path.join(ROOT, "assets", "weapons", "equipment")
 PICKUPS = os.path.join(ROOT, "assets", "pickups")
 PREV = os.path.join(HERE, "previews")
 
-# Ramps, dark -> light (hue-shifted: cool shadows, warm lights).
 INK = "#1a1622"
 STEEL = ["#2a2a36", "#3e3e4c", "#585866", "#787884", "#9e9ea6", "#c8c6c8", "#ecebe4"]
 GUNMETAL = ["#18181f", "#24242e", "#33333f", "#464654", "#5e5e6c", "#7c7c88"]
@@ -75,9 +51,6 @@ def _mats(**kw):
 
 def render(scene, w, h, name, out_dir, anchor_world=(0, 0, 0), zoom=1.0, center=None,
            exposure=1.55, ground=True, overlay=None, margin=1, seed=0):
-    """Renders `scene` to a w x h picture, standing on the bottom edge (or
-    at `center`). Returns (img, buf, project) where project(world point)
-    gives its pixel position."""
     if center is None:
         center, size = pixr.fit_center(scene, w, h, margin, "bottom", zoom)
         if size[0] > w or size[1] > h - margin:
@@ -107,8 +80,6 @@ def save(img, out_dir, name, zoom=8):
 
 
 def emissive(img, buf, scene, mat, ramp, fn):
-    """Repaints pixels of material `mat` as light sources: fn(x, y) gives
-    0..1 along `ramp` (blended in OKLab)."""
     if mat not in scene.names:
         return
     idx = scene.names.index(mat)
@@ -123,8 +94,6 @@ def emissive(img, buf, scene, mat, ramp, fn):
 
 
 def glow(img, cx, cy, radius, color, strength):
-    """Adds a soft light around (cx, cy): brightens what's there, and lays
-    see-through light on empty pixels."""
     h, w = img.shape[:2]
     col = np.array(_hex(color), float)
     for y in range(h):
@@ -145,8 +114,6 @@ def glow(img, cx, cy, radius, color, strength):
                 img[y, x, :3] = np.clip(rgb, 0, 255)
                 img[y, x, 3] = int(round(out_a * 255))
 
-
-# --- tesla coil ----------------------------------------------------------------
 
 COLUMN_TOP = 24.0
 TOROID_Y = 25.6
@@ -169,30 +136,25 @@ def tesla_coil():
         theta = np.arctan2(pl[:, 2], pl[:, 0])
         m = np.array(["plinth"] * len(pl), object)
         mult = 0.9 + 0.2 * fbm(pl * 0.9, 3, seed=3)
-        # Six bolts round the top.
         top = pl[:, 1] > 0.9
         k = np.mod(theta / (2 * math.pi) * 6 + 0.25, 1.0)
         bolt = top & (np.abs(r - 6.0) < 0.85) & (np.abs(k - 0.5) < 0.12)
         m[bolt] = "bolt"
-        # A worn edge.
         mult[(r > 7.0) & top] *= 1.15
         return m, mult
 
     sc.add(Shape(lambda p: sd_cyl(p, 8.0, 1.6, 0.6), "plinth", at=(0, 1.6, 0), paint=plinth_paint))
     sc.add(Shape(lambda p: sd_cyl(p, 5.2, 1.0, 0.4), "steel", at=(0, 4.0, 0)))
 
-    # Primary: two thick copper turns round the foot of the column.
     for i, y in enumerate((5.8, 7.4)):
         sc.add(Shape(lambda p, R=5.3 - i * 0.3: sd_torus(p, R, 0.75), "copper", at=(0, y, 0)))
 
     def column_paint(pl, pw, n):
         y = pl[:, 1]
         m = np.array(["copper"] * len(pl), object)
-        # Fine winding: thin dark gaps between turns, a slight spiral.
         theta = np.arctan2(pl[:, 2], pl[:, 0])
         turn = np.mod(y * 0.42 + theta / (2 * math.pi), 1.0)
         mult = np.where(turn < 0.4, 0.5, 1.15) * (0.92 + 0.16 * noise(pl * 2.0, 7))
-        # Ceramic insulator collars at both ends.
         m[(y < -7.6) | (y > 7.9)] = "ceramic"
         mult[(y < -7.6) | (y > 7.9)] = 1.0
         return m, mult
@@ -212,8 +174,6 @@ def tesla_coil():
           "toroid half-width px", 5.0 + 1.8)
     return img
 
-
-# --- gravity well ----------------------------------------------------------------
 
 def gravity_core():
     mats = _mats(
@@ -260,34 +220,29 @@ def gravity_core():
 
 
 def gravity_field(size=224, seed=5):
-    """The floor vortex (top down): spiral arms of violet dust and debris
-    streaks dragged in, a dark pit in the middle, fading out at the rim."""
     rng = np.random.default_rng(seed)
     c = size / 2
     yy, xx = np.mgrid[0:size, 0:size] + 0.5
     dx, dy = xx - c, yy - c
-    r = np.hypot(dx, dy) / c                 # 0 centre .. 1 rim
+    r = np.hypot(dx, dy) / c
     theta = np.arctan2(dy, dx)
     lr = np.log(np.maximum(r, 0.02))
-    # Log-spiral coordinates: arms curl in anticlockwise.
     twist = 2.4
     s = theta + twist * lr
     p3 = np.stack([np.cos(s) * 3.0, np.sin(s) * 3.0, lr * 4.0], -1)
     warp = fbm(p3 * 0.9, 4, seed=seed)
     arms = 0.5 + 0.5 * np.cos(3 * (s + 1.4 * (warp - 0.5)))
     arms = arms ** 1.6
-    # Streaks along the spiral: noise stretched along it.
     streak_p = np.stack([np.cos(s) * 14.0, np.sin(s) * 14.0, lr * 1.2], -1)
     streaks = fbm(streak_p, 3, seed=seed + 4)
     dust = fbm(np.stack([dx / 9.0, dy / 9.0, np.zeros_like(dx)], -1), 4, seed=seed + 9)
     density = np.clip(0.55 * arms + 0.55 * (streaks - 0.35) + 0.25 * (dust - 0.5), 0, 1)
-    # Brighter toward the middle (dragged together), the pit itself dark.
     inner = np.clip(1.25 - r, 0, 1)
     light = density * (0.35 + 0.85 * inner)
     pit = np.clip((r - 0.06) / 0.10, 0, 1)
-    rim = np.exp(-((r - 0.17) / 0.035) ** 2)      # bright lensing ring round the pit
+    rim = np.exp(-((r - 0.17) / 0.035) ** 2)
     light = light * pit + 0.9 * rim
-    light += rng.normal(0, 0.035, light.shape)       # grain
+    light += rng.normal(0, 0.035, light.shape)
     light = np.clip(light, 0, 1)
     ramp = ["#0a0612", "#1c0c34", "#341656", "#56208a", "#7e3cc0", "#a874e6", "#dcc2ff", "#fbf2ff"]
     lab = to_oklab(np.array([_hex(x) for x in ramp], float))
@@ -296,13 +251,11 @@ def gravity_field(size=224, seed=5):
     t = (f - i)[..., None]
     rgb = from_oklab((lab[i] * (1 - t) + lab[i + 1] * t).reshape(-1, 3)).reshape(size, size, 3)
     alpha = np.clip(0.22 + 0.85 * light, 0, 1)
-    alpha *= np.clip((1.0 - r) / 0.18, 0, 1) ** 1.3          # fade at the rim
-    alpha = np.where(r < 0.06, 0.92, alpha)                   # the pit is solid dark
+    alpha *= np.clip((1.0 - r) / 0.18, 0, 1) ** 1.3
+    alpha = np.where(r < 0.06, 0.92, alpha)
     img = np.zeros((size, size, 4), np.uint8)
     img[..., :3] = np.clip(np.round(rgb), 0, 255)
     img[..., 3] = np.clip(np.round(alpha * 255), 0, 255)
-    # Debris caught in the pull: specks of grit and lit sparks, thicker in
-    # the arms and toward the middle.
     n = int(size * size * 0.035)
     px = rng.integers(0, size, n)
     py = rng.integers(0, size, n)
@@ -321,25 +274,21 @@ def gravity_field(size=224, seed=5):
     return img
 
 
-# --- resources -------------------------------------------------------------------
-
 def sd_crystal(p, r, h, tip):
-    """A hexagonal prism (axis y) of radius r, from y=0 to y=h, with a
-    pointed tip `tip` tall: max of its face planes (a safe bound)."""
+    """The max of its face planes: a safe distance bound."""
     d = -p[..., 1]
     for k in range(6):
         a = k * math.pi / 3
         nx, nz = math.cos(a), math.sin(a)
         side = p[..., 0] * nx + p[..., 2] * nz - r
         d = np.maximum(d, side)
-        # tip facet: plane through the rim at y=h and the point at y=h+tip
         ln = math.hypot(tip, r)
         facet = (p[..., 0] * nx + p[..., 2] * nz) * tip / ln + (p[..., 1] - h - tip) * r / ln
         d = np.maximum(d, facet)
     return d
 
 
-CRYSTALS = [  # (x, z, lean x, lean z, radius, height, tip, spin)
+CRYSTALS = [
     (0.0, 0.0, 0, 0, 1.6, 4.2, 2.4, 0),
     (-1.9, 0.8, 0, 28, 1.1, 2.4, 1.6, 20),
     (1.8, 0.6, 0, -32, 1.05, 2.0, 1.5, 40),
@@ -362,23 +311,19 @@ def crystal_scene(scale, yaw):
             return sd_crystal(p / scale, r, h, tip) * scale
 
         def paint(pl, pw, n):
-            # Inner glow (brighter toward the core) and faint inclusions.
             q = pl / scale
             core = 1.0 - np.clip(np.linalg.norm(q[:, [0, 2]], axis=-1) / 2.0, 0, 1)
             mult = 0.95 + 0.35 * core + 0.12 * (fbm(q * 2.2, 2, seed=21) - 0.5)
             return None, mult
 
         sc.add(Shape(f, "gem", at=at, R=R.T, paint=paint))
-    # A little base of dark rock it grew from.
     sc.add(Shape(lambda p: pixr.sd_ellipsoid(p / scale, (2.8, 0.9, 2.0)) * scale, "rock",
                  at=(0, 0.1 * scale, 0), R=R0.T))
     return sc
 
 
 def white_outline(img, solid):
-    """A thick, loud white outline round the `solid` pixels (so pickups
-    never get lost in the ground): everything else (soft glow, shadow) is
-    cleared, and every pixel touching the figure, corners too, goes white."""
+    """So pickups never get lost in the ground."""
     pad = np.pad(solid, 1)
     ring = np.zeros_like(solid)
     for dy in (-1, 0, 1):
@@ -410,14 +355,11 @@ def resources():
                            margin=2, ground=True)
 
 
-# --- healing bubble --------------------------------------------------------------
-
 LENS_Y = 4.2
 
 
 def _darken_rim(img, alpha, k):
-    """Darkens a picture's silhouette pixels by `k` (emissive repaints cover
-    to_photo's own edge darkening)."""
+    """Emissive repaints cover to_photo's own edge darkening."""
     pad = np.pad(alpha, 1)
     rim = alpha & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
     img[rim, :3] = (img[rim, :3] * k).astype(np.uint8)
@@ -439,18 +381,14 @@ def healing_core():
         theta = np.arctan2(pl[:, 2], pl[:, 0])
         m = np.array(["enamel"] * len(pl), object)
         top = pl[:, 1] > 1.0
-        # A red band round the side, like an ambulance's.
         m[(r > 11.0) & (np.abs(pl[:, 1] + 0.05) < 0.75)] = "stripe"
-        # The glowing ring on top, broken by four bolts.
         k = np.mod(theta / (2 * math.pi) * 4 + 0.125, 1.0)
         near_ring = top & (np.abs(r - 9.0) < 1.1)
         bolt = near_ring & (np.abs(k - 0.5) <= 0.09)
         m[near_ring & ~bolt & (np.abs(r - 9.0) < 0.75)] = "ring"
         m[bolt] = "bolt"
-        # Fine panel seams between ring and lens.
         seam = top & (r > 5.6) & (r < 7.9) & (np.abs(np.mod(theta / (2 * math.pi) * 8, 1.0) - 0.5) < 0.04)
         mult = (0.93 + 0.1 * fbm(pl * 0.9, 3, seed=21)) * np.where(seam, 0.72, 1.0)
-        # A little grime toward the floor.
         mult = mult * np.where(pl[:, 1] < -0.6, 0.85, 1.0)
         return m, mult
 
@@ -461,7 +399,6 @@ def healing_core():
     def overlay(img, buf, project):
         cx, cy = project((0, LENS_Y + 1.4, 0))
         light = buf["light"]
-        # The lens: lit glass, brightest at its top left, a white glint.
         emissive(img, buf, sc, "lens", MED_GREEN,
                  lambda x, y: 0.28 + 0.75 * min(light[y, x], 1.0) ** 1.4)
         gx, gy = int(cx - 1.5), int(cy - 1.0)
@@ -478,7 +415,8 @@ def healing_core():
 def healing_cross():
     mats = _mats(gem=(MED_GREEN, dict(albedo=1.0, ks=0.85, shin=30)))
     sc = Scene(mats)
-    # Turned a little first, then tipped back to face the camera, so it stays upright.
+    # Turned a little first, then tipped back to face the camera, so it stays
+    # upright.
     R = rot(pitch=-30) @ rot(yaw=20)
 
     def cross(p):
@@ -493,8 +431,6 @@ def healing_cross():
     def overlay(img, buf, project):
         light = buf["light"]
         cx, cy = project((0, 0, 0))
-        # Green glass lit from inside: brightest at the middle, darker toward
-        # the arm tips, with the surface light (bevels, shine) on top.
         emissive(img, buf, sc, "gem", MED_GREEN,
                  lambda x, y: 0.08 + 0.62 * min(light[y, x], 1.0) ** 1.5
                  + 0.34 * max(0.0, 1.0 - math.hypot(x + 0.5 - cx, y + 0.5 - cy) / 7.5))

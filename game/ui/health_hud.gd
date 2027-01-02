@@ -1,15 +1,4 @@
 extends CanvasLayer
-## Compact player stats in the screen corners: P1 top-left, P2 top-right,
-## P3 bottom-left, P4 bottom-right. Each panel is one row:
-## player tag, lives (hearts), points, resources, and (if they have
-## equipment) a wrench whose pie chart shows the time until it's ready.
-## The half heart a Healing Bubble is bringing back flashes.
-## Also shows the current wave and its time remaining at the top centre, and
-## in objective mode the wave's objective and how it's going underneath, or
-## on a boss wave the boss's health (game/ui/boss_bar.gd).
-## Sharing a Campaign lane, team-mates on other screens get a smaller panel
-## (name and hearts) in the corners our own players don't use
-## (sync_teammates).
 
 
 	
@@ -18,20 +7,17 @@ const FONT_SIZE := 48
 const HEART_SIZE := 44.0
 const Hearts := preload("res://game/ui/hearts.gd")
 const ResourceIcon := preload("res://game/ui/resource_icon.gd")
-## The wave timer turns this colour for the last few seconds.
 const TIMER_WARN_COLOR := Color(1.0, 0.75, 0.2)
 const TIMER_WARN_SECONDS := 5.0
 const EquipmentIcon := preload("res://game/ui/equipment_icon.gd")
 const BossBar := preload("res://game/ui/boss_bar.gd")
+const AugmentStrip := preload("res://game/ui/augment_strip.gd")
 
-# Debug Menu
 var debug_menu: PanelContainer
 var fps_label: Label
-## Enemy.crowding, and the key (F3, "debug_crowding") that switches it.
 var crowding_label: Label
 var debug_visible := false
 var player_speed_labels: Dictionary = {}
-## Player -> its DPS line (Player.dps(): damage over the last DPS_WINDOW s).
 var player_dps_labels: Dictionary = {}
 var _resource_boxes := {}
 
@@ -52,22 +38,18 @@ func _build_debug_menu() -> void:
 
 	add_child(debug_menu)
 
-	# Position in top-left corner
-	debug_menu.position = Vector2(40, 140)
+	debug_menu.position = Vector2(40, 210)
 
-	# Create vertical layout
 	var container := VBoxContainer.new()
 	container.add_theme_constant_override("separation", 8)
 	debug_menu.add_child(container)
 
-	# Title
 	var title := Label.new()
 	title.text = "DEBUG MENU"
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", Color(0.2, 0.8, 1.0))
 	container.add_child(title)
 
-	# FPS counter
 	fps_label = Label.new()
 	fps_label.add_theme_font_size_override("font_size", 20)
 	fps_label.add_theme_color_override("font_color", Color.WHITE)
@@ -138,7 +120,20 @@ func add_player(player: Node) -> void:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", style)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(panel)
+
+	var right := slot % 2 == 1
+	var strip := AugmentStrip.new()
+	strip.player = player
+	strip.from_right = right
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 8)
+	# The strip comes and goes, so it's on the side away from the corner, where
+	# it can't move the panel.
+	for part: Control in ([strip, panel] if slot >= 2 else [panel, strip]):
+		part.size_flags_horizontal = Control.SIZE_SHRINK_END if right else Control.SIZE_SHRINK_BEGIN
+		column.add_child(part)
+	add_child(column)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 28)
@@ -168,7 +163,7 @@ func add_player(player: Node) -> void:
 	equipment_icon.visible = player.has_equipment()
 	row.add_child(equipment_icon)
 
-	_place_in_corner(panel, slot)
+	_place_in_corner(column, slot)
 
 	player.health_changed.connect(func(health: int) -> void:
 		hearts.max_health = player.max_health
@@ -188,7 +183,6 @@ func add_player(player: Node) -> void:
 	player.died.connect(func(_at: Vector2) -> void: panel.modulate = Color(1, 1, 1, 0.45))
 	player.revived.connect(func() -> void: panel.modulate = Color.WHITE)
 	
-	# Add player to debug menu for capturing their speed
 	var speed_label := Label.new()
 	speed_label.text = "P%d Speed: 0" % (slot + 1)
 	speed_label.add_theme_font_size_override("font_size", 20)
@@ -208,16 +202,13 @@ func add_player(player: Node) -> void:
 
 var _wave_label: Label
 var _timer_label: Label
-## What the timer shows now (whole seconds, warning colour or not), so it's
-## only updated when that changes, not every frame.
+## So it's only updated when what it shows changes, not every frame.
 var _timer_secs := -1
 var _timer_warn := false
 var _banner: VBoxContainer
 var _banner_tween: Tween
 var _notice: Label
-## The notice that stays up (show_notice with no seconds), which a brief one
-## covers until it's done; and a count that tells a brief one's timer whether
-## its notice is still the one showing.
+## Tells a brief notice's timer whether its notice is still the one showing.
 var _notice_lasting := ""
 var _notice_token := 0
 var _objective_name: Label
@@ -230,7 +221,6 @@ func _ready() -> void:
 	_build_debug_menu()
 	
 	
-## Top-centre "WAVE 2 / 5" with the time remaining underneath.
 func _build_wave_panel() -> void:
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -259,9 +249,6 @@ func _build_wave_panel() -> void:
 	box.add_child(_notice)
 
 
-## A message under the wave timer. It stays up until hide_notice(), or, given
-## `seconds`, for that long (of play: not while paused), after which the
-## lasting notice it covered, if any, comes back.
 func show_notice(text: String, seconds := 0.0) -> void:
 	_notice_token += 1
 	if seconds <= 0.0:
@@ -288,7 +275,6 @@ func _on_brief_notice_done(token: int) -> void:
 		_notice.text = _notice_lasting
 
 
-## Objective mode: the wave's objective, under the timer.
 func show_objective(objective_name: String, color: Color) -> void:
 	_objective_name.text = objective_name.to_upper()
 	_objective_name.add_theme_color_override("font_color", color)
@@ -311,7 +297,6 @@ func set_objective_status(text: String) -> void:
 		_objective_status.text = text
 
 
-## Boss wave: the boss's health bar (`boss`: game/bosses/boss.gd), under the timer.
 func show_boss(boss: Node) -> void:
 	_boss_bar.boss = boss
 	_boss_bar.show()
@@ -322,8 +307,6 @@ func hide_boss() -> void:
 	_boss_bar.hide()
 
 
-## Updates the wave counter and flashes a big "WAVE N" banner mid-screen
-## (`title` instead, if given).
 func show_wave_start(index: int, total: int, wave_name: String, title := "") -> void:
 	_wave_label.text = "WAVE %d / %d" % [index + 1, total]
 
@@ -353,14 +336,10 @@ func hide_wave_banner() -> void:
 		_banner = null
 
 
-## The line above the timer ("WAVE 2 / 5"), for modes that count something
-## else (Braid mode's segments).
 func set_wave_label(text: String) -> void:
 	_wave_label.text = text
 
 
-## Hides the wave line and the timer for good (Campaign: the act and chapter
-## show in its start banner and the pause menu instead).
 func hide_wave_clock() -> void:
 	_wave_label.hide()
 	_timer_label.hide()
@@ -371,14 +350,14 @@ func replace_wave_clock(control: Control) -> void:
 	_timer_label.add_sibling(control)
 
 
-## `can_warn`: false for a clock counting up, which never turns the warning colour.
+## A clock counting up never turns the warning colour.
 func set_wave_time(seconds_left: float, can_warn := true) -> void:
 	var secs := ceili(seconds_left) if can_warn else floori(seconds_left)
 	var warn := can_warn and seconds_left <= TIMER_WARN_SECONDS and seconds_left > 0.0
 	if secs != _timer_secs:
 		_timer_secs = secs
 		_timer_label.text = "%d:%02d" % [floori(secs / 60.0), secs % 60]
-	if warn != _timer_warn:  # (It starts out white, not warning.)
+	if warn != _timer_warn:  # It starts out white, not warning.
 		_timer_warn = warn
 		_timer_label.add_theme_color_override("font_color", TIMER_WARN_COLOR if warn else Color.WHITE)
 
@@ -386,20 +365,16 @@ func set_wave_time(seconds_left: float, can_warn := true) -> void:
 func _outlined_label(text: String, color: Color, font_size: int, outline: int) -> Label:
 	var label := _label(text, color)
 	UiFonts.apply(label, font_size)
-	label.add_theme_font_override("font", UiFonts.BOLD)  # reads better over the world
+	label.add_theme_font_override("font", UiFonts.BOLD)  # Reads better over the world.
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", outline)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label
 
 
-## Team-mate (BraidRemotePlayer) -> [panel, hearts, name label, corner].
 var _mate_panels := {}
 
 
-## Keeps a panel for each of `mates` (team-mates' BraidRemotePlayers, in
-## order) in the corners `used_slots` (our players' slots) leave free, and
-## up to date with their names and hearts. Call it every frame or so.
 func sync_teammates(mates: Array, used_slots: Array) -> void:
 	for mate in _mate_panels.keys():
 		if not is_instance_valid(mate) or mate not in mates:

@@ -1,13 +1,15 @@
 extends VBoxContainer
-## A player's Siege rank with a class, how far off the next one is, and the
-## class's defenses with what each still locked one takes. On the pause menu's
-## and character select's PROGRESS tabs.
+## The pause menu's and character select's DEFENSES tabs only have room for
+## PAGE_ROWS of them.
 
 const SiegeProgress := preload("res://game/siege/siege_progress.gd")
 const SiegeDefense := preload("res://game/siege/siege_defense.gd")
 const BpIcon := preload("res://game/siege/bp_icon.gd")
+const ButtonPrompts := preload("res://game/ui/button_prompts.gd")
 
+const PAGE_ROWS := 5
 const ICON_WIDTH := 120.0
+const GAP := 4
 const ROW_HEIGHT := 104.0
 # Three whole pixels a texel on a 4K screen, where a UI unit is 2160 / 1864.
 const ICON_SCALE := 3.0 * 1864.0 / 2160.0
@@ -33,13 +35,17 @@ func _init(card_width: float) -> void:
 	width = card_width
 	custom_minimum_size.x = width
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 6)
 
 
-func show_progress(class_id: String, xp: int, guest := false) -> void:
-	if _shown == [class_id, xp, guest]:
+static func pages(class_id: String) -> int:
+	return ceili(SiegeProgress.order(class_id).size() / float(PAGE_ROWS)) if SiegeProgress.has_ranks(class_id) else 1
+
+
+func show_progress(class_id: String, xp: int, guest := false, page := 0) -> void:
+	if _shown == [class_id, xp, guest, page]:
 		return
-	_shown = [class_id, xp, guest]
+	_shown = [class_id, xp, guest, page]
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -58,15 +64,19 @@ func show_progress(class_id: String, xp: int, guest := false) -> void:
 	add_child(bar(1.0 if top else float(xp - from) / need, width, BAR_HEIGHT))
 	var all := SiegeProgress.order(class_id)
 	var have := SiegeProgress.unlocked(class_id, rank).size()
-	for i in all.size():
+	var first := maxi(page - 1, 0) * PAGE_ROWS
+	var last := mini(first + PAGE_ROWS, all.size()) if page > 0 else all.size()
+	for i in range(first, last):
 		add_child(_row(all[i], maxi(i - SiegeProgress.STARTERS + 2, 1), i >= have, i == have))
-	if guest:
+	if last < all.size():
+		add_child(ButtonPrompts.label("{X} %d more" % (all.size() - last), TEXT_COLOR, TEXT_SIZE, 6))
+	elif guest:
 		add_child(_label("Sign in with a profile to keep your rank", NEXT_COLOR, TEXT_SIZE))
 
 
 func _row(item: Dictionary, at_rank: int, locked: bool, next: bool) -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", GAP)
 	var spot := CenterContainer.new()
 	spot.custom_minimum_size = Vector2(ICON_WIDTH, ROW_HEIGHT)
 	spot.add_child(_picture(item, locked))
@@ -79,7 +89,7 @@ func _row(item: Dictionary, at_rank: int, locked: bool, next: bool) -> Control:
 	title.add_theme_constant_override("separation", 8)
 	title.add_child(_stretched(_label(item["name"], LOCKED_COLOR if locked else HAVE_COLOR, NAME_SIZE)))
 	if locked:
-		title.add_child(_label("Rank %d" % at_rank, NEXT_COLOR if next else LOCKED_COLOR, NAME_SIZE))
+		title.add_child(_label("Rank %d" % at_rank, NEXT_COLOR if next else LOCKED_COLOR, TEXT_SIZE))
 	else:
 		title.add_child(BpIcon.new(24.0))
 		title.add_child(_label(str(item["cost"]), BpIcon.BP_COLOR, NAME_SIZE))
@@ -87,7 +97,7 @@ func _row(item: Dictionary, at_rank: int, locked: bool, next: bool) -> Control:
 	var blurb := _label(item["blurb"], LOCKED_COLOR if locked else TEXT_COLOR, TEXT_SIZE)
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	blurb.add_theme_constant_override("line_spacing", 0)
-	blurb.custom_minimum_size.x = width - ICON_WIDTH - 14.0
+	blurb.custom_minimum_size.x = width - ICON_WIDTH - GAP
 	# A wrapped label's height comes from its width, which one on a hidden
 	# tab never gets from its container.
 	blurb.size.x = blurb.custom_minimum_size.x
@@ -105,26 +115,34 @@ func _picture(item: Dictionary, locked: bool) -> TextureRect:
 	return picture
 
 
-## `item` as it stands on its plate, cut to its edges; what turns faces down
-## and to the right.
 static func icon(item: Dictionary) -> Texture2D:
 	var id: String = item["id"]
 	if not _icons.has(id):
-		var sheet := SiegeDefense.sheet(item.get("art", id))
-		var frames := int(item.get("frames", 1))
-		var cell := Vector2i(sheet.get_width() / float(frames), sheet.get_height() / 2.0)
-		@warning_ignore("integer_division")
-		var frame := frames / 8 if item.has("tip") else 0
-		var at := Rect2i(Vector2i(frame * cell.x, 0), cell)
+		var sheet := SiegeDefense.sheet(picture_of(item))
+		var at := frame_of(item, sheet.get_size())
 		var cut := AtlasTexture.new()
 		cut.atlas = sheet
 		var picture := sheet.get_image()
 		# Headless, textures have no pixels to find the edges of.
-		var used := Rect2i(Vector2i.ZERO, cell) if picture == null or picture.is_empty() \
+		var used := Rect2i(Vector2i.ZERO, at.size) if picture == null or picture.is_empty() \
 			else picture.get_region(at).get_used_rect()
 		cut.region = Rect2(at.position + used.position, used.size)
 		_icons[id] = cut
 	return _icons[id]
+
+
+static func picture_of(item: Dictionary) -> String:
+	return item.get("card", item.get("art", item["id"]))
+
+
+static func frame_of(item: Dictionary, sheet: Vector2i) -> Rect2i:
+	if item.has("card"):
+		return Rect2i(Vector2i.ZERO, sheet)
+	var frames := int(item.get("frames", 1))
+	@warning_ignore("integer_division")
+	var cell := Vector2i(sheet.x / frames, sheet.y / 2)
+	@warning_ignore("integer_division")
+	return Rect2i(Vector2i(frames / 8 * cell.x if item.has("tip") else 0, 0), cell)
 
 
 static func bar(share: float, bar_width: float, height: float) -> Control:

@@ -1,16 +1,14 @@
 extends Node2D
-## Poison, fire or bleeding on an enemy (a child of it).
-## The Class Mod effects node (`fx`: game/class_mods/class_mod_fx.gd)
-## adds it (poison()); its spread, heal and burst go back through it.
 
 const BossBody := preload("res://game/bosses/boss_body.gd")
 const Visuals := preload("res://game/class_mods/mod_fx_visuals.gd")
 const ModArt := preload("res://game/class_mods/mod_art.gd")
 
 const COLORS := {"toxin": Color(0.6, 1.0, 0.2, 0.8), "burn": Color(1.0, 0.5, 0.15, 0.9),
-	"bleed": Color(0.85, 0.1, 0.15, 0.85)}
+	"bleed": Color(0.85, 0.1, 0.15, 0.85), "plague": Color(0.7, 0.85, 0.15, 0.85)}
 var kind := "toxin"
-## Total damage a second: per_stack x stacks.
+## Kept as an id because the bubble is often gone before the kills happen.
+var batch := 0
 var dps := 1.0
 var per_stack := 1.0
 var stacks := 1
@@ -20,7 +18,6 @@ var spread := 0.0
 var heals := false
 var explode := 0.0
 var source: Node
-## What its damage counts as on the DAMAGE page (DamageStats).
 var credit_as := DamageStats.CLASS_MOD
 var defense: Node
 var fx: Node
@@ -44,9 +41,11 @@ func _physics_process(delta: float) -> void:
 		var amount := floori(_owed)
 		_owed -= amount
 		if host.has_method("take_damage") and not host.is_dead():
+			HitContext.push(StringName(kind), self)
 			DamageStats.push(credit_as, defense if is_instance_valid(defense) else null)
 			host.take_damage(amount, source if is_instance_valid(source) else null)
 			DamageStats.pop()
+			HitContext.pop()
 	queue_redraw()
 	if left <= 0.0:
 		queue_free()
@@ -57,7 +56,7 @@ func _on_host_died(_killer: Node, at: Vector2) -> void:
 		return
 	var src: Node = source if is_instance_valid(source) else null
 	if spread > 0.0:
-		DamageStats.push(credit_as)
+		DamageStats.push(credit_as, defense if is_instance_valid(defense) else null)
 		for e: Node2D in fx.get_tree().get_nodes_in_group("enemies"):
 			if e != get_parent() and not e is BossBody and e.global_position.distance_to(at) <= spread:
 				fx.poison(e, dps, maxf(left, 2.0), spread, src, heals, kind, explode)
@@ -70,9 +69,7 @@ func _on_host_died(_killer: Node, at: Vector2) -> void:
 
 
 func _draw() -> void:
-	# assets/class_mods/dot_<kind>-N.png over the host, upright, sized
-	# to it (an elite or Brute gets bigger flames), each host on its own
-	# beat. Fire burns brighter and bigger with more stacks.
+	# Each host on its own beat, so a crowd doesn't flicker as one.
 	var t := Time.get_ticks_msec() / 1000.0 + float(get_instance_id() % 97) * 0.013
 	var tex := ModArt.frame_at("dot_" + kind, t, 0.08)
 	var host := get_parent()

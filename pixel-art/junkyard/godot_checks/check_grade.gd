@@ -1,6 +1,5 @@
 extends SceneTree
-## Scratch check: ActTheme.grade matches pixel-art/junkyard/grade.py; walls
-## cast floor shadows only in the junkyard; shop and door scripts load.
+## Scratch check, not part of the project.
 
 var _ran := false
 
@@ -27,7 +26,6 @@ func _process(_delta: float) -> bool:
 	if ActTheme.grade(Color8(107, 84, 61)) != Color8(107, 84, 61):
 		fails += 1
 		print("  FAIL: meadow colours changed")
-	# Floor shadows: junkyard walls get one, meadow walls don't.
 	var Block = load("res://game/braid/braid_block.gd")
 	for act in [0, 2]:
 		ActTheme.set_act(act)

@@ -1,43 +1,29 @@
 extends Node
-## Enemies to practise on in one of the tutorial's lessons
-## (game/tutorial/lesson.gd, send_enemies): keeps `alive` of them coming
-## into one stretch of a lane for as long as it's there. They come through
-## the lane's doors that are on screen, or walk in from just off it. When it
-## goes, whoever's left fades away.
 
 const TutorialGame := preload("res://game/tutorial/tutorial_game.gd")
 const Lesson := preload("res://game/tutorial/lesson.gd")
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const GRUNT := preload("res://game/enemies/enemy.tscn")
 
-## Never appear closer than this to a player.
 const KEEP_OFF := 90.0
-## Seconds one takes to fade away.
 const FADE_TIME := 0.35
-## One that's been off screen this long is lost (stuck behind something): it
-## goes, and another comes.
+## One that's been off screen this long is lost, stuck behind something.
 const LOST_AFTER := 9.0
 
 var game: TutorialGame
-## Hears of every hit on them (Lesson.enemy_hurt, enemy_down).
 var lesson: Lesson
-## The lane, and the stretch of it (progress), they come into.
 var lane := 0
 var from := 0.0
 var to := 0.0
-## How many are around at once, and the seconds between one and the next.
 var alive := 2
 var every := 0.9
-## Grunts are slow: this much faster, so nobody waits long for one.
+## Grunts are slow, and nobody should wait long for one.
 var speed := 1.35
 var health := 1.0
-## Who they go after, as Enemy.target_picker (unset: the nearest player).
 var target := Callable()
 
 var _enemies: Array = []
-## Enemy -> how long it's been off screen.
 var _unseen := {}
-## On their way through a door: {"at": Vector2, "left": seconds}.
 var _coming: Array[Dictionary] = []
 var _wait := 0.0
 
@@ -56,27 +42,25 @@ func _physics_process(delta: float) -> void:
 		_send()
 
 
-## Everyone it sent who's still up.
 func enemies() -> Array:
 	return _enemies.filter(func(e: Variant) -> bool:
 		return is_instance_valid(e) and not e.is_queued_for_deletion() and not e.is_dead())
 
 
-## One that's there already, at `at` (or the nearest open spot to it).
 func place(at: Vector2) -> void:
 	_add(game.level.nearest_open(at), true)
 
 
-## No more come, and whoever's left fades away.
 func stop() -> void:
-	set_physics_process(false)  # (we're still here till the end of the frame: none on that last step)
+	# We're still here till the end of the frame: none on that last step.
+	set_physics_process(false)
 	for enemy: Enemy in enemies():
 		_fade_away(enemy)
 	queue_free()
 
 
 func _fade_away(enemy: Enemy) -> void:
-	enemy.remove_from_group("enemies")  # (shots fly past, touching is safe)
+	enemy.remove_from_group("enemies")  # Shots fly past them, and touching them is safe.
 	enemy.set_physics_process(false)
 	var fade := enemy.create_tween()
 	fade.tween_property(enemy, "modulate:a", 0.0, FADE_TIME)
@@ -123,7 +107,6 @@ func _send() -> void:
 		_add(best, true)
 
 
-## How far `at` is from the nearest player.
 func _room(at: Vector2) -> float:
 	var nearest := INF
 	for player: Node2D in game.all_players:
@@ -131,7 +114,6 @@ func _room(at: Vector2) -> float:
 	return nearest
 
 
-## A shut door into this stretch that's on screen and not in anyone's face.
 func _pick_door() -> Node2D:
 	var seen := game.view_rect().grow(-BraidTuning.FLOW_CELL)
 	var choices := []

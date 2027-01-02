@@ -1,32 +1,18 @@
 extends RefCounted
-## How the Campaign tide (game/braid/braid_tide.gd) looks. The tide works
-## out what it covers and where its front is; its look draws them, on the
-## tide (during the tide's _draw):
-##   begin()  once a frame, before anything else
-##   fill()   each covered polygon of ground
-##   front()  each piece of front edge (a polyline), moving `forward`
-##   finish() once a frame, after everything else (looks that save their
-##            fronts up, to draw them on top of every fill, do it here)
-##
-## Each act has its own look (braid_tide.gd's LOOKS), drawn from the act's
-## art (assets/<theme>/environment/tide-*.png, made by
-## pixel-art/<theme>/tide_hd.py). This base look is the plain murk every
-## look falls back to when its art is missing: BODY, FRONT and FOAM colours.
+## Looks save their fronts up and draw them in finish(), so they're on top of
+## every fill. This plain murk is what every look falls back to when its art is
+## missing.
 
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 
 const BODY := Color(0.16, 0.06, 0.22, 0.92)
 const FRONT := Color(0.55, 0.25, 0.75, 0.95)
 const FOAM := Color(0.85, 0.6, 1.0, 0.9)
-## A look's tide-body texture is a touch see-through, like the murk.
 const BODY_TINT := Color(1, 1, 1, 0.94)
 
-## The tide it draws on.
 var tide: Node2D
-## Seconds the tide has been running (for animation).
 var time := 0.0
-## How fast the front is moving (px/s; 0 when it's waiting at a stop), so
-## things left behind by it can stay put in the world as it moves on.
+## So things left behind by the front can stay put in the world as it moves on.
 var speed := 0.0
 
 
@@ -34,8 +20,6 @@ func _init(on: Node2D) -> void:
 	tide = on
 
 
-## Loads the act's art; false if it's missing (the tide uses this base look
-## instead then).
 func load_art() -> bool:
 	return true
 
@@ -45,23 +29,18 @@ func begin(t: float, front_speed: float) -> void:
 	speed = front_speed
 
 
-## How many pieces a lane's front edge is made of (more: finer bulges).
 func edge_steps() -> int:
 	return 24
 
 
-## How far the front edge bulges out (+) or in (-) at `y` along it.
 func bulge(y: float) -> float:
 	return sin(y * 0.045 + time * 2.2) * 5.0 + sin(y * 0.11 - time * 3.1) * 3.0
 
 
-## Ground the tide covers: polygon `points`.
 func fill(points: PackedVector2Array) -> void:
 	tide.draw_colored_polygon(points, BODY)
 
 
-## A piece of the front: polyline `edge`, moving `forward` (a unit vector).
-## `key` tells pieces apart (for per-piece randomness).
 func front(edge: PackedVector2Array, forward: Vector2, _key: int) -> void:
 	if edge.size() == 2:
 		tide.draw_line(edge[0], edge[1], FRONT, 8.0)
@@ -78,10 +57,6 @@ func finish() -> void:
 	pass
 
 
-# --- Helpers for looks ---------------------------------------------------------------
-
-## Every texture of the act's tide art for `role` (lettered alternatives or
-## the plain file), or [].
 static func art(role: String, variant := 1) -> Array[Texture2D]:
 	var out: Array[Texture2D] = []
 	for texture: Texture2D in ActTheme.optional_environment_options(role, variant):
@@ -89,14 +64,11 @@ static func art(role: String, variant := 1) -> Array[Texture2D]:
 	return out
 
 
-## `points` filled with `texture` laid on world-aligned (tiling, like the
-## floor: braid_level.gd's Floor), moved by `shift`, tinted `color`.
 func textured(points: PackedVector2Array, texture: Texture2D, color: Color,
 		shift := Vector2.ZERO) -> void:
 	tide.draw_colored_polygon(points, color, world_uvs(points, texture, shift), texture)
 
 
-## UVs for `points` that lay `texture` on world-aligned, moved by `shift`.
 ## Wrapped to near 0 first: far-out UVs smear on the mobile renderer.
 static func world_uvs(points: PackedVector2Array, texture: Texture2D,
 		shift := Vector2.ZERO) -> PackedVector2Array:
@@ -109,8 +81,6 @@ static func world_uvs(points: PackedVector2Array, texture: Texture2D,
 	return uvs
 
 
-## A band from `edge` (colour `color`) fading out to nothing `offset` away
-## from it; `texture` laid on world-aligned (moved by `shift`), if any.
 func band(edge: PackedVector2Array, offset: Vector2, color: Color, texture: Texture2D = null,
 		shift := Vector2.ZERO) -> void:
 	var points := edge.duplicate()
@@ -128,10 +98,6 @@ func band(edge: PackedVector2Array, offset: Vector2, color: Color, texture: Text
 		tide.draw_polygon(points, colors)
 
 
-## `texture` laid along polyline `edge` as a ribbon from `back` behind it to
-## `ahead` in front of it (`forward` is ahead): the texture's top row at the
-## back, its bottom row ahead; across, it repeats every texture width of
-## edge, slid along by `slide` pixels.
 func ribbon(edge: PackedVector2Array, forward: Vector2, back: float, ahead: float,
 		texture: Texture2D, slide := 0.0, color := Color.WHITE) -> void:
 	var period := float(texture.get_width())
@@ -150,11 +116,7 @@ func ribbon(edge: PackedVector2Array, forward: Vector2, back: float, ahead: floa
 		u = u2
 
 
-## A thing rising off the front at `at` and thinning out as it goes, e.g. a
-## puff of smoke: one of `textures` (biggest first: it grows), `life`
-## seconds a loop (varied a little by `h`, a hash), starting `lift` above
-## `at` and rising `rise` px/s, at most `alpha` opaque. It stays put
-## along the lane as the front moves on.
+## It stays put along the lane as the front moves on.
 func rising(textures: Array[Texture2D], at: Vector2, forward: Vector2, h: int, life: float,
 		rise: float, alpha: float, lift := 0.0, color := Color.WHITE) -> void:
 	if textures.is_empty():
@@ -169,7 +131,6 @@ func rising(textures: Array[Texture2D], at: Vector2, forward: Vector2, h: int, l
 	tide.draw_texture(tex, (spot - tex.get_size() / 2.0).floor(), color)
 
 
-## Points every `gap` along polyline `edge` (half a gap in from its start).
 static func along(edge: PackedVector2Array, gap: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var next := gap * 0.5
@@ -185,7 +146,6 @@ static func along(edge: PackedVector2Array, gap: float) -> PackedVector2Array:
 	return out
 
 
-## A well-mixed non-negative hash of `n`.
 static func hash_of(n: int) -> int:
 	n = (n ^ (n >> 16)) * 0x45d9f3b
 	n = (n ^ (n >> 16)) * 0x45d9f3b

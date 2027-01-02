@@ -1,26 +1,18 @@
 extends Node2D
-## The crown hovering over an elite enemy (added by ChasesPlayer.make_elite),
-## bobbing gently GAP pixels above the top of its sprite. Drawn at 1:1 pixels
-## whatever the enemy's own scale (elites are scaled up).
-##
-## A plain Node2D, not a Sprite2D, so enemy code that looks through its
-## sprites (hit flash, tints) leaves it alone.
+## A plain Node2D, not a Sprite2D, so enemy code that looks through its sprites
+## (hit flash, tints) leaves it alone.
 
 const TEXTURE := preload("res://assets/ui/elite_crown.png")
-## Pixels between the top of the enemy's sprite and the crown's bottom.
 const GAP := 2.0
-## The bob: pixels up and down, and seconds for one.
 const BOB_HEIGHT := 1.0
 const BOB_PERIOD := 1.4
 
-## Pixels from the enemy's origin to the top of its sprite (measured on the
-## first frame, once its sprites are set up), or NAN until then.
 var _top := NAN
 var _time := randf() * BOB_PERIOD
 
 
 func _ready() -> void:
-	z_index = 2  # (above the enemies around it)
+	z_index = 2
 
 
 func _process(delta: float) -> void:
@@ -29,7 +21,7 @@ func _process(delta: float) -> void:
 		return
 	if is_nan(_top):
 		_top = _sprite_top(enemy)
-	# (Held still while the elite is frozen, as its own animations are.)
+	# Held still while the elite is frozen, as its own animations are.
 	_time += enemy.anim_delta(delta) if enemy.has_method("anim_delta") else delta
 	var bob := roundf(sin(_time * TAU / BOB_PERIOD) * BOB_HEIGHT)
 	var lift := _top - GAP - TEXTURE.get_height() / 2.0 + bob
@@ -42,8 +34,6 @@ func _draw() -> void:
 	draw_texture(TEXTURE, -TEXTURE.get_size() / 2.0)
 
 
-## How far above the enemy's origin its art reaches (screen pixels, negative
-## is up): the highest sprite or colour rectangle under it, else its size.
 static func _sprite_top(enemy: Node2D) -> float:
 	var to_enemy := enemy.get_global_transform().affine_inverse()
 	var top := INF

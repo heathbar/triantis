@@ -1,9 +1,4 @@
 extends Control
-## The boss's health at the top middle of the HUD (game/ui/health_hud.gd),
-## under the wave timer: its name, then one bar, or a row of bars for a boss
-## in several pieces, and a line of news under them (enraged, venting...).
-## Everything comes from the boss (game/bosses/boss.gd: bar_segments,
-## bar_note) every frame.
 
 const WIDTH := 1300.0
 const BAR_HEIGHT := 46.0
@@ -13,7 +8,6 @@ const LABEL_SIZE := 34
 const NOTE_SIZE := 42
 const BACK := Color(0.12, 0.05, 0.05, 0.85)
 
-## The boss fight being shown (game/bosses/boss.gd).
 var boss: Node
 
 
@@ -29,7 +23,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if not is_instance_valid(boss):
 		return
-	var font := UiFonts.BOLD  # reads better over the world
+	var font := UiFonts.BOLD  # Reads better over the world.
 	var left := (size.x - WIDTH) / 2.0
 	var color: Color = boss.info.get("color", Color.WHITE)
 	_text(UiFonts.BOLD, Vector2(left, TITLE_SIZE * 0.85), WIDTH, String(boss.info.get("name", "")).to_upper(),
@@ -52,7 +46,6 @@ func _draw() -> void:
 		draw_rect(Rect2(rect.position, Vector2(rect.size.x * frac, rect.size.y * 0.3)),
 			Color(1, 1, 1, 0.25))
 		if count > 1:
-			# A part that's out: its name greyed.
 			var label_color := Color(0.55, 0.55, 0.55) if seg.get("dim", false) else Color.WHITE
 			_text(font, Vector2(rect.position.x, rect.position.y + BAR_HEIGHT * 0.78), rect.size.x,
 				seg["label"], LABEL_SIZE, label_color)

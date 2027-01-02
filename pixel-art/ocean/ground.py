@@ -1,29 +1,7 @@
-"""The ocean act's ground (background-1.png): photo-real pixel art.
+"""Every noise and every scatter wraps at the texture's edges: the level
+repeats it, world aligned, at 1 texel = 1 world pixel.
 
-A 2560x1440 texture that tiles seamlessly (the level repeats it, world
-aligned), seen straight down at 1 texel = 1 world pixel. Built as a height
-field plus an albedo (colour) map, lit from the top left with cast shadows
-and ambient occlusion, seen through deep water (caustic light, red light
-absorbed, blue haze), then put through the act's grade (grade.py).
-
-Keeps the mood of the user's original ground: deep blue water, lighter
-blue patches where the light comes through, streaks of rippling light.
-Here that water has a sea floor under it.
-
-Layers, big to small:
-  sand        the sea floor: pale and dark sand, silt, big soft dunes
-  ripples     chunky sand ripples (wavy crests, sharp on one side) that
-              fade out in the rubble and the seagrass
-  rubble      patches of rounded stones and broken coral, half buried
-  seagrass    tufts of flat blades leaning with the current, in patches
-  shells      the odd shell, pebble, starfish and sea-urchin test
-  water       caustics (the bright net of light the surface throws), light
-              patches, red absorbed with depth, blue scattered light
-
-Every noise and every scatter wraps at the texture's edges.
-
-python3 ground.py [--size WxH] [--seed N] -> out/environment/background-1.png,
-                                            previews/ground_*.png
+python3 ground.py [--size WxH] [--seed N]
 """
 import math, os, sys, time
 import numpy as np
@@ -39,7 +17,7 @@ PREV = os.path.join(HERE, "previews")
 
 WA, TE, SA, KE, CO, GO, VI, ST, WO = (RAMPS[k] for k in
                                       ("water", "teal", "sand", "kelp", "coral", "gold", "violet", "stone", "wood"))
-LIGHT = np.array([-0.55, -0.6, 0.58])  # image x right, y down, z up: from the top left
+LIGHT = np.array([-0.55, -0.6, 0.58])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
 F = np.float32
 
@@ -61,8 +39,6 @@ class Ground:
         self.albedo = np.zeros((h, w, 3), F)
         self.shine = np.zeros((h, w), F)
 
-    # --- tiling noise (as in the junkyard's ground.py) --------------------
-
     def noise(self, sigma):
         n = ndimage.gaussian_filter(self.rng.standard_normal((self.h, self.w)).astype(F), sigma, mode="wrap")
         return (n - n.mean()) / (n.std() + 1e-9)
@@ -76,9 +52,6 @@ class Ground:
         return np.clip((field - threshold) / soft + 0.5, 0, 1)
 
     def worley(self, cell, wx=None, wy=None):
-        """Nearest and second-nearest feature point per pixel on a jittered
-        grid of `cell` px (cells wrap, so it tiles). wx/wy: optional
-        (wrapping) offsets to the lookup position, for warped cells."""
         nx, ny = self.w // cell, self.h // cell
         assert nx * cell == self.w and ny * cell == self.h, "cell must divide the size to tile"
         jx, jy = self.rng.random((ny, nx)).astype(F), self.rng.random((ny, nx)).astype(F)
@@ -108,12 +81,9 @@ class Ground:
         return bdx, bdy, best, bidx, second
 
     def points(self, density_map, p):
-        """Random scatter points (ys, xs) with chance p * density_map per pixel."""
         return np.nonzero(self.rng.random((self.h, self.w)) < p * density_map)
 
     def stamp(self, ys, xs, pattern, cols, base_h, shine=0.0, jit=None):
-        """Writes `pattern` [(dy, dx, colour index, height)] at every point;
-        `cols` (k, n, 3) gives each point its own colours."""
         jit = (0.9 + 0.2 * self.rng.random((len(xs), 1))).astype(F) if jit is None else jit
         for dy, dx, ci, hh in pattern:
             yy, xx = (ys + dy) % self.h, (xs + dx) % self.w
@@ -122,19 +92,16 @@ class Ground:
             self.height[yy, xx] = base_h[ys, xs] + hh
             self.shine[yy, xx] = shine
 
-    # --- layers -----------------------------------------------------------
-
     def sand(self):
         big = self.fbm([160, 70])
         mid = self.fbm([24, 9])
         grain = self.rng.standard_normal((self.h, self.w)).astype(F)
         t = np.clip(0.55 + 0.22 * big + 0.14 * mid, 0, 1)[..., None]
         base = mix(SA[1], SA[2], 0.2) * (1 - t) + mix(SA[2], SA[3], 0.45) * t
-        silt = self.mask(self.fbm([80, 25]), 0.9, 0.8)[..., None]          # fine grey-green silt
+        silt = self.mask(self.fbm([80, 25]), 0.9, 0.8)[..., None]
         base = base * (1 - 0.45 * silt) + mix(SA[1], KE[0], 0.35) * 0.45 * silt
-        dark = self.mask(self.fbm([60, 18]), 1.25, 0.6)[..., None]         # dark, weedy sand
+        dark = self.mask(self.fbm([60, 18]), 1.25, 0.6)[..., None]
         base = base * (1 - 0.4 * dark) + mix(SA[0], KE[0], 0.4) * 0.4 * dark
-        # Sand grains: fine speckle, a few dark mineral grains, a few bright.
         speck = self.rng.random((self.h, self.w))
         base = base * (1 + 0.05 * self.noise(1.0)[..., None] + 0.06 * grain[..., None])
         base[speck < 0.012] *= 0.72
@@ -144,14 +111,13 @@ class Ground:
         self.big = big
 
     def ripples(self):
-        """Chunky sand ripples. Wave vectors are whole numbers of waves
-        across the texture, so the crests wrap; a slow warp bends them."""
+        """Wave vectors are whole numbers of waves across the texture, so the
+        crests wrap."""
         warp = 7.0 * self.fbm([90, 40]) + 1.2 * self.noise(14)
         sets = []
         for kx, ky in ((150, 30), (120, -52), (40, 92)):
             phase = 2 * np.pi * (kx * self.x / self.w + ky * self.y / self.h) + warp
             s = (phase / (2 * np.pi)) % 1.0
-            # Sharp crest, long gentle back slope (current from one side).
             prof = np.where(s < 0.7, s / 0.7, (1 - s) / 0.3)
             sets.append(prof ** 1.4)
         pick = self.fbm([140, 60])
@@ -164,14 +130,12 @@ class Ground:
         self.ripple_amp = amp
         self.ripple = prof
         self.height += 2.4 * amp * prof
-        # Troughs collect darker silt and bits; crests are cleaner, paler.
         tint = (prof - 0.5)[..., None] * amp[..., None]
         self.albedo *= 1 + 0.16 * tint
         trough = np.clip((0.22 - prof) / 0.22, 0, 1) * amp
         self.albedo = self.albedo * (1 - 0.25 * trough[..., None]) + mix(SA[0], KE[0], 0.3) * 0.25 * trough[..., None]
 
     def rubble(self):
-        """Patches of rounded stones and broken coral, half sunk in sand."""
         area = self.mask(self.fbm([75, 26]) + 0.2 * self.noise(6), 1.25, 0.45)
         self.rubble_area = area
         for cell, amount, hscale in ((16, 0.7, 3.6), (10, 1.0, 2.8), (5, 0.8, 1.5)):
@@ -187,9 +151,8 @@ class Ground:
             # Warm greys: deep water turns anything grey a strong blue.
             stone = mix(ST[0], SA[0], 0.45) * (1 - tone) + mix(ST[2], SA[2], 0.45) * tone
             lilac = mix(VI[0], SA[1], 0.5) * (1 - tone) + mix(VI[1], SA[2], 0.6) * tone
-            coral = mix(SA[2], SA[3], 0.5) * (1 - tone) + mix(SA[3], ST[3], 0.4) * tone  # bleached coral bits
+            coral = mix(SA[2], SA[3], 0.5) * (1 - tone) + mix(SA[3], ST[3], 0.4) * tone
             col = np.where((kind < 0.55)[..., None], stone, np.where((kind < 0.75)[..., None], lilac, coral))
-            # Algae film on the tops of some stones.
             algae = self.mask(self.noise(2.5), 0.9, 0.8)[..., None] * (kind < 0.75)[..., None]
             col = col * (1 - 0.45 * algae) + mix(KE[0], KE[1], 0.5) * 0.45 * algae
             pit = 1 + 0.08 * self.noise(0.8)[..., None]
@@ -200,26 +163,21 @@ class Ground:
             self.albedo[put] = col[put]
             self.height[put] = hh[put]
             self.shine[put] = 0.15 * (kind[put] < 0.55)
-        # The sand round the stones is darker (scoured, shaded).
         near = ndimage.gaussian_filter((self.height - ndimage.gaussian_filter(self.height, 3, mode="wrap")).clip(0, None), 2, mode="wrap")
         self.albedo *= (1 - np.clip(0.04 * near, 0, 0.12))[..., None]
 
     def seagrass(self):
-        """Flat, ribbon-like blades from a root, leaning with the current,
-        in patches (avoiding the rubble), plus the odd lone tuft."""
         patch = self.mask(self.fbm([55, 18]) + 0.25 * self.noise(5), 1.1, 0.5) * (1 - self.rubble_area)
         patch = np.maximum(patch, 0.04 * (1 - self.rubble_area))
         self.grass_area = patch
-        # The dark bed under the blades.
         bed = np.clip(patch * 1.4, 0, 1)[..., None] * (0.5 + 0.5 * self.rng.random((self.h, self.w, 1)))
         self.albedo = self.albedo * (1 - 0.55 * bed) + mix(KE[0], SA[0], 0.35) * 0.55 * bed
         roots_y, roots_x = self.points(patch, 0.02)
         n = len(roots_y)
-        current = 0.35 + 0.35 * self.fbm([200, 80])           # radians: lean right, a little down
+        current = 0.35 + 0.35 * self.fbm([200, 80])
         tall = np.clip(0.5 + 0.35 * self.fbm([60, 20]), 0, 1)
         print("    seagrass tufts", n)
         base_h = self.height.copy()
-        # Each tuft: 3-6 blades fanning round the current direction.
         segs = []
         for k in range(6):
             keep = self.rng.random(n) < (1.0 if k < 3 else 0.5)
@@ -236,7 +194,7 @@ class Ground:
             for s in range(steps):
                 t = s / np.maximum(length, 1)
                 ok = t <= 1
-                bend = ang + 0.25 * t * t           # curls with the current
+                bend = ang + 0.25 * t * t
                 px = xs + np.cos(bend) * s
                 py = ys + np.sin(bend) * s
                 samples.append((py[ok], px[ok], t[ok], hue[ok], ys[ok], xs[ok]))
@@ -245,11 +203,10 @@ class Ground:
             iy = np.round(py).astype(np.int64) % self.h
             ix = np.round(px).astype(np.int64) % self.w
             col = mix(KE[0], KE[1], 0.5)[None] * (1 - hue[:, None]) + mix(KE[1], KE[2], 0.6)[None] * hue[:, None]
-            col = col * (0.85 + 0.5 * t[:, None])                     # dark at the root, light tip
+            col = col * (0.85 + 0.5 * t[:, None])
             dry = (hue > 0.85)[:, None]
             col = np.where(dry, mix(SA[1], KE[1], 0.4)[None] * (0.8 + 0.4 * t[:, None]), col)
             hh = base_h[ys, xs] + 1.5 + 2.5 * t
-            # Flat ribbons: 2 px wide across the blade (the second px a shade darker).
             for ox, oy, k in ((0, 0, 1.0), (1, 0, 0.82)):
                 jy, jx = (iy + oy) % self.h, (ix + ox) % self.w
                 put = hh >= self.height[jy, jx] - 0.5
@@ -258,11 +215,9 @@ class Ground:
                 self.shine[jy[put], jx[put]] = 0.25
 
     def shells(self):
-        """The odd shell, pale pebble, starfish or sea-urchin test."""
         open_sand = (1 - self.rubble_area) * (1 - np.clip(self.grass_area * 2, 0, 1))
         base_h = self.height.copy()
         n_pix = self.w * self.h
-        # Small pale shells and pebbles (2-3 px).
         ys, xs = self.points(open_sand, 1 / 900)
         m = len(ys)
         pale = np.stack([mix(SA[3], ST[3], 0.5), mix(SA[2], CO[3], 0.3), mix(ST[2], ST[3], 0.4)])
@@ -275,7 +230,6 @@ class Ground:
             self.albedo[yy, xx] = c * jit
             self.height[yy, xx] = base_h[ys, xs] + hh
             self.shine[yy, xx] = 0.35
-        # Cockle shells: a 4x3 fan with ribs.
         ys, xs = self.points(open_sand, 1 / 9000)
         m = len(ys)
         shell = [(0, 1, 1, 1.0), (0, 2, 0, 1.0), (1, 0, 1, 1.2), (1, 1, 0, 1.6), (1, 2, 1, 1.6), (1, 3, 0, 1.2),
@@ -284,7 +238,6 @@ class Ground:
         ci = self.rng.integers(0, 3, m)
         cols = np.stack([tints[ci], tints[ci] * 0.82, tints[ci] * 0.66])
         self.stamp(ys, xs, shell, cols, base_h, shine=0.5)
-        # Starfish: five short arms, orange or brick red.
         ys, xs = self.points(open_sand, 1 / 60000)
         m = len(ys)
         print("    starfish", m)
@@ -296,7 +249,6 @@ class Ground:
         base = np.stack([mix(CO[2], GO[1], 0.3), mix(CO[1], CO[2], 0.5), mix(GO[0], CO[2], 0.5)])[self.rng.integers(0, 3, m)]
         cols = np.stack([base * 1.05, base * 0.9, base * 0.75])
         self.stamp(ys, xs, star, cols, base_h, shine=0.2)
-        # Sea-urchin tests: a pale violet-grey dome, dotted.
         ys, xs = self.points(open_sand, 1 / 80000)
         dome = [(dy, dx, 0 if (dx + dy) % 2 else 1, 1.6 - 0.25 * (abs(dx) + abs(dy)))
                 for dy in (-1, 0, 1) for dx in (-1, 0, 1)] + [(-2, 0, 1, 0.8), (2, 0, 2, 0.8), (0, -2, 1, 0.8), (0, 2, 2, 0.8)]
@@ -304,8 +256,6 @@ class Ground:
         base = np.broadcast_to(mix(VI[2], ST[3], 0.45), (m, 3))
         cols = np.stack([base, base * 0.82, base * 0.7])
         self.stamp(ys, xs, dome, cols, base_h, shine=0.3)
-
-    # --- lighting ---------------------------------------------------------
 
     def light(self):
         h = self.height
@@ -323,7 +273,7 @@ class Ground:
             other = np.roll(np.roll(h, oy, 0), ox, 1)
             block = other - (h + step_h * math.hypot(ox, oy))
             shadow = np.minimum(shadow, np.clip(1 - block * 0.8 * (1 - k / 16), 0, 1))
-        shadow = ndimage.gaussian_filter(shadow, 0.6, mode="wrap")   # water softens shadows
+        shadow = ndimage.gaussian_filter(shadow, 0.6, mode="wrap")  # Water softens shadows.
         ao = np.clip(1 + 0.11 * (h - ndimage.gaussian_filter(h, 2.5, mode="wrap")), 0.55, 1.15)
         ao *= np.clip(1 + 0.04 * (h - ndimage.gaussian_filter(h, 10, mode="wrap")), 0.75, 1.1)
         spec = self.shine * np.clip((n * np.array([-0.3, -0.35, 0.89])).sum(-1), 0, 1) ** 24 * 70
@@ -331,8 +281,6 @@ class Ground:
         return self.albedo * (0.5 * ao + 0.62 * diff * shadow)[..., None] + spec[..., None]
 
     def caustics(self):
-        """The bright net the surface's waves focus on the floor: warped
-        cell edges at two scales; brighter where the light patches are."""
         out = np.zeros((self.h, self.w), F)
         for cell, width, weight, warp in ((40, 4.5, 1.0, 12), (32, 3.0, 0.6, 9)):
             wx, wy = warp * self.fbm([30, 12]), warp * self.fbm([30, 12])
@@ -344,31 +292,27 @@ class Ground:
         return ndimage.gaussian_filter(out, 0.6, mode="wrap")
 
     def water(self, lit):
-        """The floor seen through deep water: red light absorbed most,
-        blue scattered light added, lighter where the sun comes through
-        (the original's soft light patches), the caustic net on top."""
-        patches = np.clip(0.5 + 0.38 * self.fbm([150, 60]), 0, 1)             # light shafts
-        depth = np.clip(0.5 - 0.3 * self.fbm([220, 90]), 0, 1)                # deeper, darker water
+        patches = np.clip(0.5 + 0.38 * self.fbm([150, 60]), 0, 1)
+        depth = np.clip(0.5 - 0.3 * self.fbm([220, 90]), 0, 1)
         c = self.caustics()
         self.caustic = c
         light = 0.83 + 0.42 * patches - 0.22 * depth
         light = light + c * (0.6 + 0.6 * patches) * (0.55 + 0.45 * self.diffuse)
         col = lit * light[..., None]
-        atten = np.array([0.2, 0.52, 1.08], F)                                # red goes first
+        atten = np.array([0.2, 0.52, 1.08], F)  # Red goes first.
         trans = (0.66 - 0.14 * depth)[..., None]
         haze = mix(WA[0], WA[1], 0.6) * (1 - patches[..., None]) + mix(WA[1], WA[2], 0.5) * patches[..., None]
         return col * atten * trans + haze * (1 - trans) * (0.95 + 0.25 * c[..., None])
 
     def saturate(self, img):
-        """Deep water is a strong, clean blue (the user's original ground
-        is OKLab chroma ~0.13): more chroma, a touch more contrast, before
-        the grade's soft knee calms it."""
+        """Deep water is a strong, clean blue, so more chroma before the
+        grade's soft knee calms it."""
         from grade import to_oklab, from_oklab
         lab = to_oklab(img.reshape(-1, 3).astype(np.float64))
         L = lab[:, 0]
         lab[:, 0] = L.mean() + (L - L.mean()) * 1.12
         C = np.hypot(lab[:, 1], lab[:, 2]) * 1.38
-        h = np.arctan2(lab[:, 2], lab[:, 1]) + np.radians(5)      # a touch less violet
+        h = np.arctan2(lab[:, 2], lab[:, 1]) + np.radians(5)
         lab[:, 1], lab[:, 2] = C * np.cos(h), C * np.sin(h)
         return from_oklab(lab).reshape(img.shape)
 

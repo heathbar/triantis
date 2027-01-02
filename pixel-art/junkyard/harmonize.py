@@ -1,19 +1,4 @@
-"""Brings the junkyard act's original art into the act's look.
-
-Reads the original art (orig/, copied from assets/junkyard before this pass)
-and writes graded copies to out/:
-  - every pixel goes through the act's grade (grade.py), keeping the art's
-    full colour depth; an optional per-file nudge (hue/saturation/
-    brightness) first steers an odd one out (the lime dumpster)
-  - (palette snapping, "nearest"/"ramp", is still here for strict-palette
-    art, but nothing uses it now)
-  - soft edges are hardened (alpha >= 50% -> opaque, else clear)
-  - dark pixels on the silhouette (and pure black anywhere) become INK, so
-    every prop has the same outline colour
-
-python3 harmonize.py   -> out/   (build.py runs this and new_art.py, and
-                                  installs into assets/junkyard/)
-"""
+"""python3 harmonize.py"""
 import colorsys, fnmatch, glob, os, shutil, sys
 import numpy as np
 from PIL import Image
@@ -28,15 +13,12 @@ OUT = os.path.join(HERE, "out")
 ASSETS = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "junkyard"))
 
 
-# --- colour maths ------------------------------------------------------------
-
 def srgb_to_linear(c):
     c = c / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
 def oklab(rgb):
-    """(..., 3) uint8 sRGB -> (..., 3) OKLab."""
     l = srgb_to_linear(np.asarray(rgb, dtype=np.float64))
     m1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929],
                    [0.2119034982, 0.6806995451, 0.1073969566],
@@ -49,9 +31,6 @@ def oklab(rgb):
 
 
 def hsv_nudge(rgb, hue=0.0, sat=1.0, val=1.0, warm=0.0):
-    """Per-pixel HSV grade of an (N, 3) uint8 array: hue shift in degrees,
-    saturation and value multipliers; `warm` pulls the hue toward orange
-    (30 degrees) by that share."""
     out = np.empty_like(rgb)
     for i, (r, g, b) in enumerate(rgb / 255.0):
         h, s, v = colorsys.rgb_to_hsv(r, g, b)
@@ -65,8 +44,7 @@ def hsv_nudge(rgb, hue=0.0, sat=1.0, val=1.0, warm=0.0):
 
 
 def nearest(rgb, palette, chroma_weight=1.0):
-    """Snap (N, 3) colours to the nearest of `palette` (list of RGB) in
-    OKLab; chroma_weight > 1 keeps hues apart more than lightness."""
+    """chroma_weight > 1 keeps hues apart more than lightness."""
     pal = np.array(palette)
     a = oklab(rgb)
     b = oklab(pal)
@@ -76,9 +54,6 @@ def nearest(rgb, palette, chroma_weight=1.0):
 
 
 def gradient_map(rgb, ramp, lo=None, hi=None):
-    """Map (N, 3) colours onto `ramp` (list of RGB, dark to light) by
-    OKLab lightness, stretched so lightness lo..hi spans the ramp (default:
-    the 2nd..98th percentile of the input)."""
     L = oklab(rgb)[:, 0]
     lo = np.percentile(L, 2) if lo is None else lo
     hi = np.percentile(L, 98) if hi is None else hi
@@ -87,57 +62,42 @@ def gradient_map(rgb, ramp, lo=None, hi=None):
     return np.array(ramp)[idx]
 
 
-# --- per-file recipes ----------------------------------------------------------
-
 def R(*names):
     return [hex_rgb(c) for n in names for c in RAMPS[n]]
 
 
-# Per-kind character settings (actor_upgrade kwargs): small ones get a lighter
-# touch so they don't muddy, and the rats keep their pale tails and bellies
-# (they aren't specks). The fridge was the whitest thing in the act: dustier.
+# Small ones get a lighter touch so they don't muddy, and the rats keep their
+# pale tails and bellies (they aren't specks). The fridge would be the whitest
+# thing in the act, so it's dustier.
 SMALL = {"spec": 0.5, "volume": 0.25, "parts": 0.15, "relief": 0.35, "texture": 0.04}
 RAT = dict(SMALL, halo=False, close=False, spec=0.2)
 FRIDGE = {"base_dirt": 0.35, "grime": 0.08, "spec": 0.4}
 
-# The props' thick black outline, tinted: how dark it is on a top edge and on
-# a bottom one (photo_upgrade).
 TINTED = {"outline": (0.8, 0.66)}
 
-# Each: (glob relative to orig/, recipe dict). First match wins.
-#   photo / actor: the photo-real passes (upgrade.py), with optional kwargs
-#   nudge: hsv_nudge kwargs, before them
-#   grade: kwargs for grade()   map: "nearest" | "ramp"
-#   ramp: colour list for "ramp"; palette: colour list for "nearest"
+# First match wins.
 RECIPES = [
-    # Drawn from scratch: the ground (ground.py), the wall bricks
-    # (bricks_hd.py), the door, shop roof, mat (misc_hd.py) and fences (fences_hd.py).
+    # Drawn from scratch by other scripts, like everything else skipped here.
     ("environment/background-1.png", {"skip": True}),
     ("environment/block-1?.png", {"skip": True}),
     ("environment/door-1.png", {"skip": True}),
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
     ("environment/fence-1.png", {"skip": True}),
-    # The car piles and the bin bag: the user put rendered props in their
-    # place on 2026-12-25 (props_hd.py, props2_hd.py).
     ("environment/block-2[abc].png", {"skip": True}),
     ("environment/block-3d.png", {"skip": True}),
-    # The hand-made props get the photo-real pass (upgrade.py), their black
-    # outlines tinted. The dumpster is nudged from lime to a faded olive first.
     ("environment/block-2d.png", {"nudge": {"sat": 0.5, "hue": -20, "val": 1.06},
                                   "photo": dict(TINTED, base_dirt=0.3, grime=0.09)}),
     ("environment/block-[23]?.png", {"photo": TINTED}),
-    # Enemies: the photo-real pass for characters (a tinted rim kept for
-    # readability, no baked shadow: the game draws theirs).
+    # A tinted rim is kept for readability; no baked shadow, as the game draws
+    # theirs.
     ("enemies/charger-*.png", {"nudge": {"val": 0.9, "warm": 0.2}, "actor": FRIDGE}),
-    ("enemies/bomber-*.png", {"nudge": {"val": 1.3}, "actor": True}),    # the TV: dark plastic
+    ("enemies/bomber-*.png", {"nudge": {"val": 1.3}, "actor": True}),
     ("enemies/swarmling-*.png", {"actor": RAT}),
     ("enemies/runner-*.png", {"actor": SMALL}),
     ("enemies/*.png", {"actor": True}),
-    # The Crusher is rebuilt as a height field (boss_hd.py).
     ("boss/crusher.png", {"skip": True}),
     ("boss/*.png", {"actor": True, "loud": True}),
-    # Anything else just goes through the act's grade.
     ("*", {}),
 ]
 
@@ -170,7 +130,7 @@ def harmonize(src, dst, recipe):
             out = photo_upgrade(a, seed=sum(map(ord, os.path.basename(src))), **kw)
         seen = out[..., 3] > 0
         # The boss keeps more of its colour (a softer chroma knee) so it stays
-        # the loudest thing in the act; everything else takes the full grade.
+        # the loudest thing in the act.
         kw = {"chroma_knee": 0.17, "chroma_scale": 1.0} if recipe.get("loud") else {}
         out[..., :3][seen] = np.clip(np.round(act_grade(out[..., :3][seen].astype(np.float64), **kw)), 0, 255)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -186,12 +146,10 @@ def harmonize(src, dst, recipe):
         uniq, inv = np.unique(rgb.astype(np.uint8), axis=0, return_inverse=True)
         mapped = nearest(uniq, recipe.get("palette", PALETTE_RGB), recipe.get("chroma", 1.0))[inv.ravel()]
     else:
-        # The act's grade (grade.py): full colour depth, one shared look.
         mapped = np.clip(np.round(act_grade(rgb)), 0, 255)
     out = np.zeros_like(a)
     out[..., :3][solid] = mapped
     out[..., 3] = np.where(solid, 255, 0)
-    # One outline colour: dark pixels on the silhouette edge become INK.
     if not solid.all():
         pad = np.pad(solid, 1, constant_values=False)
         edge = solid & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])

@@ -1,15 +1,7 @@
-"""Mock-up of a Campaign strip in ocean art, drawn the way the game does.
-
-Reads a strip scene (levels/braid/strips/<name>.tscn), lays the floor
-(world-aligned tiling of background-1.png), the outer walls (wall-1 art) and blocks
-(braid_block.gd rules: variant 1 tiled on the world grid with lettered tiles
-mixed per 24px cell + a 1px outline; variants 2/3 laid out as pictures from
-the block's top-left), decals (braid_decal.gd: centred on their position) and
-a few enemies + a player for contrast. Only for looking at art: the hashes
-aren't Godot's, so the per-cell picks differ from the game.
+"""Only for looking at art: the hashes aren't Godot's, so the per-cell picks
+differ from the game.
 
 python3 mock.py <art root> <strip> <out.png> [scale]
-  art root: a folder holding environment/ and enemies/ (orig/ or out/)
 """
 import glob, os, re, sys
 from PIL import Image, ImageDraw
@@ -67,8 +59,6 @@ FLOOR_SHADOW = [((1, 1), 0.16), ((2, 3), 0.14), ((4, 5), 0.11), ((6, 8), 0.07)]
 
 
 def floor_shadow(canvas, x, y, w, h):
-    """braid_block.gd's floor shadow (photo-real acts): the block's rect at
-    each offset, see-through INK."""
     layer = Image.new("RGBA", canvas.size)
     for (dx, dy), a in FLOOR_SHADOW:
         over = Image.new("RGBA", canvas.size)
@@ -92,8 +82,6 @@ def draw_tiles(canvas, opts, x, y, w, h, outline=False):
 
 
 def draw_walls(canvas, opts, x, y, w, h):
-    """braid_block._draw_wall_tiles for a horizontal lane wall: 64x16 art in
-    rows from the top edge, columns on the world grid, one pick per tile."""
     aw, ah = opts[0].size
     for row in range(-(-h // ah)):
         for col in range(x // aw, -(-(x + w) // aw)):
@@ -117,14 +105,12 @@ def draw_pictures(canvas, opts, x, y, w, h):
 
 
 def render(root, strip, out, scale=2, enemies=True, crop=None, photo=True):
-    """photo=False draws the game's non-photo look: 1px outlines, no floor shadows."""
     nodes = parse(os.path.join(PROJECT, "levels", "braid", "strips", strip + ".tscn"))
     length = int(next((n["length"] for n in nodes if "length" in n), 1280))
     bg = Image.open(os.path.join(root, "environment", "background-1.png")).convert("RGBA")
     canvas = Image.new("RGBA", (length, BAND))
     for x in range(0, length, bg.size[0]):
         canvas.alpha_composite(bg.crop((0, 0, min(bg.size[0], length - x), BAND)), (x, 0))
-    # Decals sit on the floor, under everything else.
     for n in nodes:
         if n["kind"] != "braid_decal":
             continue
@@ -162,8 +148,6 @@ def render(root, strip, out, scale=2, enemies=True, crop=None, photo=True):
         else:
             draw_pictures(canvas, opts, x, y, w, h)
     if enemies:
-        # One look per kind and variation (ocean: some are single images, some
-        # animated: grunt-1a.png), skipping projectiles and effects.
         looks, seen = [], set()
         for p in sorted(glob.glob(os.path.join(root, "enemies", "*.png"))):
             m = re.match(r"([a-z]+)-(\d+)[a-z]?\.png$", os.path.basename(p))
@@ -173,7 +157,6 @@ def render(root, strip, out, scale=2, enemies=True, crop=None, photo=True):
         spots = [(90 + i * 97 % (length - 140), 60 + (i * 131) % 240) for i in range(len(looks))]
         for p, (ex, ey) in zip(looks, spots):
             e = Image.open(p).convert("RGBA")
-            # ActTheme.ContactShadow: stacked ellipses at the feet, down-right.
             bbox = e.getbbox() or (0, 0, e.size[0], e.size[1])
             width = max((bbox[2] - bbox[0]) * 0.95, 6.0)
             depth = max(width * 0.3, 3.0)

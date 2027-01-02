@@ -1,28 +1,16 @@
 extends CenterContainer
-## The Custom Game setup screen on the title screen: number of waves, which
-## enemy and objective types the run uses, how often an objective wave
-## comes, and the art theme (game/waves/custom_run.gd).
-## Edits Global.custom_settings; `confirmed` when the player carries on,
-## `cancelled` when they back out. In a squads game only the host sees it.
-##
-## Its Boss Test button (`boss_test_requested`; local games, only where the
-## sandbox character is offered) is for testing bosses: the title screen opens
-## the setup (game/ui/boss_test_menu.gd) over it.
 
 signal confirmed
 signal cancelled
 signal boss_test_requested
 
 const MAX_WAVES_FALLBACK := 20
-## Width of the bottom buttons: narrower when the Boss Test button is there
-## too, so all three fit.
+## Narrower when the Boss Test button is there too, so all three fit.
 const BUTTON_WIDTH := 600
 const BUTTON_WIDTH_WITH_BOSS_TEST := 500
-## Heading / section colour, matching the title screen's signs.
 const ACCENT := Color(1, 0.86, 0.5)
 const CustomRun := preload("res://game/waves/custom_run.gd")
 const FocusGrid := preload("res://game/ui/focus_grid.gd")
-## Columns of the enemy and objective check grids.
 const ENEMY_COLUMNS := 4
 const OBJECTIVE_COLUMNS := 3
 
@@ -35,13 +23,12 @@ var _max_waves := MAX_WAVES_FALLBACK
 var _waves_value: Label
 var objective_every_slider: HSlider
 var _objective_every_value: Label
-var _enemy_checks := {}      # id -> CheckButton
-var _objective_checks := {}  # id -> CheckButton
-var _theme_checks := {}      # id -> CheckButton (one pressed at a time)
+var _enemy_checks := {}
+var _objective_checks := {}
+var _theme_checks := {}
 var _mode_note: Label
 
 
-## `panel_style`: the title screen's panel look.
 func build(panel_style: StyleBox, max_waves: int) -> void:
 	_max_waves = max_waves
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -62,12 +49,10 @@ func build(panel_style: StyleBox, max_waves: int) -> void:
 	heading.add_theme_color_override("font_color", ACCENT)
 	vbox.add_child(heading)
 
-	# Waves
 	_waves_value = Label.new()
 	waves_slider = _slider_row(vbox, "Waves", CustomRun.MIN_WAVES, _max_waves, _waves_value)
 	waves_slider.value_changed.connect(_on_waves_changed)
 
-	# Theme: one of them, like radio buttons, on one row like the sliders.
 	var theme_row := HBoxContainer.new()
 	theme_row.add_theme_constant_override("separation", 40)
 	vbox.add_child(theme_row)
@@ -86,7 +71,6 @@ func build(panel_style: StyleBox, max_waves: int) -> void:
 		theme_grid.add_child(check)
 		_theme_checks[t["id"]] = check
 
-	# Enemies
 	vbox.add_child(_section_label("Enemies"))
 	var enemy_grid := _grid(ENEMY_COLUMNS)
 	vbox.add_child(enemy_grid)
@@ -96,7 +80,6 @@ func build(panel_style: StyleBox, max_waves: int) -> void:
 		enemy_grid.add_child(check)
 		_enemy_checks[e["id"]] = check
 
-	# Objectives
 	vbox.add_child(_section_label("Objectives"))
 	var objective_grid := _grid(OBJECTIVE_COLUMNS)
 	vbox.add_child(objective_grid)
@@ -139,8 +122,6 @@ func build(panel_style: StyleBox, max_waves: int) -> void:
 	buttons.add_child(continue_button)
 
 
-## Show the screen with the current Global.custom_settings (all on by
-## default). `hosting`: the button says what comes next.
 func open(hosting: bool) -> void:
 	if Global.custom_settings.is_empty():
 		Global.custom_settings = CustomRun.default_settings(_max_waves)
@@ -166,9 +147,7 @@ func open(hosting: bool) -> void:
 	continue_button.grab_focus()
 
 
-## Keyboard / controller order, top to bottom: the waves slider, the themes,
-## the enemy and objective grids row by row, the objective slider, then the
-## buttons (FocusGrid). Redone on open: the Boss Test button comes and goes.
+## Redone on open: the Boss Test button comes and goes.
 func _link_focus() -> void:
 	var rows: Array = [[waves_slider]]
 	rows.append({"controls": _theme_checks.values(), "columns": _theme_checks.size()})
@@ -179,7 +158,6 @@ func _link_focus() -> void:
 	FocusGrid.link(rows)
 
 
-## `controls` (in grid order) split into FocusGrid rows of `columns`.
 static func _grid_rows(controls: Array, columns: int) -> Array:
 	var rows: Array = []
 	for start in range(0, controls.size(), columns):
@@ -247,7 +225,6 @@ static func _ordinal(n: int) -> String:
 	return "%dth" % n
 
 
-## A labelled slider row added to `parent`; `value_label` shows its value.
 func _slider_row(parent: Control, text: String, min_value: int, max_value: int,
 		value_label: Label) -> HSlider:
 	var row := HBoxContainer.new()

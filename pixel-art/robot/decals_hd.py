@@ -1,24 +1,8 @@
-"""High-detail floor decals for the robot act (game/braid/braid_decal.gd).
+"""No outlines: they're painted onto the ground. Shadows and stains are
+see-through, so they darken whichever ground tone is under them. Each keeps
+its junkyard variant's role: the strips' decal nodes pick by variant.
 
-Same approach as the other acts' decals_hd.py (a Canvas, see-through INK
-shadows, pixr for the 3D bits), on a concrete floor. No outlines: they're
-painted onto the ground. Shadows and stains are see-through, so they darken
-whichever ground tone is under them; then the act's grade. Each keeps its
-junkyard variant's role (the strips' decal nodes pick by variant; 1, 2 and
-5 were placed preferring the foot of walls):
-
-  decal-1  cables: a bundle of loose cables snaking along the floor, one
-           ending in a plug (junkyard: weeds)
-  decal-2  coolant leak: a teal-green puddle with drips, wet and glossy,
-           a dark damp ring round it (junkyard: flowers, the colour accent)
-  decal-3  oil stain: a flat, dark, see-through stain with a faint sheen and
-           a track smear through it (junkyard: oil stain)
-  decal-4  scrap bits: nuts, washers, a bolt, a spring and a shard of
-           circuit board (rendered in 3D with real cast shadows)
-  decal-5  cracked concrete: a spalled crack with chips, grit, dust and
-           rust flakes (junkyard: dry grass)
-
-python3 decals_hd.py  -> out/environment/decal-*.png, previews/hd_decals.png
+python3 decals_hd.py
 """
 import math, os
 import numpy as np
@@ -51,7 +35,6 @@ class Canvas:
         self.a[y, x, 3] = int(round(alpha * 255))
 
     def shade(self, x, y, alpha):
-        """A see-through shadow pixel (only on empty ground or other shadow)."""
         x, y = int(round(x)), int(round(y))
         if not (0 <= x < self.w and 0 <= y < self.h):
             return
@@ -61,8 +44,8 @@ class Canvas:
             self.a[y, x, 3] = max(cur[3], int(round(alpha * 255)))
 
     def save(self, name, **grade_kw):
-        """A little per-pixel variation on the opaque pixels (so they sit in
-        the full-colour ground), the grade (grade_kw: its strengths), save."""
+        """A little per-pixel variation, so they sit in the full-colour
+        ground."""
         rng = np.random.default_rng(len(name) * 31 + ord(name[-1]))
         solid = self.a[..., 3] == 255
         jitter = 1 + 0.06 * rng.standard_normal(solid.shape)
@@ -76,7 +59,6 @@ class Canvas:
 
 
 def mix(ramp, t, tint=(1.0, 1.0, 1.0)):
-    """A colour `t` (0-1) along `ramp`, blended smoothly in OKLab, tinted."""
     lab = to_oklab(np.array([hex_rgb(c) for c in ramp], float))
     f = np.clip(t, 0, 1) * (len(ramp) - 1)
     i = int(min(np.floor(f), len(ramp) - 2))
@@ -91,20 +73,14 @@ def field(w, h, sigma, seed):
 
 
 def stain(c, mask, color, alpha):
-    """A see-through coloured stain where `mask` (0-1) is set, on empty
-    pixels only (keeps what's already drawn)."""
+    """Empty pixels only, to keep what's already drawn."""
     for y, x in zip(*np.nonzero(mask > 0.02)):
         if c.a[y, x, 3] == 0:
             c.a[y, x, :3] = hex_rgb(color) if isinstance(color, str) else np.clip(color, 0, 255)
             c.a[y, x, 3] = int(np.clip(mask[y, x] * alpha * 255, 0, 255))
 
 
-# --- decals --------------------------------------------------------------------
-
 def decal_cables():
-    """Loose cables: four of them in a loose bundle, each a 1-2 px round
-    cable (dark under-edge, a lit top edge, a specular glint), crossing
-    over each other; a plug on one end; soft shadows to the bottom right."""
     rng = np.random.default_rng(11)
     w, h = 48, 28
     c = Canvas(w, h)
@@ -121,7 +97,7 @@ def decal_cables():
             y = 14 + (k - 1.5) * 1.6 + amp * math.sin(t * 5.2 + ph) * (0.5 + 0.5 * t) + 2.5 * math.sin(t * 11 + k)
             pts.append((x, y))
         paths.append(pts)
-    # Shadows first (offset bottom right), then cables back to front.
+    # Back to front.
     for pts in paths:
         for x, y in pts:
             c.shade(x + 1, y + 1.5, 0.35)
@@ -136,12 +112,10 @@ def decal_cables():
             last = p
             nx = paths[k][min(i + 1, len(paths[k]) - 1)][0] - x
             ny = paths[k][min(i + 1, len(paths[k]) - 1)][1] - y
-            # The lit side faces up-left.
             c.px(p[0], p[1], mix(ramp, 0.85 if ny > 0.3 else 0.6))
             c.px(p[0], p[1] + 1, mix(ramp, 0.2))
             if rng.random() < 0.06:
                 c.px(p[0], p[1], mix(ramp, 1.0) * 1.15)
-    # A plug on the grey cable's end: a small box with two prongs.
     x0, y0 = int(paths[3][-1][0]) - 1, int(paths[3][-1][1]) - 2
     for yy in range(5):
         for xx in range(4):
@@ -153,9 +127,6 @@ def decal_cables():
 
 
 def decal_coolant():
-    """A coolant leak: a glossy teal-green puddle with a couple of drips
-    off it, a darker damp ring where it soaked into the concrete, and a
-    bright glint (a reflected tube light)."""
     w, h = 44, 28
     c = Canvas(w, h)
     f = field(w, h, 2.2, 21) + 0.6 * field(w, h, 0.9, 22)
@@ -165,8 +136,6 @@ def decal_coolant():
         d = np.minimum(d, ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2)
     pool = d + 0.25 * f < 1.0
     damp = (d + 0.35 * f < 1.45) & ~pool
-    # The pool: see-through (the concrete shows), deeper and greener in the
-    # middle, a soft lighter meniscus only on the edges facing the light.
     depth = np.clip(1 - d, 0, 1)
     for yy, xx in zip(*np.nonzero(pool)):
         t = 0.3 + 0.4 * depth[yy, xx] - 0.1 * (yy - 13) / 8
@@ -176,7 +145,6 @@ def decal_coolant():
     lit = pool & ~pad[:-2, 1:-1] & (x < 26)
     for yy, xx in zip(*np.nonzero(lit)):
         c.px(xx, yy, mix([CY[1], CY[2]], 0.4), alpha=0.6)
-    # A reflected tube light: a short bright streak.
     for k in range(5):
         c.px(15 + k, 9 + k // 3, "#c8f4ea", alpha=0.85)
     stain(c, damp.astype(float), INK, 0.3)
@@ -184,8 +152,6 @@ def decal_coolant():
 
 
 def decal_oil():
-    """A flat, see-through oil stain: dark at the heart, soaking out ragged,
-    a faint violet-green sheen in one part, and a track smear through it."""
     w, h = 48, 30
     c = Canvas(w, h)
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -206,8 +172,6 @@ def decal_oil():
 
 
 def decal_scrap():
-    """Scrap bits, 3D: two hex nuts, two washers, a bolt, a coil spring and a
-    shard of green circuit board, with real cast shadows."""
     mats = {
         "steel": Material([SH, S[0], S[1], S[2], S[3]], albedo=0.95, ks=0.7, shin=30, dither=0.1),
         "zinc": Material([SH, "#4a4e56", "#7a808a", "#b4bac2", "#dde2e8"], albedo=0.95, ks=0.8, shin=34, dither=0.1),
@@ -218,7 +182,6 @@ def decal_scrap():
     sc = Scene(mats)
 
     def hexnut(p, r=2.4, hh=1.0):
-        """A nut: a short cylinder (6 flats cut in) with a hole."""
         ang = np.arctan2(p[:, 2], p[:, 0])
         flats = np.hypot(p[:, 0], p[:, 2]) * np.cos(np.mod(ang + np.pi / 6, np.pi / 3) - np.pi / 6) - r
         outer = np.maximum(flats, np.abs(p[:, 1]) - hh)
@@ -261,7 +224,6 @@ def decal_scrap():
     img = pixr.to_photo(sc, buf, seed=505, shadow_alpha=0.6, edge=0.72, exposure=1.3, grade_it=False)
     c = Canvas(46, 28)
     c.a = img
-    # A few metal filings round them.
     rng = np.random.default_rng(5)
     for _ in range(14):
         xx, yy = rng.integers(2, 44), rng.integers(2, 26)
@@ -271,9 +233,6 @@ def decal_scrap():
 
 
 def decal_crack():
-    """Cracked concrete: a branching crack with spalled edges (chips lifted
-    out, their broken faces lit on the far side), grit and dust collected
-    along it, a few rust flakes."""
     rng = np.random.default_rng(51)
     w, h = 46, 30
     c = Canvas(w, h)
@@ -293,20 +252,16 @@ def decal_crack():
     near = ndimage.gaussian_filter(crack, 1.6)
     spall = (near > 0.1) & (field(w, h, 1.0, 52) > 0.1) & (crack == 0)
     dust = ndimage.gaussian_filter(crack, 3.0) * (0.6 + 0.4 * field(w, h, 1.5, 53))
-    # Dust and grit (lighter, see-through) round the crack.
     for yy, xx in zip(*np.nonzero(dust > 0.03)):
         c.px(xx, yy, C[3], alpha=float(np.clip(dust[yy, xx] * 3.0, 0, 0.45)))
-    # Spalled chips: a darker pit, its lower-right broken face lit.
     for yy, xx in zip(*np.nonzero(spall)):
         c.px(xx, yy, mix([C[0], C[1]], 0.55), alpha=0.6)
         if xx + 1 < w and yy + 1 < h and not spall[yy + 1, xx] and not crack[yy + 1, xx]:
             c.px(xx, yy + 1, C[3], alpha=0.55)
-    # The crack itself: dark, its upper-left lip shadowed.
     for yy, xx in zip(*np.nonzero(crack)):
         c.px(xx, yy, mix([INK, SH, C[0]], 0.55), alpha=0.85)
         if yy + 1 < h and not crack[yy + 1, xx]:
             c.shade(xx + 1, yy + 1, 0.3)
-    # Grit: little stones and chips, some lit, some rust.
     for _ in range(26):
         xx, yy = rng.integers(1, w - 1), rng.integers(1, h - 1)
         if near[yy, xx] > 0.05:
@@ -319,7 +274,6 @@ def decal_crack():
 
 
 def preview(images):
-    """Every decal at 5x on the ground: two different stretches of floor."""
     ground = np.array(pixr.Image.open(os.path.join(HERE, "out", "environment", "background-1.png")).convert("RGBA"))
     width = sum(i.shape[1] + 6 for i in images) + 6
     rows = []

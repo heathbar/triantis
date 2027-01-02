@@ -7,6 +7,10 @@ var _turn := 0.0
 var _busy := 0.0
 
 
+func can_echo() -> bool:
+	return false
+
+
 func _animate(delta: float) -> void:
 	_busy = maxf(_busy - delta, 0.0)
 	_turn += delta / (FAST_FRAME if _busy > 0.0 else IDLE_FRAME)

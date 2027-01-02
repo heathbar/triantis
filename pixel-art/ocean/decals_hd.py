@@ -1,25 +1,10 @@
-"""High-detail floor decals for the ocean act (game/braid/braid_decal.gd).
+"""No outlines: they're painted onto the ground. Shadows are see-through, so
+they darken whichever ground tone is under them; everything else lies under
+the same water as the ground. Each keeps its junkyard variant's role: the
+strips' decal nodes pick by variant. Anemones get a lighter veil and a
+softer chroma knee, to stay a colour accent.
 
-Copied from the meadow's decals_hd.py (same Canvas, blades and clumps),
-reworked for a sea floor. No outlines: they're painted onto the ground.
-Shadows are see-through (INK at partial alpha) so they darken whichever
-ground tone is under them; everything else lies under the same water as
-the ground (water.py's veil), then the act's grade. Each keeps its
-junkyard variant's role (the strips' decal nodes pick by variant):
-
-  decal-1  seagrass: a tall clump of ribbon blades with a kelp frond
-           (plants: placed at the foot of walls)
-  decal-2  anemones: a cluster of sea anemones (rings of tentacles in pink,
-           green and violet) and a small orange sponge; a lighter veil and
-           a softer chroma knee keep them a colour accent
-  decal-3  algal silt: a flat, dark mat of algae on silt, worm casts and
-           burrow holes (the junkyard's oil stain: a flat, dark patch)
-  decal-4  shells and pebbles: cockles, a clam, pebbles and a starfish
-           (rendered in 3D with real cast shadows)
-  decal-5  wrack: olive-brown bladder wrack with its air bladders (the
-           junkyard's dry grass: a duller, browner plant)
-
-python3 decals_hd.py  -> out/environment/decal-*.png, previews/hd_decals.png
+python3 decals_hd.py
 """
 import math, os
 import numpy as np
@@ -53,7 +38,6 @@ class Canvas:
         self.a[y, x, 3] = int(round(alpha * 255))
 
     def shade(self, x, y, alpha):
-        """A see-through shadow pixel (only on empty ground or other shadow)."""
         x, y = int(round(x)), int(round(y))
         if not (0 <= x < self.w and 0 <= y < self.h):
             return
@@ -63,11 +47,9 @@ class Canvas:
             self.a[y, x, 3] = max(cur[3], int(round(alpha * 255)))
 
     def save(self, name, veil=1.0, **grade_kw):
-        """Adds a little per-pixel variation to the opaque pixels (so they
-        sit in the full-colour ground), puts them under the water's veil
-        (water.py; `veil` its strength; INK shadows are left alone, they
-        darken whatever is under them), grades everything (grade_kw: the
-        grade's strengths, e.g. a softer chroma knee for anemones), saves."""
+        """A little per-pixel variation, so they sit in the full-colour
+        ground. INK shadows are left out of the water's veil: they darken
+        whatever is under them."""
         rng = np.random.default_rng(len(name) * 31 + ord(name[-1]))
         solid = self.a[..., 3] == 255
         jitter = 1 + 0.07 * rng.standard_normal(solid.shape)
@@ -83,7 +65,6 @@ class Canvas:
 
 
 def soft_blob(c, cx, cy, rx, ry, alpha, seed=0, rough=0.35):
-    """A see-through shadow patch with a ragged edge."""
     for y in range(int(cy - ry - 2), int(cy + ry + 3)):
         for x in range(int(cx - rx - 2), int(cx + rx + 3)):
             d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
@@ -92,10 +73,7 @@ def soft_blob(c, cx, cy, rx, ry, alpha, seed=0, rough=0.35):
                 c.shade(x, y, alpha)
 
 
-# --- plants ------------------------------------------------------------------
-
 def mix(ramp, t, tint=(1.0, 1.0, 1.0)):
-    """A colour `t` (0-1) along `ramp`, blended smoothly in OKLab, tinted."""
     lab = to_oklab(np.array([hex_rgb(c) for c in ramp], float))
     f = np.clip(t, 0, 1) * (len(ramp) - 1)
     i = int(min(np.floor(f), len(ramp) - 2))
@@ -104,13 +82,8 @@ def mix(ramp, t, tint=(1.0, 1.0, 1.0)):
 
 
 def blade(c, x0, y0, height, bend, ramp, rng, width=1, lit_bias=0):
-    """One blade of grass from its root (x0, y0) up `height` px, curving
-    `bend` px sideways by the tip. Shaded smoothly from dark at the root to
-    light at the tip, each blade its own slight tint; blades bending toward
-    the light (left) are brighter, ones at the back darker."""
     steps = max(2, int(height * 1.6))
     lean_light = 0.15 if bend < -0.5 else 0.0
-    # Each blade a little brighter or darker, a little more yellow or not.
     tint = (1 + 0.1 * rng.standard_normal()) * (1 + 0.08 * rng.standard_normal() * np.array([1.0, 0.6, -1.0]))
     last = None
     for i in range(steps + 1):
@@ -145,8 +118,6 @@ def clump(c, cx, cy, rx, ry, count, ramp, rng, tall=(3, 9), bend=3.0):
 
 
 def ribbon(c, x0, y0, height, bend, ramp, rng, width=2):
-    """A seagrass blade: a flat ribbon `width` px wide, its far edge a shade
-    darker, swaying `bend` px by its tip."""
     steps = max(2, int(height * 1.6))
     tint = (1 + 0.1 * rng.standard_normal()) * (1 + 0.06 * rng.standard_normal() * np.array([0.6, 1.0, -0.4]))
     for i in range(steps + 1):
@@ -159,8 +130,6 @@ def ribbon(c, x0, y0, height, bend, ramp, rng, width=2):
 
 
 def decal_seagrass():
-    """A clump of tall seagrass, darker than the scattered tufts in the
-    sand, swaying with the current, and a broad kelp frond across it."""
     rng = np.random.default_rng(101)
     c = Canvas(44, 30)
     soft_blob(c, 22, 24, 17, 4.5, 0.28, seed=1)
@@ -173,7 +142,6 @@ def decal_seagrass():
         c.shade(x + 1, y + 1, 0.3)
     for x, y, h, b in sorted(roots, key=lambda r: r[1]):
         ribbon(c, x, y, h, b, green, rng, width=2 if h > 9 else 1)
-    # A kelp frond: a broad, ruffled golden-brown blade with a midrib.
     x0, y0 = 30, 26
     for i in range(30):
         t = i / 29
@@ -189,8 +157,6 @@ def decal_seagrass():
 
 
 def anemone(c, cx, cy, r, ramp, rng, mouth):
-    """Seen from above: a disc ringed with tentacles that radiate out and
-    curl, dark at the root, glowing at the tips, the mouth in the middle."""
     soft_blob(c, cx + 1.5, cy + 1.5, r + 1, r * 0.8 + 1, 0.35, seed=int(cx))
     n = int(10 + r * 3)
     for k in range(n):
@@ -199,7 +165,7 @@ def anemone(c, cx, cy, r, ramp, rng, mouth):
         for s in np.arange(0.35 * r, length, 0.5):
             t = s / length
             a2 = ang + 0.25 * t * t
-            lit = 0.15 * math.cos(a2 + 2.3)          # the top-left side catches the light
+            lit = 0.15 * math.cos(a2 + 2.3)
             c.px(cx + math.cos(a2) * s, cy + math.sin(a2) * s * 0.8, mix(ramp, 0.25 + 0.7 * t + lit))
     for y in range(int(cy - r * 0.4), int(cy + r * 0.4) + 1):
         for x in range(int(cx - r * 0.4), int(cx + r * 0.4) + 1):
@@ -217,7 +183,6 @@ def decal_anemones():
     anemone(c, 28, 20, 6, [KE[0], TE[1], "#7ad8b0", "#d0f4d8"], rng, "#1e3a2a")
     anemone(c, 33, 9, 4, [VI[0], VI[1], VI[2], "#e8d0f4"], rng, "#2a1a3a")
     anemone(c, 10, 25, 3.5, [CO[0], CO[1], CO[2], CO[3]], rng, "#4a1a1a")
-    # A small orange encrusting sponge, pitted with pores.
     for y in range(22, 29):
         for x in range(18, 26):
             d = math.hypot((x - 21.5) / 4, (y - 25.5) / 3.2) + (noise(np.array([[x * 0.6, y * 0.6, 4.0]]), 4)[0] - 0.5) * 0.5
@@ -229,9 +194,6 @@ def decal_anemones():
 
 
 def decal_silt():
-    """A flat patch of dark silt under a mat of brown-green algae, the odd
-    worm cast (coiled sand) and burrow hole: the junkyard oil stain's role,
-    a flat dark patch that breaks up the sand."""
     rng = np.random.default_rng(303)
     c = Canvas(46, 30)
     cx, cy = 23, 15
@@ -241,19 +203,17 @@ def decal_silt():
             d = math.hypot((x - cx) / 20.0, (y - cy) / 12.0) + (fbm(p, 3, 7)[0] - 0.5) * 0.7
             if d > 1.0:
                 continue
-            if d > 0.72:                       # the edge: see-through, darkens the sand
+            if d > 0.72:
                 c.px(x, y, INK, 0.18 + 0.3 * (1.0 - d) / 0.28)
             else:
                 m = fbm(np.array([[x * 0.45, y * 0.45, 3.0]]), 3, 9)[0]
                 col = mix([SH, KE[0], SA[0], KE[1]], 0.15 + 0.7 * m)
                 c.px(x, y, col * (0.85 + 0.25 * rng.random()))
-    # Worm casts: little coils of pale sand.
     for wx, wy in [(14, 11), (30, 17), (22, 21)]:
         for k in range(9):
             ang = k * 0.9
             r = 0.6 + k * 0.22
             c.px(wx + math.cos(ang) * r * 1.3, wy + math.sin(ang) * r, mix([SA[1], SA[2], SA[3]], 0.3 + 0.07 * k))
-    # Burrow holes: dark pits with a pale rim on the lit side.
     for hx, hy in [(19, 15), (33, 11), (11, 18), (27, 9)]:
         c.px(hx, hy, INK)
         c.px(hx + 1, hy, INK, 0.8)
@@ -279,7 +239,7 @@ def decal_shells():
             return out, np.where(groove, 0.72, 1.0)
         return f
 
-    items = [  # (x, z, radii, yaw, seed, material, paint)
+    items = [
         (-12, -3, (4.2, 1.8, 3.6), 20, 1, "cockle", ribs("cockle", 1)),
         (3, -5, (3.4, 1.5, 3.0), -40, 2, "pink", ribs("pink", 2)),
         (11, 3, (4.6, 1.6, 2.8), 60, 3, "clam", None),
@@ -296,7 +256,7 @@ def decal_shells():
     img = pixr.to_photo(sc, buf, seed=404, shadow_alpha=0.55, edge=0.75, exposure=1.25, grade_it=False)
     c = Canvas(46, 28)
     c.a = img
-    # A starfish lying beside them (drawn flat: it hugs the floor).
+    # Drawn flat: it hugs the floor.
     sx, sy = 33, 20
     for k in range(5):
         ang = -math.pi / 2 + k * 2 * math.pi / 5 + 0.3
@@ -310,8 +270,6 @@ def decal_shells():
 
 
 def decal_wrack():
-    """Olive-brown bladder wrack: forked, flattened fronds with paired air
-    bladders, duller than the seagrass (the dry grass's role)."""
     rng = np.random.default_rng(505)
     c = Canvas(46, 26)
     soft_blob(c, 23, 19, 18, 4.5, 0.2, seed=5)
@@ -324,7 +282,7 @@ def decal_wrack():
             c.px(px, py, mix(olive, 0.35 + 0.45 * t + 0.1 * math.cos(ang + 2.3)))
             c.px(px + 1, py, mix(olive, 0.2 + 0.35 * t))
             if depth > 0 and abs(s - length * 0.5) < 0.3:
-                for side in (-1, 1):            # a pair of air bladders
+                for side in (-1, 1):
                     bx, by = px + side * 1.5 * math.sin(ang), py - side * 1.5 * math.cos(ang)
                     c.px(bx, by, mix(olive, 0.85))
                     c.px(bx + 0.7, by + 0.7, mix(olive, 0.45))
@@ -342,7 +300,6 @@ def decal_wrack():
 
 
 def preview(images):
-    """Every decal at 5x on the ground: two different stretches of floor."""
     ground = np.array(pixr.Image.open(os.path.join(HERE, "out", "environment", "background-1.png")).convert("RGBA"))
     width = sum(i.shape[1] + 6 for i in images) + 6
     rows = []

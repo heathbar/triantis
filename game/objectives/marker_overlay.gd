@@ -1,6 +1,4 @@
 extends CanvasLayer
-## Arrows at the screen edge pointing at an objective's markers()
-## (game/objectives/objective.gd) that are off screen.
 
 const INSET := 90.0
 const SIZE := 46.0
@@ -36,7 +34,6 @@ func _draw_arrows() -> void:
 		if view.grow(-20.0).has_point(at):
 			continue
 		var dir := middle.direction_to(at)
-		# Where the line from the middle to the marker leaves the inner rect.
 		var t := INF
 		if dir.x != 0.0:
 			t = minf(t, ((inner.end.x if dir.x > 0 else inner.position.x) - middle.x) / dir.x)

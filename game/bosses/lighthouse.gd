@@ -1,84 +1,12 @@
 extends Boss
-## The Lighthouse (boss of wave 10): a tower in the middle of the map that
-## turns to face whoever has hurt it most lately, and lights them up.
-##
-## Facing: every player builds up threat by hurting it (fading by half every
-## THREAT_HALF_LIFE seconds); it turns, at TURN_SPEED, towards the player with
-## the most. Its front is shielded by a ring of mooring logs in the water
-## (game/bosses/lighthouse_fence.gd): the logs within FRONT_ARC of where it
-## faces (its whole front half) stand out of the water, the rest sink, and
-## they rise and sink as it turns. Hits from behind a risen log do nothing,
-## don't flash it and build no threat; risen logs stop shots and push
-## players out of the ring. Its back is the weak spot (within REAR_ARC of
-## straight behind: WEAK_MULT); the strips in between take normal damage.
-## So whoever it's facing draws its fire, and everyone else gets the back:
-## hurting it the most pulls its aim off a squad that's struggling.
-##
-## Turning: slightly slower than TURN_SPEED while its light is on (the
-## warning line and the beam: LIT_TURN). The beam is the window to run round
-## it. While the light's off it locks on to its target: it turns LOCK_PACE
-## times as fast as they can run round it (their speed, hugging its rocks;
-## at least DARK_TURN). Someone behind it when the light goes out can stay
-## behind its shield, shooting, by running round close to its rocks; anyone
-## standing still, or out by the logs, is caught. Once it starts after them
-## it keeps turning the same way until it's caught up (within LOCK_CATCH),
-## so they can't dodge back and forth across its back.
-##
-## Attacks, on a cycle (CYCLE seconds):
-##   - the beam: CHARGE seconds of a thin warning line, then FIRE seconds of
-##     a wide beam along its facing (it turns slower while lit, so the
-##     target can outrun it). Standing in it costs BEAM_DAMAGE every second.
-##   - shells: when the beam stops, SHELLS shells lobbed at the target's
-##     area. Each lands SHELL_FLIGHT seconds later, marked on the ground
-##     until then, and costs SHELL_DAMAGE to anyone in the blast.
-## Every VENT_EVERY seconds it vents for VENT_LENGTH seconds: no turning,
-## beam or shells, its logs sink, and it takes VENT_MULT damage from every
-## side. That keeps
-## a lone player (who can never get behind it) in the fight.
-##
-## Sharks (game/bosses/lighthouse_sharks.gd) cruise the sea round it,
-## fins up, and leap at anyone they come across. While it vents they're
-## drawn in and circle it, where everyone's hitting it. In the air they can
-## be hit and killed (hits on them don't count towards the Lighthouse); a
-## killed one is replaced, so there are always three.
-##
-## Enraged: faster cycle and turning, more shells, quicker landings, and the
-## beam hits harder.
-##
-## Stage two, "the lamp breaks loose": at STAGE_TWO_AT of its health the
-## lamp cracks free and its mirror breaks. For BREAK_TIME it reels (no
-## attacks or turning, hit anywhere for VENT_MULT). Then the broken mirror
-## throws SPLIT_BEAMS beams, evenly round it, no longer following the
-## shield, in rounds of SPLIT_ROUND seconds: SPLIT_TELL of red warning lines
-## (the first round's over the end of the break), SPLIT_ON of beams
-## flickering where the lines were, without moving, then SPLIT_OFF dark
-## while the lamp turns a random SPLIT_TURN_MIN..SPLIT_TURN_MAX either way
-## for the next round. The turns come from the round number
-## (split_turn), so every squad sees the same ones with nothing extra sent.
-## The shield always turns at LIT_TURN now, still towards the biggest
-## threat. The shell volleys become a trickle: one shell at its target every
-## SHELL_TRICKLE seconds. Vents carry on as before (no rounds start while it
-## vents).
-##
-## Defeated, it sinks (SINK_TIME, which the wave waits out): it shudders
-## and steams for SINK_SHAKE, goes down into the sea over SINK_FALL (every
-## column of its art going under at its own foot, foam along the waterline
-## and rings spreading out), then bubbles rise where it stood.
-##
-## Freeze Ray: slows its turning (at boss strength, Boss.STATUS_STRENGTH).
-##
-## Art: the user's assets/ocean/boss/lighthouse.png, never turned (only the
-## beam and the logs show which way it faces), with its ground centre at
-## ART_ANCHOR. It's drawn under the players, and its roof (ROOF) again over
-## them, so players behind it go behind the roof. Its touch doesn't hurt
-## (it's a building).
-##
-## Squads game: the host does the targeting. Each squad reports where its
-## players are and the threat they built up; the host sends its facing (and
-## the angle it's turning towards, so other squads' copies can carry on
-## turning between updates). Phases come from the shared wave clock.
+## Whoever it's facing draws its fire, and everyone else gets the back: hurting
+## it the most pulls its aim off a squad that's struggling. Vents, when it takes
+## damage from every side, keep a lone player (who can never get behind it) in
+## the fight. Its touch doesn't hurt: it's a building. In a squads game the host
+## does the targeting; phases come from the shared wave clock, and the facing is
+## sent with the angle it's turning towards, so other copies can carry on turning
+## between updates.
 
-## The building and the near rocks (players are kept out of this).
 const RADIUS := 36.0
 const DEFAULT_HEALTH := 7200
 const ENRAGE_AT := 240.0
@@ -89,34 +17,30 @@ const ARMOR_MULT := 0.0
 const WEAK_MULT := 2.0
 const VENT_MULT := 1.5
 
-## Players in front circle it outside the logs (~110 px out), so these are
-## slow in degrees: lit (11.2°/s) a 100-speed player running round the ring
-## gets behind the logs in ~2.4 s of the 3.7 s the light is on (the slowest
-## classes, ~83 speed, in ~3.1 s); dark (70°/s) it's faster than that player
-## can run round, so it catches up and the logs push them back out.
+## Players in front circle it outside the logs (about 110 px out), so these are
+## slow in degrees: lit, a 100-speed player running round the ring gets behind
+## the logs well before the light goes off (even the slowest classes do); dark,
+## it's faster than that player can run round, so it catches up and the logs push
+## them back out.
 const TURN_SPEED := deg_to_rad(14.0)
-## Turning speed multipliers while its light is on (warning line and beam)
-## and while it's off.
 const LIT_TURN := 0.8
 const DARK_TURN := 5.0
-## Dark, it turns this many times as fast as its target could run round it
-## (their speed round its rocks, RADIUS + PLAYER_HALF out): a 100-speed
-## player hugging the rocks goes round at ~119°/s, and it turns ~107°/s
-## (DARK_TURN alone was 70°/s). From straight behind, running round the
-## rocks keeps them behind its shield (90°) for the whole 3.3 s dark spell,
-## even at 80% speed; 20 px further out, flat out, only just. Standing
-## still they're in front of it within 0.9 s; out by the logs (~110 px)
-## within ~1.6 s. Was 1.2 (2026-12-12), which caught all but a perfect run.
+## Tuned so that from straight behind, running round close to its rocks keeps a
+## player behind its shield for the whole dark spell, even at 80% speed, while
+## anyone standing still or out by the logs is caught. Much higher and it catches
+## all but a perfect run.
 const LOCK_PACE := 0.9
-## Chasing its target the long way round, it only turns back once it's
-## this close to facing them.
+## So they can't dodge back and forth across its back.
 const LOCK_CATCH := deg_to_rad(60.0)
-## Players' speed if a squad didn't say (Player.SPEED).
+## For a squad that didn't say.
 const DEFAULT_SPEED := 100.0
 const ENRAGED_TURN := 1.6
+## Stage two: its aim is gone, so the logs just keep going round, whoever's
+## where. Slow enough to step away from now and then, fast enough that nobody can
+## stand still behind it while they watch the beams, shells and sharks.
+const REVOLVE_SPEED := deg_to_rad(12.0)
 const THREAT_HALF_LIFE := 3.0
 
-## The beam cycle starts this long into the wave.
 const FIRST_CYCLE := 2.5
 const CYCLE := 7.0
 const ENRAGED_CYCLE := 4.8
@@ -137,27 +61,21 @@ const ExplosionArt := preload("res://game/visuals/explosion_art.gd")
 const SHELL_FLIGHT := 1.5
 const ENRAGED_SHELL_FLIGHT := 1.15
 const SHELL_DAMAGE := 2
-## How long a landed shell's blast stays drawn.
 const SHELL_LINGER := ExplosionArt.DURATION
 
-## Stage two (see the top).
 const STAGE_TWO_AT := 0.5
 const BREAK_TIME := 3.0
-## The broken mirror's beams, evenly round it (120° apart), and their
-## rounds (seconds): warning lines (0.8 before, cut 35% 2026-12-14), beams
-## on, dark while it turns. A 100-speed player steps clear of a line
-## (BEAM_HALF_WIDTH + PLAYER_HALF either side) in under a quarter second.
+## A 100-speed player steps clear of a line in under a quarter second, so the
+## warning can be short.
 const SPLIT_BEAMS := 3
 const SPLIT_TELL := 0.52
 const SPLIT_ON := 1.0
 const SPLIT_OFF := 0.6
 const SPLIT_ROUND := SPLIT_TELL + SPLIT_ON + SPLIT_OFF
-## How far it turns between rounds, either way. With three beams the
-## pattern repeats every 120°, so this keeps every new line at least
-## SPLIT_TURN_MIN from the last round's.
+## With three beams the pattern repeats every 120 degrees, so this keeps every
+## new line at least SPLIT_TURN_MIN from the last round's.
 const SPLIT_TURN_MIN := deg_to_rad(25.0)
 const SPLIT_TURN_MAX := deg_to_rad(95.0)
-## How fast the beams flicker while on (flickers a second).
 const SPLIT_FLICKER := 14.0
 const SHELL_TRICKLE := 2.2
 const ENRAGED_SHELL_TRICKLE := 1.5
@@ -169,73 +87,50 @@ const VENT_LENGTH := 4.5
 const Fence := preload("res://game/bosses/lighthouse_fence.gd")
 const Sharks := preload("res://game/bosses/lighthouse_sharks.gd")
 const TEXTURE := preload("res://assets/ocean/boss/lighthouse.png")
-## The art's pixel at the middle of its footing (the body's position).
 const ART_ANCHOR := Vector2(64, 60)
-## The part of the art drawn over players: the roof and lantern.
+## Drawn over players, so those behind it go behind the roof.
 const ROOF := Rect2(32, 14, 64, 62)
-## The lantern's glass in the art (dimmed while the light is off), and the
-## middle of the glow.
 const LAMP_GLASS := Rect2(61, 43, 5, 6)
 const LAMP := Vector2(63.5, 45.5)
 const FLASH_TINT := Color(1.0, 0.55, 0.5)
 const LIGHT := Color(1.0, 0.92, 0.55)
 const ActThemeArt := preload("res://game/visuals/act_theme.gd")
-## The lighthouse's shadow on the ground, as long as it is tall, down and right
-## like every other there, its top-left on the art's. White: drawn in the act's
-## shade (made by pixel-art/ocean/cast_shadows.py).
+## White: drawn in the act's shade (made by pixel-art/ocean/cast_shadows.py).
 const LONG_SHADOW := preload("res://assets/ocean/boss/lighthouse-shadow.png")
-## Sinking once it's beaten (seconds): shuddering, going under, bubbles.
 const SINK_SHAKE := 0.8
 const SINK_FALL := 2.6
 const SINK_BUBBLES := 1.4
 const SINK_TIME := SINK_SHAKE + SINK_FALL + SINK_BUBBLES
-## How far it goes down (art pixels): past its tallest column.
+## Past its tallest column.
 const SINK_DEPTH := 88.0
-## The art's waterline (row): its base. Anything lower (the steps down to
-## the sea) is swamped while it shudders.
 const SINK_WATERLINE := 100
-## Rows over the waterline darkened by the water it's going into.
 const SINK_WET := 5
 const SINK_WATER := Color(0.1, 0.3, 0.42)
 
 var body: BossBody
-## The ring of logs, and the sharks (null until boss_begin).
 var fence: Fence
 var sharks: Sharks
-## Drawn under the players (the art, the front row of logs) and over them
-## (the roof, the back row of logs, the lamp and effects).
+## Under the players (the art, the front row of logs) and over them (the roof,
+## the back row of logs, the lamp and effects).
 var _ground: Node2D
 var _over: Node2D
 var hp := 1
 var max_hp := 1
-## Facing (radians), and the facing it's turning towards.
 var angle := PI / 2.0
 var goal := PI / 2.0
-## When stage two began (the lamp broke), or -1.
 var stage_two_at := -1.0
-## Stage two: the loose beam's direction (radians).
 var beam_angle := 0.0
-## Turning speed multiplier from slows (host's), and how long it has left.
 var slow_mult := 1.0
 var _slow_left := 0.0
-## While dark: how fast it turns after its target (radians per second,
-## before slows and enrage; the host's, from its target's speed), and which
-## way it's going after them (+1, -1, or 0: not yet).
 var lock_rate := 0.0
 var _spin := 0.0
 
-## Host: player key -> threat; player key -> [shared position, when heard,
-## move speed].
 var _threat := {}
 var _positions := {}
-## Host: the player it's after (key), or -1, and who it was last frame.
 var target := -1
 var _last_target := -1
-## Host: the cycle number of the last shell volley.
 var _last_volley := -1
-## Our players' threat since the last report (key -> amount).
 var _pending_threat := {}
-## Our strongest slow since the last report: [mult, seconds].
 var _pending_slow := []
 
 
@@ -252,14 +147,11 @@ func boss_begin() -> void:
 	sharks = Sharks.new()
 	sharks.max_hp = maxi(roundi(base_health(DEFAULT_HEALTH) * Sharks.HEALTH_SHARE), 1)
 	sharks.setup(self)
-	# Face the nearest player to start with.
 	var players := living_players()
 	if not players.is_empty():
 		angle = body.global_position.angle_to_point(players[0].global_position)
 		goal = angle
 
-
-# --- Phases (from the wave clock, the same in every squad's copy) ---------------
 
 func is_venting() -> bool:
 	return venting_at(elapsed)
@@ -273,7 +165,6 @@ func _cycle_length() -> float:
 	return ENRAGED_CYCLE if is_enraged() else CYCLE
 
 
-## Seconds into the current beam cycle, or -1 before the first.
 func _cycle_time() -> float:
 	if elapsed < FIRST_CYCLE:
 		return -1.0
@@ -299,40 +190,32 @@ func is_firing() -> bool:
 	return t >= CHARGE and t < CHARGE + FIRE and not is_venting() and not is_defeated()
 
 
-## The lamp has just broken: it's reeling (stage two starts after).
 func is_breaking() -> bool:
 	return stage_two_at >= 0.0 and elapsed < stage_two_at + BREAK_TIME and not is_defeated()
 
 
-## The lamp is loose and sweeping (after the break).
 func in_stage_two() -> bool:
 	return stage_two_at >= 0.0 and elapsed >= stage_two_at + BREAK_TIME
 
 
-## Seconds into stage two (0 before it).
 func _sweep_time() -> float:
 	return maxf(elapsed - stage_two_at - BREAK_TIME, 0.0) if stage_two_at >= 0.0 else 0.0
 
 
-## When the broken mirror's first round starts (its warning lines, over the
-## end of the break).
 func _split_start() -> float:
 	return stage_two_at + BREAK_TIME - SPLIT_TELL
 
 
-## Which round of beams it's on (-1 before the first).
 func split_round() -> int:
 	if stage_two_at < 0.0 or elapsed < _split_start():
 		return -1
 	return floori((elapsed - _split_start()) / SPLIT_ROUND)
 
 
-## Seconds into this round.
 func _split_phase() -> float:
 	return fmod(elapsed - _split_start(), SPLIT_ROUND) if split_round() >= 0 else -1.0
 
 
-## This round goes ahead: not dead, and no vent over its warning or now.
 func _split_live() -> bool:
 	var n := split_round()
 	if n < 0 or is_defeated() or is_venting():
@@ -341,13 +224,12 @@ func _split_live() -> bool:
 	return not venting_at(start) and not venting_at(start + SPLIT_TELL)
 
 
-## Stage two: the red warning lines where this round's beams will be.
 func is_split_warning() -> bool:
 	return _split_live() and _split_phase() < SPLIT_TELL
 
 
-## How far it turns before round `n` (radians, either way): the same on
-## every machine, from the round number alone.
+## The same on every machine, from the round number alone, so nothing extra is
+## sent.
 static func split_turn(n: int) -> float:
 	var h := n * 73856093 + 19349663
 	h = (h ^ (h >> 13)) * 1274126177
@@ -357,12 +239,10 @@ static func split_turn(n: int) -> float:
 	return size if (h >> 17) & 1 == 0 else -size
 
 
-## The last round split_angle worked out, and its angle (-1: none yet).
 var _split_cache_round := -1
 var _split_cache_angle := 0.0
 
 
-## Round `n`'s first beam: where the lamp broke, plus every turn since.
 func split_angle(n: int) -> float:
 	if n <= 0:
 		return beam_angle
@@ -378,14 +258,10 @@ func split_angle(n: int) -> float:
 	return a
 
 
-## Where the beam points: the facing, or (once the lamp's loose) this
-## round's first beam.
 func beam_dir() -> Vector2:
 	return Vector2.from_angle(split_angle(split_round())) if stage_two_at >= 0.0 else facing()
 
 
-## Every beam: the one along beam_dir, or once the mirror's broken,
-## SPLIT_BEAMS evenly round from it.
 func beam_dirs() -> Array[Vector2]:
 	var dirs: Array[Vector2] = [beam_dir()]
 	if stage_two_at >= 0.0:
@@ -394,7 +270,6 @@ func beam_dirs() -> Array[Vector2]:
 	return dirs
 
 
-## Its light is on: a warning line or the beam.
 func is_lit() -> bool:
 	return is_charging() or is_firing() or is_split_warning()
 
@@ -402,8 +277,6 @@ func is_lit() -> bool:
 func facing() -> Vector2:
 	return Vector2.from_angle(angle)
 
-
-# --- Every frame --------------------------------------------------------------------
 
 func boss_tick(delta: float) -> void:
 	_slow_left = maxf(_slow_left - delta, 0.0)
@@ -413,7 +286,10 @@ func boss_tick(delta: float) -> void:
 		_host_think(delta)
 	if not is_venting() and not is_defeated() and not is_breaking():
 		var mult := slow_mult * (ENRAGED_TURN if is_enraged() else 1.0)
-		if is_lit() or in_stage_two():
+		if in_stage_two():
+			_spin = 0.0
+			angle = wrapf(angle + REVOLVE_SPEED * mult * delta, -PI, PI)
+		elif is_lit():
 			_spin = 0.0
 			angle = rotate_toward(angle, goal, TURN_SPEED * LIT_TURN * mult * delta)
 		else:
@@ -424,6 +300,8 @@ func boss_tick(delta: float) -> void:
 		var damage := ENRAGED_BEAM_DAMAGE if is_enraged() else BEAM_DAMAGE
 		hurt_players(_in_beam, damage)
 	if fence:
+		# beam_angle is where it faced when the lamp broke.
+		fence.turn = angle_difference(beam_angle, angle) if stage_two_at >= 0.0 else 0.0
 		fence.tick(delta, angle, FRONT_ARC, not (is_venting() or is_breaking() or is_defeated()))
 		if is_defeated():
 			if not fence.body.dormant:
@@ -445,9 +323,6 @@ func _in_beam(pos: Vector2) -> bool:
 	return false
 
 
-## While dark: its facing after turning up to `step` radians towards its
-## goal, keeping on the way it started after them (_spin) until it's within
-## LOCK_CATCH of them.
 func hunt(step: float) -> float:
 	var off := angle_difference(angle, goal)
 	if absf(off) <= step:
@@ -457,20 +332,16 @@ func hunt(step: float) -> float:
 	return wrapf(angle + _spin * step, -PI, PI)
 
 
-## How fast (radians per second) it turns, dark, after a target who runs
-## at `speed`: LOCK_PACE times the fastest they could go round it.
 static func lock_rate_for(speed: float) -> float:
 	return LOCK_PACE * speed / (RADIUS + PLAYER_HALF)
 
 
-## Host: who to face, and when to lob shells.
 func _host_think(delta: float) -> void:
 	var fade := pow(0.5, delta / THREAT_HALF_LIFE)
 	for key in _threat.keys():
 		_threat[key] *= fade
 		if _threat[key] < 0.5:
 			_threat.erase(key)
-	# Our own players, straight from the scene.
 	for player in living_players():
 		_positions[key_of(player)] = [to_shared_pos(player.global_position), elapsed,
 			player.move_speed]
@@ -480,7 +351,6 @@ func _host_think(delta: float) -> void:
 
 	target = _pick_target()
 	if target != _last_target:
-		# A new target: go after them the short way.
 		_spin = 0.0
 		_last_target = target
 	lock_rate = 0.0
@@ -504,7 +374,6 @@ func _host_think(delta: float) -> void:
 		_lob_shells()
 
 
-## The player with the most threat, or (nobody has any) the nearest.
 func _pick_target() -> int:
 	var best := -1
 	var best_threat := 0.0
@@ -539,20 +408,15 @@ func _lob_shells(count := -1) -> void:
 		emit_hazard("shell", spot, land + SHELL_LINGER, {"land": land})
 
 
-# --- Hits ---------------------------------------------------------------------------
-
-## Hits whose position is this close to its centre say nothing about which
-## side they came from (chain zaps, caltrops): the source's position is used.
+## Chain zaps and caltrops hit at its centre, which says nothing about which side
+## they came from, so the source's position is used.
 const SIDELESS := 6.0
-## How long a blocked hit's sparks show.
 const SPARK_TIME := 0.18
-## Recent blocked hits (local, for the sparks): [world position, when].
 var _sparks: Array = []
 
 
 func on_body_hit(b: Node, amount: int, source: Node, at: Vector2, from_equipment: bool) -> void:
 	if fence and b == fence.body:
-		# A log: never does anything (sparks if it really hit one).
 		if fence.log_hit(b.global_position, at) >= 0:
 			_spark(at)
 		return
@@ -560,7 +424,6 @@ func on_body_hit(b: Node, amount: int, source: Node, at: Vector2, from_equipment
 			and source is Node2D and (source as Node2D).global_position.distance_to(b.global_position) >= SIDELESS:
 		at = (source as Node2D).global_position
 	if hit_multiplier(b, at) <= 0.0:
-		# The shield: no damage, no flash, no threat; a spark on the logs.
 		b.flash = 0.0
 		_spark(b.global_position + b.global_position.direction_to(at) * Fence.RADIUS)
 		return
@@ -579,8 +442,6 @@ func hit_multiplier(_body: Node, at: Vector2) -> float:
 	return side_multiplier(at)
 
 
-## What a hit from `at` is worth given where it faces (not counting vents):
-## nothing from behind a risen log (or, with no logs, within FRONT_ARC).
 func side_multiplier(at: Vector2) -> float:
 	var from := body.global_position.angle_to_point(at)
 	var off := absf(wrapf(from - angle, -PI, PI))
@@ -634,7 +495,6 @@ func apply_damage(_part: int, amount: int, _squad: int) -> void:
 		_break_lamp()
 
 
-## Host: the lamp breaks loose (stage two). The beam starts where it faced.
 func _break_lamp() -> void:
 	stage_two_at = elapsed
 	beam_angle = angle
@@ -686,8 +546,6 @@ func apply_boss_state(state: Dictionary) -> void:
 		sharks.apply(state["sk"])
 
 
-# --- Hazards ------------------------------------------------------------------------
-
 func hazard_tick(h: Dictionary, _delta: float) -> void:
 	if h["kind"] == "shell" and not h.get("landed", false) and elapsed >= float(h["land"]):
 		h["landed"] = true
@@ -708,7 +566,6 @@ func draw_hazard(h: Dictionary) -> void:
 		draw_circle(at, SHELL_RADIUS, Color(1.0, 0.3, 0.15, 0.12))
 		draw_circle(at, SHELL_RADIUS * k, Color(1.0, 0.35, 0.15, 0.3))
 		TargetMarker.draw(self, at, SHELL_RADIUS)
-		# The shell itself, dropping in.
 		MortarShell.draw(self, at, land - elapsed, land - float(h["born"]))
 	else:
 		ExplosionArt.draw(self, at, elapsed - land, SHELL_RADIUS)
@@ -719,8 +576,6 @@ func _draw() -> void:
 	if body == null or is_defeated():
 		return
 	var from := body.global_position
-	# Warning lines: before the beam, and where the broken mirror's beams
-	# are about to come on.
 	var warn := is_charging() or is_split_warning()
 	if warn:
 		var flicker := 0.35 + 0.35 * sin(elapsed * 40.0)
@@ -730,7 +585,6 @@ func _draw() -> void:
 		var w := BEAM_HALF_WIDTH * (1.0 + 0.08 * sin(elapsed * 30.0))
 		var a := 1.0
 		if in_stage_two():
-			# The broken mirror's beams flicker.
 			a = 0.4 + 0.6 * absf(sin(elapsed * SPLIT_FLICKER * PI))
 		for dir in beam_dirs():
 			var side := dir.orthogonal()
@@ -741,14 +595,11 @@ func _draw() -> void:
 			draw_line(from + dir * RADIUS * 0.6, from + dir * BEAM_LENGTH, Color(1, 1, 0.9, 0.85 * a), w * 0.6)
 
 
-## The wave waits for it to sink.
 func outcome() -> int:
 	if is_defeated() and elapsed >= defeated_at + SINK_TIME:
 		return Outcome.SUCCESS
 	return Outcome.RUNNING
 
-
-# --- HUD ----------------------------------------------------------------------------
 
 func bar_segments() -> Array:
 	return [{"label": info["name"], "frac": float(hp) / maxf(max_hp, 1.0),
@@ -765,9 +616,6 @@ func bar_note() -> String:
 	return super.bar_note()
 
 
-# --- Drawing ------------------------------------------------------------------------
-
-## Top-left of the art (the layers sit at the origin, like the boss).
 func _art_corner() -> Vector2:
 	return (body.global_position - ART_ANCHOR).round()
 
@@ -776,7 +624,6 @@ func _tint() -> Color:
 	return FLASH_TINT if body.flash > 0.0 and not is_defeated() else Color.WHITE
 
 
-## Under the players: the whole lighthouse, then the front row of logs.
 func _draw_ground() -> void:
 	if body == null:
 		return
@@ -793,8 +640,6 @@ func _draw_ground() -> void:
 	fence.draw(_ground, body.global_position, false)
 
 
-## Over the players: the back row of logs, the roof again, the lamp, steam,
-## the lamp breaking, sparks off the logs, and its death.
 func _draw_over() -> void:
 	if body == null:
 		return
@@ -817,14 +662,10 @@ func _draw_over() -> void:
 	_paint_sparks(c)
 
 
-## The lighthouse's shadow, for its art drawn with its top-left at `corner`
-## (`fade`: 1 = full strength, less while it dies).
 static func paint_shadow(c: CanvasItem, corner: Vector2, fade := 1.0) -> void:
 	c.draw_texture(LONG_SHADOW, corner, Color(ActThemeArt.shadow_ink(), fade))
 
 
-## The lantern: glowing while lit, dimmed while not; cracked once the lamp
-## has broken loose.
 static func paint_lamp(c: CanvasItem, corner: Vector2, age: float, lit: bool, loose: bool) -> void:
 	var at := corner + LAMP
 	if lit:
@@ -840,7 +681,6 @@ static func paint_lamp(c: CanvasItem, corner: Vector2, age: float, lit: bool, lo
 		c.draw_line(at + Vector2(0, 0), at + Vector2(-2, 2), crack, 1.0)
 
 
-## Steam puffing out all round the roof.
 static func _paint_steam(c: CanvasItem, at: Vector2, age: float) -> void:
 	for i in 8:
 		var a := i * TAU / 8.0 + age * 0.6
@@ -849,7 +689,6 @@ static func _paint_steam(c: CanvasItem, at: Vector2, age: float) -> void:
 			ActThemeArt.grade(Color(0.9, 0.9, 0.95, 0.45 * (1.0 - k))))
 
 
-## The lamp breaking: a white flash, then glass flying out and settling.
 func _paint_break(c: CanvasItem, at: Vector2, t: float) -> void:
 	if t < 0.25:
 		c.draw_circle(at, 12.0 * (1.0 + t * 3.0), Color(1, 1, 0.9, 0.6 * (1.0 - t / 0.25)))
@@ -861,7 +700,6 @@ func _paint_break(c: CanvasItem, at: Vector2, t: float) -> void:
 		c.draw_line(p, p + dir.orthogonal() * 3.0, ActThemeArt.grade(Color(0.8, 0.95, 1.0, 0.9 * fade)), 1.0)
 
 
-## Little white-gold sparks where the logs turned hits away.
 func _paint_sparks(c: CanvasItem) -> void:
 	while not _sparks.is_empty() and elapsed - float(_sparks[0][1]) > SPARK_TIME:
 		_sparks.pop_front()
@@ -875,10 +713,6 @@ func _paint_sparks(c: CanvasItem) -> void:
 			c.draw_line(at + d * 2.0 * k, at + d * (3.0 + 5.0 * k), col, 1.0)
 
 
-# --- Sinking ------------------------------------------------------------------------
-
-## Per column of the art: its top and its foot (first and last solid rows,
-## -1 for an empty column). Worked out once from the texture.
 static var _columns: Array = []
 
 
@@ -899,23 +733,19 @@ static func _art_columns() -> Array:
 	return _columns
 
 
-## How far through going under it is, 0..1, `t` seconds after it died.
 static func sink_fall_k(t: float) -> float:
 	return clampf((t - SINK_SHAKE) / SINK_FALL, 0.0, 1.0)
 
 
-## Where column `col` (top, foot) meets the water (art row).
 static func _waterline(col: Vector2i) -> int:
 	return mini(col.y, SINK_WATERLINE)
 
 
-## How far down it has gone (art pixels): slowly at first, then faster.
 static func sink_depth(t: float) -> float:
 	var k := sink_fall_k(t)
 	return SINK_DEPTH * (0.2 * k + 0.8 * k * k)
 
 
-## Its shudder, then a slow roll from side to side as it goes.
 static func sink_sway(t: float) -> Vector2:
 	if t < SINK_SHAKE:
 		var a := 1.0 - 0.5 * t / SINK_SHAKE
@@ -924,10 +754,6 @@ static func sink_sway(t: float) -> Vector2:
 	return Vector2(roundf(sin((t - SINK_SHAKE) * 4.0) * 2.0 * (1.0 - k)), 0.0)
 
 
-## The art's `region` drawn `depth` pixels lower with its top-left at
-## `corner`, every column cut off at its waterline, and the last SINK_WET
-## rows above that darkened by the water. Below the waterline (the steps)
-## fades out over `swamp` (1 = all there).
 static func paint_sunk(c: CanvasItem, corner: Vector2, depth: float, region: Rect2, swamp := 0.0) -> void:
 	var cols := _art_columns()
 	var d := roundf(depth)
@@ -956,14 +782,10 @@ static func paint_sunk(c: CanvasItem, corner: Vector2, depth: float, region: Rec
 				Color(wet, 0.45))
 
 
-## The water round it as it sinks: steam and the lamp bursting while it
-## shudders, foam along the waterline and rings spreading out while it goes
-## under, then bubbles and a fading slick where it stood. `corner` is where
-## its art's top-left was; `sway`, `depth` as it's drawn now.
 func paint_sinking_water(c: CanvasItem, corner: Vector2, t: float, sway: Vector2, depth: float) -> void:
 	var foam := ActThemeArt.grade(Color(0.86, 0.95, 1.0))
 	var cols := _art_columns()
-	var base := corner + Vector2(ART_ANCHOR.x, SINK_WATERLINE - 4.0)  # The middle of its foot.
+	var base := corner + Vector2(ART_ANCHOR.x, SINK_WATERLINE - 4.0)
 	if t < SINK_SHAKE + 0.6:
 		var f := 1.0 - clampf(t / (SINK_SHAKE + 0.6), 0.0, 1.0)
 		_paint_steam(c, corner + sway + Vector2(0, depth) + LAMP + Vector2(0, 8), elapsed)
@@ -972,7 +794,6 @@ func paint_sinking_water(c: CanvasItem, corner: Vector2, t: float, sway: Vector2
 		c.draw_circle(corner + sway + Vector2(0, depth) + LAMP, 6.0, Color(LIGHT, 0.4 * f))
 	var k := sink_fall_k(t)
 	var d := roundf(depth)
-	# Foam along the waterline, wherever a column is still above it.
 	if t >= SINK_SHAKE * 0.5 and k < 1.0:
 		for x in cols.size():
 			var col: Vector2i = cols[x]
@@ -986,7 +807,6 @@ func paint_sinking_water(c: CanvasItem, corner: Vector2, t: float, sway: Vector2
 				var spray := fmod(elapsed * 3.0 + x * 0.37, 1.0)
 				c.draw_rect(Rect2(p + Vector2(0, -2.0 - 4.0 * spray), Vector2.ONE),
 					Color(foam, 0.8 * (1.0 - spray)))
-	# Rings spreading out from its foot, one every half second.
 	if t >= SINK_SHAKE:
 		var since := t - SINK_SHAKE
 		var n := floori(since / 0.5)
@@ -998,7 +818,6 @@ func paint_sinking_water(c: CanvasItem, corner: Vector2, t: float, sway: Vector2
 			if ring_k >= 1.0:
 				continue
 			_ring(c, base, Vector2(62.0, 26.0) * (1.0 + 0.6 * ring_k), Color(foam, 0.5 * (1.0 - ring_k)))
-	# Gone: bubbles coming up and a slick fading where it was.
 	var under := t - SINK_SHAKE - SINK_FALL * 0.85
 	if under > 0.0:
 		var fade := 1.0 - clampf(under / (SINK_TIME - SINK_SHAKE - SINK_FALL * 0.85), 0.0, 1.0)
@@ -1025,7 +844,6 @@ static func _ellipse(c: CanvasItem, at: Vector2, half: Vector2, color: Color) ->
 	c.draw_colored_polygon(pts, color)
 
 
-## The intro: the lighthouse lit, its front row of logs up.
 static func paint_preview(c: CanvasItem, age: float) -> void:
 	var corner := -ART_ANCHOR
 	var front: Array[int] = []

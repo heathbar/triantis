@@ -1,9 +1,4 @@
-"""Before/after showcases on the ground: every enemy look (with the game's
-contact shadow after), and the Vault (closed, walking, standing) inside a
-stretch of its grate wall with the floor shadow.
-
-python3 showcase.py -> previews/enemies_showcase.png, previews/boss_showcase.png
-"""
+"""python3 showcase.py"""
 import glob, os, re
 from PIL import Image, ImageDraw
 from palette import INK, hex_rgb

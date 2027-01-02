@@ -1,17 +1,8 @@
 @tool
 extends Node2D
-## An airstrike pad, beside a fence (game/braid/braid_level.gd puts one
-## on each side; it used to drop a crusher, hence "favour"). A player standing
-## in its circle sees an X bubble; holding X (E on the keyboard) for
-## FAVOUR_HOLD seconds calls a carpet bombing on the neighbouring lane across
-## the fence (crush_rect), hurting the enemies of whichever squad is there.
-## Then it recharges (recharge_time seconds) and can be used again; X has
-## to be let go and held again for another.
-##
-## The pad only notices our own players (group "players"); braid_game.gd
-## connects `triggered`, tells the other squad's game, and shows the strike.
+## It only notices our own players; braid_game.gd tells the other squad's game
+## and shows the strike.
 
-## `caller` (one of our players) held X long enough.
 signal triggered(plate: Node2D, caller: Node2D)
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
@@ -23,36 +14,24 @@ const RADIUS := 12.0
 const IDLE := Color(0.95, 0.75, 0.3)
 const DONE := Color(0.4, 0.38, 0.35)
 const BOMB_DARK := Color(0.16, 0.15, 0.18)
-## The X bubble sits this far above the pad.
 const PROMPT_OFFSET := Vector2(0, -24)
-## Played as each column of bombs lands.
 const BLAST_SOUND := preload("res://assets/meadow/enemies/bomber.wav")
 const BLAST_VOLUME := 0.3
 
-## The lane it's in, and the lane it calls the strike on.
 var lane := 0
 var target_lane := 1
-## Progress along its lane where it is (BraidLevel.progress), and the world
-## point in the middle of the target lane across from it (set by the level).
 var s := 0.0
 var crush_at := Vector2.ZERO
-## In a vertical slice: the strike box is turned to run along the lane.
 var crush_turned := false
-## Seconds it recharges for after a strike (shorter in the tutorial).
 var recharge_time := BraidTuning.FAVOUR_RECHARGE
-## Recharging after a strike.
 var used := false
-## Seconds until it's ready again.
 var _recharge := 0.0
 ## Someone held X through the last strike: they must let go first.
 var _needs_release := false
 var _held := 0.0
-## A player is in the circle (the bubble shows), and whether the first one
-## found is the keyboard player.
 var _someone_in := false
 var _keyboard := false
-## The bubble and hold ring, drawn over players and walls (the pad itself is
-## on the floor).
+## Drawn over players and walls; the pad itself is on the floor.
 var _overlay: Node2D
 
 
@@ -91,7 +70,7 @@ func _physics_process(delta: float) -> void:
 		_keyboard = keyboard
 		_redraw()
 	if _someone_in:
-		_redraw()  # the bubble bobs
+		_redraw()  # The bubble bobs.
 	if not holding:
 		_needs_release = false
 	if used:
@@ -115,7 +94,6 @@ func _physics_process(delta: float) -> void:
 		triggered.emit(self, holder)
 
 
-## Where the bombs land: across the fence, in the target lane.
 func crush_rect() -> Rect2:
 	var size := BraidTuning.FAVOUR_CRUSH_SIZE
 	if crush_turned:
@@ -127,18 +105,15 @@ func _draw() -> void:
 	var c := DONE if used else IDLE
 	draw_circle(Vector2.ZERO, RADIUS, Color(0, 0, 0, 0.5))
 	draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 20, c, 2.0)
-	# Three falling bombs, noses down-left.
 	var fall := Vector2(-1, 1).normalized()
 	_draw_bomb(Vector2(-3.0, -1.5), fall, 10.0, 5.0, c)
 	_draw_bomb(Vector2(5.5, 1.5), fall, 6.5, 3.4, c)
 	_draw_bomb(Vector2(-0.5, 7.0), fall, 4.5, 2.4, c)
 	if used:
-		# Recharging: a ring filling back up.
 		var filled := 1.0 - _recharge / recharge_time
 		draw_arc(Vector2.ZERO, RADIUS + 3.0, -PI / 2.0, -PI / 2.0 + TAU * filled, 20, IDLE.darkened(0.3), 1.0)
 
 
-## Someone in the circle, pad ready: the X bubble, and the hold ring filling.
 func _draw_overlay() -> void:
 	if used or not _someone_in:
 		return
@@ -146,8 +121,6 @@ func _draw_overlay() -> void:
 	BraidPrompt.draw_ring(_overlay, Vector2.ZERO, RADIUS + 3.0, _held / BraidTuning.FAVOUR_HOLD)
 
 
-## A bomb `length` long and `width` wide centred on `at`, its nose pointing
-## along `dir`: a rounded body with a pair of tail fins.
 func _draw_bomb(at: Vector2, dir: Vector2, length: float, width: float, color: Color) -> void:
 	var side := Vector2(-dir.y, dir.x)
 	var nose := at + dir * (length / 2.0 - width / 2.0)
@@ -156,22 +129,18 @@ func _draw_bomb(at: Vector2, dir: Vector2, length: float, width: float, color: C
 	draw_colored_polygon(PackedVector2Array([
 		nose + side * width / 2.0, nose - side * width / 2.0,
 		tail - side * width * 0.3, tail + side * width * 0.3]), color)
-	# Fins: a little swept-back flare each side of the tail.
 	var root := tail + dir * width * 0.15
 	var tip := tail - dir * width * 0.55
 	for k in [-1.0, 1.0]:
 		draw_colored_polygon(PackedVector2Array([
 			root + side * k * width * 0.25, tip + side * k * width * 0.75,
 			tip + side * k * width * 0.15]), color)
-	# A dark band round the body.
 	var band := at + dir * length * 0.05
 	draw_line(band + side * width * 0.45, band - side * width * 0.45, BOMB_DARK.lerp(color, 0.35), 1.0)
 
 
-## An airstrike on `rect` (world), drawn under `parent`: a warning box, then
-## columns of bombs landing left to right. `on_column(rect)` (if set) is
-## called with each column's part of `rect` as it lands (the squad whose lane
-## it is hurts its enemies there).
+## `on_column` is how the squad whose lane it is hurts its enemies as each column
+## lands.
 static func show_crush(parent: Node, rect: Rect2, on_column := Callable()) -> void:
 	var strike := Strike.new()
 	strike.rect = rect
@@ -182,7 +151,6 @@ static func show_crush(parent: Node, rect: Rect2, on_column := Callable()) -> vo
 
 class Strike extends Node2D:
 	const WARN := TargetMarker.FRIENDLY
-	## A bomb falls this long (and this far, in pixels) before its blast.
 	const DROP_TIME := 0.15
 	const DROP_HEIGHT := 40.0
 	const BLAST_TIME := ExplosionArt.DURATION
@@ -212,8 +180,6 @@ class Strike extends Node2D:
 	func _land_time(column: int) -> float:
 		return BraidTuning.FAVOUR_WARNING + column * BraidTuning.FAVOUR_COLUMN_GAP
 
-	## Where bomb `row` of `column` lands (local): rows staggered by half a
-	## row on odd columns.
 	func _spot(column: int, row: int) -> Vector2:
 		var w := rect.size.x / BraidTuning.FAVOUR_COLUMNS
 		var h := rect.size.y / BraidTuning.FAVOUR_ROWS
@@ -224,7 +190,6 @@ class Strike extends Node2D:
 		var local := Rect2(Vector2.ZERO, rect.size)
 		var columns := BraidTuning.FAVOUR_COLUMNS
 		var rows := BraidTuning.FAVOUR_ROWS
-		# The target box, blinking faster as the bombs get close.
 		if t < _land_time(columns - 1):
 			var left := maxf(BraidTuning.FAVOUR_WARNING - t, 0.0)
 			var lit := fmod(t, 0.08 + left * 0.2) < (0.04 + left * 0.1)
@@ -243,7 +208,6 @@ class Strike extends Node2D:
 				if since < -DROP_TIME:
 					continue
 				if since < 0.0:
-					# Falling: a bomb dropping in over its growing shadow.
 					var f := 1.0 + since / DROP_TIME
 					draw_circle(at, 2.0 + 3.0 * f, Color(0, 0, 0, 0.3))
 					var bomb := at - Vector2(0, DROP_HEIGHT * (1.0 - f))

@@ -1,8 +1,4 @@
 extends Control
-## The current act's floor behind a full-screen menu (the shop, the Class Mod
-## picker): meadow grass outside the Campaign, tiled at its in-game pixel
-## size, under a dark veil. Fills the screen. Lets the mouse through, unless its
-## mouse_filter is set to stop it.
 
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 ## Dark enough that the menu's boards stand out sharply from the floor.

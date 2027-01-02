@@ -1,10 +1,3 @@
-"""New skins, drawn as flat colour maps in the old two-green convention
-(A = light armour green, a = dark armour detail). build.py shades them like
-every other skin. Writes orig/<name>.png.
-
-Original characters: pirate, bunny (sporty, hoodie), cat, hedgehog
-(goggles + scarf), anime girl (school uniform, long skirt), raccoon (mechanic).
-"""
 import os
 import sys
 from PIL import Image
@@ -13,64 +6,61 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 LEGEND = {
     ".": None,
-    "K": (24, 20, 28),          # outline
-    "A": (62, 154, 84),         # armour (class colour)
-    "a": (40, 123, 62),         # armour dark detail
-    "c": (240, 188, 150),       # skin
-    "w": (238, 236, 230),       # white
-    "e": (26, 30, 46),          # eye / nose dark (just under outline)
-    "y": (236, 184, 56),        # gold / amber
-    "h": (46, 38, 48),          # hat (black felt tricorn)
-    "r": (96, 58, 38),          # brown hair
-    "m": (120, 76, 46),         # beard
-    "l": (128, 78, 42),         # leather belt
-    "f": (66, 62, 98),          # dark trousers / shorts / skirt
-    "o": (104, 64, 40),         # boots / shoes
-    "p": (236, 146, 168),       # pink
-    "R": (204, 52, 56),         # red
-    "g": (156, 154, 166),       # grey fur
-    "G": (82, 80, 96),          # dark grey fur / mask
-    "n": (246, 224, 186),       # cream
-    "b": (130, 186, 236),       # light blue (lens)
-    "v": (136, 88, 196),        # violet iris
-    "N": (48, 50, 92),          # navy hair
-    "k": (56, 50, 66),          # dark stockings
-    "S": (176, 182, 196),       # steel
-    "t": (112, 118, 134),       # dark steel
-    "u": (64, 66, 82),          # undersuit (dark grey-blue)
-    "H": (172, 74, 46),         # auburn hair
-    "T": (198, 164, 112),       # tan (bush hat)
-    "q": (150, 126, 92),        # khaki trousers
-    "L": (54, 48, 58),          # black leather
-    "d": (72, 98, 150),         # denim
-    "D": (74, 56, 70),          # shadow inside a hood
-    "z": (190, 146, 116),       # stubble
-    "Z": (150, 150, 156),       # grey whiskers
-    "j": (78, 92, 128),         # mirrored sunglass lens
-    "Y": (244, 206, 64),        # bright yellow (owl eyes, hazard badge)
-    "O": (236, 124, 44),        # orange (beaks, bills, carrot)
-    "i": (246, 184, 200),       # axolotl pink
-    "I": (214, 92, 138),        # axolotl gill pink
-    "M": (196, 136, 66),        # brass (diving helmet)
-    "s": (226, 234, 246),       # snow
-    "x": (122, 84, 52),         # twig brown
-    "C": (112, 72, 50),         # deep brown skin (firefighter)
-    "E": (70, 38, 36),          # mouth on deep brown skin
-    "J": (222, 172, 128),       # skin (sensei)
-    "U": (244, 202, 168),       # skin (warrior)
-    "B": (192, 134, 94),        # medium brown skin (mariachi)
-    "W": (198, 198, 204),       # grey-white hair (sensei)
-    "Q": (89, 54, 29),          # deep brown skin (chef, user's recolour)
-    "P": (39, 14, 1),           # black hair (chef, user's recolour)
-    "F": (139, 101, 75),        # brown face behind the veil (beekeeper, user's)
-    "X": (146, 116, 71),        # leather gloves (beekeeper, user's)
+    "K": (24, 20, 28),
+    "A": (62, 154, 84),
+    "a": (40, 123, 62),
+    "c": (240, 188, 150),
+    "w": (238, 236, 230),
+    "e": (26, 30, 46),
+    "y": (236, 184, 56),
+    "h": (46, 38, 48),
+    "r": (96, 58, 38),
+    "m": (120, 76, 46),
+    "l": (128, 78, 42),
+    "f": (66, 62, 98),
+    "o": (104, 64, 40),
+    "p": (236, 146, 168),
+    "R": (204, 52, 56),
+    "g": (156, 154, 166),
+    "G": (82, 80, 96),
+    "n": (246, 224, 186),
+    "b": (130, 186, 236),
+    "v": (136, 88, 196),
+    "N": (48, 50, 92),
+    "k": (56, 50, 66),
+    "S": (176, 182, 196),
+    "t": (112, 118, 134),
+    "u": (64, 66, 82),
+    "H": (172, 74, 46),
+    "T": (198, 164, 112),
+    "q": (150, 126, 92),
+    "L": (54, 48, 58),
+    "d": (72, 98, 150),
+    "D": (74, 56, 70),
+    "z": (190, 146, 116),
+    "Z": (150, 150, 156),
+    "j": (78, 92, 128),
+    "Y": (244, 206, 64),
+    "O": (236, 124, 44),
+    "i": (246, 184, 200),
+    "I": (214, 92, 138),
+    "M": (196, 136, 66),
+    "s": (226, 234, 246),
+    "x": (122, 84, 52),
+    "C": (112, 72, 50),
+    "E": (70, 38, 36),
+    "J": (222, 172, 128),
+    "U": (244, 202, 168),
+    "B": (192, 134, 94),
+    "W": (198, 198, 204),
+    "Q": (89, 54, 29),
+    "P": (39, 14, 1),
+    "F": (139, 101, 75),
+    "X": (146, 116, 71),
 }
-# Pattern placeholders, resolved by pixel position in main():
-#   "#" flannel plaid (armour light + dark lines)   "%" veil mesh (grey checker)
 PATTERNS = {
     "#": lambda x, y: "a" if (x % 4 == 1 or y % 4 == 2) else "A",
     "%": lambda x, y: "G" if (x + y) % 2 else "g",
-    # lamellar armour: lacing row every 3rd row, staggered plate seams
     "=": lambda x, y: "a" if y % 3 == 0 or (x + (y // 3) * 2) % 4 == 0 else "A",
 }
 
@@ -488,8 +478,6 @@ SKINS["biker"] = [
 ]
 
 
-# ---- batch 3 (2026-12-17): jobs, animals, objects. All original designs.
-
 SKINS["chef"] = [
     ".....KKKK.KKKK......",
     "....KwwwwKwwwwK.....",
@@ -906,8 +894,6 @@ SKINS["tin_robot"] = [
     ".....KttttKtttttK...",
     ".....KKKKKKKKKKKK...",
 ]
-
-# ---- batch 4 (2026-12-17): more skin tones. All original designs.
 
 SKINS["firefighter"] = [
     "......KKKKKK........",

@@ -1,21 +1,10 @@
-"""The Vault's sheets (game/bosses/vault_art.gd), 128 px a frame: closed,
-standing up, standing and walking.
+"""orig/boss is finished by hand (the top of the box), past what
+../vault-boss/build.py draws, so this only fits it into the scene. The flat
+shadow drawn into it goes, for one that falls away from the sun like
+everything else's. The shadows are white: the game draws them in the act's
+shade.
 
-The art is finished: drawn by ../vault-boss/build.py, put through this act's
-photo-real pass and grade, and the walks corrected by hand after that (the top
-of the box). orig/boss has it like that, so all this does is fit it into the
-scene:
-  - the flat shadow drawn into it straight under the box goes. It gets one of
-    its own, falling away from the sun like everything else's
-    (vault_walk_s_shadow.png for vault_walk_s.png, the same frames in the same
-    order), worked out from the shape build.py draws it from, a box on four
-    legs: shadows_common.cast_slices
-  - its black outline is tinted, like the enemies'
-
-The shadows are white: the game draws them in the act's shade. A frame is
-CELL px, from TOP px down the art's.
-
-python3 vault_hd.py -> out/boss/vault_*.png
+python3 vault_hd.py
 """
 import glob, importlib.util, os, sys
 import numpy as np
@@ -35,7 +24,7 @@ TOP = 66
 
 
 def _shape():
-    """../vault-boss/build.py, whose numbers these are."""
+    """The numbers are ../vault-boss/build.py's."""
     folder = os.path.join(HERE, "..", "vault-boss")
     sys.path.append(folder)
     spec = importlib.util.spec_from_file_location("vault_build", os.path.join(folder, "build.py"))
@@ -48,15 +37,11 @@ V = _shape()
 
 
 def ring(x, y, wide):
-    """A round thing `wide` px across lying on the ground, as it's seen."""
     a = np.linspace(0, 2 * np.pi, 12, endpoint=False)
     return list(zip(x + np.cos(a) * wide / 2, y + np.sin(a) * wide / 2 * V.KY))
 
 
 def slices(lift, legs, facing="S", dx=0):
-    """The Vault cut into flat slices (cast_slices): its box, `lift` px off the
-    ground, on its `legs` (name -> (how far grown, forward, up), as in
-    walker_frame). `dx`: shaken that far to the side."""
     out = []
     left, right, front = 30 + dx, 98 + dx, V.GY + V.HALF * V.KY + 1
     for up in range(V.BOX_H + 1):
@@ -76,14 +61,13 @@ def slices(lift, legs, facing="S", dx=0):
         half = 5 * thick + 1
         for z in (0.0, 1.5, 3.0):
             out.append((up + z, [(fx - half, fy - 3), (fx + half, fy - 3), (fx + half, fy), (fx - half, fy)]))
-    if facing == "W":        # (drawn as east, then flipped)
+    if facing == "W":  # Drawn as east, then flipped.
         out = [(z, [(FRAME - x, y) for x, y in shape]) for z, shape in out]
     return out
 
 
 def frames():
-    """Every sheet's frames, cut into slices."""
-    out = {"closed": [slices(0, {})]}      # (all its frames throw the same one)
+    out = {"closed": [slices(0, {})]}  # All its frames throw the same one.
     out["rise"] = [slices(lift, {n: (grow, 0.0, 0.0) for n in V.LEGS}, dx=dx) for _ms, grow, lift, dx, _gun in V.RISE]
     for facing in "SNEW":
         walk = [V.gait(k) for k in range(8)]
@@ -104,7 +88,6 @@ def shadow_sheet(cuts):
 
 
 def fit_in(sheet):
-    """The art without the shadow drawn into it, its outline tinted."""
     out = sheet.copy()
     out[sheet[..., 3] < 255] = 0
     for x in range(0, sheet.shape[1], FRAME):

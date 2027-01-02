@@ -1,28 +1,6 @@
 extends "res://game/braid/braid_game.gd"
-## The tutorial (title screen > Tutorial: Global.start_tutorial): a few strips
-## of a Campaign lane, played for real by everyone who's signed in.
-##
-## It's a run of lessons (LESSONS, each a script in game/tutorial/lessons/).
-## When everyone has walked to where the next one starts, the game pauses and
-## a card explains something (lesson_card.gd); once they've all pressed A it
-## carries on, and every player has to do it, with the tally at the top of
-## the screen (tutorial_hud.gd), before the barrier at the far end of the
-## lesson's stretch opens and they go on to the next. game/tutorial/
-## lesson.gd is the course of one.
-##
-## The lane is this mode's own (_act_layout): three short chapters with a
-## shop at the end of each, and beside it a second lane, the "squad next
-## door"'s, for the fences, pads and turrets to look into.
-##   chapter 1  moving, shooting, swinging, resources, equipment, the shop
-##   chapter 2  reviving, fences, airstrike pads, turrets, Class Mods
-##   chapter 3  the tide: a chapter played as in a real run
-## Only that last one has the Campaign's own spawns and tide: before it the
-## lessons bring what they need (practice_enemies.gd; add_extra for practice
-## players), and nothing hurries anyone.
-##
-## Nobody can lose: whoever's knocked out gets back up after DOWN_TIME, with
-## every heart. And it isn't a run: no high scores or challenges (but Read
-## the Manual, for finishing it), and it ends back on the title screen.
+## Nobody can lose, and it isn't a run: no high scores or challenges, except Read
+## the Manual for finishing it.
 
 const Lesson := preload("res://game/tutorial/lesson.gd")
 const LessonCard := preload("res://game/tutorial/lesson_card.gd")
@@ -44,39 +22,28 @@ const LESSONS := [
 	preload("res://game/tutorial/lessons/tide.gd"),
 ]
 
-## Our lane, and the one next door.
 const OURS := 0
 const NEXT_DOOR := 1
-## Seconds before the first card, so everyone sees where they are first.
+## So everyone sees where they are first.
 const OPENING := 0.7
-## Seconds "NICE!" stays before the way on opens.
 const PRAISE_TIME := 1.2
-## Seconds a player stays down.
 const DOWN_TIME := 2.0
-## Knocked out by the tide, they get up this far ahead of it (px)...
 const TIDE_CLEARANCE := 220.0
-## ...and nothing hurts them for this long (seconds).
 const GRACE := 1.5
 const TICK := preload("res://assets/misc/tone.wav")
 
-## One physics frame of play has gone by (none do while the game's paused).
+## None do while the game's paused.
 signal ticked
 
 var lessons: Array[Lesson] = []
-## The lesson going on (from walking to it to its end).
 var lesson: Lesson
 var tutorial_hud: TutorialHud
-## Practice players (add_extra): on our side, but nobody's.
 var extras: Array[Node] = []
-## The shop's mat works (between lessons it's just a mat).
+## Between lessons it's just a mat.
 var mat_on := false
-## Chapter 3: the chapter runs as in the real game, spawns, tide and all.
 var tide_on := false
-## Enemies drop resources (from the lesson on them on).
 var drops_on := false
-## Seconds played.
 var time := 0.0
-## Player -> seconds they've been down.
 var _down := {}
 
 
@@ -104,7 +71,7 @@ func _exit_tree() -> void:
 	super()
 	for l in lessons:
 		if is_instance_valid(l) and l.get_parent() == null:
-			l.free()  # (never got to it)
+			l.free()  # Never got to it.
 
 
 func _teach() -> void:
@@ -121,8 +88,6 @@ func _teach() -> void:
 	await _finish()
 
 
-## `l` was skipped: everyone goes straight to where the next lesson starts,
-## if it's further along the same chapter.
 func _skip_ahead(next: int) -> void:
 	if state != State.RUNNING or next >= lessons.size():
 		return
@@ -141,23 +106,18 @@ func _finish() -> void:
 	Global.go_to_title()
 
 
-# --- For the lessons ------------------------------------------------------------------
-
-## Returns after `seconds` of play.
 func wait(seconds: float) -> void:
 	var until := time + seconds
 	while time < until:
 		await ticked
 
 
-## True once all our players are up and at least at progress `s`.
 func everyone_past(s: float) -> bool:
 	return all_players.all(func(player: Node2D) -> bool:
 		return not player.is_dead() and level.progress(player.global_position) >= s)
 
 
-## Stops the game for `l`'s card until every player has pressed A.
-## `resume` false: leaves it stopped (the card is over the shop).
+## `resume` false leaves the game stopped: the card is over the shop.
 func show_card(l: Lesson, resume := true) -> void:
 	pause_menu.close()
 	pause_menu.enabled = false
@@ -171,7 +131,6 @@ func show_card(l: Lesson, resume := true) -> void:
 		pause_menu.enabled = true
 
 
-## Everyone's done it: "NICE!", and everyone's hearts are back.
 func well_done() -> void:
 	tutorial_hud.praise()
 	play_tick(1.25)
@@ -180,8 +139,6 @@ func well_done() -> void:
 	await wait(PRAISE_TIME)
 
 
-## A short note as a player gets something done, higher the nearer to 1 (all
-## of it) `share` is.
 func play_tick(share: float) -> void:
 	var note := AudioStreamPlayer.new()
 	note.stream = TICK
@@ -193,8 +150,6 @@ func play_tick(share: float) -> void:
 	note.play()
 
 
-## Returns once our squad's in the shop at the end of the chapter, the game
-## paused: when someone steps on its mat, or as soon as `l` is skipped.
 func into_shop(l: Lesson) -> void:
 	mat_on = true
 	while state == State.RUNNING and not l.skipped:
@@ -202,22 +157,16 @@ func into_shop(l: Lesson) -> void:
 	_end_segment()
 
 
-## On to the next chapter, from the shop.
 func next_chapter() -> void:
 	_open_and_start()
 
 
-## Starts this chapter over as the Campaign plays one: enemies from its waves,
-## the tide behind the squad, and the mat at its end.
 func start_tide() -> void:
 	tide_on = true
 	_start_segment(segment)
 
 
-## Another player at `at`, played by the tutorial (PracticeBot): character
-## `character` (Global.CHARACTERS), called `called`. Nothing hurts them, and
-## enemies leave them alone unless they're sent after them. Not one of
-## all_players: no HUD panel, no shop, no share of anything.
+## Not one of all_players: no HUD panel, no shop, no share of anything.
 func add_extra(character: int, at: Vector2, called: String) -> Player:
 	var extra: Player = PLAYER_SCENE.instantiate()
 	extra.game = self
@@ -245,15 +194,14 @@ func add_extra(character: int, at: Vector2, called: String) -> Player:
 	return extra
 
 
-## Enemies, prices, pushing past each other...: they go by these groups.
+## Enemies, prices and players pushing past each other all go by these groups.
 func _set_apart(extra: Player) -> void:
 	extra.remove_from_group("players")
 	extra.remove_from_group("all_players")
 
 
-## `extra` fades away, then goes, and with them what's theirs but not part of
-## them: the X on them if they're down, and any shots still in the air (a shot
-## has to have its shooter when it hits something).
+## A shot has to have its shooter when it hits something, so theirs go with them,
+## as does the X on them if they're down.
 func remove_extra(extra: Player, seconds := 0.4) -> void:
 	extras.erase(extra)
 	if not is_instance_valid(extra):
@@ -272,25 +220,20 @@ func remove_extra(extra: Player, seconds := 0.4) -> void:
 			node.queue_free())
 
 
-## The airstrike pads on our side of the fences.
 func our_pads() -> Array:
 	return level.favours.filter(func(pad: Node) -> bool: return pad.lane == OURS)
 
 
-## Airstrike pad `pad` is there and works, or not (until the lesson on it).
 func show_pad(pad: Node2D, on: bool) -> void:
 	pad.visible = on
 	pad.set_physics_process(on)
 
 
-## Characters (Global.CHARACTERS indexes) nobody here is playing.
 func spare_characters() -> Array:
 	var taken := all_players.map(func(p: Player) -> String: return p.class_id)
 	return range(Global.CHARACTERS.size()).filter(func(c: int) -> bool:
 		return not Global.CHARACTERS[c].get("sandbox", false) and not Global.CHARACTERS[c]["class"] in taken)
 
-
-# --- The lane -------------------------------------------------------------------------
 
 func _act_layout(_a: int) -> Dictionary:
 	return {"lanes": 2, "segments": [
@@ -303,7 +246,6 @@ func _act_layout(_a: int) -> Dictionary:
 			_slot(640.0, "rest2", "start1"),
 			_slot(640.0, "rest5", "start1", "fence"),
 			_slot(640.0, "start1", "start1", "fence"),
-			# A turret each.
 			_slot(640.0, "rest5", "start1", "solid", {"turrets":
 				range(Global.players.size()).map(func(_i: int) -> Dictionary:
 					return {"lane": OURS, "target": NEXT_DOOR})}),
@@ -315,17 +257,14 @@ func _act_layout(_a: int) -> Dictionary:
 	]}
 
 
-## One stretch of the lanes (BraidLevel.build's slots): strip `ours` in our
-## lane, `theirs` next door ("": plain ground), and what's in the wall between.
 static func _slot(length: float, ours: String, theirs := "", seam := "solid", more := {}) -> Dictionary:
 	var slot := {"length": length, "strips": [ours, theirs], "seams": [seam], "junctions": {}}
 	slot.merge(more)
 	return slot
 
 
-## Builds the lane, and the barriers the lessons ask for across ours.
 func _build_act(a: int) -> void:
-	_debug = {}  # (the editor's strip tests aren't for us, nor a run's modifiers)
+	_debug = {}  # The editor's strip tests aren't for us, nor a run's modifiers.
 	mods = []
 	super(a)
 	var with_barrier := lessons.filter(func(l: Lesson) -> bool: return l.barrier_at > 0.0)
@@ -337,12 +276,9 @@ func _build_act(a: int) -> void:
 		show_pad(pad, false)
 
 
-## No boss at the end.
 func _has_room() -> bool:
 	return false
 
-
-# --- Chapters ---------------------------------------------------------------------------
 
 func _start_segment(i: int) -> void:
 	super(i)
@@ -358,7 +294,6 @@ func _start_segment(i: int) -> void:
 			lesson.number + 1, lessons.size(), lesson.title]
 
 
-## Every chapter's enemies are the first one's.
 func _segment_wave(_i: int, seconds: float) -> WaveDefinition:
 	return super(0, seconds)
 
@@ -376,7 +311,6 @@ func _physics_process(delta: float) -> void:
 	ticked.emit()
 
 
-## Enemies find their way to the practice player next door too.
 func _flow_sources() -> Array:
 	return super() + extras.filter(_in_flow).map(func(e: Node2D) -> Vector2: return e.global_position)
 
@@ -385,7 +319,6 @@ func _in_flow(target: Node2D) -> bool:
 	return super(target) or (target in extras and level.lane_of(target.global_position) == NEXT_DOOR)
 
 
-## What a chapter's physics frame has left without its spawns and tide.
 func _play_lesson(delta: float) -> void:
 	_clock += delta
 	if mat_on:
@@ -401,8 +334,6 @@ func _play_lesson(delta: float) -> void:
 		_update_flow()
 
 
-## The chapter's over: into the shop, the game paused. The lessons take it
-## from there (into_shop).
 func _end_segment() -> void:
 	if state != State.RUNNING:
 		return
@@ -419,13 +350,10 @@ func _end_segment() -> void:
 		player.restore_all_lives()
 
 
-# --- Nobody loses -----------------------------------------------------------------------
-
 func _on_player_died(_hit_position: Vector2) -> void:
 	pass
 
 
-## Whoever's down gets back up after DOWN_TIME, clear of the tide.
 func _help_up(delta: float) -> void:
 	for player: Player in all_players:
 		if not player.is_dead():
@@ -459,20 +387,17 @@ func _records_high_scores() -> bool:
 	return false
 
 
-# --- What the lessons listen to -----------------------------------------------------------
-
 func _prepare_pause_menu() -> void:
 	pause_menu.tutorial = true
 
 
-## Nothing until the lesson on resources. An enemy knocked out in the lane
-## next door drops them on our side, as in a Squads game.
+## An enemy knocked out in the lane next door drops them on our side, as in a
+## Squads game.
 func _drop_resources(at: Vector2, count: int) -> void:
 	if drops_on:
 		super(level.clamp_to_lane(at, OURS), count)
 
 
-## An airstrike falls on the lane next door, on the enemies we put there.
 func _on_favour(plate: Node2D, caller: Node2D) -> void:
 	if state != State.RUNNING:
 		return
@@ -481,7 +406,6 @@ func _on_favour(plate: Node2D, caller: Node2D) -> void:
 		lesson.airstrike_called(caller, plate)
 
 
-## One column of an airstrike's bombs: each enemy it lands on is hit once.
 func _bomb_column(column: Rect2, caller: Node2D, already_hit: Dictionary) -> void:
 	if state != State.RUNNING:
 		return

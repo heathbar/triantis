@@ -1,7 +1,8 @@
-"""Frame stability: for each animated enemy, the share of pixels that didn't
-change between consecutive original frames (after the best whole-sprite
-shift: robots bob, so most frames are the last one moved a pixel) but did
-change (> 8 per channel) after the photo pass. python3 framecheck.py [root=out]"""
+"""Robots bob, so most frames are the last one moved a pixel: compared after
+the best whole-sprite shift.
+
+python3 framecheck.py [root=out]
+"""
 import glob, re, sys
 from collections import defaultdict
 import numpy as np

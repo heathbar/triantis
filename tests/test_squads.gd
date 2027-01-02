@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Squads autoload's address parsing and the host's wave bookkeeping.
 
 
 func test_parse_address() -> void:
@@ -26,8 +25,6 @@ func test_departed_squad_does_not_hold_up_the_wave() -> void:
 	var began: Array[int] = []
 	var on_begin := func(index: int) -> void: began.append(index)
 	Squads.wave_begin.connect(on_begin)
-	# A host (peer 1) and a joiner (peer 5) that said it was ready for an
-	# earlier wave, then left.
 	Squads.mode = Squads.Mode.HOST
 	Squads.roster = {1: Squads._entry(0, "Player"), 5: Squads._entry(1, "Player")}
 	Squads._ready_for_wave = {5: 2}
@@ -45,20 +42,16 @@ func test_all_down_goes_by_the_current_wave() -> void:
 	Squads.all_squads_down.connect(on_down)
 	Squads.mode = Squads.Mode.HOST
 	Squads.roster = {1: Squads._entry(0, "Player"), 5: Squads._entry(1, "Player")}
-	# The joiner's report from the last wave arrived after that wave ended.
 	Squads._down = {5: 4}
 	Squads.report_squad_down(5)
 	check(down.is_empty(), "an old report doesn't count")
-	Squads._down[5] = 5  # Its report for this wave.
+	Squads._down[5] = 5
 	Squads._check_all_down()
 	check_eq(down, [5] as Array[int], "every squad down in wave 5")
 	Squads.all_squads_down.disconnect(on_down)
 	Squads.leave()
 
 
-## Campaign lane squads (teams) on character select: an overfull team pushes
-## out the game that came in last, moves can't overfill a team, and a team
-## left empty closes up (no gaps). The arena keeps one game per squad.
 func test_lobby_teams_push_overflow_and_close_gaps() -> void:
 	Squads.mode = Squads.Mode.HOST
 	Squads.game_mode = Global.MODE_BRAID
@@ -70,7 +63,6 @@ func test_lobby_teams_push_overflow_and_close_gaps() -> void:
 	check(Squads.is_lane_host(), "the host runs Alpha's lane")
 	check_eq(Squads.lane_host_of(0), 0, "lowest game in the team is its lane host")
 
-	# A third player signs in on the guest's screen.
 	Squads.roster[5]["joined"] = 3
 	check(Squads._rebalance(), "an overfull team pushes a game out")
 	check_eq(Squads.team_of(0), 0, "the host (in first) stays in Alpha")
@@ -78,15 +70,12 @@ func test_lobby_teams_push_overflow_and_close_gaps() -> void:
 	check(not Squads._move_allowed(Squads.roster[1], 1), "the host's two don't fit with Bravo's three")
 	check(not Squads._move_allowed(Squads.roster[5], 2), "a game alone can't start another team")
 
-	# The guest's third player leaves: the host can join Bravo, and the
-	# emptied Alpha closes up (Bravo becomes Alpha).
 	Squads.roster[5]["joined"] = 2
 	check(Squads._move_allowed(Squads.roster[1], 1), "two and two fit")
 	Squads._move_game(1, 1)
 	check_eq(Squads.teams_present(), [0], "no gap left behind")
 	check_eq(Squads.team_members(0), [0, 1], "both games in Alpha")
 
-	# The arena: a team is a squad, and nothing moves.
 	Squads.game_mode = "standard"
 	Squads._compact()
 	check_eq(Squads.teams_present(), [0, 1], "one game per arena squad")

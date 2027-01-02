@@ -1,10 +1,4 @@
 extends Deployable
-## Freeze Ray: a cone of cold that comes out of the owner and points wherever
-## they face, for its duration. Enemies it touches can't move until `freeze`
-## seconds after they leave it (players are never frozen; bosses only slow,
-## at boss strength). It ends early if the owner is knocked out.
-## Engineering makes it reach further and freeze for longer
-## (game/equipment/equipment.gd).
 
 const COLOR := Color(0.55, 0.85, 1.0)
 var _anim := 0.0
@@ -39,8 +33,7 @@ func _tick(delta: float) -> void:
 		var to_enemy := enemy.global_position - global_position
 		var dist := to_enemy.length()
 		var half := half_extent(enemy)
-		# Enemies on top of the player count; otherwise the cone is widened by
-		# however much of it the enemy's body covers.
+		# Enemies on top of the player count, whatever the angle.
 		if dist > half and absf(facing.angle_to(to_enemy)) > half_arc + atan2(half, dist):
 			continue
 		if enemy.has_method("apply_slow"):
@@ -64,7 +57,6 @@ func _draw() -> void:
 	var fill := COLOR
 	fill.a = 0.22 + 0.05 * sin(_anim * 8.0)
 	draw_colored_polygon(points, fill)
-	# Frosty streaks rushing outwards.
 	for i in 6:
 		var angle := lerpf(-half_arc, half_arc, (i + 0.5) / 6.0)
 		var t := fmod(_anim * 1.6 + i * 0.37, 1.0)
@@ -74,7 +66,6 @@ func _draw() -> void:
 	var edge := COLOR
 	edge.a = 0.6
 	draw_arc(Vector2.ZERO, reach, -half_arc, half_arc, steps, edge, 1.0)
-	# Time left, as a bar along the cone's far edge.
 	var left := time_left_fraction()
 	draw_arc(Vector2.ZERO, reach + 3.0, -half_arc, -half_arc + 2.0 * half_arc * left, steps,
 		Color(1, 1, 1, 0.6), 1.0)

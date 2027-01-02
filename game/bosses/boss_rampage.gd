@@ -1,83 +1,55 @@
 extends RefCounted
-## What every boss does once it enrages (Boss.is_enraged), in every mode, on
-## top of its own enraged attacks: a barrage that builds until nobody can
-## live through it. Enraging is there to stop a fight being dragged out
-## (farming the enemy trickle), so a team that hasn't nearly killed the boss
-## by then should be wiped within about RAMP + 10 seconds.
-##
-## Every salvo (SALVO_START seconds apart, down to SALVO_FULL) drops a shell
-## on where each player is heading (their last known spot plus their
-## velocity times LEAD of the warning) and, from PIN_FROM on, another where
-## they stand, plus a few at random on the squads' maps. Strength k runs
-## from 0 on enraging to 1 after RAMP seconds: warnings shorten, damage goes
-## from DAMAGE_START to DAMAGE_FULL half hearts, and from k = 1 hits can't
-## be blocked (armor, shields and ripostes don't stop them; the hit cooldown
-## still applies). The aimed shells keep growing past k = 1, up to
-## k = K_MAX, until no class can run clear of one in the warning time.
-##
-## Shells are boss hazards (Boss.emit_hazard), so in a squads game the host
-## fires them and every squad's copy plays them out on its own players. The
-## host aims at every squad's players from the positions they report while
-## it's enraged (report()/receive()).
+## Enraging is there to stop a fight being dragged out (farming the enemy
+## trickle), so a team that hasn't nearly killed the boss by then should be wiped
+## within about RAMP + 10 seconds. From full strength its hits can't be blocked,
+## and the aimed shells keep growing until no class can run clear of one in the
+## warning time.
 
 const KIND := "rampage"
 const TargetMarker := preload("res://game/visuals/target_marker.gd")
 const ExplosionArt := preload("res://game/visuals/explosion_art.gd")
 const MortarShell := preload("res://game/visuals/mortar_shell.gd")
 
-## Seconds from enraging to full strength (k = 1).
 const RAMP := 25.0
-## Strength keeps climbing past 1 (only the aimed shells' size uses it) up
-## to this, RAMP * K_MAX seconds in.
+## Only the aimed shells' size uses strength past 1.
 const K_MAX := 2.0
-## Seconds between salvos at k = 0 and at k >= 1.
 const SALVO_START := 1.0
 const SALVO_FULL := 0.35
-## Seconds a shell's ring shows before it bursts.
 const WARN_START := 1.0
 const WARN_FULL := 0.55
-## Aimed shells' burst radius: AIM_RADIUS + AIM_GROWTH * k. At K_MAX (106 px
-## with a 0.55 s warning) a player would need ~200 px/s to get out.
+## At K_MAX (106 px with a 0.55 s warning) a player would need about 200 px/s to
+## get out.
 const AIM_RADIUS := 22.0
 const AIM_GROWTH := 42.0
-## How far ahead of a player the aimed shell lands, as a fraction of the
-## warning time times their velocity, at k = 0 and k >= 1.
 const LEAD_START := 0.3
 const LEAD_FULL := 1.0
-## From this strength each player also gets a shell right where they stand,
-## so stopping or doubling back doesn't dodge the leading one.
+## So stopping or doubling back doesn't dodge the leading one.
 const PIN_FROM := 0.5
 const AIM_SPREAD := 10.0
-## Random shells a salvo (across every squad's map), at k = 0 and k >= 1.
 const RANDOM_START := 1
 const RANDOM_FULL := 4
 const RANDOM_RADIUS := 22.0
-## Extra warning a random shell can get, so they land in a ripple.
+## So they land in a ripple.
 const RANDOM_STAGGER := 0.4
-## Half hearts a shell takes, at k = 0 and k >= 1.
 const DAMAGE_START := 2
 const DAMAGE_FULL := 4
 const COLOR := Color(1.0, 0.12, 0.18)
 
-## Wave seconds of the next salvo (0 = the moment it enrages).
 var _next := 0.0
-## Host: players' last known whereabouts, by Boss.player_key: [shared
-## position, wave seconds seen, velocity].
 var _seen := {}
 
 
-## How strong the barrage is (0 on enraging, 1 after RAMP, up to K_MAX).
 static func strength(boss: Boss) -> float:
 	if not boss.is_enraged():
 		return 0.0
 	return clampf((boss.elapsed - boss.enrage_at) / RAMP, 0.0, K_MAX)
 
 
-## Every boss, every tick (only the host fires).
+## Only the host fires.
 func tick(boss: Boss) -> void:
 	if not boss.is_enraged():
 		return
-	boss.queue_redraw()  # (shells animate)
+	boss.queue_redraw()  # Shells animate.
 	if not boss.is_authority:
 		return
 	_track_ours(boss)
@@ -110,7 +82,6 @@ func _shell(boss: Boss, at: Vector2, radius: float, warn: float, halves: int, su
 		{"boom": boss.elapsed + warn, "r": radius, "dmg": halves, "sure": sure})
 
 
-## Host: our own players, every tick.
 func _track_ours(boss: Boss) -> void:
 	for player in boss.living_players():
 		var vel: Vector2 = player.velocity if "velocity" in player else Vector2.ZERO
@@ -120,7 +91,6 @@ func _track_ours(boss: Boss) -> void:
 			_seen.erase(key)
 
 
-## A squad's report while enraged: its living players, slot -> shared position.
 static func report(boss: Boss) -> Dictionary:
 	var spots := {}
 	for player in boss.living_players():
@@ -128,8 +98,6 @@ static func report(boss: Boss) -> Dictionary:
 	return spots
 
 
-## Host: `squad` reported `spots` (report()); velocities come from how far
-## each moved since its last report.
 func receive(boss: Boss, squad: int, spots: Dictionary) -> void:
 	for slot in spots:
 		var key := Boss.player_key(squad, int(slot))
@@ -144,7 +112,6 @@ func receive(boss: Boss, squad: int, spots: Dictionary) -> void:
 		_seen[key] = [at, boss.elapsed, vel]
 
 
-## Plays out hazard `h` if it's one of ours (true), else leaves it to the boss.
 static func hazard_tick(boss: Boss, h: Dictionary) -> bool:
 	if h["kind"] != KIND:
 		return false
@@ -167,7 +134,6 @@ static func hazard_tick(boss: Boss, h: Dictionary) -> bool:
 	return true
 
 
-## Draws hazard `h` if it's one of ours (true), else leaves it to the boss.
 static func draw(boss: Boss, h: Dictionary) -> bool:
 	if h["kind"] != KIND:
 		return false

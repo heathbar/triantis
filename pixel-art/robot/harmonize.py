@@ -1,20 +1,4 @@
-"""Brings the robot act's original art into the act's look.
-
-Copied from the ocean's harmonize.py (itself the junkyard's); the recipes are the robot's.
-Reads the original art (orig/, copied from assets/robot before this pass)
-and writes graded copies to out/:
-  - every pixel goes through the act's grade (grade.py), keeping the art's
-    full colour depth; an optional per-file nudge (hue/saturation/
-    brightness) first steers an odd one out (the lime dumpster)
-  - (palette snapping, "nearest"/"ramp", is still here for strict-palette
-    art, but nothing uses it now)
-  - soft edges are hardened (alpha >= 50% -> opaque, else clear)
-  - dark pixels on the silhouette (and pure black anywhere) become INK, so
-    every prop has the same outline colour
-
-python3 harmonize.py   -> out/   (build.py runs this and the other makers,
-                                  and installs into assets/robot/)
-"""
+"""python3 harmonize.py"""
 import colorsys, fnmatch, glob, os, shutil, sys
 import numpy as np
 from PIL import Image
@@ -29,15 +13,12 @@ OUT = os.path.join(HERE, "out")
 ASSETS = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "robot"))
 
 
-# --- colour maths ------------------------------------------------------------
-
 def srgb_to_linear(c):
     c = c / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
 def oklab(rgb):
-    """(..., 3) uint8 sRGB -> (..., 3) OKLab."""
     l = srgb_to_linear(np.asarray(rgb, dtype=np.float64))
     m1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929],
                    [0.2119034982, 0.6806995451, 0.1073969566],
@@ -50,9 +31,6 @@ def oklab(rgb):
 
 
 def hsv_nudge(rgb, hue=0.0, sat=1.0, val=1.0, warm=0.0):
-    """Per-pixel HSV grade of an (N, 3) uint8 array: hue shift in degrees,
-    saturation and value multipliers; `warm` pulls the hue toward orange
-    (30 degrees) by that share."""
     out = np.empty_like(rgb)
     for i, (r, g, b) in enumerate(rgb / 255.0):
         h, s, v = colorsys.rgb_to_hsv(r, g, b)
@@ -66,8 +44,7 @@ def hsv_nudge(rgb, hue=0.0, sat=1.0, val=1.0, warm=0.0):
 
 
 def nearest(rgb, palette, chroma_weight=1.0):
-    """Snap (N, 3) colours to the nearest of `palette` (list of RGB) in
-    OKLab; chroma_weight > 1 keeps hues apart more than lightness."""
+    """chroma_weight > 1 keeps hues apart more than lightness."""
     pal = np.array(palette)
     a = oklab(rgb)
     b = oklab(pal)
@@ -77,9 +54,6 @@ def nearest(rgb, palette, chroma_weight=1.0):
 
 
 def gradient_map(rgb, ramp, lo=None, hi=None):
-    """Map (N, 3) colours onto `ramp` (list of RGB, dark to light) by
-    OKLab lightness, stretched so lightness lo..hi spans the ramp (default:
-    the 2nd..98th percentile of the input)."""
     L = oklab(rgb)[:, 0]
     lo = np.percentile(L, 2) if lo is None else lo
     hi = np.percentile(L, 98) if hi is None else hi
@@ -88,30 +62,21 @@ def gradient_map(rgb, ramp, lo=None, hi=None):
     return np.array(ramp)[idx]
 
 
-# --- per-file recipes ----------------------------------------------------------
-
 def R(*names):
     return [hex_rgb(c) for n in names for c in RAMPS[n]]
 
 
-# Per-kind character settings (actor_upgrade kwargs). Robots are metal and
-# paint: full glints on bare metal, a little more relief for panel lines;
-# small sprites get a lighter touch so they don't muddy.
+# Robots are metal and paint: full glints on bare metal, a little more relief
+# for panel lines; small sprites get a lighter touch so they don't muddy.
 METAL = {"spec": 1.0, "relief": 0.55}
 PAINT = {"spec": 0.7}
 SMALL = {"spec": 0.8, "volume": 0.22, "parts": 0.15, "relief": 0.35, "texture": 0.04}
 
-# The user's machines that stand upright: a fine metal grain.
 MACHINE = {"grain": 0.05, "grain_sigma": (0.4, 2.0), "relief": 0.36, "volume": 0.3}
 
-# Each: (glob relative to orig/, recipe dict). First match wins.
-#   photo / actor: the photo-real passes (upgrade.py), with optional kwargs
-#   nudge: hsv_nudge kwargs, before them
-#   skip: drawn by another script
+# First match wins.
 RECIPES = [
-    # Drawn from scratch: the concrete floor (ground.py), the machine housings
-    # and lane walls (bricks_hd.py), the door, shop roof and mat
-    # (misc_hd.py), the fences (fences_hd.py).
+    # Drawn from scratch by other scripts, like everything else skipped here.
     ("environment/background-1.png", {"skip": True}),
     ("environment/block-1?.png", {"skip": True}),
     ("environment/wall-1?.png", {"skip": True}),
@@ -119,28 +84,22 @@ RECIPES = [
     ("environment/roof-1.png", {"skip": True}),
     ("environment/store-mat-1.png", {"skip": True}),
     ("environment/fence-1.png", {"skip": True}),
-    # The user's machines (the ones that lie flat are cases_hd.py's). The
-    # server had a stray white pixel, and the screen of text was the brightest,
-    # greenest thing in the act: a dustier one. The cooler's thick black lines
-    # are tinted.
+    # The screen of text is the brightest, greenest thing in the act otherwise.
     ("environment/block-2?.png", {"skip": True}),
     ("environment/block-3a.png", {"photo": dict(MACHINE, halo=True)}),
     ("environment/block-3b.png", {"nudge": {"val": 0.86, "sat": 0.82}, "photo": MACHINE}),
     ("environment/block-3c.png", {"photo": dict(MACHINE, outline=(0.95, 0.6))}),
-    # Characters: the photo-real pass, tuned per robot.
     ("enemies/swarmling-*.png", {"actor": SMALL}),
     ("enemies/runner-*.png", {"actor": SMALL}),
     ("enemies/sprayer-nozzle.png", {"actor": SMALL}),
-    ("enemies/grunt-1*.png", {"actor": PAINT}),                     # apple walker
-    ("enemies/charger-*.png", {"actor": PAINT}),                    # pineapple rocket
-    ("enemies/shooter-*.png", {"actor": PAINT}),                    # red robot
+    ("enemies/grunt-1*.png", {"actor": PAINT}),
+    ("enemies/charger-*.png", {"actor": PAINT}),
+    ("enemies/shooter-*.png", {"actor": PAINT}),
     ("enemies/*.png", {"actor": METAL}),
-    # The Vault: finished art, fitted into the act by vault_hd.py. The lock
-    # and the keypad in its wall:
+    # Finished art, fitted into the act by vault_hd.py.
     ("boss/vault_*.png", {"skip": True}),
     ("boss/keypad.png", {"photo": {"grain": 0.04, "grain_sigma": (0.5, 0.5), "relief": 0.3, "base_dirt": 0.08}}),
     ("boss/gate.png", {"actor": {"spec": 1.0, "still": True}}),
-    # Anything else just goes through the act's grade.
     ("*", {}),
 ]
 
@@ -186,12 +145,10 @@ def harmonize(src, dst, recipe):
         uniq, inv = np.unique(rgb.astype(np.uint8), axis=0, return_inverse=True)
         mapped = nearest(uniq, recipe.get("palette", PALETTE_RGB), recipe.get("chroma", 1.0))[inv.ravel()]
     else:
-        # The act's grade (grade.py): full colour depth, one shared look.
         mapped = np.clip(np.round(act_grade(rgb)), 0, 255)
     out = np.zeros_like(a)
     out[..., :3][solid] = mapped
     out[..., 3] = np.where(solid, 255, 0)
-    # One outline colour: dark pixels on the silhouette edge become INK.
     if not solid.all():
         pad = np.pad(solid, 1, constant_values=False)
         edge = solid & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])

@@ -1,29 +1,16 @@
 extends Control
-## Loadout screen for the sandbox ("Custom") character, shown over character
-## select when that character is confirmed. Every attribute, the gun (and its
-## tune-ups), the melee weapon, the equipment and starting resources can be
-## set by hand, for testing and balancing. Only reachable when
-## Global.sandbox_enabled().
-##
-## Done saves the loadout to Global.custom_loadout (and settings.cfg, so it
-## comes back next run); Cancel / Escape / B leaves it unchanged.
-##
-## Built in code; driven by the mouse, or the keyboard / a controller through
-## normal focus navigation (D-pad / arrows move and change sliders).
 
 const CharacterClasses := preload("res://game/player/character_classes.gd")
 const Guns := preload("res://game/weapons/guns.gd")
 const Melee := preload("res://game/weapons/melee.gd")
 const Equipment := preload("res://game/equipment/equipment.gd")
 
-## true = Done (Global.custom_loadout updated), false = cancelled.
 signal finished(confirmed: bool)
 
 const FONT_SIZE := 40
 const HEARTS_MAX := 20
 const RESOURCES_MAX := 99999
 
-## Attribute id -> SpinBox (sliders are kept in step with them).
 var _spins := {}
 var _sliders := {}
 var _gun_option: OptionButton
@@ -36,7 +23,6 @@ var _copy_option: OptionButton
 var _gun_info: Label
 var _melee_info: Label
 var _equipment_info: Label
-## Class ids in _copy_option order (index 0 is the "Copy a class..." prompt).
 var _copy_ids: Array[String] = []
 var _done_button: Button
 
@@ -53,7 +39,7 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Escape / B backs out, unless a dropdown popup is open (it closes itself).
+	# An open dropdown closes itself.
 	if event.is_action_pressed("ui_cancel") and not event.is_echo() and not _popup_open():
 		get_viewport().set_input_as_handled()
 		_finish(false)
@@ -72,8 +58,6 @@ static func _sandbox_index() -> int:
 			return i
 	return 0
 
-
-# --- Building ---------------------------------------------------------------
 
 func _build() -> void:
 	var dim := ColorRect.new()
@@ -145,7 +129,7 @@ func _build_attributes(parent: Control) -> void:
 		var spin := _spin(CharacterClasses.LIVES_MIN if hearts else CharacterClasses.MIN_VALUE,
 			HEARTS_MAX if hearts else CharacterClasses.MAX_VALUE)
 		if hearts:
-			# Hearts have no upper limit; the slider stops at HEARTS_MAX.
+			# Hearts have no upper limit; only the slider stops at HEARTS_MAX.
 			spin.allow_greater = true
 		var slider := HSlider.new()
 		slider.min_value = spin.min_value
@@ -263,9 +247,6 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	return button
 
 
-# --- Values -------------------------------------------------------------------
-
-## A class's own starting kit, in loadout form (see Global.loadout_for_character).
 static func _class_loadout(class_id: String) -> Dictionary:
 	return {
 		"attributes": CharacterClasses.starting_attributes(class_id),
@@ -287,7 +268,6 @@ func _load(loadout: Dictionary) -> void:
 	_gun_level_spin.value = clampi(loadout["gun_level"], 0, Guns.MAX_LEVEL)
 	_melee_option.select(maxi(_index_of(Melee.LIST, Melee.get_weapon(loadout["melee"])["id"]), 0))
 	_melee_level_spin.value = clampi(loadout.get("melee_level", 0), 0, Melee.MAX_LEVEL)
-	# Index 0 is "None".
 	_equipment_option.select(_index_of(Equipment.LIST, loadout["equipment"]) + 1)
 	_resources_spin.value = loadout["resources"]
 	_update_info()
@@ -316,7 +296,6 @@ static func _index_of(list: Array, id: String) -> int:
 	return -1
 
 
-## Base numbers of the chosen items (before attributes), as a quick reference.
 func _update_info() -> void:
 	if _gun_option == null or _equipment_option == null or _gun_option.selected < 0:
 		return

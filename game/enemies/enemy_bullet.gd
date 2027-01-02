@@ -1,22 +1,12 @@
 extends Node2D
-## A Shooter's bullet (game/enemies/shooter.gd): a slow glowing yellow orb
-## (ORB_FRAMES, gently pulsing, never turned) or, given `frames`, a picture
-## pointing its way (the meadow's thistle dart) that flies straight and hurts
-## the first of our players it touches. Walls,
-## fences and solid structures stop it; it fades out after LIFETIME.
-## Squads games: mirrors fire these too, so each squad's game hurts its own
-## players (as the sprayer's stream and bomber blasts do).
+## Mirrors fire these too, so each squad's game hurts its own players.
 
 const RADIUS := 3.0
 const LIFETIME := 2.2
-## A player's body counts as reaching this far from their centre (as the
-## sprayer's stream sees them).
 const PLAYER_HALF := Vector2(13.0, 12.0)
-## Seconds per frame, for `frames` and the orb alike.
 const FRAME_TIME := 0.1
-## The orb's loop (pixel-art/shooter-orb/build.py): its glow breathes and a
-## fleck drifts round its rim. The light comes from the top left, so it's
-## drawn upright whichever way it flies.
+## The light comes from the top left, so it's drawn upright whichever way it
+## flies.
 const ORB_FRAMES: Array[Texture2D] = [
 	preload("res://assets/misc/shooter-orb-1.png"),
 	preload("res://assets/misc/shooter-orb-2.png"),
@@ -29,15 +19,11 @@ const BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BAR
 
 var direction := Vector2.RIGHT
 var speed := 130.0
-## Half hearts it costs the player it hits.
 var damage := 1
-## Drawn as these textures in turn (facing right, turned to fly its way)
-## instead of a ball, when there are any.
 var frames: Array = []
 
 var _age := 0.0
-## The orb's loop starts this many frames in, so an elite's fan of three
-## doesn't pulse in step.
+## So an elite's fan of three doesn't pulse in step.
 var _frame_start := 0
 
 
@@ -65,10 +51,9 @@ func _physics_process(delta: float) -> void:
 			return
 	global_position = to
 	if not wall.is_empty():
-		# (Siege mode: a defense, gate or the crystal takes the hit.)
 		var hit: Object = wall.get("collider")
 		if hit != null and hit.has_method("bounce_bullet") and hit.bounce_bullet(self):
-			pass  # (Siege's Crystal Wall: it's on its way back.)
+			pass  # Siege's Crystal Wall: it's on its way back.
 		elif hit != null and hit.has_method("take_enemy_hit"):
 			hit.take_enemy_hit(damage, to)
 		queue_free()
@@ -85,7 +70,6 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	# Fades over its last 0.3 s.
 	var fade := clampf((LIFETIME - _age) / 0.3, 0.0, 1.0)
 	var step := int(_age / FRAME_TIME)
 	if frames.is_empty():

@@ -1,9 +1,4 @@
 extends Control
-## The HUD's equipment readout: a wrench in a disc when the equipment is
-## ready. Once it's used, the wrench gives way to a dark disc that fills with
-## a white wedge, clockwise from 12 o'clock, as the cooldown passes (like a
-## clock); when the disc is all white, the wrench is back. Set `player`
-## before adding it; hidden while they have no equipment.
 
 const WRENCH := preload("res://assets/ui/wrench_32x32.png")
 const Equipment := preload("res://game/equipment/equipment.gd")
@@ -17,7 +12,7 @@ const PIE_STEPS := 48
 var player: Node
 var diameter := 52.0
 
-var _fraction := -1.0  # cooldown left, 0..1, as last drawn
+var _fraction := -1.0
 
 
 func _init(disc_diameter: float = 52.0) -> void:
@@ -45,15 +40,12 @@ func _draw() -> void:
 	var center := size / 2.0
 	var radius := diameter / 2.0
 	if _fraction <= 0.0:
-		# Ready: the wrench.
 		draw_circle(center, radius, DISC_COLOR)
 		var icon := diameter * 0.7
 		draw_texture_rect(WRENCH, Rect2(center - Vector2.ONE * icon / 2.0, Vector2.ONE * icon), false)
 		draw_arc(center, radius - RIM_WIDTH / 2.0, 0.0, TAU, PIE_STEPS, Equipment.COLOR,
 			RIM_WIDTH, true)
 		return
-	# Recharging: a dark disc that fills with white clockwise from 12 o'clock
-	# as the cooldown passes (a quarter gone = the top-right quarter white).
 	draw_circle(center, radius, COOLING_COLOR)
 	var elapsed := 1.0 - _fraction
 	if elapsed > 0.0:

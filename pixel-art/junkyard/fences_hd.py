@@ -1,17 +1,4 @@
-"""The junkyard's fence between lanes: chain-link on galvanised steel posts.
-
-Each post is a scaffold pipe in a concrete footing half buried in the dirt,
-with a domed cap, a top rail through it and clamp bands holding the mesh.
-The mesh is woven (each wire rises over and under the ones it crosses), has
-been leant on and driven into (it bellies out between the posts), and rusts
-from the ground up. Dry weeds grow along its foot, where no wheel reaches.
-
-Modelled in 3D and drawn from the front and from the side: see
-../fence_common.py.
-
-python3 fences_hd.py -> out/environment/fence-1.png, fence-side-1.png,
-                        previews/hd_fence*.png
-"""
+"""python3 fences_hd.py"""
 import math, os, sys
 import numpy as np
 
@@ -28,7 +15,7 @@ from fence_common import Frame, Wire, LENGTH, BAY
 ACT = "junkyard"
 E, S, RU, O = (RAMPS[k] for k in ("earth", "steel", "rust", "olive"))
 POST_TOP, RAIL = 30.0, 27.0
-PITCH = 7.68                    # px between the mesh's wires (25 a tile)
+PITCH = 7.68
 POST_R = 2.0
 
 
@@ -53,8 +40,6 @@ def materials():
 
 
 def pipe_paint(seed, foot):
-    """Galvanised pipe: a spangled grey, rusty at the foot (`foot` high) and
-    in runs below the bands."""
     def f(pl, pw, n):
         mats = np.full(len(pl), "zinc", dtype=object)
         spots = fbm(pw * np.array([0.5, 0.22, 0.5]) + seed * 7.1, 3, seed)
@@ -75,13 +60,13 @@ def footing_paint(pl, pw, n):
     return mats, 0.8 + 0.35 * noise(pw * 1.3, 32)
 
 
-BULGE = [0.62, 1.0, 0.45, 0.85]  # how far each bay's mesh bellies out (share of `most`)
+BULGE = [0.62, 1.0, 0.45, 0.85]
 
 
 def bulge(along, up, frame):
-    """How far out of line the mesh is. It's tied to the rail and the posts,
-    and bellies out between them. From the side it would be a bare line, so
-    there its foot has come loose and curls out too."""
+    """It's tied to the rail and the posts, and bellies out between them. From
+    the side it would be a bare line, so there its foot has come loose and
+    curls out too."""
     most = 4.0
     bay = (np.asarray(along, float) - BAY / 2) / BAY
     k = np.floor(bay).astype(int) % len(BULGE)
@@ -94,20 +79,17 @@ def bulge(along, up, frame):
 
 
 def rail_out(frame):
-    """Which way the rail and the mesh hang: on the posts, or on their right
-    side, so the posts stand clear of them from the side."""
+    """On the posts' right side, so the posts stand clear of it from the side."""
     return POST_R + 0.6 if frame.side else 0.0
 
 
 def rust_tint(p, color, seed, amount=1.0):
-    """Mixes rust into a wire's colour along it: more toward the ground."""
     r = np.clip((fbm(p * 0.09 + seed, 3, seed) - 0.5) * 5 + np.clip(1 - p[:, 1] / 9, 0, 1) * 0.6, 0, 1) * amount
     rust = lin(RU[1]) * 0.45 + lin(E[1]) * 0.35
     return np.asarray(color) * (1 - r[:, None]) + rust * r[:, None]
 
 
 def mesh(frame):
-    """The chain-link: two sets of slanting wires, woven."""
     wires = []
     zinc = lin(S[3]) * 0.62
     face = rail_out(frame) + 0.7
@@ -115,13 +97,11 @@ def mesh(frame):
     for sign in (1, -1):
         for k in range(-8, int(LENGTH / PITCH) + 9):
             along = k * PITCH + sign * (up - 0.6)
-            # Over and under: a wire meets one of the other set every half
-            # pitch along.
+            # A wire meets one of the other set every half pitch along.
             over = np.cos(2 * math.pi * (up - 0.6) / PITCH + (math.pi if sign > 0 else 0) + k * 0)
             p = frame.at(along, up, face + bulge(along, up, frame) + 0.22 * over)
             wires.append(Wire(p, 0.3 if frame.side else 0.4, rust_tint(frame.at(np.mod(along, LENGTH), up), zinc, 41), shine=0.35,
                               light=0.84 + 0.16 * over, casts=0.9))
-    # The tension wire along the bottom.
     along = np.linspace(-20, LENGTH + 20, 400)
     p = frame.at(along, 1.2, face + bulge(along, 1.2, frame))
     wires.append(Wire(p, 0.45, rust_tint(frame.at(np.mod(along, LENGTH), 1.2), zinc * 0.7, 43), shine=0.2, casts=0.8))
@@ -129,7 +109,6 @@ def mesh(frame):
 
 
 def weeds(frame, rng):
-    """Dry grass in clumps along the foot, thickest round the posts."""
     wires = []
     wide = 2.2 if frame.side else 1.0
     spots = [(a + rng.normal(0, 2.4), 1.0) for a in frame.posts for _ in range(int(9 * wide))] + \

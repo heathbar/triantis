@@ -1,5 +1,4 @@
 extends "res://game/tutorial/lesson.gd"
-## Checkpoints: onto the mat by the shop's door, and in.
 
 
 func _init() -> void:

@@ -1,25 +1,14 @@
 extends Control
-## Boss Test setup (game/waves/boss_test.gd), opened from the custom game
-## screen: which boss, which wave's kit to start with, and how many resources
-## and how much boss health. Start saves it to Global.boss_test and arms it
-## (the title screen then goes to character select); Cancel / Escape / B
-## leaves it unchanged.
-##
-## Built in code, like the sandbox loadout screen; driven by the mouse, or the
-## keyboard / a controller: up / down between the rows and buttons
-## (FocusGrid, so focus never strays to the custom game screen behind),
-## left / right to change a row's value, A / Enter to open its full list.
+## Driven by FocusGrid, so focus never strays to the custom game screen behind.
 
 const BossTest := preload("res://game/waves/boss_test.gd")
 const FocusGrid := preload("res://game/ui/focus_grid.gd")
 
-## true = Start (Global.boss_test updated and armed), false = cancelled.
 signal finished(confirmed: bool)
 
 const FONT_SIZE := 44
 const HEADING_COLOR := Color(1.0, 0.85, 0.5)
 
-## How many players to describe the kit for (the joined count).
 var player_count := 1
 
 var _base: WaveSet
@@ -51,12 +40,10 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if _popup_open():
 		return  # The open list takes it (and Escape / B closes it).
-	# Escape / B backs out.
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		_finish(false)
 		return
-	# Left / right on a row steps through its values (stopping at the ends).
 	var step := 0
 	if event.is_action_pressed("ui_left", true):
 		step = -1
@@ -82,8 +69,6 @@ func _popup_open() -> bool:
 			return true
 	return false
 
-
-# --- Building ---------------------------------------------------------------
 
 func _build() -> void:
 	var dim := ColorRect.new()
@@ -179,8 +164,6 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
-
-# --- Values -------------------------------------------------------------------
 
 func _load(s: Dictionary) -> void:
 	_boss_option.select(0)

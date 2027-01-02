@@ -7,11 +7,10 @@ const GAS_FRAMES := 6
 const GAS_TIME := 2.0
 const GAS_COLOR := Color(0.78, 0.62, 1.0)
 const GAS_PUFFS := 9
-# As ModShot's stuns: not quite frozen, which would put it in ice.
-const STUN := 0.02
 
 var _pulse := 0.0
 var _gas := 0.0
+var _gas_time := GAS_TIME
 
 
 func _animate(delta: float) -> void:
@@ -30,7 +29,7 @@ func _act(_delta: float) -> void:
 	_cooldown = stat("interval")
 	_pulse = PULSE_TIME
 	if item.has("sleep"):
-		_gas = GAS_TIME
+		_gas = _gas_time
 	if item.has("ring"):
 		Visuals.ring(get_parent(), global_position, stat("range"), item["ring"])
 	for enemy in hit:
@@ -49,7 +48,6 @@ func _act(_delta: float) -> void:
 func _frame() -> int:
 	if _frames() == 2:
 		return 1 if _pulse > 0.0 or (_gas > 0.0) else 0
-	# The Pounder: down in one go, then winched back up.
 	if _pulse > PULSE_TIME * 0.5:
 		return 2
 	return 3 if _pulse > 0.0 else 0
@@ -67,7 +65,7 @@ func _draw_over(canvas: CanvasItem) -> void:
 	super(canvas)
 	if _gas <= 0.0:
 		return
-	var t := 1.0 - _gas / GAS_TIME
+	var t := 1.0 - _gas / _gas_time
 	var cell := Vector2(GAS.get_width() / float(GAS_FRAMES), GAS.get_height())
 	var fade := minf(t * 6.0, 1.0) * minf((1.0 - t) * 2.0, 1.0)
 	for i in GAS_PUFFS:
@@ -75,4 +73,4 @@ func _draw_over(canvas: CanvasItem) -> void:
 		var out := stat("range") * sqrt((i + 0.5) / GAS_PUFFS) * minf(0.35 + t * 1.6, 1.0) * 0.85
 		var at := way * out * Vector2(1.0, 0.85) + Vector2(0, -8.0 * t)
 		canvas.draw_texture_rect_region(GAS, Rect2((at - cell / 2.0).round(), cell),
-			Rect2(Vector2((i % GAS_FRAMES) * cell.x, 0), cell), Color(GAS_COLOR, 0.8 * fade))
+			Rect2(Vector2((i % GAS_FRAMES) * cell.x, 0), cell), Color(item.get("gas", GAS_COLOR), 0.8 * fade))

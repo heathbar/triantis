@@ -1,53 +1,22 @@
 extends "res://game/net/link_base.gd"
-## Connects this squad's game to the other squads' games (squads game only;
-## arena_game.gd adds it). Messages travel through the Squads autoload; what this
-## shares with Braid's link is in game/net/link_base.gd.
-##
-## Maps: every squad plays on its own copy of the map. The copies tile a 2x2
-## grid (Squads.SQUAD_GRID) and neighbours overlap by Squads.MAP_OVERLAP, so
-## the strips along shared edges (and the centre, shared by all four) are on
-## two or more squads' maps at once. Positions sent between games are in
-## shared coordinates: a squad's own (local) position plus its map's offset.
-##
-## Players: every squad sends its players' positions to everyone. Another
-## squad's player shows up here as a RemotePlayer while they're on our map,
-## which (as nobody can leave their own map) means in a strip we share. Our
-## enemies chase them too. Their shots are copied over just for show.
-##
-## Enemies: each enemy belongs to the squad that spawned it, and only that
-## squad's game moves it, damages it and kills it. Enemies can't leave their
-## owner's map. While one is near another squad's map, the owner sends its
-## position there and that game shows a mirror: it hurts to touch (decided by
-## the game whose player touched it) and can be shot, but hits on it are sent
-## to the owner. Whoever lands the final blow gets the kill and the resource
-## drops; the points are split by damage (Enemy.point_shares).
-## Freezes, slows and sleeps put on a mirror go to its owner too (Enemy
-## forward_status), and each update says which its enemies are under
-## (Enemy.net_status), so mirrors show the ice cube, blue tint or moon.
-##
-## Equipment: whatever our players' equipment puts down shows up in the
-## other squads' games too (game/net/equipment_share.gd): Healing Bubbles
-## heal their players as well.
-##
-## Everything here is drawn as a child of this node, which sits at the world
-## origin like the game scene's root.
+## Each enemy belongs to the squad that spawned it, and only that squad's game
+## moves it, damages it and kills it: other games show a mirror and send their
+## hits to the owner. Whether a mirror hurts is decided by the game whose player
+## touched it. Neighbouring maps overlap, so positions sent between games are in
+## shared coordinates: a squad's own position plus its map's offset.
 
 const RemotePlayer := preload("res://game/net/remote_player.gd")
 const Projectile := preload("res://game/weapons/projectile.gd")
 const Guns := preload("res://game/weapons/guns.gd")
 const ModShot := preload("res://game/class_mods/mod_shot.gd")
 
-## An enemy this close to another squad's map (or on it) is mirrored there.
-## It's also how far past their map edge their shots can still hit.
+## Also how far past their map edge their shots can still hit.
 const NEAR_MAP_MARGIN := 60.0
 
-## Size of one step across the grid: a map minus the strip it shares.
 var _stride := Vector2.ZERO
-## Our map's offset in shared coordinates.
 var _offset := Vector2.ZERO
 
 
-## Call before adding to the tree.
 func setup(game_node: Node2D) -> void:
 	super(game_node)
 	_stride = game.grass_bounds.size * (1.0 - Squads.MAP_OVERLAP)
@@ -68,8 +37,6 @@ func _send_update() -> void:
 		_send_enemies()
 
 
-# --- Maps ---------------------------------------------------------------------
-
 func _grid(squad: int) -> Vector2:
 	return Vector2(Squads.SQUAD_GRID[squad])
 
@@ -82,7 +49,6 @@ func _to_local(shared_pos: Vector2) -> Vector2:
 	return shared_pos - _offset
 
 
-## A shared-coordinates position in our map's coordinates, and back.
 func shared_to_local(shared_pos: Vector2) -> Vector2:
 	return _to_local(shared_pos)
 
@@ -91,13 +57,11 @@ func local_to_shared(local_pos: Vector2) -> Vector2:
 	return _to_shared(local_pos)
 
 
-## Another squad's map, in our coordinates.
 func _map_rect(squad: int) -> Rect2:
 	var bounds: Rect2 = game.grass_bounds
 	return Rect2(bounds.position + (_grid(squad) - _grid(my_squad)) * _stride, bounds.size)
 
 
-## True if `local_pos` is also on another squad's map (a strip we share).
 func is_shared(local_pos: Vector2) -> bool:
 	for squad in Squads.squads_present():
 		if squad != my_squad and _map_rect(squad).has_point(local_pos):
@@ -105,9 +69,6 @@ func is_shared(local_pos: Vector2) -> bool:
 	return false
 
 
-# --- Players ------------------------------------------------------------------
-
-## One of our players fired (connected to each player's shot_fired).
 func report_shot(shot: Node) -> void:
 	_pending_shots.append([_to_shared(shot.global_position), shot.direction, shot.lifetime,
 		shot.shooter.gun_id if is_instance_valid(shot.shooter) else ""])
@@ -148,13 +109,11 @@ func _on_remote_players(squad: int, states: Array, shots: Array, _events: Array)
 				str(shot[3]) if shot.size() >= 4 else "")
 
 
-## Another squad's shot, just for show. It stops at the first enemy it meets,
-## as the real one (in their game) does, and vanishes where theirs could no
-## longer hit anything.
+## It vanishes where theirs could no longer hit anything.
 func _show_shot(squad: int, origin: Vector2, direction: Vector2, lifetime: float,
 		gun_id: String) -> void:
 	if not game.grass_bounds.grow(NEAR_MAP_MARGIN).has_point(origin):
-		return  # Nowhere near our map.
+		return
 	var gun := Guns.get_gun(gun_id)
 	# A gun with its own look (a Flamethrower's puffs, an Arcane Staff's
 	# orbs): drawn as it, flying through everything as the real one does.
@@ -167,19 +126,16 @@ func _show_shot(squad: int, origin: Vector2, direction: Vector2, lifetime: float
 	shot.lifetime = lifetime
 	shot.speed = gun.get("speed", Projectile.SPEED)
 	shot.size = gun.get("size", Projectile.SIZE)
-	shot.position = origin  # before add_child, so it never appears at the origin
+	shot.position = origin  # Before add_child, so it never appears at the origin.
 	add_child(shot)
 
-
-# --- Enemies ------------------------------------------------------------------
 
 func register_enemy(enemy: Node, scene_path: String) -> void:
 	super(enemy, scene_path)
 	enemy.move_bounds = game.grass_bounds
 
 
-## Send each other squad where our enemies near their map are. (Nothing near:
-## nothing to send. Their mirrors of ours time out.)
+## Nothing near means nothing to send: their mirrors of ours time out.
 func _send_enemies() -> void:
 	_prune_owned()
 	for squad in Squads.squads_present():
@@ -198,10 +154,6 @@ func _scale_mirror(mirror: Enemy, elite: bool) -> void:
 		mirror.make_elite(scaling)
 
 
-## One of our enemies died (arena_game.gd calls this from the enemy's `died`). Tells
-## the other squads, so their mirrors of it go, and if one of their players
-## landed the final blow, that squad gets the kill and the drops.
-## Returns true if it was another squad's kill.
 func owned_enemy_died(enemy: Node, at: Vector2) -> bool:
 	_owned.erase(enemy.net_id)
 	var killer: Vector2i = enemy.remote_killer

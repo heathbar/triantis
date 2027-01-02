@@ -75,7 +75,8 @@ func _tick(_delta: float) -> void:
 func _contact_wear() -> void:
 	var total := 0.0
 	for body in _hurtbox.get_overlapping_bodies():
-		if not body is Enemy or body.is_mirror or body.is_dead() or not _attacked_by(body):
+		if not body is Enemy or body.is_mirror or body.is_dead() or not _attacked_by(body) \
+				or body.is_frozen() or body.is_asleep():
 			continue
 		total += maxf(float(body.contact_damage), 1.0) * SiegeTuning.STRUCTURE_DAMAGE \
 			* _role_mult(body)

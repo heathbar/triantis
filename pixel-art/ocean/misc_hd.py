@@ -1,28 +1,7 @@
-"""Photo-real ocean pieces for the shop, the lane doors and the signs.
+"""Seen through some of the ground's water (water.py), so the shop stands in
+the same sea as the floor round it.
 
-Each keeps the user's design, rebuilt at photo-real detail:
-  door-1.png        28x16   lane door: the user's steel hatch, two leaves
-                            in a dark navy frame, each with a pitted,
-                            wet steel panel, pale handles by the gap,
-                            barnacles and rust along the foot
-  roof-1.png        128x328 the shop's roof: the user's mossy green stones
-                            (their 24px tile), as big water-worn stones
-                            under algae and moss, a row of capstones along
-                            the ridge in the middle
-  store-mat-1.png   48x96   the checkpoint plate: the user's seaweed, as a
-                            thick mat of kelp and sea lettuce fronds inside
-                            a border of tarred rope
-  store-sign-1.png  24x24   the shop signs' board tile: bleached driftwood
-                            planks (the act had none: it used the shared
-                            assets/misc/store-sign.png)
-The fences between lanes are in fences_hd.py.
-
-Each is a height field and a colour map, lit from the top left like the
-ground (ground.py), then seen through some of the ground's water (water.py,
-so the shop stands in the same sea as the floor round it) and put through the
-act's grade. The helpers are the junkyard's misc_hd.py's.
-
-python3 misc_hd.py -> out/environment/*.png, previews/hd_misc.png
+python3 misc_hd.py
 """
 import math, os
 import numpy as np
@@ -52,8 +31,6 @@ def noise(rng, shape, sigma, wrap=True):
 
 def render(height, albedo, wrap=True, bump=2.0, ambient=0.22, exposure=1.1, shadow_len=3, shine=None, alpha=None,
            water=0.0):
-    """Light a height field (top-left light), shade albedo (linear), put
-    `water` (0..1) of the ground's water over it (water.py), grade."""
     mode = "wrap" if wrap else "nearest"
     roll = (lambda a, s, ax: np.roll(a, s, ax)) if wrap else \
         (lambda a, s, ax: ndimage.shift(a, [s if ax == 0 else 0, s if ax == 1 else 0], order=0, mode="nearest"))
@@ -88,12 +65,7 @@ def save(img, name):
     return img
 
 
-# ---------------------------------------------------------------------------
-
 def door():
-    """The user's steel hatch: two leaves in a dark navy frame, each with an
-    inset steel panel (pitted, blotched with wet and dry patches), pale
-    handles either side of the gap, barnacles and rust along the foot."""
     rng = np.random.default_rng(61)
     h, w = 16, 28
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -108,21 +80,17 @@ def door():
     frame = lin("#1e2a3e")
     albedo = np.broadcast_to(frame, (h, w, 3)).copy() * (1 + 0.08 * rng.standard_normal((h, w)))[..., None]
     albedo[rim] = lin("#34445c") * (0.9 + 0.2 * rng.random((rim.sum(), 1)))
-    # Steel: lighter toward the top left (the user's panels catch the light
-    # there), a soft mottle of wet and dry, fine pitting.
     sheen = 1.25 - 0.06 * (lx - 3) - 0.04 * (y - 3)
     steel = lin("#56627a") * (sheen + 0.1 * noise(rng, (h, w), 1.0, wrap=False) + 0.05 * rng.standard_normal((h, w)))[..., None]
     albedo[panel] = steel[panel]
     pits = panel & (rng.random((h, w)) < 0.04)
     height[pits] -= 0.25
     albedo[pits] *= 0.65
-    # Rivets round each panel.
     for rx in (2, 11):
         for ry in (2, 13):
             for off in (0, 14):
                 height[ry, rx + off] += 0.5
                 albedo[ry, rx + off] = lin(S[2]) * 0.9
-    # Rust weeping from the rivets, barnacles along the foot.
     rust = (rim | panel) & (noise(rng, (h, w), (2.0, 0.5), wrap=False) > 1.4) & (y > 8)
     albedo[rust] = albedo[rust] * 0.5 + lin("#7a4a30") * 0.5
     for bx in rng.choice(np.r_[1:12, 16:27], 6, replace=False):
@@ -137,8 +105,6 @@ def door():
 
 
 def stones(rng, h, w, cell, relax=4):
-    """A wrapping field of rounded stones: (id per pixel, -1 = joint; dome
-    0..1). Feature points on a jittered grid of `cell` px, relaxed."""
     ny, nx = h // cell, w // cell
     gy, gx = np.mgrid[0:ny, 0:nx]
     pts = np.stack([(gx + 0.15 + 0.7 * rng.random((ny, nx))) * cell,
@@ -173,10 +139,8 @@ def stones(rng, h, w, cell, relax=4):
 
 
 def roof():
-    """The user's mossy green stones, big and water-worn, under a coat of
-    moss and algae (thicker in the joints and on the stones' shaded feet),
-    with a row of larger capstones along the ridge in the middle (light from
-    the top left; the shop building shades the bottom half itself)."""
+    """Lit from the top left only: the shop building shades the bottom half
+    itself."""
     rng = np.random.default_rng(62)
     h, w = 328, 128
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -184,7 +148,6 @@ def roof():
     mid = h / 2
     is_stone = ident >= 0
     height = np.where(is_stone, 0.6 + 2.2 * np.sqrt(dome), -0.5) + 0.12 * noise(rng, (h, w), 0.8)
-    # Ridge: capstones (a row of big rounded blocks) along the middle.
     ridge = np.abs(y - mid) < 8
     cap = np.mod(x + 3, 16)
     cap_dome = np.sqrt(np.clip(1 - ((y - mid) / 8) ** 2, 0, 1)) * np.sin(np.clip(cap - 1, 0, 14) / 14 * math.pi) ** 0.4
@@ -197,8 +160,6 @@ def roof():
     albedo *= (1 + 0.12 * noise(rng, (h, w), 1.2) + 0.06 * rng.standard_normal((h, w)))[..., None]
     albedo[~is_stone] = lin("#1e2a20") * (0.7 + 0.5 * rng.random((h, w)))[~is_stone][..., None]
     albedo[ridge] = lin("#5a6458") * (0.85 + 0.3 * noise(rng, (h, w), 1.2)[ridge])[..., None]
-    # Moss and algae: the user's roof is green, so most stones are mossed,
-    # the tops lighter and sunlit, the feet and joints deep and dark.
     cover = np.clip(0.75 + 0.5 * noise(rng, (h, w), 3.0) + 0.6 * (1 - dome) - 0.2 * ridge, 0, 1)
     tuft = rng.random((h, w))
     moss_col = (lin(KE[1]) * (0.6 + 0.8 * dome[..., None]) * 0.75 + lin(KE[2]) * 0.25 * dome[..., None])
@@ -209,7 +170,6 @@ def roof():
     deep = (~is_stone) & (rng.random((h, w)) < 0.7)
     albedo[deep] = lin(KE[0]) * (0.5 + 0.4 * rng.random((deep.sum(), 1)))
     height[deep] += 0.4
-    # The odd barnacle cluster and a pink coralline crust on bare stone.
     albedo[ridge & (cap < 1.5)] = lin("#1e2a20") * 0.8
     crust = is_stone & ~m & (noise(rng, (h, w), 3.0) > 1.9)
     albedo[crust] = albedo[crust] * 0.6 + (lin(CO[3]) * 0.6 + lin(VI[2]) * 0.4) * 0.4 * 0.8
@@ -217,14 +177,11 @@ def roof():
 
 
 def store_mat():
-    """The user's seaweed as a mat: a thick tangle of kelp and sea lettuce
-    fronds inside a border of tarred rope, trodden flat in the middle."""
     rng = np.random.default_rng(63)
     h, w = 96, 48
     y, x = np.mgrid[0:h, 0:w].astype(float)
     height = np.zeros((h, w))
     albedo = np.broadcast_to(lin(KE[0]) * 0.5, (h, w, 3)).copy()
-    # Fronds: thick strokes in random directions, drawn lowest first.
     greens = [lin(KE[0]), lin(KE[1]), lin(KE[1]), lin(KE[2]) * 0.8, lin(KE[1]) * 0.6 + lin(TE[1]) * 0.4,
               lin(KE[1]) * 0.75 + lin(GO[0]) * 0.25]
     for i in range(1100):
@@ -249,7 +206,6 @@ def store_mat():
     worn = np.exp(-(((x - w / 2) / 13) ** 2 + ((y - h / 2) / 30) ** 2))
     height -= 0.6 * worn
     albedo *= (1 + 0.08 * rng.standard_normal((h, w)))[..., None]
-    # Tarred rope border: twisted strands, 4 px.
     edge = np.minimum.reduce([x, w - 1 - x, y, h - 1 - y])
     border = edge < 4
     along = np.where((x < 4) | (x > w - 5), y, x)
@@ -263,9 +219,8 @@ def store_mat():
 
 
 def store_sign():
-    """Weathered driftwood planks (dark and wet, so the white lettering reads) running across, joints at the tile's top
-    and left edges so tiles line up into one board, worn grain, salt-white
-    at the edges, a few barnacles, nail heads at the plank ends."""
+    """Dark and wet, so the white lettering reads. Joints only at the tile's
+    top and left edges, so tiles line up into one board."""
     rng = np.random.default_rng(64)
     h = w = 24
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -274,7 +229,7 @@ def store_sign():
     joint = (np.mod(y, 8) == 0) | (x == 0)
     height[joint] -= 0.7
     plank = np.floor(y / 8).astype(int)
-    tones = np.stack([lin("#3e3630"), lin("#4a4038"), lin("#38302a")])     # wet, weathered
+    tones = np.stack([lin("#3e3630"), lin("#4a4038"), lin("#38302a")])
     albedo = tones[plank] * (1 + 0.25 * grain + 0.06 * rng.standard_normal((h, w)))[..., None]
     py = np.mod(y, 8)
     salt = (py == 1) | (py == 7)

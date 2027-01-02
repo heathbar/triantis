@@ -1,19 +1,11 @@
 @tool
 extends "res://game/braid/braid_strip.gd"
-## A junction: a room two lanes tall where the squads in those lanes cross
-## over (the braid). Placed by the level in a slot across lanes k and k+1
-## (game/braid/braid_level.gd), in place of their strips.
-##
-## Build it like a strip, but two bands tall (2 x BAND_HEIGHT) with doors at
-## both ends of both bands. Keep the wall between the bands at the two ends
-## (from the left end to the middle room, and from `seal_x` to the right end)
-## so each band's exit is separate. The level adds the outer walls (top and
-## bottom) itself, and in each squad's game closes off the exit of the band
-## that squad came in by, at `seal_x` (a seal only that squad sees as solid):
-## so whoever enters at the top leaves at the bottom, and the other way round.
+## Keep the wall between the bands at the two ends (from the left end to the
+## middle room, and from `seal_x` to the right end) so each band's exit is
+## separate. The seal is solid only in the game of the squad that came in by that
+## band, so every squad has to cross.
 
-## Where the exit seals go (x, from the junction's left end). Everything right
-## of here must be split into the two bands' exits.
+## Everything right of here must be split into the two bands' exits.
 @export var seal_x := 920.0
 
 
@@ -25,8 +17,6 @@ func height() -> float:
 	return BraidTuning.BAND_HEIGHT * 2.0
 
 
-## The seal closing band `band` (0 = top, 1 = bottom)'s exit, relative to the
-## junction.
 func seal_rect(band: int) -> Rect2:
 	var top := BraidTuning.BAND_HEIGHT * band + BraidTuning.OUTER_WALL
 	return Rect2(seal_x, top, BraidTuning.OUTER_WALL, BraidTuning.BAND_HEIGHT - 2.0 * BraidTuning.OUTER_WALL)
@@ -82,7 +72,6 @@ func problems() -> PackedStringArray:
 	walls.append(Rect2(0, h - BraidTuning.OUTER_WALL, length, BraidTuning.OUTER_WALL))
 	var mid := (BraidTuning.DOOR_SLOT.x + BraidTuning.DOOR_SLOT.y) / 2.0
 	var band := BraidTuning.BAND_HEIGHT
-	# In at the top, out at the bottom (top exit sealed), and the other way.
 	for from_band in 2:
 		var sealed := walls.duplicate()
 		sealed.append(seal_rect(from_band))
@@ -92,7 +81,6 @@ func problems() -> PackedStringArray:
 			out.append("No way from the %s entrance to the %s exit at least %d px wide." % [
 				"top" if from_band == 0 else "bottom", "bottom" if from_band == 0 else "top",
 				BraidTuning.MIN_CORRIDOR])
-		# And none straight through to its own band's exit.
 		if length > 0.0 and BraidGrid.new().has_way_through(area, sealed, a,
 				Vector2(length - 8, band * from_band + mid)):
 			out.append("The %s entrance has a way to its own exit: the wall between the bands must run from seal_x to the right end." % [

@@ -1,4 +1,4 @@
-"""Showcase GIFs for review (not game assets)."""
+"""For review, not game assets."""
 import os
 from PIL import Image
 import build as b
@@ -23,7 +23,6 @@ rise, rms = b.rise_frames()
 stand = [b.standing("S", k) for k in range(4)]
 walk = {fc: b.walk_cycle(fc) for fc in "SNE"}
 
-# 1. story: closed -> stand up -> breathe -> walk toward us
 seq, ms = [], []
 for _ in range(3):
     seq += closed; ms += [160] * 4
@@ -33,7 +32,6 @@ for _ in range(3):
     seq += walk["S"]; ms += [130] * 8
 save([flat(f) for f in seq], ms, os.path.join(b.HERE, "previews", "showcase_story.gif"))
 
-# 2. all four walk directions together (W = E flipped, as the game would)
 row = []
 for k in range(8):
     im = Image.new("RGBA", (b.W * 4, b.H), BG)

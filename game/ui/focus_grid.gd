@@ -1,22 +1,10 @@
 extends RefCounted
-## Explicit keyboard / controller focus order for a menu laid out in rows, so
-## navigation doesn't depend on Godot guessing from positions (which wanders
-## between grids of different widths, and off into whatever is behind an
-## overlay).
-##
-## link(rows): each row is an Array of Controls, left to right, or
-## {"controls": Array, "columns": int} for a row of a grid (a short last row
-## then lines up with the columns above it). Hidden controls are skipped.
-##   Up / down    - to the nearest control in the row above / below, by
-##                  horizontal place; stays put at the top and bottom.
-##   Left / right - along the row; stays put at either end.
-##   Tab / Shift+Tab - every control in reading order, wrapping round inside
-##                  the menu.
-## Call it again whenever controls are shown or hidden.
+## Navigation mustn't depend on Godot guessing from positions, which wanders
+## between grids of different widths and off into whatever is behind an overlay.
 
 
 static func link(rows: Array) -> void:
-	var grid: Array = []  # of Array of [Control, place 0..1]
+	var grid: Array = []
 	for row in rows:
 		var controls: Array = row["controls"] if row is Dictionary else row
 		var columns: int = row.get("columns", 0) if row is Dictionary else 0
@@ -47,7 +35,6 @@ static func link(rows: Array) -> void:
 		order[i].focus_previous = _path(order[i], order[(i - 1 + order.size()) % order.size()])
 
 
-## The control in `entries` whose place is closest to `place`.
 static func _nearest(entries: Array, place: float) -> Control:
 	var best: Array = entries[0]
 	for e in entries:

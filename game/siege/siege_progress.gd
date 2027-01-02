@@ -1,7 +1,4 @@
 extends RefCounted
-## A player's Siege ranks, one for each class they play, kept from one run to
-## the next. Rank 1 builds the first two defenses of the class's ORDER, and
-## every rank adds the next one.
 
 const SiegeDefenses := preload("res://game/siege/siege_defenses.gd")
 
@@ -14,19 +11,29 @@ const RANK_XP := 40
 
 # A wall and a tower first, then what suits the class.
 const ORDER := {
-	"soldier": ["wall", "gun_turret", "razor_wire", "grenade_launcher", "lure_totem"],
-	"scavenger": ["scrap_heap", "scrap_slinger", "goo_pool", "caltrops", "junkyard_dog"],
-	"sniper": ["stake_wall", "marksman_tower", "mortar", "spotter_post", "deadfall_pit"],
-	"engineer": ["piston_wall", "gun_turret", "repair_post", "tesla_coil", "conveyor_belt"],
-	"brawler": ["spike_wall", "scattergun", "springboard", "flame_turret", "flashbang_post"],
-	"mage": ["crystal_wall", "orb_spire", "gravity_well", "freeze_pylon", "storm_obelisk"],
-	"medic": ["hazard_wall", "dart_turret", "repair_post", "sleep_gas_vent", "tesla_coil"],
-	"gunner": ["gun_slit_wall", "minigun_nest", "mortar", "explosive_barrel", "ammo_depot"],
-	"tank": ["iron_bulwark", "flame_turret", "lure_totem", "pounder", "tar_pit"],
-	"duelist": ["riposte_wall", "blade_spinner", "spike_trap", "razor_grass", "wind_tower"],
+	"soldier": ["wall", "gun_turret", "razor_wire", "grenade_launcher", "lure_totem",
+		"suppressor", "claymore", "foxhole", "ap_cannon", "rally_banner"],
+	"scavenger": ["scrap_heap", "scrap_slinger", "goo_pool", "caltrops", "junkyard_dog",
+		"magnet_post", "bear_trap", "shredder", "recycler", "bounty_post"],
+	"sniper": ["stake_wall", "marksman_tower", "mortar", "spotter_post", "deadfall_pit",
+		"ricochet_tower", "drone_perch", "flare_post", "ballista", "laser_tower"],
+	"engineer": ["piston_wall", "gun_turret", "repair_post", "tesla_coil", "conveyor_belt",
+		"generator", "arc_fence", "saw_rail", "shield_generator", "missile_rack"],
+	"brawler": ["spike_wall", "scattergun", "springboard", "flame_turret", "flashbang_post",
+		"powder_wall", "breaching_charge", "riot_screen", "close_quarters_post", "flak_gun"],
+	"mage": ["crystal_wall", "orb_spire", "gravity_well", "freeze_pylon", "storm_obelisk",
+		"frost_rune", "prism", "hex_totem", "blink_gate", "echo_stone"],
+	"medic": ["hazard_wall", "dart_turret", "repair_post", "sleep_gas_vent", "tesla_coil",
+		"healing_station", "plague_pit", "stim_post", "leech_coil", "revive_beacon"],
+	"gunner": ["gun_slit_wall", "minigun_nest", "mortar", "explosive_barrel", "ammo_depot",
+		"minefield", "bulldozer_cannon", "tracer_post", "napalm_mortar", "mounted_gun"],
+	"tank": ["iron_bulwark", "flame_turret", "lure_totem", "pounder", "tar_pit",
+		"chain_winch", "furnace_grate", "guardian_statue", "wrecking_ball", "boulder_chute"],
+	"duelist": ["riposte_wall", "blade_spinner", "spike_trap", "razor_grass", "wind_tower",
+		"dash_pad", "smoke_vent", "executioner", "shadow_double", "duel_banner"],
 }
 
-# A guest's last until the game closes, by seat and class, as their challenges do.
+# A guest's last until the game closes, as their challenges do.
 static var _guest_xp := {}
 
 

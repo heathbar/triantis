@@ -1,23 +1,15 @@
 extends CanvasLayer
-## Smooth scene changes into the game (Global owns one).
-##
-## preload_scene() starts loading a scene on a background thread (character
-## select asks for the game scene as it opens), so by the time everyone's
-## ready it's usually loaded. change_scene() fades to black, waits for the
-## load if it isn't done, swaps scenes, lets the new scene build itself and
-## draw its first (slow: shaders, textures) frames behind the black, then
-## fades back in. Without it, beginning froze on character select for most
-## of a second.
+## Without the background load, beginning would freeze on character select for
+## most of a second. The new scene builds itself and draws its first, slow frames
+## behind the black.
 
 const FADE_OUT := 0.2
 const FADE_IN := 0.3
-## Frames drawn behind the black after the new scene is in: the first ones
-## compile shaders and upload textures.
+## The first ones compile shaders and upload textures.
 const SETTLE_FRAMES := 3
 
 var _black: ColorRect
-## Scenes loaded (or loading) in the background, by path. Loaded ones are
-## kept so the next game starts just as fast.
+## Loaded ones are kept, so the next game starts just as fast.
 var _scenes := {}
 var _busy := false
 
@@ -34,7 +26,6 @@ func _ready() -> void:
 	add_child(_black)
 
 
-## Starts loading `path` in the background, if it isn't already.
 func preload_scene(path: String) -> void:
 	if _scenes.has(path):
 		return
@@ -44,12 +35,10 @@ func preload_scene(path: String) -> void:
 		push_warning("SceneFade: couldn't start loading %s in the background" % path)
 
 
-## True while a change is under way (input to the old scene is ignored).
 func is_busy() -> bool:
 	return _busy
 
 
-## Fades to black, changes to the scene at `path`, and fades back in.
 func change_scene(path: String) -> void:
 	if _busy:
 		return
@@ -86,7 +75,6 @@ func _fade_to(alpha: float, seconds: float) -> void:
 	await tween.finished
 
 
-## The scene at `path`, waiting (a frame at a time) for its background load.
 func _get_scene(path: String) -> PackedScene:
 	preload_scene(path)
 	var packed: PackedScene = _scenes.get(path)

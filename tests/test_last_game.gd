@@ -1,8 +1,4 @@
 extends "res://tests/test_case.gd"
-## The last game's end-of-run screen seen again from character select
-## ({VIEW}: Global.last_run, WaveSummary.show_replay), and the high score
-## screen's {B} back to the end-of-run screen (game/ui/wave_summary.gd,
-## game/ui/high_score_screen.gd).
 
 const TEST_PATH := "user://test_last_game_profiles.cfg"
 const CHARACTER_SELECT_SCENE := preload("res://game/ui/character_select.tscn")
@@ -32,13 +28,13 @@ func test_high_scores_b_goes_back_to_the_end_screen() -> void:
 	var squads: Array[Dictionary] = []
 	squads.assign(run["squads"])
 	var summary := WaveSummary.new()
-	summary.back_only = true  # a game over
+	summary.back_only = true
 	add_child(summary)
 	summary.show_final("GAME OVER", Color.RED, "", 0, "Press {B} to return to character select",
 		5.0, squads, run["high_scores"])
 	var done := [false]
 	summary.continued.connect(func() -> void: done[0] = true)
-	summary._accepting = true  # (skip the wait)
+	summary._accepting = true  # Skips the wait.
 	_press(0, JOY_BUTTON_B)
 	var screen := _high_score_screen(self)
 	check(screen != null, "B opens the high scores")
@@ -65,7 +61,7 @@ func test_high_scores_b_goes_back_to_the_end_screen() -> void:
 func test_view_shows_the_last_game_on_character_select() -> void:
 	var profiles := Global.profiles
 	profiles.sign_in(0, 0, profiles.create_local_profile("Sam"))
-	await get_tree().process_frame  # (the earlier tests' nodes go)
+	await get_tree().process_frame  # The earlier tests' nodes go.
 	var select := CHARACTER_SELECT_SCENE.instantiate()
 	add_child(select)
 	check(not select.hint_label.text.contains("View.svg"), "the first game: no {VIEW} in the hint")
@@ -123,7 +119,6 @@ func test_long_hint_shrinks_to_fit() -> void:
 	select._set_hint("Press {A} to join     {B} back (player 1)     {VIEW} last game")
 	check_eq(select.hint_label.get_theme_font_size("normal_font_size"), select.HINT_FONT_SIZE,
 		"a short hint keeps its size")
-	# A Squads Campaign lobby's longest hint, with {VIEW}.
 	select._set_hint("Campaign mode     {LB}{RB} class     {LT}{RT} skin     {Y} profile / sign out"
 		+ "     {A} confirm     {B} back (player 1)     {X} change squad     {VIEW} last game")
 	check(select.hint_label.get_theme_font_size("normal_font_size") < select.HINT_FONT_SIZE,
@@ -167,8 +162,6 @@ func test_late_results_reach_the_saved_run() -> void:
 	check_eq(team[0]["results"]["players"][1]["slot"], 2 * Global.MAX_PLAYERS, "its slots moved up")
 
 
-## Global.last_run for a one-player game over (with a high score table
-## unless `high_scores` is false).
 func _run(high_scores := true) -> Dictionary:
 	var results := {"players": [{"label": "Sam", "slot": 0, "color": Color.RED, "kills": 12,
 		"deaths": 1, "resources": 10, "points_before": 300}], "stats": [], "damage": []}
@@ -190,7 +183,6 @@ func _high_score_screen(parent: Node) -> CanvasLayer:
 	return null
 
 
-## Whether any Label or RichTextLabel under `node` has `text` in it.
 func _has_text(node: Node, text: String) -> bool:
 	if (node is Label or node is RichTextLabel) and node.text.contains(text):
 		return true

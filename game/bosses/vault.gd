@@ -1,178 +1,58 @@
 extends Boss
-## The Vault (boss of wave 20, Campaign act 4): a strongbox in the middle
-## of the map with a mortar on its roof, fought in three stages:
-##
-## 1. The lock (100% -> 65%). A big wall of blocks stands round it, well out
-##    from it (shots and equipment can't get through), and players start
-##    outside. The lock is a gate in the wall: picking it drops the wall for a
-##    burn window.
-## 2. The keypad (65% -> 30%). The same, but the gate is a keypad, and the
-##    wall drops when someone enters its code. A laser corridor
-##    (game/bosses/vault_lasers.gd) runs straight out from the keypad, so
-##    players can only reach it from the corridor's far end.
-## 3. It gets up (30% -> 0%). The door blows off, it grows legs and walks
-##    after the nearest player. No wall any more: it fights back with a gun
-##    turret, a stomp for anyone too close, shield drones that make it shrug
-##    off most damage while they fly, and sweep lasers right across the map.
-##
-## Burn windows: the wall stays down for BURN_TIME seconds or until it has
-## taken WINDOW_CUT of its full health, whichever comes first. Then it's back
-## up with a fresh station; once it's at or below the stage's STAGE_MARKS
-## mark, on to the next stage. A stage takes more than one window's cut, so
-## it always takes two windows or more, and the last can carry it a little
-## past its mark.
-##
-## The wall: a ring of WALL_CELL-wide blocks round a box WALL_FRACTION of the
-## map's width and height. Before it stands up (at the start of the fight and
-## after every window) its outline flashes on the ground for a few seconds
-## (it can't be hurt meanwhile), so players can walk out. Anyone still inside
-## when it stands is blasted out over it, landing just outside (away from
-## enemies where possible) and unhurtable in the air and just after. Enemies
-## inside are crushed.
-##
-## The lock and keypad: a cell of the wall, with a spot to stand on just
-## outside it. In a local game it's on a different side of the wall after
-## every window, so players have to go round to find it. In a squads game
-## every squad has its own, always on its own side (the side facing its
-## corner of the map), at a new spot along it after every window. A player at it sees a ring
-## with a needle going round and a gold arc; X (F or Space on the keyboard)
-## while the needle is in the arc sets a pin. PINS pins open it, each with a smaller arc and a
-## faster needle (PIN_ARCS, PIN_SPEEDS; engineering widens the arcs). A miss
-## puts the arc somewhere else and locks out presses for a moment, but keeps
-## the pins already set. Stepping off keeps them too.
-##
-## The keypad: in the lock's place. A player standing on it gets a random
-## code of face buttons (1/2/3/4 on the keyboard) and cracks it one press at
-## a time. The code is hidden: a row of blank squares above them shows only
-## how long it is and how far in they are, so they find each button by trying
-## them. A wrong press, moving, shooting or swinging starts their code over.
-## Taking a hit doesn't. Codes are CODE_LENGTH long,
-## shorter for players with more engineering (ENGINEER_LENGTHS), so an
-## engineer is the natural pick.
-##
-## Opening a window: a local game opens it with one lock or code. In a squads
-## game SQUADS_NEEDED squads must each do theirs, with no time limit between
-## them (fewer if fewer squads are still up: an overwhelmed squad can't hold
-## everyone up). Then the wall drops and every squad can hit it.
-##
-## The walker: TRANSFORM_TIME to stand up (it can't be hurt meanwhile), then
-## it wanders the map (WALK_SPEED): to a random spot at least WANDER_MIN away,
-## a pause of WANDER_PAUSE, then on to the next, paying players no mind. It
-## keeps to the part of the map every squad shares, so everyone can reach it.
-## Every so often (CHARGE_FIRST, then CHARGE_GAP after each) it charges: it
-## plants and winds up at the nearest player for CHARGE_WINDUP (flashing,
-## legs churning, its lane flashing on the ground), then sprints straight down
-## the lane at CHARGE_SPEED for CHARGE_MIN..CHARGE_MAX px (less if the edge
-## of where it may roam comes first) and stands for CHARGE_RECOVER. Anyone it
-## runs into loses CHARGE_DAMAGE and is knocked out to the side of the lane.
-## Its turret fires a burst at a player in every squad every BURST_EVERY
-## seconds (every FAN_EVERY-th one a fan instead), marked by an aim line for
-## BURST_AIM first. Anyone within STOMP_TRIGGER when it can stomp gets a
-## stomp: a ring on the ground for STOMP_WIND, then STOMP_DAMAGE. Every
-## DRONE_EVERY seconds it tops its DRONES drones back up; while any is flying
-## it takes DRONE_ARMOR of the damage. Every squad gets SWEEP_LINES sweep
-## lasers at a time, each right across its map (one through one of its
-## players): flashing for SWEEP_WARN, then burning for SWEEP_ON, then a new set.
-##
-## Beaten, it overloads and blows apart (game/bosses/vault_wreck.gd): the
-## lid blows off, the walls blow out, and a hand-written note flies out with
-## the blast and ends up filling the screen (game/ui/ending_note.gd),
-## thanking everyone for playing. The run's end waits for it to be put away.
-##
-## The mortar fires all fight: every VOLLEY_EVERY seconds it lobs a shell at
-## a player in each squad (two for a squad of three or more). It never aims
-## at players at a lock or keypad, and a shell that would land on one is
-## pushed off it. A shell is marked on the ground for SHELL_FLIGHT seconds
-## before it lands. Enraged: faster volleys, quicker landings, shorter sweep
-## warnings, and a faster, angrier walker (quicker, faster, more frequent
-## charges).
-##
-## Squads game: the host runs the wall (when it stands up), the windows, the
-## walker, the sweeps and the mortar. Every squad's copy blasts its own
-## players out and crushes its own enemies. Squads report a finished lock or keypad (with the window
-## count, so a late one doesn't count for the next window), where their
-## players and station are and who's at it. Each squad places its own station
-## and runs its own corridor, which only its own players see. The drones are
-## the host's (their health goes out with the state); every copy flies them
-## round its own copy of the walker.
+## A stage takes more than one window's cut, so it always takes two windows or
+## more. In a squads game every squad's station is on its own side, the side
+## facing its corner of the map; in a local game it moves to a different side
+## after every window, so players have to go round to find it. An overwhelmed
+## squad can't hold everyone up: fewer codes are needed if fewer squads are up.
+## The mortar never aims at players at a station, and shells that would land on
+## one are pushed off it. The host runs the wall, the windows, the walker, the
+## sweeps, the drones and the mortar; every squad's copy blasts out its own
+## players, crushes its own enemies, places its own station and runs its own
+## corridor. Squads report a finished station with the window count, so a late
+## report doesn't count for the next window.
 
 const VaultLasers := preload("res://game/bosses/vault_lasers.gd")
-## A wrong keypad button, or a missed pin at the lock.
 const KEYPAD_BUZZER := preload("res://assets/robot/boss/keypad_buzzer.wav")
-## A laser (corridor or sweep) burning a player.
 const FENCE_BUZZER := preload("res://assets/robot/boss/fence_buzzer.wav")
-## A pin set at the lock.
 const PICK_CLICK := preload("res://assets/robot/boss/pick_click.wav")
 
 const RADIUS := 36.0
 const DEFAULT_HEALTH := 48000
 const ENRAGE_AT := 360.0
 
-## Seconds the wall stays down, and the most of its full health a window can
-## take off.
 const BURN_TIME := 10.0
 const WINDOW_CUT := 0.25
-## Each stage ends once it's at or below its mark (fractions of full health):
-## the lock's, then the keypad's; then it walks.
 const STAGE_MARKS := [0.65, 0.3]
-## The phase (stages passed) at which it gets up and walks.
 const WALK_PHASE := 2
-## Squads game: squads that must do their lock or keypad to open a window.
 const SQUADS_NEEDED := 2
 const CODE_LENGTH := 5
-## [engineering above this, its code length], checked in order.
 const ENGINEER_LENGTHS := [[50, 3], [30, 4]]
 const BUTTONS := ["A", "B", "X", "Y"]
-## A code never has the same button more than this many times in a row.
 const CODE_MAX_RUN := 2
-## A player whose centre is this close to the lock or keypad is at it.
 const KEYPAD_REACH := 14.0
-## Seconds a wrong press shows red.
 const MISS_FLASH := 0.35
 
-## The lock: pins to set, the needle's speed (radians a second) for each pin,
-## and each pin's gold arc (radians).
 const PINS := 4
 const PIN_SPEEDS := [2.2, 2.6, 3.0, 3.4]
 const PIN_ARCS := [1.0, 0.8, 0.60, .40]
-## [engineering above this, arc multiplier], checked in order.
 const ENGINEER_ARCS := [[50, 1.5], [30, 1.25]]
-## Seconds presses are ignored after a missed pin.
 const PICK_MISS := 0.4
-## A new arc lands at least this far (radians) round from the needle.
 const ARC_CLEARANCE := 1.4
 
-## The wall: a ring of cells WALL_CELL across (each 2x2 of the act's
-## block-1 tiles, WALL_TILE each) round a box about WALL_FRACTION of the
-## map's width and height (whole cells, at least WALL_MIN_CELLS a side),
-## which shots stop at and players can't walk into. It sinks or rises in
-## WALL_MOVE seconds.
 const WALL_CELL := 48.0
 const WALL_TILE := 24.0
 const WALL_FRACTION := 0.375
 const WALL_MIN_CELLS := 5
 const WALL_MOVE := 0.35
-## How close a player's centre gets to the wall's outside edge.
 const WALL_REACH := 8.0
-## The sides of the wall, by number: north, east, south, west.
 const SIDES := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
-## Squads game: each squad's side (by squad number; Squads.SQUAD_GRID puts
-## them top left, top right, bottom left, bottom right).
+## Squads.SQUAD_GRID puts squads top left, top right, bottom left, bottom right.
 const SQUAD_SIDES := [0, 1, 3, 2]
-## The lock's and keypad's art (drawn upright on any side), and how far out
-## from the wall (from its outside edge) their standing spot's centre is.
 const GATE_ART := preload("res://assets/robot/boss/gate.png")
 const KEYPAD_ART := preload("res://assets/robot/boss/keypad.png")
 const STATION_OUT := 16.0
-## Seconds its outline flashes before the wall stands up: at the start of
-## the fight, and after every burn window.
 const START_WARN := 2.5
 const RISE_WARN := 1.5
-## Blasted out: seconds in the air, how high (px), how far out from the
-## wall's outside edge they land (their centre), and seconds they stay
-## unhurtable after landing. Landing spots are scored by how clear of
-## enemies they are (up to LAND_CLEAR px), less LAND_WALK of the distance
-## from where the player was, tried every LAND_STEP px round the wall.
 const TOSS_TIME := 0.7
 const TOSS_HEIGHT := 28.0
 const TOSS_GRACE := 0.6
@@ -180,30 +60,21 @@ const LAND_OUT := 24.0
 const LAND_CLEAR := 80.0
 const LAND_WALK := 0.25
 const LAND_STEP := 24.0
-## Seconds the blast's ring spreads for.
 const BLAST_RING := 0.4
-## Enough damage to crush any enemy.
+## Enough to crush any enemy.
 const CRUSH_DAMAGE := 1000000
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 
-## The walker.
 const TRANSFORM_TIME := 2.0
-const WALK_SPEED := 200.0  # Was 44, then 132 (2026-12-10); 200 asked 2026-12-12.
-const ENRAGED_WALK_SPEED := 290.0  # Kept about 1.45x the walk (was 64, then 192).
-## The most walk frames a second it plays (8 a cycle). Its sheet's stride
-## (WALK_STEP) is for a slow walk: any faster and the legs would blur, so
-## above this its feet slide instead.
+const WALK_SPEED := 200.0
+const ENRAGED_WALK_SPEED := 290.0  # Kept about 1.45x the walk.
+## The sheet's stride (WALK_STEP) is for a slow walk: any faster and the legs
+## would blur, so above this its feet slide instead.
 const WALK_FPS := 20.0
 const SPRINT_FPS := 30.0
-## Wandering (2026-12-12, asked: it used to stalk the nearest player): each
-## spot it heads for is at least this far from where it is (if the map has
-## room), and it stands this long on reaching one.
 const WANDER_MIN := 220.0
 const WANDER_PAUSE := 0.6
-## It keeps this far in from the edge of the shared map.
 const ROAM_INSET := 50.0
-## Charges (see the top): seconds to the first once it's up, and between the
-## end of one and the start of the next.
 const CHARGE_FIRST := 4.0
 const CHARGE_GAP := 6.0
 const ENRAGED_CHARGE_GAP := 4.0
@@ -211,26 +82,19 @@ const CHARGE_WINDUP := 1.0
 const ENRAGED_CHARGE_WINDUP := 0.75
 const CHARGE_SPEED := 480.0
 const ENRAGED_CHARGE_SPEED := 560.0
-## How far a charge goes (picked at random in between).
 const CHARGE_MIN := 500.0
 const CHARGE_MAX := 600.0
-## A lane shorter than this (it's backed up to the edge) isn't worth it: it
-## tries again CHARGE_RETRY later.
+## A shorter lane (it's backed up to the edge) isn't worth it.
 const CHARGE_SHORTEST := 160.0
 const CHARGE_RETRY := 1.0
 const CHARGE_RECOVER := 0.7
 const CHARGE_DAMAGE := 2
-## Players this far past its edge count as run into (a bit under touching).
+## A bit under touching.
 const CHARGE_REACH := 6.0
-## Knocked aside: a short hop out to this far past its edge, sideways from the
-## lane's middle.
 const CHARGE_FLING := 40.0
 const CHARGE_TOSS_TIME := 0.35
 const CHARGE_TOSS_HEIGHT := 12.0
 const CHARGE_TOSS_GRACE := 0.3
-## Its lane on the ground (the Charger's warning strip, three chevrons
-## abreast): a faint red wash, stronger once it's sprinting; the chevrons
-## run faster then too.
 const CHARGE_WASH := Color(1.0, 0.3, 0.2, 0.14)
 const CHARGE_WASH_LIVE := Color(1.0, 0.3, 0.2, 0.22)
 const CHEVRON := preload("res://assets/misc/charger_chevron.png")
@@ -238,9 +102,7 @@ const CHEVRON_GAP := 30.0
 const CHEVRON_ROWS := [-22.0, 0.0, 22.0]
 const CHEVRON_SPEED := 120.0
 const CHEVRON_LIVE_SPEED := 300.0
-## Chevrons fade in over this many pixels at each end of the lane.
 const CHEVRON_FADE := 24.0
-## Winding up it flashes bright (VaultArt.CHARGE_GLOW) this many times a second.
 const CHARGE_FLASH_RATE := 8.0
 const STOMP_TRIGGER := 64.0
 const STOMP_RADIUS := 72.0
@@ -262,29 +124,20 @@ const BULLET_RADIUS := 2.5
 const BULLET_DAMAGE := 1
 const DRONES := 3
 const DRONE_EVERY := 18.0
-## Each drone's health, as a fraction of the Vault's full health.
 const DRONE_HP_FRAC := 0.025
 const DRONE_ARMOR := 0.25
 const DRONE_ORBIT := 48.0
 const DRONE_SPIN := 1.3
 const DRONE_RADIUS := 7.0
-## How high up they fly, going by their shadows (px).
 const DRONE_HEIGHT := 14.0
-## Seconds a new drone takes to fly out to its orbit.
 const DRONE_LAUNCH := 0.5
-## Boss body part numbers for the drones (DRONE_PART + n).
 const DRONE_PART := 10
-## Sweep lasers: lines per squad, seconds of warning (flashing) and burning,
-## and the pause before the next set.
 const SWEEP_LINES := 3
 const SWEEP_WARN := 2.0
 const ENRAGED_SWEEP_WARN := 1.5
 const SWEEP_ON := 3.0
 const SWEEP_PAUSE := 0.4
-## The directions they run in (radians): horizontal, vertical, both diagonals.
 const SWEEP_ANGLES := [0.0, PI / 2.0, PI / 4.0, -PI / 4.0]
-## Lines not through a player cross a point at least this far in from the
-## squad's map edge.
 const SWEEP_INSET := 40.0
 
 const FIRST_VOLLEY := 3.0
@@ -301,7 +154,6 @@ const SHELL_FLIGHT := 1.6
 const ENRAGED_SHELL_FLIGHT := 1.2
 const SHELL_DAMAGE := 2
 const SHELL_LINGER := ExplosionArt.DURATION
-## Shells land up to this far off their target.
 const SHELL_SCATTER := 10.0
 
 const STEEL := Color(0.36, 0.4, 0.44)
@@ -313,19 +165,14 @@ const MISS := Color(1.0, 0.3, 0.25)
 const CORE := Color(1.0, 0.45, 0.2)
 const BULLET := Color(1.0, 0.55, 0.2)
 
-## Pixels walked per walk frame (8 a cycle): matches the feet's stride.
+## Matches the feet's stride.
 const WALK_STEP := 3.0
-## It keeps walking (as drawn) this long after it last moved.
 const WALK_HOLD := 0.15
-## The door's middle (the explosion when it blows off).
 const DOOR_AT := Vector2(0, 17)
-## The input action for each code button (see player.gd), whose key
-## the keyboard player's keycap shows, and the colours the keycaps are drawn in.
 const CODE_ACTIONS := {"A": &"code_a", "B": &"code_b", "X": &"code_x", "Y": &"code_y"}
-## The lock's one button: X, F or Space (Global).
 const PICK_ACTION := &"pick_lock"
-## Controller button art (white, so drawn on a dark disc). Preloaded: loaded
-## mid-draw they came out as blank white squares.
+## White, so drawn on a dark disc. Preloaded: loaded mid-draw they come out as
+## blank white squares.
 const BUTTON_ICONS := {
 	"A": preload("res://assets/ui/controls/A.svg"),
 	"B": preload("res://assets/ui/controls/B.svg"),
@@ -338,78 +185,47 @@ const BUTTON_COLORS := {"A": Color(0.4, 0.85, 0.35), "B": Color(0.95, 0.35, 0.3)
 var body: BossBody
 var hp := 1
 var max_hp := 1
-## Stages passed: 0 the lock, 1 the keypad, WALK_PHASE walking.
 var phase := 0
-## Burn windows closed so far (a new station goes down after each).
 var windows := 0
-## Wave seconds when the current burn window ends, or -1 while shielded.
 var open_until := -1.0
-## Wave seconds when the wall stands up (its outline flashes until then).
 var rise_at := 0.0
-## The wall's size in cells, and from its centre to its outside edge.
 var wall_cells := Vector2i(WALL_MIN_CELLS, WALL_MIN_CELLS)
 var wall_half := Vector2.ONE * WALL_MIN_CELLS * WALL_CELL / 2.0
-## Our lock or keypad: the side of the wall it's on (SIDES) and which cell
-## along that side (from 0, leaving out the corners).
 var station_side := -1
 var station_index := -1
-## Squads that have done this window's keypad or lock (the host's list).
 var done_squads: Array = []
-## Codes needed to open the window (the host's count).
 var need := 1
-## Walking: when it's done standing up (wave seconds), or -1 before then.
 var walk_from := -1.0
-## The drones' health (0 = down), their full health, and when they last launched.
 var drone_hp: Array = []
 var drone_max := 1
 var drones_at := -INF
 
-## Our lock or keypad, and the window count it was placed for.
 var keypad_pos := Vector2.ZERO
 var _keypad_for := -1
-## Our squad has done this window's keypad or lock (before the host says so).
+## Known here before the host says so.
 var _local_done := false
-## Our players at the keypad: player -> {"code": [buttons], "at": presses
-## done, "miss": seconds of red left}.
 var _codes := {}
-## Our players who've touched a laser since this station went up (the
-## Safecracker challenge: crack the keypad without touching one).
 var _laser_touched := {}
-## Our players at the lock: player -> {"pin": pins set, "arc": arc centre,
-## "needle": angle, "miss": seconds presses are locked out}.
 var _picks := {}
-## Codes (or pins set) our players had this window, kept for when they step
-## back onto the station: player -> [buttons] or int.
+## Kept for when they step back onto the station.
 var _kept := {}
 var lasers: VaultLasers
 var _drone_bodies: Array[BossBody] = []
-## Seconds of walking done (for the legs).
 var _walked := 0.0
-## Which way it's heading (for the legs and the turret).
 var _heading := Vector2.DOWN
-## When it last moved (wave seconds): it plays its walk until a moment after.
 var _moved_at := -INF
-## Our copy of the burst bullets that have hit someone: hazard id -> [bools].
 var _spent := {}
-## Our sweep lasers' lines across our map: hazard id -> [from, to].
 var _lines := {}
-## How far up the wall is (0 sunk .. 1 up), as drawn; and which collision
-## shape the body has now (true: the wall's square).
 var _wall := 0.0
 var _wall_shape := false
-## When it last blasted players out (wave seconds).
 var _blast_at := -INF
 
-## Host: player key -> [shared position, when heard, at a station].
 var _positions := {}
-## Host: squad -> its station (shared position), so shells keep off it.
+## So shells keep off it.
 var _pads := {}
 var _next_volley := FIRST_VOLLEY
-## Host: the least health the current window can leave it on, and when the
-## last window closed.
 var _floor_hp := 0
 var _closed_at := -INF
-## Host: the walker's timers.
 var _next_burst := 0.0
 var _bursts := 0
 var _next_stomp := 0.0
@@ -417,22 +233,15 @@ var _stomp_until := -1.0
 var _next_drones := 0.0
 var _next_sweep := 0.0
 var _next_charge := 0.0
-## Host: the spot it's wandering to (shared; INF: pick one), and when it may
-## set off again after reaching the last.
 var _wander := Vector2.INF
 var _wander_from := 0.0
-## Joiner: the walker's position as the host last said (shared), and when.
 var _host_walk := Vector2.ZERO
 var _host_walk_at := -1.0
 
-## Draws everything's shadow on the ground, under the players.
 var _ground: Node2D
 var _ui: CanvasLayer
 var _ui_canvas: Control
-## Once it's beaten: its blowing apart (vault_wreck.gd), and whether the note
-## has flown out of it yet (game/ui/ending_note.gd).
 var _wreck := VaultWreck.new()
-## Seconds of invulnerability our players get every frame while it blows up.
 const WRECK_GUARD := 0.25
 var _note_out := false
 
@@ -477,7 +286,6 @@ func _exit_tree() -> void:
 		lasers.clear()
 
 
-## 0 the lock, 1 the keypad, 2 walking.
 func stage() -> int:
 	return mini(phase, WALK_PHASE)
 
@@ -490,12 +298,10 @@ func is_open() -> bool:
 	return open_until >= 0.0 and not is_defeated()
 
 
-## The wall's standing (shielded, and done warning that it's coming).
 func wall_up() -> bool:
 	return is_shielded() and elapsed >= rise_at
 
 
-## The wall's outline is flashing: it's about to stand up.
 func wall_rising() -> bool:
 	return is_shielded() and elapsed < rise_at
 
@@ -504,7 +310,6 @@ func is_walking() -> bool:
 	return phase >= WALK_PHASE and not is_defeated()
 
 
-## Still getting up (it can't be hurt yet).
 func is_standing_up() -> bool:
 	return is_walking() and (walk_from < 0.0 or elapsed < walk_from)
 
@@ -513,22 +318,17 @@ func drones_up() -> bool:
 	return drone_hp.any(func(h: Variant) -> bool: return int(h) > 0)
 
 
-## Our squad has done this window's keypad or lock.
 func our_code_done() -> bool:
 	return _local_done or done_squads.has(my_squad)
 
 
-## Health at stage `index`'s mark (STAGE_MARKS).
 func mark_hp(index: int) -> int:
 	return roundi(max_hp * float(STAGE_MARKS[index]))
 
 
-## The least health a window opened at `from_hp` can leave it on.
 func window_floor(from_hp: int) -> int:
 	return maxi(from_hp - roundi(max_hp * WINDOW_CUT), 0)
 
-
-# --- Every frame --------------------------------------------------------------------
 
 func boss_tick(delta: float) -> void:
 	if is_defeated():
@@ -558,7 +358,7 @@ func boss_tick(delta: float) -> void:
 		var fps := SPRINT_FPS if sprinting else WALK_FPS
 		_walked += minf(before.distance_to(body.global_position), fps * WALK_STEP * delta)
 		if not charge.is_empty() and not sprinting:
-			_walked += SPRINT_FPS * WALK_STEP * delta  # Legs churning as it winds up.
+			_walked += SPRINT_FPS * WALK_STEP * delta
 		if before.distance_squared_to(body.global_position) > 0.0001:
 			_heading = before.direction_to(body.global_position)
 			_moved_at = elapsed
@@ -572,10 +372,6 @@ func boss_tick(delta: float) -> void:
 	queue_redraw()
 
 
-## The wall sinks or rises (as drawn), and the body swaps between the
-## wall's box (shots stop at it, and it doesn't hurt to touch) and its own
-## circle. As it stands up, anyone inside is blasted out; while it's up,
-## enemies inside are crushed.
 func _update_wall(delta: float) -> void:
 	var up := wall_up()
 	_wall = move_toward(_wall, 1.0 if up else 0.0, delta / WALL_MOVE)
@@ -599,10 +395,8 @@ func _update_wall(delta: float) -> void:
 	body.blocks_shots = up
 
 
-## While the wall's up, our players are kept out of its box (not just the
-## Vault's circle): pushed out through the nearest side if they're at its
-## edge, blasted out if they're somehow deep inside (revived in there, say).
-## Players in the air are left to land.
+## They can still end up deep inside (revived in there, say), and are blasted
+## out. Players in the air are left to land.
 func _keep_players_out() -> void:
 	if not _wall_shape:
 		super()
@@ -620,7 +414,6 @@ func _keep_players_out() -> void:
 			player.toss(_landing_spot(player.global_position, []), TOSS_TIME, TOSS_HEIGHT,
 				TOSS_GRACE)
 			continue
-		# Out through whichever side is nearest.
 		if depth.x < depth.y:
 			away.x = (1.0 if away.x >= 0.0 else -1.0) * reach.x
 		else:
@@ -634,9 +427,6 @@ static func _in_air(player: Node) -> bool:
 	return player.has_method("is_tossed") and player.is_tossed()
 
 
-## The wall's just stood up: our players inside it are thrown out over it,
-## each to a spot just outside (see _landing_spot), and enemies inside are
-## crushed.
 func _blast_out() -> void:
 	_blast_at = elapsed
 	var inside := Rect2(body.global_position - wall_half, wall_half * 2.0).grow(WALL_REACH)
@@ -652,10 +442,6 @@ func _blast_out() -> void:
 	_crush_enemies()
 
 
-## Where a player at `from` (inside the wall) lands when blasted out: a spot
-## LAND_OUT outside the wall, on our map, off the keypad's laser corridor and
-## not on top of anyone else landing (`taken`), as clear of enemies as it can
-## be without going too far round.
 func _landing_spot(from: Vector2, taken: Array) -> Vector2:
 	var centre := body.global_position
 	var out := wall_half + Vector2.ONE * (WALL_REACH + LAND_OUT)
@@ -684,7 +470,7 @@ func _landing_spot(from: Vector2, taken: Array) -> Vector2:
 				best_score = score
 				best = p
 	if best == Vector2.INF:
-		# Nowhere round it on our map: straight out the nearest side.
+		# Nowhere round it on our map.
 		var away := from - centre
 		if out.x - absf(away.x) < out.y - absf(away.y):
 			away.x = (1.0 if away.x >= 0.0 else -1.0) * out.x
@@ -694,7 +480,6 @@ func _landing_spot(from: Vector2, taken: Array) -> Vector2:
 	return best
 
 
-## Whether a player at `p` would touch the keypad's laser corridor.
 func _near_corridor(p: Vector2) -> bool:
 	for beam: Array in lasers.beams:
 		if Geometry2D.get_closest_point_to_segment(p, beam[0], beam[1]).distance_to(p) \
@@ -703,7 +488,7 @@ func _near_corridor(p: Vector2) -> bool:
 	return false
 
 
-## Where the enemies are (mirrors of other squads' too: they still hurt).
+## Mirrors of other squads' too: they still hurt.
 func _enemy_spots() -> Array:
 	var spots := []
 	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
@@ -712,8 +497,7 @@ func _enemy_spots() -> Array:
 	return spots
 
 
-## Our enemies inside the wall's box are crushed (other squads' mirrors are
-## left to their own copies).
+## Other squads' mirrors are left to their own copies.
 func _crush_enemies() -> void:
 	var inside := Rect2(body.global_position - wall_half, wall_half * 2.0)
 	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
@@ -724,7 +508,6 @@ func _crush_enemies() -> void:
 			enemy.take_damage(CRUSH_DAMAGE, null)
 
 
-## No station any more: nobody's face buttons go to it.
 func _release_players() -> void:
 	for player in game.all_players:
 		if is_instance_valid(player) and player.keypad == self:
@@ -733,10 +516,6 @@ func _release_players() -> void:
 	_picks.clear()
 
 
-## A new lock or keypad for the next window, and a clean slate for its code
-## or pins: a cell of the wall on our squad's side (squads game) or on
-## another side than last time (local game), with its standing spot on our
-## map.
 func _place_station() -> void:
 	_laser_touched.clear()
 	var sides := [0, 1, 2, 3]
@@ -753,7 +532,7 @@ func _place_station() -> void:
 					and reach.has_point(stand_spot(side, i)):
 				options.append(Vector2i(side, i))
 	if options.is_empty():
-		# (A map too small for the wall: anywhere along it.)
+		# A map too small for the wall.
 		for side in SIDES.size():
 			for i in side_length(wall_cells, side):
 				options.append(Vector2i(side, i))
@@ -771,32 +550,26 @@ func _place_station() -> void:
 		lasers.build(keypad_pos, SIDES[station_side], map_rect(), STATION_OUT)
 
 
-## The side our squad's station is always on in a squads game (SIDES), or
-## -1 for any side (a local game).
 func _squad_side() -> int:
 	if not squads_game:
 		return -1
 	return SQUAD_SIDES[my_squad]
 
 
-## The standing spot for the station in cell `index` along side `side`.
 func stand_spot(side: int, index: int) -> Vector2:
 	return shared_centre() + side_cell_centre(wall_cells, side, index) \
 		+ (SIDES[side] as Vector2) * (WALL_CELL / 2.0 + STATION_OUT)
 
 
-## The wall's size in cells for a map `zone`.
 static func wall_cells_for(zone: Rect2) -> Vector2i:
 	var n := (zone.size * WALL_FRACTION / WALL_CELL).round()
 	return Vector2i(maxi(int(n.x), WALL_MIN_CELLS), maxi(int(n.y), WALL_MIN_CELLS))
 
 
-## Cells along side `side` of a wall `cells` big, leaving out the corners.
 static func side_length(cells: Vector2i, side: int) -> int:
 	return (cells.x if side % 2 == 0 else cells.y) - 2
 
 
-## Grid cell (column, row) of cell `index` along side `side`.
 static func side_cell(cells: Vector2i, side: int, index: int) -> Vector2i:
 	match side:
 		0:
@@ -808,7 +581,6 @@ static func side_cell(cells: Vector2i, side: int, index: int) -> Vector2i:
 	return Vector2i(0, index + 1)
 
 
-## Centre of grid cell `cell` from the wall's centre.
 static func cell_centre(cells: Vector2i, cell: Vector2i) -> Vector2:
 	return -Vector2(cells) * WALL_CELL / 2.0 + (Vector2(cell) + Vector2.ONE * 0.5) * WALL_CELL
 
@@ -825,8 +597,6 @@ func _at_station(player: Node) -> bool:
 	return _codes.has(player) or _picks.has(player)
 
 
-## Who's at our keypad: a player standing on it gets a code, and loses it
-## when they step off. Moving on the spot starts it over.
 func _tick_keypad(delta: float) -> void:
 	var usable := wall_up() and not our_code_done()
 	for player in game.all_players:
@@ -843,8 +613,6 @@ func _tick_keypad(delta: float) -> void:
 			entry["at"] = 0
 
 
-## Who's at our lock: a player standing on it gets a picker, starting from
-## the pins they set before stepping off. The needles go round.
 func _tick_lock(delta: float) -> void:
 	var usable := wall_up() and not our_code_done()
 	for player in game.all_players:
@@ -858,14 +626,11 @@ func _tick_lock(delta: float) -> void:
 		var entry: Dictionary = _picks[player]
 		entry["miss"] = maxf(float(entry["miss"]) - delta, 0.0)
 		var pin := mini(int(entry["pin"]), PINS - 1)
-		# Every other pin turns the other way.
 		var turn := 1.0 if pin % 2 == 0 else -1.0
 		entry["needle"] = wrapf(float(entry["needle"]) + turn * pin_speed(pin) * delta,
 			-PI, PI)
 
 
-## Whether `player` is standing at our station (while it takes input), and
-## points their face buttons at it if so.
 func _on_station(player: Node, usable: bool) -> bool:
 	var at: bool = usable and not player.is_dead() and not _in_air(player) \
 		and player.global_position.distance_to(keypad_pos) <= KEYPAD_REACH
@@ -880,8 +645,6 @@ func _new_code(player: Node) -> Array:
 	return make_code(code_length(player.get_attribute("engineering")))
 
 
-## A random code `length` presses long, never the same button more than
-## CODE_MAX_RUN times in a row.
 static func make_code(length: int) -> Array:
 	var code := []
 	for i in length:
@@ -892,7 +655,6 @@ static func make_code(length: int) -> Array:
 	return code
 
 
-## Presses in a code for a player with `engineering`.
 static func code_length(engineering: int) -> int:
 	for row: Array in ENGINEER_LENGTHS:
 		if engineering > int(row[0]):
@@ -900,12 +662,10 @@ static func code_length(engineering: int) -> int:
 	return CODE_LENGTH
 
 
-## The needle's speed (radians a second) for pin `pin`.
 static func pin_speed(pin: int) -> float:
 	return float(PIN_SPEEDS[clampi(pin, 0, PIN_SPEEDS.size() - 1)])
 
 
-## The gold arc's width (radians) for pin `pin`, for a player with `engineering`.
 static func pin_arc(engineering: int, pin: int) -> float:
 	var width := float(PIN_ARCS[clampi(pin, 0, PIN_ARCS.size() - 1)])
 	for row: Array in ENGINEER_ARCS:
@@ -914,13 +674,10 @@ static func pin_arc(engineering: int, pin: int) -> float:
 	return width
 
 
-## Whether a needle at `needle` is inside an arc of `width` centred on `arc`.
 static func needle_in_arc(needle: float, arc: float, width: float) -> bool:
 	return absf(angle_difference(needle, arc)) <= width / 2.0
 
 
-## A fresh arc for the entry's current pin, well round from the needle (and
-## the needle somewhere new too if `fresh`).
 func _new_pin(entry: Dictionary, fresh := false) -> void:
 	if fresh:
 		entry["needle"] = randf_range(-PI, PI)
@@ -928,9 +685,6 @@ func _new_pin(entry: Dictionary, fresh := false) -> void:
 		-PI, PI)
 
 
-## The input actions `player` can press at our station, each with the
-## button it counts as (player.gd): the four code buttons at the
-## keypad, the pick button at the lock, nothing elsewhere.
 func station_actions(player: Node) -> Dictionary:
 	if _picks.has(player):
 		return {PICK_ACTION: PICK_BUTTON}
@@ -940,7 +694,6 @@ func station_actions(player: Node) -> Dictionary:
 	return {}
 
 
-## A button pressed by a player at our keypad or lock (player.gd).
 func code_press(player: Node, button: String) -> void:
 	if not wall_up() or our_code_done():
 		return
@@ -963,7 +716,6 @@ func code_press(player: Node, button: String) -> void:
 		_station_done()
 
 
-## The pick button at the lock: sets the pin if the needle's in the gold.
 func _pick_press(player: Node) -> void:
 	var entry: Dictionary = _picks[player]
 	if float(entry["miss"]) > 0.0:
@@ -992,7 +744,6 @@ func _station_done() -> void:
 	report({"code": windows})
 
 
-## Shooting or swinging starts a player's keypad code over.
 func _interrupt(player: Node) -> void:
 	if _codes.has(player):
 		_codes[player]["at"] = 0
@@ -1001,8 +752,6 @@ func _interrupt(player: Node) -> void:
 func _on_player_shot(_shot: Node, player: Node) -> void:
 	_interrupt(player)
 
-
-# --- Host -----------------------------------------------------------------------------
 
 func _host_think(delta: float) -> void:
 	for player in living_players():
@@ -1038,10 +787,6 @@ func _host_think(delta: float) -> void:
 		_fire_volley()
 
 
-## Host: the window's shut, and the wall's about to stand back up. On to the
-## next stage if this one's mark was reached (and up on its legs after the
-## last, with no wall), else the same stage again; either way a fresh
-## station.
 func _next_window(reached: bool) -> void:
 	if reached:
 		phase += 1
@@ -1053,8 +798,6 @@ func _next_window(reached: bool) -> void:
 		rise_at = elapsed + RISE_WARN
 
 
-## Codes it takes to open the window: one in a local game; in a squads game
-## SQUADS_NEEDED, or every squad still up if there are fewer.
 func _codes_needed() -> int:
 	if not squads_game:
 		return 1
@@ -1062,8 +805,6 @@ func _codes_needed() -> int:
 	return clampi(up, 1, SQUADS_NEEDED)
 
 
-## A shell at a player in every squad (two for a squad of three or more),
-## never at whoever is at a keypad or lock, and never landing on one.
 func _fire_volley() -> void:
 	var by_squad := _keys_by_squad()
 	var flight := ENRAGED_SHELL_FLIGHT if is_enraged() else SHELL_FLIGHT
@@ -1084,7 +825,6 @@ func _fire_volley() -> void:
 			emit_hazard("shell", spot, land + SHELL_LINGER, {"land": land})
 
 
-## Host: squad -> the keys of its players we know the positions of.
 func _keys_by_squad() -> Dictionary:
 	var by_squad := {}
 	for key in _positions:
@@ -1096,8 +836,6 @@ func _keys_by_squad() -> Dictionary:
 	return by_squad
 
 
-## `spot` moved straight out from keypad `pad` (both shared) until the shell's
-## blast can't touch the keypad.
 func _off_pad(spot: Vector2, pad: Vector2) -> Vector2:
 	var clear := KEYPAD_REACH + SHELL_RADIUS
 	var away := spot - pad
@@ -1116,13 +854,12 @@ func apply_damage(part: int, amount: int, _squad: int) -> void:
 	if part != 0:
 		return
 	if is_walking():
-		# (Reports from the last window still on their way are lost.)
+		# Reports from the last window still on their way are lost.
 		if is_standing_up():
 			return
 		hp = maxi(hp - amount, 0)
 	else:
-		# Hits are only counted while the wall is down (and just after, for
-		# reports still on their way), and never past the window's cut.
+		# Just after the wall's back up too, for reports still on their way.
 		if not is_open() and elapsed - _closed_at > REPORT_INTERVAL * 2.0:
 			return
 		hp = maxi(hp - amount, _floor_hp)
@@ -1184,8 +921,6 @@ func apply_boss_state(state: Dictionary) -> void:
 		_host_walk_at = elapsed
 
 
-# --- The walker -----------------------------------------------------------------------
-
 func _start_walking() -> void:
 	walk_from = elapsed + TRANSFORM_TIME
 	_floor_hp = 0
@@ -1196,10 +931,9 @@ func _start_walking() -> void:
 	_next_charge = walk_from + CHARGE_FIRST
 
 
-## Every copy once it's beaten: the blasts' sounds, and at the big blast the
-## note flies out (only once: it's put away before the wave's freed). Our
-## players can't be hurt meanwhile: the note covers the screen before the
-## wave ends, and nobody should fall after the last boss is down.
+## Our players can't be hurt meanwhile: the note covers the screen before the
+## wave ends, and nobody should fall after the last boss is down. The note flies
+## out only once: it's put away before the wave's freed.
 func _tick_wreck() -> void:
 	var t := elapsed - defeated_at
 	_wreck.play_sounds(t)
@@ -1211,15 +945,12 @@ func _tick_wreck() -> void:
 		EndingNote.launch(game, body.global_position + VaultWreck.NOTE_FROM, t - VaultWreck.BLOW_AT)
 
 
-## The wave waits for it to blow apart and the note to fly out
-## (VaultWreck.TIME).
 func outcome() -> int:
 	if is_defeated() and elapsed >= defeated_at + VaultWreck.TIME:
 		return Outcome.SUCCESS
 	return Outcome.RUNNING
 
 
-## Host: walking, stomping, shooting and the drones.
 func _walker_think(delta: float) -> void:
 	if is_standing_up():
 		return
@@ -1243,12 +974,12 @@ func _walker_think(delta: float) -> void:
 		_next_sweep = elapsed + warn + SWEEP_ON + SWEEP_PAUSE
 		_fire_sweeps(warn)
 	if charging or elapsed < _stomp_until:
-		return  # Charging (see _move_charging), or planted for the stomp.
+		return
 	var target := _nearest_known(me)
 	if target != Vector2.INF and elapsed >= _next_charge and _start_charge(me, target):
 		return
 	if elapsed < _wander_from:
-		return  # Standing a moment where it wandered to.
+		return
 	var roam := roam_rect()
 	if _wander == Vector2.INF or not roam.grow(1.0).has_point(_wander):
 		_wander = wander_spot(me, roam)
@@ -1264,8 +995,6 @@ func _walker_think(delta: float) -> void:
 	body.global_position = to_local_pos(me)
 
 
-## A random spot in `roam` (shared) to wander to from `me`: at least
-## WANDER_MIN away if a few tries find one, else the farthest tried.
 static func wander_spot(me: Vector2, roam: Rect2) -> Vector2:
 	var best := me
 	for i in 12:
@@ -1278,10 +1007,6 @@ static func wander_spot(me: Vector2, roam: Rect2) -> Vector2:
 	return best
 
 
-## Host: winds up a charge from `me` at `target` (both shared): its lane runs
-## CHARGE_MIN..CHARGE_MAX px through them, cut short at the edge of where it
-## may roam. False (and it tries again a moment later) if that leaves too
-## short a lane to bother.
 func _start_charge(me: Vector2, target: Vector2) -> bool:
 	var dir := me.direction_to(target)
 	if dir == Vector2.ZERO:
@@ -1299,7 +1024,6 @@ func _start_charge(me: Vector2, target: Vector2) -> bool:
 	return true
 
 
-## How far it is from `from` (inside `rect`) along `dir` to the rect's edge.
 static func ray_to_edge(from: Vector2, dir: Vector2, rect: Rect2) -> float:
 	var best := INF
 	if dir.x > 0.0001:
@@ -1313,7 +1037,6 @@ static func ray_to_edge(from: Vector2, dir: Vector2, rect: Rect2) -> float:
 	return maxf(best, 0.0)
 
 
-## The charge under way (it's a hazard, so every copy has it), or {}.
 func _charge() -> Dictionary:
 	for id in hazards:
 		var h: Dictionary = hazards[id]
@@ -1322,20 +1045,17 @@ func _charge() -> Dictionary:
 	return {}
 
 
-## How far down its lane charge `h` has it at `now`.
 static func charge_run(h: Dictionary, now: float) -> float:
 	return clampf((now - float(h["go"])) * float(h["speed"]), 0.0, float(h["len"]))
 
 
-## Where charge `h` has it at `now` (our coordinates): planted at the start
-## until it goes, then down its lane, then stood at the end.
 static func charge_position(h: Dictionary, now: float) -> Vector2:
 	return Vector2(h["pos"]) + Vector2(h["dir"]) * charge_run(h, now)
 
 
 ## Every copy plays a charge out from its hazard, so they all agree on it
-## exactly (the host's walker is planted at the start, and a joiner's settles
-## onto it while it winds up). Our players it runs into are knocked aside.
+## exactly. The host's walker is planted at the start, and a joiner's settles
+## onto it while it winds up.
 func _move_charging(h: Dictionary, delta: float) -> void:
 	var at := charge_position(h, elapsed)
 	var go := float(h["go"])
@@ -1347,9 +1067,7 @@ func _move_charging(h: Dictionary, delta: float) -> void:
 		_run_into_players(h["dir"])
 
 
-## Our players the sprinting walker (heading `dir`) touches: hurt, and tossed
-## out to the side of its lane they were on (the other side if the map edge
-## leaves no room there).
+## The other side if the map edge leaves no room there.
 func _run_into_players(dir: Vector2) -> void:
 	var centre := body.global_position
 	var side := dir.orthogonal()
@@ -1371,7 +1089,6 @@ func _run_into_players(dir: Vector2) -> void:
 			player.toss(spot, CHARGE_TOSS_TIME, CHARGE_TOSS_HEIGHT, CHARGE_TOSS_GRACE)
 
 
-## Host: whether any player we know of is within `reach` of `at` (shared).
 func _anyone_within(at: Vector2, reach: float) -> bool:
 	for key in _positions:
 		if (_positions[key][0] as Vector2).distance_to(at) <= reach:
@@ -1379,7 +1096,6 @@ func _anyone_within(at: Vector2, reach: float) -> bool:
 	return false
 
 
-## Host: the nearest player we know of to `at` (shared), or Vector2.INF.
 func _nearest_known(at: Vector2) -> Vector2:
 	var best := Vector2.INF
 	for key in _positions:
@@ -1389,7 +1105,6 @@ func _nearest_known(at: Vector2) -> Vector2:
 	return best
 
 
-## Host: a burst (or a fan) at a player in every squad.
 func _fire_bursts(me: Vector2, fan: bool) -> void:
 	var by_squad := _keys_by_squad()
 	for squad in by_squad:
@@ -1404,9 +1119,6 @@ func _fire_bursts(me: Vector2, fan: bool) -> void:
 			{"dir": dir, "fire": fire, "n": n, "gap": gap, "spread": FAN_SPREAD if fan else 0.0})
 
 
-## Host: SWEEP_LINES sweep lasers for every squad, the first through one of
-## its players, the rest through random spots on its map, each in a random
-## direction. Every squad's copy plays out only its own.
 func _fire_sweeps(warn: float) -> void:
 	var by_squad := _keys_by_squad()
 	for squad in by_squad:
@@ -1420,8 +1132,6 @@ func _fire_sweeps(warn: float) -> void:
 				{"angle": SWEEP_ANGLES.pick_random(), "on": elapsed + warn, "sq": squad})
 
 
-## Where the walker may go (shared): the part of the map every present squad
-## shares (all of it in a local game), less ROAM_INSET.
 func roam_rect() -> Rect2:
 	var area := Rect2(to_shared_pos(map_rect().position), map_rect().size)
 	if squads_game:
@@ -1433,16 +1143,13 @@ func roam_rect() -> Rect2:
 	return area
 
 
-## Joiner: carry the walker towards where the host last put it.
 func _follow_host(delta: float) -> void:
 	if _host_walk_at < 0.0 or not _charge().is_empty():
-		return  # (A charge is played out from its hazard: _move_charging.)
+		return  # A charge is played out from its hazard: _move_charging.
 	var goal := to_local_pos(_host_walk)
 	body.global_position = body.global_position.lerp(goal, 1.0 - exp(-10.0 * delta))
 
 
-## Our copies of the drones: made when it starts walking, flown round it, and
-## only there to hit while they're up.
 func _update_drones() -> void:
 	if _drone_bodies.is_empty() and not is_walking():
 		return
@@ -1463,26 +1170,21 @@ func _update_drones() -> void:
 			d.dormant = not up
 
 
-## Where drone `i` is flying now (our coordinates).
 func drone_position(i: int) -> Vector2:
 	var out := clampf((elapsed - drones_at) / DRONE_LAUNCH, 0.0, 1.0)
 	var angle := elapsed * DRONE_SPIN + i * TAU / DRONES
 	return body.global_position + Vector2.from_angle(angle) * DRONE_ORBIT * out
 
 
-# --- Hits ---------------------------------------------------------------------------
-
 func hit_multiplier(b: Node, _at: Vector2) -> float:
 	if b != body:
-		return 1.0  # A drone.
+		return 1.0
 	if is_walking():
 		if is_standing_up():
 			return 0.0
 		return DRONE_ARMOR if drones_up() else 1.0
 	return 1.0 if is_open() else 0.0
 
-
-# --- Hazards ------------------------------------------------------------------------
 
 func hazard_tick(h: Dictionary, _delta: float) -> void:
 	match h["kind"]:
@@ -1509,9 +1211,7 @@ func hazard_tick(h: Dictionary, _delta: float) -> void:
 					return VaultLasers.touches(line[0], line[1], p))
 
 
-## Burns every living player `touching` (a Callable on their position) says
-## is on a laser, for VaultLasers.DAMAGE; the fence buzzer sounds if anyone
-## actually took the hit (not one still flashing from their last).
+## Silent for a player still flashing from their last hit.
 func laser_hurt(touching: Callable) -> void:
 	var hit := false
 	for player in living_players():
@@ -1546,8 +1246,6 @@ func _tick_burst(h: Dictionary) -> void:
 				break
 
 
-## Where bullet `i` of burst hazard `h` is at `now`, or null if it hasn't
-## been fired yet or has flown its full range.
 static func bullet_position(h: Dictionary, i: int, now: float) -> Variant:
 	var t0 := float(h["fire"]) + float(h["gap"]) * i
 	var age := now - t0
@@ -1579,10 +1277,6 @@ func draw_hazard(h: Dictionary) -> void:
 			_draw_charge(h)
 
 
-## A charge's lane, from where it is to the far end (its middle's run plus
-## its radius), shaped like one long chevron (pointed at the far end, notched
-## at the near) with chevrons running down it: faint while it winds up,
-## stronger and faster once it's sprinting, gone when it stops.
 func _draw_charge(h: Dictionary) -> void:
 	var run := charge_run(h, elapsed)
 	var far := float(h["len"]) + RADIUS - run
@@ -1597,7 +1291,7 @@ func _draw_charge(h: Dictionary) -> void:
 		Vector2(far - half, half), Vector2(0.0, half), Vector2(half, 0.0),
 	])
 	draw_colored_polygon(wash, CHARGE_WASH_LIVE if live else CHARGE_WASH)
-	# The chevrons keep their places on the lane as the walker eats it up.
+	# So the chevrons keep their places on the lane as the walker eats it up.
 	var size := Vector2(CHEVRON.get_size())
 	var speed := CHEVRON_LIVE_SPEED if live else CHEVRON_SPEED
 	var x := fposmod((elapsed - float(h["born"])) * speed - run, CHEVRON_GAP)
@@ -1638,13 +1332,11 @@ func _draw_stomp(h: Dictionary) -> void:
 		draw_arc(at, STOMP_RADIUS * (0.6 + 0.4 * k), 0.0, TAU, 48, Color(0.85, 0.8, 0.7, 1.0 - k), 3.0)
 
 
-## A sweep laser that's ours (not another squad's) and burning.
 func _sweep_live(h: Dictionary) -> bool:
 	return int(h["sq"]) == my_squad and elapsed >= float(h["on"])
 
 
-## A sweep laser's line across our map (worked out once, then kept: not in
-## the hazard itself, which goes out to the other squads).
+## Kept here, not in the hazard itself, which goes out to the other squads.
 func _sweep_line(h: Dictionary) -> PackedVector2Array:
 	var id := int(h["id"])
 	if not _lines.has(id):
@@ -1669,7 +1361,6 @@ func _draw_burst(h: Dictionary) -> void:
 	var at: Vector2 = h["pos"]
 	var n := int(h["n"])
 	if elapsed < float(h["fire"]):
-		# The aim: a flickering line down each bullet's path.
 		var flicker := 0.3 + 0.3 * signf(sin(elapsed * 28.0))
 		var dirs := [0, n - 1] if float(h["spread"]) > 0.0 else [0]
 		for i in dirs:
@@ -1689,8 +1380,6 @@ func _draw_burst(h: Dictionary) -> void:
 		draw_circle(p, BULLET_RADIUS * 0.5, Color(1, 0.95, 0.8))
 
 
-# --- Drawing ------------------------------------------------------------------------
-
 func _draw() -> void:
 	super._draw()
 	if is_defeated():
@@ -1703,7 +1392,6 @@ func _draw() -> void:
 		var reach := lerpf(RADIUS, wall_half.length(), k)
 		draw_arc(centre, reach, 0.0, TAU, 64, Color(1.0, 0.85, 0.6, 0.8 * (1.0 - k)), 3.0)
 	lasers.draw(self, elapsed)
-	# Tethers from the walker to its drones.
 	for i in _drone_bodies.size():
 		if _drone_bodies[i].visible:
 			var pulse := 0.35 + 0.15 * sin(elapsed * 6.0 + i)
@@ -1711,14 +1399,11 @@ func _draw() -> void:
 				_drone_bodies[i].global_position - global_position, Color(SHIELD, pulse), 1.0)
 	if not _has_station():
 		return
-	# Where to stand at our lock or keypad (its art is in the wall).
 	var tint: Color = DONE if our_code_done() else info["color"]
 	draw_circle(keypad_pos, KEYPAD_REACH, Color(tint, 0.18))
 	draw_arc(keypad_pos, KEYPAD_REACH, 0.0, TAU, 32, Color(tint, 0.8), 1.0)
 
 
-## The wall's about to stand up: where it will be flashes red on the ground,
-## quicker as it gets closer (and so do the keypad corridor's beams).
 func _draw_rise_warning(centre: Vector2) -> void:
 	var left := rise_at - elapsed
 	var k := clampf(1.0 - left / RISE_WARN, 0.0, 1.0)
@@ -1738,8 +1423,8 @@ func _draw_rise_warning(centre: Vector2) -> void:
 			VaultLasers.draw_warning(self, beam[0], beam[1], k, left, elapsed)
 
 
-## The shadows: the Vault's, then its wall's or its drones'. (Players carry
-## their own, which stays on the ground when they're blasted into the air.)
+## Players carry their own, which stays on the ground when they're blasted into
+## the air.
 func _draw_ground() -> void:
 	_ground.draw_set_transform(body.global_position - global_position)
 	if is_defeated():
@@ -1759,29 +1444,24 @@ func _draw_ground() -> void:
 			_ground.draw_texture(cast[0], under.round() + cast[1], ActTheme.shadow_ink())
 
 
-## Seconds since it started getting up, or -1 before that.
 func _up_for() -> float:
 	return elapsed - (walk_from - TRANSFORM_TIME) if walk_from >= 0.0 else -1.0
 
 
-## Standing still before a charge.
 func _winding_up() -> bool:
 	var charge := _charge()
 	return not charge.is_empty() and elapsed < float(charge["go"])
 
 
-## Which way it's facing: the nearest player, or up.
 func _aim() -> Vector2:
 	var target := _nearest_player()
 	return body.global_position.direction_to(target.global_position) if target else Vector2.UP
 
 
-## The frame of the walker's art to show now (VaultArt.walker_frame).
 func _walker_frame() -> Array:
 	var moving := elapsed - _moved_at < WALK_HOLD
 	var face := _heading if moving else _aim()
 	if _winding_up():
-		# Facing down its lane, legs churning.
 		face = _charge()["dir"]
 		moving = true
 	return VaultArt.walker_frame(body.age, face, _walked, _up_for(), moving)
@@ -1796,7 +1476,6 @@ func _paint(b: BossBody) -> void:
 		var glow := _winding_up() and fmod(elapsed * CHARGE_FLASH_RATE, 1.0) < 0.5
 		VaultArt.paint_walker(b, b.age, _walker_frame(), drones_up(), b.flash > 0.0 and not is_standing_up(), glow)
 		if since >= 0.0:
-			# The door blowing off as it starts to get up.
 			ExplosionArt.draw(b, DOOR_AT, since, 24.0)
 		return
 	var cell := Vector2i(-1, -1)
@@ -1815,13 +1494,12 @@ func _nearest_player() -> Node2D:
 	return best
 
 
-## (Without its wall: that stands up after the intro.)
+## Without its wall: that stands up after the intro.
 static func paint_preview(c: CanvasItem, age: float) -> void:
 	VaultArt.draw_shadow(c, VaultArt.CLOSED_SHADOW, 0)
 	VaultArt.paint_vault(c, age, 0.0, false)
 
 
-## Stand-in art for a shield drone: a little disc with a light and rotors.
 func _paint_drone(b: BossBody) -> void:
 	var r := DRONE_RADIUS
 	var spin := b.age * 18.0
@@ -1834,16 +1512,12 @@ func _paint_drone(b: BossBody) -> void:
 	b.draw_circle(Vector2.ZERO, r * 0.35, SHIELD)
 
 
-# --- Codes and picks on screen (UI layer, so they're crisp) --------------------------
+# On the UI layer, so they're crisp.
 
-## Size of a code button on screen (UI units), and the gap between them.
 const ICON := 64.0
 const ICON_GAP := 10.0
-## The lock picker's ring radius on screen (UI units).
 const PICK_RING := 78.0
-## The button the picker shows and takes (PICK_ACTION).
 const PICK_BUTTON := "X"
-## The keypad's hint bubble: its buttons' size and gap (UI units).
 const HINT_ICON := 48.0
 const HINT_GAP := 12.0
 
@@ -1857,7 +1531,7 @@ func _draw_ui() -> void:
 		var word := "LOCK" if stage() == 0 else "KEYPAD"
 		var label := word + (" DONE" if our_code_done() else "")
 		var color: Color = DONE if our_code_done() else info["color"]
-		# Above the spot, or below it on the wall's south side (clear of the wall).
+		# Below it on the wall's south side, clear of the wall.
 		var label_at := Vector2(0, KEYPAD_REACH + 14) if station_side == 2 \
 			else Vector2(0, -KEYPAD_REACH - 18)
 		_ui_text(font, to_ui * (keypad_pos + label_at), label, 40, color)
@@ -1896,8 +1570,6 @@ func _draw_code(player: Node2D, to_ui: Transform2D) -> void:
 	_draw_hint(Vector2(centre.x, back.position.y - 14.0), player.device == Global.KEYBOARD)
 
 
-## A speech bubble whose tail points down at `tip`, showing the buttons a
-## code can use (A B X Y, or the keyboard's 1 2 3 4).
 func _draw_hint(tip: Vector2, keyboard: bool) -> void:
 	var font := ThemeDB.fallback_font
 	var buttons := ["A", "B", "X", "Y"]
@@ -1923,8 +1595,6 @@ func _draw_hint(tip: Vector2, keyboard: bool) -> void:
 		_draw_button(buttons[i], rect, Color.WHITE, keyboard, font, CODE_ACTIONS[buttons[i]])
 
 
-## The lock picker over a player: the ring, its gold arc, the needle, a
-## button prompt in the middle, and a dot for each pin.
 func _draw_pick(player: Node2D, to_ui: Transform2D, font: Font) -> void:
 	var entry: Dictionary = _picks[player]
 	var centre: Vector2 = to_ui * (player.global_position + Vector2(0, -40))
@@ -1951,9 +1621,6 @@ func _draw_pick(player: Node2D, to_ui: Transform2D, font: Font) -> void:
 		_ui_canvas.draw_arc(dot, 12.0, 0.0, TAU, 16, Color.BLACK, 3.0)
 
 
-## One button: for a controller, its icon (assets/ui/controls, white) on a
-## dark disc; for the keyboard player a keycap with the key `action` is
-## bound to.
 func _draw_button(button: String, rect: Rect2, tint: Color, keyboard: bool, font: Font,
 		action: StringName) -> void:
 	if not keyboard:
@@ -1971,7 +1638,6 @@ func _draw_button(button: String, rect: Rect2, tint: Color, keyboard: bool, font
 		rect.size.x, size, color)
 
 
-## The first keyboard key bound to `action` ("1" for code_a, "F" for the lock).
 static func _key_letter(action: StringName) -> String:
 	for e in InputMap.action_get_events(action):
 		if e is InputEventKey:
@@ -1986,8 +1652,6 @@ func _ui_text(font: Font, at: Vector2, text: String, size: int, color: Color) ->
 		Color.BLACK)
 	_ui_canvas.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, size, color)
 
-
-# --- HUD ----------------------------------------------------------------------------
 
 func markers() -> Array:
 	if is_defeated():
@@ -2032,7 +1696,7 @@ func bar_note() -> String:
 			note = "Your %s is done: %d more squad%s must do theirs" % [station, left,
 				"" if left == 1 else "s"]
 		else:
-			# (By lane squad: games sharing a Campaign lane are one squad.)
+			# By lane squad: games sharing a Campaign lane are one squad.
 			var names := []
 			for s in done_squads:
 				var team_name := Squads.team_name(Squads.team_of(s))

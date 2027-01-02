@@ -1,8 +1,4 @@
 extends CanvasLayer
-## The tutorial's own bit of HUD, over the usual one (game/ui/health_hud.gd):
-## what to do now at the top centre, with a dot for each time each player has
-## to do it, "GO" with an arrow at the right edge when it's time to walk on,
-## and a word of praise when everyone's done it.
 
 const ButtonPrompts := preload("res://game/ui/button_prompts.gd")
 const TutorialGame := preload("res://game/tutorial/tutorial_game.gd")
@@ -19,8 +15,6 @@ const DOWN_COLOR := Color(1.0, 0.6, 0.45)
 const PRAISE := ["NICE!", "GOT IT!", "GREAT!", "WELL DONE!"]
 
 
-## How far one player is: "P1" and a dot for each time they have to do it,
-## filled in their colour; a tick once they're done.
 class Tally extends HBoxContainer:
 	const DOT := 13.0
 	const GAP := 6.0
@@ -69,7 +63,6 @@ var _title: Label
 var _task: RichTextLabel
 var _keyboard: Label
 var _tally_row: HBoxContainer
-## Player -> their Tally.
 var _tallies := {}
 var _down: Label
 var _hint: RichTextLabel
@@ -78,12 +71,12 @@ var _clock := 0.0
 
 
 func _ready() -> void:
-	layer = 3  # over the Campaign's banners
+	layer = 3  # Over the Campaign's banners.
 	_column = VBoxContainer.new()
 	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.add_theme_constant_override("separation", 16)
 	add_child(_column)
-	# (As wide as the screen: what's in it is only as wide as it has to be.)
+	# As wide as the screen: what's in it is only as wide as it has to be.
 	_column.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_column.offset_top = TOP
 
@@ -140,11 +133,10 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if _go.visible:
 		_go.queue_redraw()
-	# (The Campaign's bar runs along there with the tide.)
+	# The Campaign's bar runs along there with the tide.
 	_hint.visible = not game.tide_on
 
 
-## "GO" and an arrow, on or off.
 func show_go(on: bool) -> void:
 	_go.visible = on
 
@@ -163,7 +155,6 @@ func _draw_go() -> void:
 	_go.draw_string(UiFonts.BOLD, at, "GO", HORIZONTAL_ALIGNMENT_RIGHT, 210.0, 150, ACCENT)
 
 
-## `lesson`'s task, with nobody having done any of it yet.
 func show_task(lesson: Lesson) -> void:
 	_lesson = lesson
 	_title.text = lesson.title.to_upper()
@@ -172,7 +163,7 @@ func show_task(lesson: Lesson) -> void:
 		and game.all_players.any(func(p: Node) -> bool: return p.device == Global.KEYBOARD)
 	_keyboard.text = "Keyboard: %s" % lesson.keyboard
 	for tally: Tally in _tallies.values():
-		tally.free()  # (at once: the new ones take their room)
+		tally.free()  # At once: the new ones take their room.
 	_tallies.clear()
 	if lesson.goal > 0:
 		for player in game.all_players:
@@ -182,7 +173,6 @@ func show_task(lesson: Lesson) -> void:
 	_panel.show()
 
 
-## Someone's done it once more.
 func show_tally() -> void:
 	for player: Node in _tallies:
 		_tallies[player].set_done(_lesson.done(player))
@@ -192,7 +182,6 @@ func hide_task() -> void:
 	_panel.hide()
 
 
-## Everyone's done it: a word that pops up and fades.
 func praise() -> void:
 	var word := UiFonts.label(PRAISE[game.lesson.number % PRAISE.size()], DONE_COLOR, 200, 36)
 	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -210,7 +199,6 @@ func praise() -> void:
 	pop.tween_callback(word.queue_free)
 
 
-## Someone's knocked out (or nobody is any more).
 func show_down(on: bool) -> void:
 	if _down.visible != on:
 		_down.visible = on

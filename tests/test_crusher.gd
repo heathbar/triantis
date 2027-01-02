@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Crusher's acid trail (game/bosses/crusher_fire.gd), its garage
-## (game/bosses/crusher_garage.gd) and its garage marks (crusher.gd).
 
 const CrusherFire := preload("res://game/bosses/crusher_fire.gd")
 const CrusherGarage := preload("res://game/bosses/crusher_garage.gd")
@@ -91,7 +89,6 @@ func test_damage_stops_at_each_garage_mark() -> void:
 	check(truck.garage_pending, "and heads for the garage")
 	truck.apply_damage(0, 100, 0)
 	check_eq(truck.hp, 600, "can't be hurt on its way")
-	# Parked inside: the tanks take damage, the truck doesn't.
 	truck.garage_pending = false
 	truck.mode = Crusher.Mode.GARAGE
 	truck.tank_max = 100
@@ -100,7 +97,6 @@ func test_damage_stops_at_each_garage_mark() -> void:
 	check_eq(truck.hp, 600, "shut in: no damage")
 	truck.apply_damage(2, 30, 0)
 	check_eq(truck.tank_hp[1], 70, "a tank takes it")
-	# Out again (one visit done): the next mark is 1/3.
 	truck.mode = Crusher.Mode.IDLE
 	truck.garage_done = 1
 	truck.apply_damage(1, 30, 0)

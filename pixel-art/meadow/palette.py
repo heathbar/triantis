@@ -1,24 +1,5 @@
-"""The meadow act's key colours: 32 anchor colours in hue-shifted ramps.
-
-These are anchors for grade.py, not a limit: art keeps thousands of colours
-and the grade pulls it into one look (family hues, the INK floor, the cream
-ceiling, the shadow and highlight tints). New art should start from these.
-
-Light comes from the top left: a warm summer sun. Ramps run from a cool,
-blue-green shadow to a warm, yellow-leaning highlight and share the two
-darkest colours (INK, SHADOW): a deep moss-black, never pure black.
-
-  ink     the darkest shade of everything (the grade's floor)
-  grass   the meadow itself: blades, bushes, frogs, beetles
-  sage    cooler blue-green: clover, deep leaf shade, moss on the golem
-  earth   bare dirt paths, soil, the rabbit, ram and mole
-  stone   the wall bricks, boulders, pebbles; its top is the warm cream
-  bark    tree trunks, roots, fence posts, the scarecrow's stake
-  sun     sunflowers, buttercups, straw, wasps, the warm highlight
-  sky     the spray water, the odd forget-me-not
-  rose    poppies, the scarecrow's scarf
-  violet  thistle, clover flowers
-"""
+"""Anchors for grade.py, not a limit: art keeps thousands of colours and the
+grade pulls it into one look. New art should start from these."""
 
 RAMPS = {
     "ink": ["#1a2019", "#2b3526"],
@@ -34,8 +15,8 @@ RAMPS = {
 }
 
 INK, SHADOW = RAMPS["ink"]
-TOP = RAMPS["stone"][-1]        # the grade's ceiling: warm cream, not white
-HIGHLIGHT = RAMPS["sun"][-1]    # split-tone tint for highlights: sunlight
+TOP = RAMPS["stone"][-1]  # Warm cream, not white.
+HIGHLIGHT = RAMPS["sun"][-1]
 FAMILIES = ("grass", "sage", "earth", "bark", "sun", "sky", "rose", "violet")
 PALETTE_NAME = "Meadow 32"
 

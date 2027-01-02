@@ -1,5 +1,4 @@
 extends "res://game/tutorial/lessons/next_door.gd"
-## Fences: everyone shoots enemies in the lane next door through one.
 
 
 func _init() -> void:
@@ -16,6 +15,6 @@ func _init() -> void:
 	enemies_to = 4000.0
 
 
-## (Whatever hits them does: they're all next door.)
+## Whatever hits them does: they're all next door.
 func counts(_player: Player, _enemy: Enemy) -> bool:
 	return true

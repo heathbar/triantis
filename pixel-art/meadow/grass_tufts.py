@@ -1,20 +1,8 @@
-"""Grass growing round a prop's foot, so it sits in the meadow instead of on
-top of it: tufts along the bottom edge and up the sides (in front of the
-prop, overlapping its lower edge), and a few sprigs in the dark gaps
-between stones. Blades are 1 px lines, dark at the root and light at the
-tip, in colours sampled from the meadow ground (background-1.png), so they
-need no grade of their own.
+"""So props sit in the meadow instead of on top of it. Colours are sampled
+from the meadow ground, so the grass needs no grade of its own. Run it once
+on a picture: a second time adds more.
 
-Made for block-2b (the user's boulder pile, asked 2026-12-25: it looked
-like a sticker with no grass in front of it) and since used, thinner, on the
-other pictures that ended in a cut edge: the dead trees (2c, 2e), the
-sunflowers (2d) and the sandstone (3a). The boulders and the sunflowers were
-finished by hand after that and are in tuned/, grass and all; build.py runs
-main() for the rest, after harmonize.py. It can also be run on any file:
-
-python3 grass_tufts.py                    -> PICTURES in out/environment, in place
-                                             (once: a second time adds more)
-python3 grass_tufts.py SRC.png DST.png    -> SRC with grass, saved as DST
+python3 grass_tufts.py [SRC.png DST.png]
 """
 import os, sys
 import numpy as np
@@ -23,8 +11,6 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "environment")
 
-# The ground's grass, dark to light (luminance percentiles 5..99 of its
-# green pixels).
 GRASS = ["#243719", "#344d23", "#45652f", "#5a803d", "#76a553", "#9ccf6f", "#aee47c"]
 FLOWERS = ["#f6dc7c", "#ebe7cf"]
 
@@ -37,15 +23,12 @@ RAMP = np.array([_rgb(h) for h in GRASS])
 
 
 def _ramp(t):
-    """Colour at t (0 dark .. 1 light) along the grass ramp."""
     f = np.clip(t, 0, 1) * (len(RAMP) - 1)
     i = int(min(np.floor(f), len(RAMP) - 2))
     return RAMP[i] * (1 - (f - i)) + RAMP[i + 1] * (f - i)
 
 
 def _blade(img, bx, by, h, lean, light, rng):
-    """A 1 px blade from its root (bx, by) up h px, bending by `lean` px per
-    px toward the tip; `light` shifts its whole ramp (0..1)."""
     H, W = img.shape[:2]
     pts = []
     for k in range(h + 1):
@@ -63,7 +46,6 @@ def _blade(img, bx, by, h, lean, light, rng):
 
 
 def _clump(img, bx, by, rng, light=0.0):
-    """The tuft's leafy root: a few mid-dark pixels round its base."""
     H, W = img.shape[:2]
     for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (-1, -1), (1, -1), (-2, 0), (2, 0)):
         x, y = bx + dx, by + dy
@@ -86,10 +68,6 @@ def _tuft(img, bx, by, rng, blades=(2, 5), height=(3, 6), lean_bias=0.0, light=0
 
 
 def add_grass(img, seed=7, crevices=10, flowers=3, density=1.0, sides=0.45):
-    """img: (H, W, 4) uint8 RGBA, the prop's opaque pixels (alpha 255) its
-    body. Returns a copy with grass round its foot and in its gaps.
-    density: how thick, 1 = as round the boulders. sides: grass grows up the
-    sides from this far down the prop (0 the top, 1 only at the foot)."""
     rng = np.random.default_rng(seed)
     out = img.copy()
     body = img[..., 3] == 255
@@ -97,8 +75,7 @@ def add_grass(img, seed=7, crevices=10, flowers=3, density=1.0, sides=0.45):
     cols = np.nonzero(body.any(0))[0]
     rows = np.nonzero(body.any(1))[0]
     top, bottom = rows.min(), rows.max()
-    tufts = []   # (base y, base x, kind)
-    # Along the bottom edge, in clumps with gaps between them.
+    tufts = []
     x = cols.min() + int(rng.integers(0, 3))
     while x <= cols.max():
         stands = body[:, x].any() and np.nonzero(body[:, x])[0].max() >= top + (bottom - top) * sides
@@ -108,7 +85,6 @@ def add_grass(img, seed=7, crevices=10, flowers=3, density=1.0, sides=0.45):
             x += int(rng.integers(2, 4))
         else:
             x += int(rng.integers(2, 5))
-    # Up the lower sides.
     lower = [y for y in range(int(top + (bottom - top) * sides), bottom + 1)]
     for side in (-1, 1):
         for y in lower[::2]:
@@ -116,7 +92,6 @@ def add_grass(img, seed=7, crevices=10, flowers=3, density=1.0, sides=0.45):
             if len(xs) and rng.uniform() < 0.7 * density:
                 edge = xs.min() if side < 0 else xs.max()
                 tufts.append((y + 1, int(np.clip(edge - side * 0, 0, W - 1)), "left" if side < 0 else "right"))
-    # Sprigs in the dark gaps between stones (lower two thirds).
     lum = img[..., :3].astype(float) @ np.array([0.299, 0.587, 0.114])
     inner = body.copy()
     inner[1:] &= body[:-1]; inner[:-1] &= body[1:]; inner[:, 1:] &= body[:, :-1]; inner[:, :-1] &= body[:, 1:]
@@ -142,7 +117,6 @@ def add_grass(img, seed=7, crevices=10, flowers=3, density=1.0, sides=0.45):
             tip = _tuft(out, bx, by, rng, blades=(2, 4), height=(2, 5), lean_bias=0.35 if kind == "right" else -0.35)
         if tip and kind != "crevice":
             tips.append(tip)
-    # A few flowers on tuft tips.
     for i in rng.choice(len(tips), size=min(flowers, len(tips)), replace=False):
         x, y = tips[i]
         out[y, x, :3] = _rgb(FLOWERS[i % len(FLOWERS)])
@@ -156,8 +130,7 @@ def apply(src, dst, **kw):
     print("grass on", os.path.relpath(dst, HERE) if dst.startswith(HERE) else dst)
 
 
-# picture -> add_grass settings. (tuned/ has block-2b, done with the defaults,
-# and block-2d: seed 22, crevices 0, flowers 1, density 0.75, sides 0.9.)
+# tuned/ has block-2b and block-2d, finished by hand.
 PICTURES = {
     "block-2c.png": {"seed": 21, "crevices": 0, "flowers": 1, "density": 0.7, "sides": 0.8},
     "block-2e.png": {"seed": 23, "crevices": 0, "flowers": 1, "density": 0.7, "sides": 0.8},

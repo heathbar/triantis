@@ -1,69 +1,43 @@
 extends Node2D
-## What the arena game's link (game/net/squad_link.gd) and Braid's
-## (game/braid/braid_link.gd) share: the enemy kind table, our enemies and
-## other squads' mirrors of them, other squads' players, equipment sharing and
-## the housekeeping that drops what we stop hearing about. Messages travel
-## through the Squads autoload.
-##
-## A link subclass fills in the parts that differ: how positions convert
-## (_to_shared / _to_local), what we can see (_can_see), what goes in each
-## update (_send_update), which enemies each squad is sent (_send_enemies),
-## how a mirror is scaled (_scale_mirror), other squads' players
-## (_on_remote_players) and its own mode messages (_on_link_message).
 
 const EquipmentShare := preload("res://game/net/equipment_share.gd")
 
-## Seconds between updates sent to the other squads.
 const SEND_INTERVAL := 0.05
-## Drop other squads' players and enemies we stop hearing about for this long
-## (seconds of play; time spent paused doesn't count).
 const STALE_TIME := 0.5
-## Enemies per message (19 bytes each, plus about 60 for the message), so
-## each fits in one network packet (ENet's 1392 bytes): one sent in pieces
-## is lost whole if any piece is. An update with more takes several messages.
+## So each message fits in one network packet (19 bytes an enemy plus about 60,
+## of ENet's 1392): one sent in pieces is lost whole if any piece is.
 const ENEMIES_PER_MESSAGE := 64
-## A mirror whose enemy hasn't been in an update for this long (seconds of
-## play) is dropped: it's moved away (dead ones go at once, by enemy_died).
 ## Several updates long, so a lost packet or a slow frame on its owner's side
-## doesn't make it blink out and back in.
+## doesn't make it blink out and back in. Dead ones go at once, by enemy_died.
 const MIRROR_LINGER := 0.4
-## Every enemy scene in here is in the kind table, whether or not the run's
-## waves use it: a boss's minions (the Great Mole's squirrels) and enemies a
-## Boss Rush or custom run leaves out still get their own kind.
+## Every enemy scene in here is in the kind table, whether or not the run's waves
+## use it: a boss's minions and enemies a Boss Rush or custom run leaves out
+## still need their own kind.
 const ENEMY_DIR := "res://game/enemies/"
 
-## The game scene (game/arena/arena_game.gd or game/braid/braid_game.gd).
 var game: Node2D
 var my_squad := -1
 
-## Every enemy scene, by resource path. Enemies are identified to other squads
-## by their index in here (the same in every game).
+## Enemies are identified to other squads by their index in here, so it must be
+## the same in every game.
 var _kinds: Array[String] = []
 var _scene_cache := {}
 var _next_enemy_id := 1
-## id -> our enemy.
 var _owned := {}
-## Vector2i(owner squad, id) -> mirror of another squad's enemy.
 var _mirrors := {}
-## Same keys -> _clock when an update last listed it (see MIRROR_LINGER).
 var _mirror_seen := {}
-## Keys of enemies whose death we've heard of -> _clock then. An update sent
-## just before the death can arrive after it (the death comes reliably, the
-## updates don't): it mustn't bring the enemy back for MIRROR_LINGER.
+## An update sent just before the death can arrive after it (the death comes
+## reliably, the updates don't), and mustn't bring the enemy back.
 var _mirror_dead := {}
-## Owner squad -> _clock when its last enemy update arrived.
 var _mirrors_heard := {}
-## (squad << 4) | slot -> the other squad's player shown here.
 var _remote_players := {}
-## Shots our players fired since the last update (see the subclass).
 var _pending_shots := []
 var _send_timer := 0.0
-## Seconds of play since the game started (stops while the game is paused).
+## Stops while the game is paused.
 var _clock := 0.0
 var _equipment: EquipmentShare
 
 
-## Call before adding to the tree.
 func setup(game_node: Node2D) -> void:
 	game = game_node
 	my_squad = Squads.my_squad()
@@ -81,8 +55,6 @@ func _build_kinds() -> void:
 	_kinds.sort()
 
 
-## Adds `scene` to _kinds, and any enemies it spawns itself (a splitter's
-## runners: its `child_scene`).
 func _add_kind(scene: PackedScene) -> void:
 	if scene == null or scene.resource_path in _kinds:
 		return
@@ -118,10 +90,6 @@ func _physics_process(delta: float) -> void:
 	_forget_stale()
 
 
-# --- For subclasses -------------------------------------------------------------
-
-## A position in our game's coordinates in the coordinates every game shares,
-## and back. The same unless maps are offset (the arena's).
 func _to_shared(local_pos: Vector2) -> Vector2:
 	return local_pos
 
@@ -130,23 +98,20 @@ func _to_local(shared_pos: Vector2) -> Vector2:
 	return shared_pos
 
 
-## True if something at `local_pos` is (near) where we can see.
 func _can_see(_local_pos: Vector2) -> bool:
 	return true
 
 
-## The round the game is in: enemy updates from another round are ignored.
 func _round_index() -> int:
 	return 0
 
 
-## Sends what goes out every SEND_INTERVAL (players, our enemies...).
 func _send_update() -> void:
 	pass
 
 
-## Scales a new mirror like its owner's enemy (health and speed matter only for
-## what it does to our side, such as a bomber's blast); `elite` if it's one.
+## Health and speed matter only for what it does to our side, such as a bomber's
+## blast.
 func _scale_mirror(_mirror: Enemy, _elite: bool) -> void:
 	pass
 
@@ -155,27 +120,18 @@ func _on_remote_players(_squad: int, _states: Array, _shots: Array, _events: Arr
 	pass
 
 
-## A mode message this class doesn't handle itself: `kind` is data[0].
 func _on_link_message(_squad: int, _kind: String, _data: Array) -> void:
 	pass
 
 
-# --- Equipment ------------------------------------------------------------------
-
-## One of our players used their equipment (game_base.gd): what it put down
-## shows up in the other squads' games too.
 func share_equipment(deployed: Node) -> void:
 	_equipment.share(deployed)
 
 
-# --- Players --------------------------------------------------------------------
-
-## The gun id in a remote player's state ("" from an older build).
 static func _gun_of(state: Array) -> String:
 	return str(state[6]) if state.size() >= 7 else ""
 
 
-## Other squads' players, by (squad << 4) | slot (game/player/revives.gd).
 func remote_player_keys() -> Array:
 	return _remote_players.keys()
 
@@ -192,11 +148,8 @@ func _remove_remote_player(key: int) -> void:
 		proxy.queue_free()
 
 
-# --- Enemies --------------------------------------------------------------------
-
-## One of our new enemies, before it enters the tree and after it's been made
-## elite (or not). A scene missing from the kind table is an error: it isn't
-## sent at all, rather than turning up in other games as some other enemy.
+## A scene missing from the kind table isn't sent at all, rather than turning up
+## in other games as some other enemy.
 func register_enemy(enemy: Node, scene_path: String) -> void:
 	enemy.net_id = _next_enemy_id
 	_next_enemy_id += 1
@@ -209,7 +162,6 @@ func register_enemy(enemy: Node, scene_path: String) -> void:
 	_owned[enemy.net_id] = enemy
 
 
-## Forgets our enemies that have died or gone.
 func _prune_owned() -> void:
 	for id in _owned.keys():
 		var enemy: Variant = _owned[id]
@@ -217,8 +169,6 @@ func _prune_owned() -> void:
 			_owned.erase(id)
 
 
-## Our enemies (ids in `picked`) that `squad` should show, in as many
-## messages as it takes.
 func _send_enemy_ids(squad: int, picked: Array) -> void:
 	for first in range(0, picked.size(), ENEMIES_PER_MESSAGE):
 		var ids := PackedInt32Array()
@@ -239,7 +189,6 @@ func _send_enemy_ids(squad: int, picked: Array) -> void:
 		Squads.send_enemies(squad, _round_index(), ids, positions, kinds, states, healths, statuses)
 
 
-## Ids of our enemies inside `rect` that other games can show.
 func _owned_in(rect: Rect2) -> Array:
 	var picked := []
 	for id in _owned:
@@ -249,9 +198,8 @@ func _owned_in(rect: Rect2) -> Array:
 	return picked
 
 
-## `owner_squad`'s enemies we can see: one message of an update (a big one
-## takes several), so what isn't in it may be in the next. Mirrors left out of
-## updates (moved away) time out: MIRROR_LINGER.
+## A big update takes several messages, so what isn't in this one may be in the
+## next.
 func _on_remote_enemies(owner_squad: int, wave: int, ids: PackedInt32Array,
 		positions: PackedVector2Array, kinds: PackedByteArray, states: PackedByteArray,
 		healths: PackedInt32Array, statuses: PackedByteArray) -> void:
@@ -297,7 +245,7 @@ func _make_mirror(owner_squad: int, id: int, kind: int, at: Vector2) -> Node:
 	mirror.forward_status = _on_mirror_status.bind(owner_squad, id)
 	mirror.forward_shove = _on_mirror_shove.bind(owner_squad, id)
 	_scale_mirror(mirror, (kind & 1) == 1)
-	mirror.mirror_report(at)  # also places it, before it enters the tree
+	mirror.mirror_report(at)  # Also places it, before it enters the tree.
 	add_child(mirror)
 	return mirror
 
@@ -311,7 +259,7 @@ func _remove_mirror(key: Vector2i) -> void:
 		mirror.queue_free()
 
 
-## One of our players hit a mirror: the damage is for its owner to apply.
+## The damage is for its owner to apply.
 func _on_mirror_hit(amount: int, source: Node, knockback: Vector2,
 		owner_squad: int, id: int) -> void:
 	var slot := -1
@@ -320,15 +268,13 @@ func _on_mirror_hit(amount: int, source: Node, knockback: Vector2,
 	Squads.send_enemy_hit(owner_squad, id, amount, slot, knockback)
 
 
-## One of our players froze, slowed or put to sleep a mirror: that's for its
-## owner to apply too (Enemy.forward_status).
+## For its owner to apply too (Enemy.forward_status).
 func _on_mirror_status(kind: String, mult: float, seconds: float,
 		owner_squad: int, id: int) -> void:
 	Squads.send_mode_message(owner_squad, ["enemy_status", id, kind, mult, seconds])
 
 
-## One of our players shoved a mirror (a Class Mod's pull or throw): its owner
-## moves it (Enemy.forward_shove).
+## Its owner moves it (Enemy.forward_shove).
 func _on_mirror_shove(knockback: Vector2, owner_squad: int, id: int) -> void:
 	Squads.send_mode_message(owner_squad, ["enemy_shove", id, knockback])
 
@@ -349,7 +295,6 @@ func _on_mode_message(squad: int, data: Array) -> void:
 			_on_link_message(squad, kind, data)
 
 
-## Another squad's player froze, slowed or put to sleep one of our enemies.
 func _apply_enemy_status(data: Array) -> void:
 	if data.size() < 5 or not game.is_wave_running():
 		return
@@ -362,7 +307,6 @@ func _apply_enemy_status(data: Array) -> void:
 		enemy.apply_slow(clampf(float(data[3]), 0.0, 1.0), float(data[4]))
 
 
-## Another squad's player hit one of our enemies.
 func _on_enemy_hit(shooter_squad: int, id: int, amount: int, shooter_slot: int,
 		knockback: Vector2) -> void:
 	if not game.is_wave_running():
@@ -372,8 +316,7 @@ func _on_enemy_hit(shooter_squad: int, id: int, amount: int, shooter_slot: int,
 		enemy.take_remote_damage(amount, shooter_squad, shooter_slot, knockback)
 
 
-## Another squad's enemy died: its mirror goes (a bomber's blasts here first),
-## and if one of our players landed the final blow, the kill is ours.
+## A bomber's blasts here before it goes.
 func _on_enemy_died(owner_squad: int, id: int, killer_squad: int, killer_slot: int,
 		point_shares: Dictionary, drops: int, at: Vector2) -> void:
 	var key := Vector2i(owner_squad, id)
@@ -387,7 +330,6 @@ func _on_enemy_died(owner_squad: int, id: int, killer_squad: int, killer_slot: i
 		game.credit_remote_kill(killer_slot, drops, _to_local(at))
 
 
-## The wave is over and the field is being cleared: forget its enemies.
 func clear_wave() -> void:
 	for key in _mirrors.keys():
 		_remove_mirror(key)
@@ -397,9 +339,6 @@ func clear_wave() -> void:
 	_owned.clear()
 
 
-# --- Housekeeping ---------------------------------------------------------------
-
-## Drop players and enemies of squads that have gone quiet (e.g. disconnected).
 func _forget_stale() -> void:
 	for key in _remote_players.keys():
 		var proxy: Variant = _remote_players[key]

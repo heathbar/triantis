@@ -1,35 +1,20 @@
 extends "res://game/braid/tide_looks/tide_look.gd"
-## The robot act's tide: digital corruption (art: pixel-art/robot/tide_hd.py).
-## Behind the front the floor is derezzed to dead space (tide-body: a dim
-## wireframe grid) with static flickering over it (tide-layer a, jumped
-## about every tick) and a scan band rolling down it (tide-layer b). The
-## front tears: its edge jumps in stepped rows, blocks of corrupted pixels
-## (torn out of tide-glitch, the act's own art corrupted) flicker along it,
-## split into red and cyan, and pixels float up off it as they derez.
 
-## Ticks a second: everything glitchy changes on a tick, not smoothly.
+## Everything glitchy changes on a tick, not smoothly.
 const TICK_RATE := 12.0
-## The edge jumps in rows this tall.
 const TEAR_ROW := 20.0
-## The faint glow of the signal on the floor ahead.
 const GLOW := Color(0.3, 0.85, 1.0, 0.2)
 const GLOW_DEPTH := 26.0
-## The edge's scan line, and the red one it splits from.
 const EDGE := Color(0.55, 0.95, 1.0, 0.9)
 const EDGE_SPLIT := Color(1.0, 0.25, 0.45, 0.6)
-## How fast the scan band rolls down (px/s).
 const SCAN_SPEED := 46.0
-## A band of corruption (the glitch art, jumping about every tick) behind
-## the front, fading out over this depth, and a thinner one tearing ahead.
 const CORRUPT_DEPTH := 56.0
 const CORRUPT := Color(1, 1, 1, 0.85)
 const TEAR_DEPTH := 14.0
 const TEAR := Color(1, 1, 1, 0.5)
-## Corrupted blocks: up to BLOCKS per BLOCK_GAP along the front. They're
-## only worked out once a tick (they only change on a tick), then redrawn.
+## Only worked out once a tick, since they only change then.
 const BLOCK_GAP := 9.0
 const BLOCKS := 2
-## Derezzing pixels floating up off the front.
 const DEREZ_LIFE := 1.3
 const DEREZ_RISE := 26.0
 const BLOCK_TINTS: Array[Color] = [Color(0.55, 1.0, 1.0), Color(1.0, 0.45, 0.85), Color.WHITE, Color.WHITE]
@@ -40,7 +25,6 @@ var _layers: Array[Texture2D] = []
 var _glitch: Texture2D
 var _fronts: Array = []
 var _tick := 0
-## This tick's blocks (see _block): where, what part of the glitch art, tint.
 var _blocks_tick := -1
 var _block_rects := PackedVector4Array()
 var _block_srcs := PackedVector4Array()
@@ -67,7 +51,6 @@ func edge_steps() -> int:
 	return 36
 
 
-## Mostly still, but rows of it jump out or in for a tick or two.
 func bulge(y: float) -> float:
 	var row := floori(y / TEAR_ROW)
 	var h := hash_of(row * 92821 + (_tick >> 1) * 68917)
@@ -129,9 +112,8 @@ func finish() -> void:
 			_block_tints[i])
 
 
-## Adds this tick's block of corrupted pixels torn out of the glitch art
-## near front point `at` (if it has one): a horizontal slice (like a torn
-## video line, whichever way the lane runs), held a few ticks then replaced.
+## Always a horizontal slice, whichever way the lane runs: like a torn video
+## line.
 func _block(at: Vector2, fwd: Vector2, h: int) -> void:
 	var hold := 1 + (h >> 8) % 4
 	var epoch := floori(float(_tick + (h >> 4) % 4) / hold)
@@ -145,7 +127,6 @@ func _block(at: Vector2, fwd: Vector2, h: int) -> void:
 	var src := Vector4(float((g >> 18) % int(tex_size.x - size.x)),
 		float((g >> 24) % int(tex_size.y - size.y)), size.x, size.y)
 	if (g >> 12) % 4 == 0:
-		# Split into red and cyan, either side.
 		_add_block(rect.position + Vector2(2, 0), size, src, Color(1.0, 0.2, 0.4, 0.55))
 		_add_block(rect.position - Vector2(2, 0), size, src, Color(0.2, 0.9, 1.0, 0.55))
 	_add_block(rect.position, size, src, BLOCK_TINTS[(g >> 11) % BLOCK_TINTS.size()])
@@ -157,8 +138,7 @@ func _add_block(at: Vector2, size: Vector2, src: Vector4, tint: Color) -> void:
 	_block_tints.append(tint)
 
 
-## A pixel floating up off the front at `at` as it derezzes (it stays put
-## along the lane as the front moves on), blinking out in steps.
+## It stays put along the lane as the front moves on.
 func _derez(at: Vector2, fwd: Vector2, h: int) -> void:
 	var life := DEREZ_LIFE * (0.7 + 0.6 * float((h >> 3) % 10) / 10.0)
 	var phase := fposmod(time / life + float((h >> 7) % 100) / 100.0, 1.0)

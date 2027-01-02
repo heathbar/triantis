@@ -1,10 +1,4 @@
 extends "res://game/bosses/vault.gd"
-## The Vault in a Braid convergence room (game/braid/braid_game.gd): the
-## arena's Vault (game/bosses/vault.gd) with the map hooks pointed at the
-## room (game/braid/bosses/braid_room.gd). The wall is sized to the
-## room, and in a squads game each squad's lock or keypad is on its own side
-## of it, picked by its lane (BRAID_SIDES): the top lane's squad gets the
-## north side, the bottom lane's the south, the ones between west then east.
 
 const BraidRoom := preload("res://game/braid/bosses/braid_room.gd")
 const BraidBossMortars := preload("res://game/braid/bosses/braid_boss_mortars.gd")
@@ -23,7 +17,6 @@ func squad_map_shared(_squad: int) -> Rect2:
 	return BraidRoom.arena(self)
 
 
-## The sides (SIDES) by lane, for each number of lanes.
 const BRAID_SIDES := {2: [0, 2], 3: [0, 3, 2], 4: [0, 3, 1, 2]}
 
 
@@ -49,9 +42,6 @@ func to_shared_pos(local_pos: Vector2) -> Vector2:
 	return local_pos
 
 
-# --- Tyrants modifier (game/braid/braid_modifiers.gd) --------------------------
-
-## Its mortar volleys while the Tyrants modifier is on (else null).
 var mortars: BraidBossMortars
 
 
@@ -67,8 +57,8 @@ func boss_tick(delta: float) -> void:
 		mortars.tick(self)
 
 
-## (Shells are played out whether or not this copy fires them: a joiner's
-## come from the host.)
+## Shells are played out whether or not this copy fires them: a joiner's come
+## from the host.
 func hazard_tick(h: Dictionary, delta: float) -> void:
 	if not BraidBossMortars.hazard_tick(self, h):
 		super(h, delta)

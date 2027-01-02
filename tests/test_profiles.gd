@@ -1,21 +1,18 @@
 extends "res://tests/test_case.gd"
-## Player profiles and sign-in (game/profiles/): the profile service, the
-## title screen's player bar (only player 1 drives the menus) and character
-## select joining signed-in players. Each test works on its own profiles file
-## and puts the real session back afterwards.
 
 const ProfileService := preload("res://game/profiles/profile_service.gd")
 const TEST_PATH := "user://test_profiles.cfg"
 const TITLE_SCENE := preload("res://game/ui/title_screen.tscn")
 const CHARACTER_SELECT_SCENE := preload("res://game/ui/character_select.tscn")
+const CharacterSelect := preload("res://game/ui/character_select.gd")
 const ProfilePicker := preload("res://game/profiles/profile_picker.gd")
 const ReconnectPrompt := preload("res://game/profiles/reconnect_prompt.gd")
 const SiegeProgress := preload("res://game/siege/siege_progress.gd")
 const SiegeProgressCard := preload("res://game/siege/siege_progress_card.gd")
 const SiegeDefense := preload("res://game/siege/siege_defense.gd")
+const STEPS := 3
 
 
-## Stands in for a Player in the reconnect prompt's test.
 class FakePlayer extends Node:
 	var bot: Node = null
 	var player_index := 0
@@ -45,7 +42,7 @@ func test_local_profiles_keep_their_data() -> void:
 	check(long_id != "", "long names made")
 	check_eq(profiles.profile_name(long_id), "Bartholomew", "cut to the max length (and tidied)")
 	profiles.set_value(sam, "last_class", "sniper")
-	profiles.load_profiles()  # (from the file)
+	profiles.load_profiles()
 	check_eq(str(profiles.get_value(sam, "last_class", "")), "sniper", "kept in the file")
 	check(profiles.rename_profile(sam, "Samwise"), "renamed")
 	check_eq(profiles.profile_name(sam), "Samwise", "new name")
@@ -127,32 +124,31 @@ func test_new_profile_typed_on_the_picker() -> void:
 	var picker := ProfilePicker.new()
 	add_child(picker)
 	picker.open(0, 4)
-	picker.press("accept")  # + New profile (the first row, with none made yet)
+	picker.press("accept")
 	check(picker.is_typing(), "the keyboard's up")
-	picker.press("accept")  # A
+	picker.press("accept")
 	picker.press("right")
-	picker.press("accept")  # b (lower case after the first letter)
-	picker.press("reroll")  # Y: done
+	picker.press("accept")  # Lower case after the first letter.
+	picker.press("reroll")
 	check_eq(profiles.player_name(0), "Ab", "made Ab and signed in")
 	check_eq(profiles.session[0]["kind"], ProfileService.KIND_LOCAL, "a local profile")
-	# The same name again is refused, and the keyboard stays up.
 	picker.open(1, 5)
 	picker.press("accept")
 	for key in ["accept", "right", "accept", "reroll"]:
 		picker.press(key)
 	check(picker.is_typing(), "still typing")
 	check(not profiles.is_signed_in_slot(1), "not signed in")
-	picker.press("back")  # deletes the b
-	picker.press("back")  # deletes the A
-	picker.press("back")  # nothing left: back to the list
+	picker.press("back")
+	picker.press("back")
+	picker.press("back")
 	check(not picker.is_typing(), "back to the list")
 	picker.queue_free()
 
 
 func test_only_player_one_drives_the_title_menus() -> void:
 	var profiles := Global.profiles
-	# (A frame for the earlier tests' nodes to go, and the profile gate to
-	# move in front of this one.)
+	# A frame for the earlier tests' nodes to go, and the profile gate to move
+	# in front of this one.
 	await get_tree().process_frame
 	var title := TITLE_SCENE.instantiate()
 	add_child(title)
@@ -160,36 +156,29 @@ func test_only_player_one_drives_the_title_menus() -> void:
 	check(title.player_bar.waiting_to_start(), "nobody signed in: press A to start")
 	check(not title.new_local_game_button.visible, "no menu buttons yet")
 	check(title.start_prompt.visible, "start prompt shown")
-	# Controller 0 presses A: its profile picker opens.
 	_press(0, JOY_BUTTON_A)
 	check(not title.player_bar.waiting_to_start(), "choosing a profile")
 	check(not title.new_local_game_button.visible, "still no menu buttons while choosing")
-	# Down to "Play as guest" (after "+ New profile"), A.
 	_press(0, JOY_BUTTON_DPAD_DOWN)
 	_press(0, JOY_BUTTON_A)
 	check_eq(profiles.menu_device(), 0, "controller 0 is player 1")
 	check_eq(profiles.player_name(0), "Guest", "as a guest")
 	check(title.new_local_game_button.visible, "menu buttons back")
-	# (Containers lay the shown buttons out over the next frames; focus can't
-	# move between them till then.)
+	# Containers lay the shown buttons out over the next frames; focus can't
+	# move between them till then.
 	for i in 3:
 		await get_tree().process_frame
 	var focus := get_viewport().gui_get_focus_owner()
 	check(focus == title.new_local_game_button, "first button focused")
-	# Controller 1 can't move the menu...
 	_press(1, JOY_BUTTON_DPAD_DOWN)
 	check(get_viewport().gui_get_focus_owner() == focus, "player 2's D-pad doesn't move the menu")
-	# ...but player 1 can.
 	_press(0, JOY_BUTTON_DPAD_DOWN)
 	check(get_viewport().gui_get_focus_owner() != focus, "player 1's D-pad does")
-	# Controller 1 joins with A: a picker in the next card; B backs out.
 	_press(1, JOY_BUTTON_A)
 	check(title.player_bar._picking_slot(1) == 1, "controller 1 choosing in card 2")
 	_press(1, JOY_BUTTON_B)
 	check_eq(title.player_bar._picking_slot(1), -1, "backed out")
 	check(not profiles.is_signed_in_slot(1), "not signed in")
-	# Player 1 signs out (Y, then up from "+ New profile" wraps round to the
-	# last row, Sign out): back to "press A".
 	_press(0, JOY_BUTTON_Y)
 	_press(0, JOY_BUTTON_DPAD_UP)
 	_press(0, JOY_BUTTON_A)
@@ -204,7 +193,7 @@ func test_character_select_joins_signed_in_players() -> void:
 	profiles.set_value(sam, "last_class", "sniper")
 	profiles.set_value(sam, "last_skin", 1)
 	profiles.sign_in(1, 0, sam)
-	await get_tree().process_frame  # (the earlier tests' nodes go)
+	await get_tree().process_frame  # The earlier tests' nodes go.
 	var select := CHARACTER_SELECT_SCENE.instantiate()
 	add_child(select)
 	check(select.slots[0].is_empty(), "nobody in slot 1")
@@ -212,20 +201,17 @@ func test_character_select_joins_signed_in_players() -> void:
 	check_eq(Global.CHARACTERS[select.slots[1]["character"]]["class"], "sniper", "as the class Sam last played")
 	check_eq(select.slots[1]["skin"], 1, "and skin")
 	check_eq(select._slot_name(1), "Sam", "with Sam's name")
-	# Controller 2 isn't signed in: A opens the picker in a free card.
 	_press(2, JOY_BUTTON_A)
 	check(select.slots[0].get("picking", false), "choosing a profile in card 1")
 	check_eq(profiles.free_slot(), 0, "not signed in yet")
-	_press(2, JOY_BUTTON_DPAD_DOWN)  # + New profile -> Play as guest
+	_press(2, JOY_BUTTON_DPAD_DOWN)
 	_press(2, JOY_BUTTON_A)
 	check(not select.slots[0]["picking"], "chosen")
 	check(profiles.is_guest(0), "signed in as a guest")
-	# Sam's controller disconnects: the card waits instead of emptying.
 	select._on_joy_connection_changed(0, false)
 	profiles._on_joy_connection_changed(0, false)
 	check(not select.slots[1].is_empty(), "Sam's card stays")
 	check(not select._connected(1), "waiting for the controller")
-	# Controller 3 takes Sam over.
 	_press(3, JOY_BUTTON_A)
 	check_eq(select.slots[1]["device"], 3, "controller 3 is Sam now")
 	check(select._connected(1), "connected")
@@ -248,26 +234,33 @@ func test_x_turns_a_card_to_its_siege_progress() -> void:
 	profiles.sign_in_guest(1, 1)
 	var mode := Global.game_mode
 	Global.game_mode = Global.MODE_SIEGE
-	await get_tree().process_frame  # (the earlier tests' nodes go)
+	await get_tree().process_frame  # The earlier tests' nodes go.
 	var select := CHARACTER_SELECT_SCENE.instantiate()
 	add_child(select)
 	var view: Dictionary = select.views[0]
 	check(view["stats"].visible and not view["progress"].visible, "opens on STATS")
 	_press(0, JOY_BUTTON_X)
-	check(view["progress"].visible and not view["stats"].visible and not view["gun"].visible, "X: PROGRESS")
+	check(view["progress"].visible and not view["stats"].visible, "X: DEFENSES")
 	check("Rank 3" in _texts(view["progress"]), "Sam's rank as a Mage")
 	check(select.views[1]["stats"].visible, "the other card stays as it was")
 	_press(0, JOY_BUTTON_RIGHT_SHOULDER)
 	var class_id: String = Global.CHARACTERS[select.slots[0]["character"]]["class"]
 	check(class_id != "mage" and "Rank 1" in _texts(view["progress"]), "RB: the next class's")
 	check(SiegeProgress.order(class_id)[0]["name"] in _texts(view["progress"]), "with its own defenses")
+	var last: String = SiegeProgress.order(class_id)[-1]["name"]
+	check(last not in _texts(view["progress"]), "but not all of them at once")
+	_press(0, JOY_BUTTON_X)
+	check(view["progress"].visible and last in _texts(view["progress"]), "X again: the rest")
+	_press(0, JOY_BUTTON_X)
+	check(view["stats"].visible, "X back to STATS")
 	_press(0, JOY_BUTTON_A)
 	_press(0, JOY_BUTTON_X)
-	check(view["stats"].visible and select.slots[0]["ready"], "X back to STATS, still ready")
+	check_eq(select.slots[0].get("progress", 0), 0, "nothing to turn once the class is picked")
+	_press(1, JOY_BUTTON_X)
 	_press(1, JOY_BUTTON_X)
 	check("Sign in with a profile to keep your rank" in _texts(select.views[1]["progress"]), "a guest's told it won't last")
 	_press(1, JOY_BUTTON_Y)
-	check(not select.views[1]["progress"].visible, "choosing a profile hides it")
+	check(not select.views[1]["progress"].is_visible_in_tree(), "choosing a profile hides it")
 	select.queue_free()
 	ResourceLoader.load_threaded_get(Global.game_scene())
 	Global.game_mode = Global.MODE_STANDARD
@@ -287,15 +280,10 @@ func test_every_class_fits_on_its_progress_page() -> void:
 	for item: Dictionary in SiegeProgressCard.SiegeProgress.SiegeDefenses.LIST:
 		# Not through the importer: headless, textures have no pixels.
 		var art := Image.load_from_file(ProjectSettings.globalize_path(
-			SiegeDefense.ART % str(item.get("art", item["id"])).replace("_", "-")))
-		var frames := int(item.get("frames", 1))
-		@warning_ignore("integer_division")
-		var cell := Vector2i(art.get_width() / frames, art.get_height() / 2)
-		@warning_ignore("integer_division")
-		var frame := frames / 8 if item.has("tip") else 0
+			SiegeDefense.ART % SiegeProgressCard.picture_of(item).replace("_", "-")))
 		var cut := AtlasTexture.new()
 		cut.atlas = PlaceholderTexture2D.new()
-		cut.region = Rect2(art.get_region(Rect2i(Vector2i(frame * cell.x, 0), cell)).get_used_rect())
+		cut.region = Rect2(art.get_region(SiegeProgressCard.frame_of(item, art.get_size())).get_used_rect())
 		check(cut.region.size.x * SiegeProgressCard.ICON_SCALE <= SiegeProgressCard.ICON_WIDTH + 1.0,
 			"%s's picture fits its column" % item["id"])
 		SiegeProgressCard._icons[item["id"]] = cut
@@ -303,10 +291,13 @@ func test_every_class_fits_on_its_progress_page() -> void:
 	for class_id: String in SiegeProgress.ORDER:
 		var card := SiegeProgressCard.new(select_script.SLOT_WIDTH - select_script.CARD_MARGIN * 2.0)
 		add_child(card)
-		card.show_progress(class_id, 0, true)
-		await get_tree().process_frame
-		var height := card.get_combined_minimum_size().y
-		check(height > 500.0 and height <= select_script.CARD_PAGE_HEIGHT, "%s: %d high" % [class_id, height])
+		check_eq(SiegeProgressCard.pages(class_id), 2, "%s: five and five" % class_id)
+		for page in 2:
+			card.show_progress(class_id, 0, true, page + 1)
+			await get_tree().process_frame
+			var height := card.get_combined_minimum_size().y
+			check(card.get_combined_minimum_size().x <= card.width, "%s: %d wide" % [class_id, card.get_combined_minimum_size().x])
+			check(height > 500.0 and height <= select_script.CARD_PAGE_HEIGHT, "%s: %d high" % [class_id, height])
 		card.queue_free()
 	SiegeProgressCard._icons.clear()
 
@@ -317,27 +308,23 @@ func test_character_select_b_and_signing_out() -> void:
 	var kit := profiles.create_local_profile("Kit")
 	profiles.sign_in(0, 0, sam)
 	profiles.sign_in(1, 1, kit)
-	await get_tree().process_frame  # (the earlier tests' nodes go)
+	await get_tree().process_frame  # The earlier tests' nodes go.
 	var select := CHARACTER_SELECT_SCENE.instantiate()
 	add_child(select)
 	var kit_character: int = select.slots[1]["character"]
-	# Player 2's B does nothing, even when ready.
-	_press(1, JOY_BUTTON_A)
+	_press_times(1, JOY_BUTTON_A, STEPS)
 	check(select.slots[1]["ready"], "Kit ready")
-	_press(1, JOY_BUTTON_B)
-	check(select.slots[1]["ready"], "Kit's B: still ready")
-	check(not select.is_queued_for_deletion() and Global.return_to_menu == false, "not going back")
-	# Y un-readies and opens Kit's picker; B closes it again.
+	_press_times(1, JOY_BUTTON_B, STEPS + 1)
+	check_eq(select.slots[1]["step"], CharacterSelect.Step.CLASS, "Kit's B: back to the class")
+	check(not select.is_queued_for_deletion() and Global.return_to_menu == false, "and no further")
+	_press_times(1, JOY_BUTTON_A, STEPS)
 	_press(1, JOY_BUTTON_Y)
 	check(select.slots[1]["picking"] and not select.slots[1]["ready"], "Kit's picker, not ready")
 	_press(1, JOY_BUTTON_B)
 	check(not select.slots[1]["picking"], "picker closed")
 	check(profiles.is_signed_in_slot(1), "still signed in")
-	# A new controller sitting in card 3 choosing a profile.
 	_press(2, JOY_BUTTON_A)
 	check(select.slots[2].get("picking", false), "controller 2 choosing in card 3")
-	# Sam (player 1) signs out: Y, up to Sign out, A. Kit moves up to card 1;
-	# the card being chosen in stays put.
 	_press(0, JOY_BUTTON_Y)
 	_press(0, JOY_BUTTON_DPAD_UP)
 	_press(0, JOY_BUTTON_A)
@@ -349,17 +336,16 @@ func test_character_select_b_and_signing_out() -> void:
 	check(select.slots[1].is_empty(), "card 2 free")
 	check(select.slots[2].get("picking", false), "controller 2 still choosing in card 3")
 	check_eq(profiles.menu_device(), 1, "Kit's controller drives the menus")
-	# Sam's controller isn't signed in now: A opens a picker.
 	_press(0, JOY_BUTTON_A)
 	check(select.slots[1].get("picking", false), "Sam's old controller choosing in card 2")
-	# Kit's B goes back a screen (to the title, on the menu it came from):
-	# readied, the first B only un-readies, and Kit stays signed in.
 	Global.title_back_pages.assign(["MainMenu", "PlayMenu"])
+	check_eq(select.slots[0]["step"], CharacterSelect.Step.SKIN, "Kit's still on the step they left")
 	_press(1, JOY_BUTTON_A)
 	check(select.slots[0]["ready"], "Kit ready as player 1")
 	_press(1, JOY_BUTTON_B)
 	check(not select.slots[0]["ready"], "player 1's first B un-readies")
-	check(not Global.return_to_menu, "...and stays here")
+	_press_times(1, JOY_BUTTON_B, STEPS - 1)
+	check(not Global.return_to_menu, "...and the next go back to the class")
 	_press(1, JOY_BUTTON_B)
 	check(profiles.is_signed_in_slot(0) and profiles.slot_of_profile(kit) == 0, "Kit still signed in")
 	check(Global.return_to_menu, "player 1's B goes back to the menu")
@@ -375,7 +361,7 @@ func test_character_select_b_and_signing_out() -> void:
 	if title:
 		title.queue_free()
 	Global.title_back_pages.clear()
-	Global.play_music("")  # (the title's music: silence)
+	Global.play_music("")
 
 
 func test_game_stops_for_a_disconnected_controller() -> void:
@@ -393,8 +379,8 @@ func test_game_stops_for_a_disconnected_controller() -> void:
 	profiles._on_joy_connection_changed(3, false)
 	check(prompt._root.visible, "asks for the controller")
 	check(get_tree().paused, "game paused")
-	_press(3, JOY_BUTTON_A)  # (not connected: ignored)
-	_press(6, JOY_BUTTON_A)  # another controller takes over
+	_press(3, JOY_BUTTON_A)  # Not connected, so ignored.
+	_press(6, JOY_BUTTON_A)
 	check_eq(player.device, 6, "the player's on controller 6 now")
 	check_eq(profiles.session[0]["device"], 6, "and so is the sign-in")
 	check(not prompt._root.visible, "gone")
@@ -402,6 +388,11 @@ func test_game_stops_for_a_disconnected_controller() -> void:
 	get_tree().paused = false
 	prompt.queue_free()
 	player.queue_free()
+
+
+func _press_times(device: int, button: JoyButton, times: int) -> void:
+	for i in times:
+		_press(device, button)
 
 
 func _press(device: int, button: JoyButton) -> void:

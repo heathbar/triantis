@@ -1,17 +1,7 @@
-"""The Shooter's glowing yellow orb, outside the meadow (2026-12-23).
+"""The game never turns it, as its light comes from the top left. Colours are
+from the house palette.
 
-Run from anywhere:  python3 pixel-art/shooter-orb/build.py [--install]
-
-Writes out/shooter-orb-1..6.png (1x, 11x11) and preview.png (zoomed, on
-grass, concrete and sea, next to the meadow's thistle dart for scale). With
---install it copies them to assets/misc/shooter-orb-1..6.png, which
-game/enemies/enemy_bullet.gd plays in a loop (never turned: the light
-comes from the top left).
-
-The look: a hard yellow ball (white core, cream, yellow, gold rim, darker
-lower right) inside a soft see-through glow that slowly breathes, with a
-brighter fleck drifting round the rim. Fire ramp from the house palette
-(#fff6c4, #ffe762, #ffce48, #feae34, #f77622). Deterministic.
+python3 pixel-art/shooter-orb/build.py [--install]
 """
 import math
 import shutil
@@ -25,7 +15,7 @@ OUT = HERE / "out"
 GAME = HERE.parent.parent / "assets"
 
 SIZE = 11
-C = 5  # centre pixel
+C = 5
 FRAMES = 6
 
 
@@ -40,12 +30,11 @@ YELLOW = hexc("#ffe762")
 GOLD = hexc("#ffce48")
 AMBER = hexc("#feae34")
 ORANGE = hexc("#f77622")
-GLOW = (255, 214, 72)  # the glow's colour; alpha per ring and frame
+GLOW = (255, 214, 72)
 
 
 def frame(i):
     img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    # The glow breathes: 0 at rest, 1 at its brightest, smoothly round the loop.
     breath = 0.5 - 0.5 * math.cos(i / FRAMES * math.tau)
     inner_a = round(95 + 70 * breath)
     outer_a = round(28 + 42 * breath)
@@ -53,7 +42,6 @@ def frame(i):
     for y in range(SIZE):
         for x in range(SIZE):
             d = math.hypot(x - C, y - C)
-            # Lower right (away from the light) a little deeper.
             shade = ((x - C) + (y - C)) / 2.0
             if d <= 1.0:
                 col = WHITE
@@ -70,12 +58,10 @@ def frame(i):
             else:
                 continue
             img.putpixel((x, y), col)
-    # A glint top left, a deeper rim lower right.
     img.putpixel((C - 1, C - 2), WHITE)
     for (x, y) in [(C + 3, C + 1), (C + 1, C + 3)]:
         img.putpixel((x, y), AMBER)
     img.putpixel((C + 2, C + 2), ORANGE)
-    # A bright fleck drifting round the rim, a sixth of a turn a frame.
     a = i / FRAMES * math.tau - math.pi * 0.75
     fx = round(C + 3.2 * math.cos(a))
     fy = round(C + 3.2 * math.sin(a))
@@ -84,7 +70,6 @@ def frame(i):
 
 
 def preview(frames):
-    """8x: the loop on three grounds, plus the dart for scale."""
     scale = 8
     grounds = [hexc("#4f7a3a"), hexc("#6b6b6b"), hexc("#2e6f8e"), hexc("#3b2f2a")]
     dart_path = GAME / "meadow/enemies/shooter-dart-1a.png"
@@ -101,7 +86,6 @@ def preview(frames):
             sheet.paste(tile, (c * cell, r * cell))
     sheet = sheet.resize((sheet.width * scale, sheet.height * scale), Image.NEAREST)
     sheet.save(HERE / "preview.png")
-    # And as an animated GIF, for watching the pulse.
     gif = []
     for f in frames:
         tile = Image.new("RGBA", (cell, cell), grounds[0])

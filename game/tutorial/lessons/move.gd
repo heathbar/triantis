@@ -1,21 +1,14 @@
 extends "res://game/tutorial/lesson.gd"
-## Walking: everyone runs through three rings of their own colour, one after
-## the other.
 
-## Where along the lane (progress) a player's rings are, and the rows across
-## it they can be in: each player has a row of their own each time.
+## A row of their own each, so players don't crowd one spot.
 const ALONG: Array[float] = [290.0, 395.0, 560.0]
 const ROWS: Array[float] = [72.0, 144.0, 216.0, 288.0]
 const ROW_STEPS: Array[int] = [1, 3, 0]
 const RADIUS := 12.0
-## A player's centre this close to it is through it.
 const REACH := 16.0
-## Seconds a ring takes to burst.
 const BURST := 0.35
 
-## Player -> the centres of their rings.
 var _rings := {}
-## Rings someone's just run through: {"at", "color", "age"}.
 var _bursts: Array[Dictionary] = []
 
 

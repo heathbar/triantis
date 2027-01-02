@@ -1,13 +1,10 @@
-"""Helpers shared by every act's tide art (pixel-art/<act>/tide_hd.py; the
-tide's looks are game/braid/tide_looks/). Import it with the pixel-art
-folder on the path:  sys.path.insert(0, os.path.join(HERE, ".."))"""
+"""Import it with the pixel-art folder on the path."""
 import numpy as np
 
-SS = 4  # supersampling
+SS = 4
 
 
 def periodic_noise(shape, beta, rng, low_cut=1.0):
-    """Fractal noise that wraps in both axes (FFT-filtered white noise), -1..1-ish."""
     h, w = shape
     fy = np.fft.fftfreq(h)[:, None] * h
     fx = np.fft.fftfreq(w)[None, :] * w
@@ -21,7 +18,6 @@ def periodic_noise(shape, beta, rng, low_cut=1.0):
 
 
 def sample(field, ys, xs):
-    """Bilinear, wrapping lookup of `field` at float coordinates."""
     h, w = field.shape
     y0 = np.floor(ys).astype(int)
     x0 = np.floor(xs).astype(int)
@@ -34,23 +30,18 @@ def sample(field, ys, xs):
 
 
 def ramp(t, stops):
-    """Colour at `t` (0..1, any shape) along `stops`: [(t, (r, g, b)), ...]."""
     t = np.clip(t, 0, 1)
     xs = [s[0] for s in stops]
     return np.stack([np.interp(t, xs, [s[1][c] for s in stops]) for c in range(3)], -1)
 
 
 def lit(height, strength):
-    """Lambert-ish shade of a wrapping height field, lit from the top left
-    like every act: ~1 flat, more on slopes facing the light."""
     gy, gx = np.gradient(np.pad(height, 1, mode="wrap"))
     gy, gx = gy[1:-1, 1:-1], gx[1:-1, 1:-1]
     return 1.0 - (gx + gy) * strength
 
 
 def down(rgba, ss=SS):
-    """Supersampled float RGBA (alpha 0..1) -> uint8, colour averaged over
-    the covered subpixels."""
     H, W, _ = rgba.shape
     h, w = H // ss, W // ss
     a = rgba[..., 3]

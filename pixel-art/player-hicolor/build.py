@@ -1,15 +1,6 @@
-"""Higher-colour player skins.
+"""Keeps every silhouette, outline and pixel position of orig/.
 
-Reads the original two-green art (orig/), keeps every silhouette, outline and
-pixel position, and reshades each material with a 4-5 step ramp:
-  - armour -> the 5-level key ramp that armor_swap.gdshader recolours
-  - every other material -> a hue-shifted ramp built from its own colour
-Light comes from the top left. Shading = global body form (distance from the
-silhouette edge) + local material form + a top-to-bottom falloff, then
-quantised to ramp steps. Per-skin overrides at the bottom hand-fix pixels.
-
-python3 build.py            -> out/*.png, previews/
-python3 build.py --install  -> also copies out/*.png into assets/player/
+python3 build.py [--install]
 """
 import colorsys, os, shutil, sys
 import numpy as np
@@ -33,32 +24,29 @@ SKINS = ["master_chief", "princess", "chicken", "mario", "pickle", "minion",
          "bluey", "astronaut", "girl",
          "pirate", "bunny", "cat", "hedgehog", "anime_girl", "raccoon",
          "knight", "trooper", "rogue", "adventurer", "army", "biker"] + BATCH3
-# Skins that get a drawn walk strip (<name>_walk.png). The rest are based on
-# existing franchise characters: the game gives those a code-side bounce
-# instead, and picks up a <name>_walk.png if one is dropped in later.
+# The rest are based on existing franchise characters: the game gives those a
+# code-side bounce instead, and picks up a <name>_walk.png if one is dropped in.
 WALK_SKINS = ["chicken", "pickle", "astronaut", "girl", "pirate", "bunny", "cat",
               "hedgehog", "anime_girl", "raccoon",
               "knight", "trooper", "rogue", "adventurer", "army", "biker"] + BATCH3
-# Regions smaller than this (px) stay flat instead of being shaded.
 MIN_SHADE = {"cat": 16}
-# Colours (RGB) that stay flat on a skin: small faces smudge when shaded.
+# Small faces smudge when shaded.
 SKIN = (240, 188, 150)
-FLAT_TONES = {"pirate": {SKIN, (120, 76, 46)},   # skin, beard
+FLAT_TONES = {"pirate": {SKIN, (120, 76, 46)},
               "rogue": {SKIN}, "adventurer": {SKIN}, "army": {SKIN}, "biker": {SKIN},
               "chef": {(89, 54, 29)}, "lumberjack": {SKIN}, "hazmat": {SKIN}, "diver": {SKIN},
               "beekeeper": {(139, 101, 75)},
               "firefighter": {(112, 72, 50)}, "sensei": {(222, 172, 128)},
               "warrior": {(244, 202, 168)}, "mariachi": {(192, 134, 94)}}
 FLAT = {"mario"}
-ALL_BASE3 = {"pacman", "harry_potter"}    # only dark green in the art, but it's the main colour
-FORM_CAP = {"pacman": 11.0}   # big round body: shade as one sphere          # flat colours on purpose: only rekey the green
+ALL_BASE3 = {"pacman", "harry_potter"}  # Only dark green in the art, but it's the main colour.
+FORM_CAP = {"pacman": 11.0}  # A big round body: shade it as one sphere.
 
 OLD_LIGHT_G, OLD_DARK_G = 154, 123
-LIGHT = np.array([-1.0, -1.3])        # light direction (x, y): from top-left
+LIGHT = np.array([-1.0, -1.3])
 LIGHT /= np.linalg.norm(LIGHT)
 
 
-# ---------------------------------------------------------------- helpers
 def is_armor(c):
     r, g, b = c[:3]
     return g - max(r, b) >= 25
@@ -74,7 +62,6 @@ def lum(c):
 
 
 def ramp_of(rgb, n_dark=2, n_light=1):
-    """Hue-shifted ramp around `rgb` (which sits at index n_dark)."""
     h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
     out = []
     for i in range(-n_dark, n_light + 1):
@@ -102,7 +89,7 @@ def ramp_of(rgb, n_dark=2, n_light=1):
 
 
 def dedupe(img, tol=14):
-    """Merge near-identical colours (the originals have noisy near-blacks)."""
+    """The originals have noisy near-blacks."""
     a = np.array(img).astype(int)
     cols, counts = np.unique(a.reshape(-1, 4), axis=0, return_counts=True)
     order = np.argsort(-counts)
@@ -122,8 +109,6 @@ def dedupe(img, tol=14):
 
 
 def clean_levels(idx, mask, iters=2):
-    """Despeckle quantised levels inside `mask`: a pixel none of whose 4
-    neighbours share its level takes the most common neighbouring level."""
     H, W = idx.shape
     for _ in range(iters):
         new = idx.copy()
@@ -148,24 +133,22 @@ def clean_levels(idx, mask, iters=2):
 
 
 def form_light(mask, cap):
-    """Lambert-ish light (-1..1) from the 'inflated' shape of `mask`."""
     if not mask.any():
         return np.zeros(mask.shape)
     dist = ndimage.distance_transform_edt(mask)
-    h = np.sqrt(np.clip(dist, 0, cap) / cap)          # rounded profile
+    h = np.sqrt(np.clip(dist, 0, cap) / cap)
     h = ndimage.gaussian_filter(h * mask, 1.0)
     gy, gx = np.gradient(h)
-    # surface normal (-gx, -gy, z); light also comes a bit from the viewer
+    # The light also comes a bit from the viewer.
     nz = 0.55
     n = np.stack([-gx, -gy, np.full_like(gx, nz)])
     n /= np.linalg.norm(n, axis=0) + 1e-6
     L = np.array([LIGHT[0] * 0.8, LIGHT[1] * 0.8, 0.6])
     L /= np.linalg.norm(L)
     lit = n[0] * L[0] + n[1] * L[1] + n[2] * L[2]
-    return (lit - L[2]) * 2.2                          # 0 = facing viewer
+    return (lit - L[2]) * 2.2
 
 
-# ---------------------------------------------------------------- shading
 def shade(name, a):
     H, W = a.shape[:2]
     opaque = a[..., 3] > 0
@@ -183,18 +166,18 @@ def shade(name, a):
             continue
         armor = is_armor(c)
         if armor:
-            continue  # handled together below (both old greens are one material)
+            continue  # Both greens are one material, handled together below.
         labels, n = ndimage.label(cmask)
         for i in range(1, n + 1):
             reg = labels == i
             size = reg.sum()
-            if size < MIN_SHADE.get(name, 7):  # eyes, buttons, muzzles: keep crisp
+            if size < MIN_SHADE.get(name, 7):  # Eyes, buttons, muzzles: keep crisp.
                 continue
             if tuple(c[:3]) in FLAT_TONES.get(name, ()):
                 continue
             loc = form_light(reg, cap=2.0 if size < 40 else 3.0)
             val = 0.55 * glob + 0.45 * loc - 0.35 * (yfall - 0.5)
-            rmp = ramp_of(c[:3], 2, 1)       # idx 0,1 shadow, 2 base, 3 light
+            rmp = ramp_of(c[:3], 2, 1)
             idx = np.full((H, W), 2)
             idx[val < -0.18] = 1
             idx[val < -0.62] = 0
@@ -203,8 +186,6 @@ def shade(name, a):
             for k in range(4):
                 out[reg & (idx == k)] = list(rmp[k]) + [255]
 
-    # armour: old light green = base level 3, old dark green = level 2;
-    # form light moves each pixel up to one step up or two down.
     amask = np.zeros((H, W), bool)
     base = np.zeros((H, W))
     for c in colors:
@@ -226,11 +207,11 @@ def shade(name, a):
         lvl = np.clip(base + off, 0, 4)
         light_m = amask & (base == 3)
         dark_m = amask & (base == 2)
-        # despeckle each tone separately so the art's light/dark design stays
+        # Each tone separately, so the art's light/dark design stays.
         lvl = np.where(light_m, clean_levels(lvl, light_m), lvl)
         lvl = np.where(dark_m, clean_levels(np.minimum(lvl, 2), dark_m), lvl)
-        # small dark-green areas are drawn details (logos, seams, folds):
-        # one fixed step below the light green so they always read
+        # Small dark-green areas are drawn details (logos, seams, folds), so
+        # they always have to read.
         dl, dn = ndimage.label(dark_m)
         for i in range(1, dn + 1):
             reg = dl == i
@@ -250,7 +231,6 @@ def rekey_flat(a):
     return out
 
 
-# ---------------------------------------------------------------- overrides
 def px(a, pts, col):
     for x, y in pts:
         a[y, x] = col if len(col) == 4 else list(col) + [255]
@@ -260,7 +240,6 @@ def overrides(name, a):
     pass
 
 
-# ---------------------------------------------------------------- main
 TEST_COLORS = [(0.2, 0.45, 1.0), (0.2, 0.8, 0.25), (0.6, 0.3, 0.9), (1.0, 0.85, 0.15),
                (1.0, 0.55, 0.1), (0.2, 0.9, 0.95), (1.0, 0.5, 0.8), (0.7, 1.0, 0.2),
                (0.6, 0.38, 0.2), (0.95, 0.95, 0.95), (0.95, 0.35, 0.3)]
@@ -290,7 +269,6 @@ def main():
         ncol = len({tuple(c) for c in a[a[..., 3] > 0].tolist()})
         print(f"{n:14s} {img.size}  colours {len(img.getcolors(9999))-1:3d} -> {ncol}")
 
-    # previews: row 1 originals (old shader look in Blue), rows below new art in class colours
     S = 6
     cellw = max(i.width for i, _ in results.values()) * S + 8
     cellh = 34 * S

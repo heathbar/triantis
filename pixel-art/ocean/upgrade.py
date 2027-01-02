@@ -1,13 +1,7 @@
-"""Photo-real pass for the ocean's hand-made props and characters (the user's
-art): ../upgrade_common.py with the ocean's settings, and a little of the
-water's own colour over the result (water.py), so they stand in the same water
-as the sea floor. Outlines are tinted instead of black, and lean toward the
-act's navy ink; the sun comes down through the water, so its light is aqua.
-
-`water`: how much of the water's veil (0..1). Characters get less than props,
-so they stand out from the ground. `calm` (props): how much of the white
-glitter in the art to take out (0..1).
-"""
+"""Some of the water's own colour goes over the result, so the art stands in
+the same water as the sea floor. Characters get less of it than props, so
+they stand out from the ground. Sunlight comes down through the water, so
+it's aqua."""
 import os, sys
 import numpy as np
 
@@ -17,9 +11,9 @@ from grade import to_oklab
 from palette import RAMPS
 from water import veil
 
-DIRT = RAMPS["sand"][1]        # silt
-RIM_MAX = 0.34                 # the lightest an outline gets: the sea floor averages .38
-AQUA = (0.82, 1.04, 1.14)      # sunlight on what faces up
+DIRT = RAMPS["sand"][1]
+RIM_MAX = 0.34  # The sea floor averages .38, so an outline has to be darker.
+AQUA = (0.82, 1.04, 1.14)
 
 
 def photo_upgrade(img, water=0.2, calm=0.0, **kw):
@@ -33,8 +27,6 @@ def actor_upgrade(img, water=0.1, rim_ink=0.3, **kw):
 
 
 def _calmed(img, amount):
-    """Pixels clearly paler than the art round them (white glints on a
-    coloured coral) pulled toward its colour."""
     solid = img[..., 3] == 255
     rgb = img[..., :3].astype(float)
     here = to_oklab(rgb)
@@ -48,7 +40,6 @@ def _calmed(img, amount):
 
 
 def _in_water(img, strength):
-    """The solid pixels of `img` seen through the water."""
     solid = img[..., 3] == 255
     img[..., :3][solid] = np.clip(np.round(veil(img[..., :3][solid], strength)), 0, 255)
     return img

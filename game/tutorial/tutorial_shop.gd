@@ -1,31 +1,21 @@
 extends "res://game/ui/shop.gd"
-## The tutorial's shop (game/tutorial/lessons/shop.gd): the real one, with
-## a short list at the top of each player's board of things to try in it,
-## ticked off as they do them. Everyone gets enough resources to do them all.
-##
-## READY UP with something left on the list asks first; pressed again, it
-## skips the rest. The countdown only starts once somebody's ready.
 
-## id -> what to do, with its button on a controller and on the keyboard.
 const LIST := {
 	"kit": ["Buy an Upgrade Kit", "{A}", "Enter"],
 	"reroll": ["Re-roll the items", "{Y}", "R"],
 	"bank": ["Bank an item", "{X}", "X"],
 	"stats": ["Look at your STATS", "{RB}", "E"],
 }
-## Everyone has at least this many resources to start with.
 const POCKET_MONEY := 40
 const LIST_FONT := 38
 const TICK_COLOR := Color(0.45, 0.95, 0.45)
 
 
-## Seat -> {id: its Line}.
 var _lists := {}
-## Seat -> pressed READY UP with something left on the list: again means it.
+## Pressing READY UP again with something left on the list means it.
 var _sure := {}
 
 
-## One thing on a list: a chalk box, ticked once it's done, and its words.
 class Line extends HBoxContainer:
 	const BOX := 30.0
 	var ticked := false
@@ -60,8 +50,8 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		if player.resources < POCKET_MONEY:
 			player.add_resources(POCKET_MONEY - player.resources)
 	super(players, next_wave_index, total_waves, price_waves, next_label, next_heading)
-	# (The lists need the room: with this too the boards would be shrunk to fit
-	# the screen, and their letters blur.)
+	# The lists need the room: with this too the boards would be shrunk to fit
+	# the screen, and their letters blur.
 	_next_label.hide()
 	for seat in _seats:
 		_top_up(seat)
@@ -73,7 +63,7 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 2)
 	board.add_child(list)
-	board.move_child(list, 1)  # under the header
+	board.move_child(list, 1)
 	_lists[seat] = {}
 	for id: String in LIST:
 		var entry: Array = LIST[id]

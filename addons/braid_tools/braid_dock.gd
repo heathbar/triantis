@@ -1,20 +1,5 @@
 @tool
 extends EditorDock
-## The Braid dock:
-##   Preview: build the lane a seed makes (game/braid/braid_generator.gd)
-##     into PREVIEW_SCENE and open it, with each segment's strips, length and
-##     tide time listed, and any problems the checks find.
-##   Check seeds: build many seeds in a row and list the ones with problems.
-##   Play seed / Play strip: run the Braid game on that seed, or on a lane
-##     that's one strip over and over (game/braid/braid_game.gd DEBUG_FILE).
-##     "Act" picks the act: Play seed starts the run there (in that act's
-##     art and boss, at act 1's difficulty), Play strip draws the strip in
-##     that act's art (game/visuals/act_theme.gd), to look at it. Either plays
-##     with every connected controller, or the keyboard if there are none.
-##   Play junction: a Squads game hosted from the editor with dummy squads
-##     (game/net/dummy_squad.gd) in the other lanes, so a junction can be
-##     crossed: one act with that junction in every chapter, in the "Act"'s
-##     art (game/braid/braid_junction_test.gd).
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const BraidGenerator := preload("res://game/braid/braid_generator.gd")
@@ -162,8 +147,6 @@ func _button(text: String, action: Callable) -> Button:
 	return button
 
 
-# --- Preview ------------------------------------------------------------------------
-
 func _build_preview() -> void:
 	BraidGenerator.catalog(true)
 	BraidGenerator.junction_catalog(true)
@@ -172,7 +155,6 @@ func _build_preview() -> void:
 	var level := BraidLevel.new()
 	level.name = "BraidPreview"
 	var problems := level.build(layout)
-	# Each segment's number and tide time above its first strip.
 	for i in level.segment_count():
 		var label := Label.new()
 		label.text = "Segment %d  -  %d s of tide" % [i + 1, roundi(_segment_seconds(level, i))]
@@ -195,7 +177,6 @@ func _build_preview() -> void:
 	_say(_describe(run_seed, layout, problems))
 
 
-## How long the tide takes over segment `i` of `level`.
 func _segment_seconds(level: BraidLevel, i: int) -> float:
 	var start: float = level.segment_start(i) - BraidTuning.TIDE_START_GAP
 	return level.tide_time(start, level.gate_x(i) - BraidTuning.TIDE_GATE_STOP)
@@ -260,8 +241,6 @@ func _check_seeds() -> void:
 	lines.append("Strips used: " + ", ".join(counts))
 	_say("\n".join(lines))
 
-
-# --- Play-testing ---------------------------------------------------------------------
 
 func _play_seed() -> void:
 	_play({"seed": int(_seed.value), "act": int(_act.value)})

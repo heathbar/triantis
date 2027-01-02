@@ -1,119 +1,5 @@
-extends "res://tests/test_case.gd"
-## What each of Siege's defenses does (game/siege/defenses/), one at a
-## time on a plate with enemies stood round it.
+extends "res://tests/siege_defense_case.gd"
 
-const SiegeDefenses := preload("res://game/siege/siege_defenses.gd")
-const SiegeProgress := preload("res://game/siege/siege_progress.gd")
-const SiegeDefense := preload("res://game/siege/siege_defense.gd")
-const SiegeTuning := preload("res://game/siege/siege_tuning.gd")
-const ModFxCore := preload("res://game/class_mods/mod_fx_core.gd")
-const EnemyBullet := preload("res://game/enemies/enemy_bullet.gd")
-const Projectile := preload("res://game/weapons/projectile.gd")
-const Guns := preload("res://game/weapons/guns.gd")
-const CharacterClasses := preload("res://game/player/character_classes.gd")
-
-const TEST_PATH := "user://test_siege_defenses.cfg"
-const DEVICE := 90
-const ENEMIES := "res://game/enemies/%s.tscn"
-
-var _game: GameBase
-var _real := {}
-
-
-func _enter_tree() -> void:
-	use_test_profiles(TEST_PATH)
-
-
-func _exit_tree() -> void:
-	_stop()
-	release_test_profiles(TEST_PATH)
-
-
-## A wave with nobody coming, and the player far away where nothing hurts them.
-func _start() -> void:
-	_real = {"players": Global.players, "game_mode": Global.game_mode, "run_seed": Global.run_seed}
-	Global.players = [{"slot": 0, "device": DEVICE, "character": 0, "skin": 0, "name": "", "profile": "", "bot": false}] as Array[Dictionary]
-	Global.game_mode = Global.MODE_SIEGE
-	Global.run_seed = 7
-	_game = (load(Global.game_scene()) as PackedScene).instantiate()
-	add_child(_game)
-	await _frames(3)
-	_player().dummy = true
-	_player().place_at(Vector2(-300, 200))
-	_new_wave()
-
-
-func _new_wave() -> void:
-	_game._start_wave()
-	_game._schedule.clear()
-	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
-
-
-func _stop() -> void:
-	if _game == null:
-		return
-	_game.free()
-	_game = null
-	SiegeProgress.reset_guests()
-	get_tree().paused = false
-	Global.players = _real["players"]
-	Global.game_mode = _real["game_mode"]
-	Global.run_seed = _real["run_seed"]
-
-
-func _frames(n: int) -> void:
-	for i in n:
-		await get_tree().physics_frame
-
-
-func _player() -> Player:
-	return _game.all_players[0]
-
-
-## A plate with open floor 48 px to its right and all round it.
-func _open_plate() -> Node:
-	for plate: Node in _game.plates:
-		if plate.defense != null:
-			continue
-		var clear := true
-		for d: Vector2 in [Vector2(56, 0), Vector2(40, 0), Vector2(0, 40), Vector2(0, -40), Vector2(-40, 0)]:
-			clear = clear and _game.map.is_floor_at(plate.global_position + d)
-		if clear:
-			return plate
-	return null
-
-
-func _build(id: String) -> Node:
-	_game.give_bp(_player(), 1000)
-	var plate := _open_plate()
-	check(plate != null, "somewhere to put %s" % id)
-	check(_game.try_place(_player(), SiegeDefenses.find(id), plate), "%s goes up" % id)
-	plate.defense._cooldown = 0.0
-	return plate.defense
-
-
-func _clear(defense: Node) -> void:
-	for group: String in ["enemies", "projectiles"]:
-		for node in get_tree().get_nodes_in_group(group):
-			node.free()
-	if is_instance_valid(defense):
-		_game.try_sell(_player(), defense)
-	await _frames(2)
-
-
-## Standing still at `at`, whatever pulls or pushes it.
-func _enemy(at: Vector2, kind := "brute", still := true, health := 100000) -> Enemy:
-	var enemy: Enemy = _game.spawn_enemy_at(load(ENEMIES % kind if kind != "enemy" else "res://game/enemies/enemy.tscn"), at)
-	enemy.health = health
-	enemy.set_physics_process(not still)
-	return enemy
-
-
-func _hurt(enemy: Enemy, from := 100000) -> int:
-	return from - enemy.health
-
-
-# --- All of them -------------------------------------------------------------------------
 
 func test_everything_has_its_art_and_script() -> void:
 	for item: Dictionary in SiegeDefenses.LIST:
@@ -133,7 +19,7 @@ func _picture(sheet: String) -> Image:
 	return Image.load_from_file(ProjectSettings.globalize_path(SiegeDefense.ART % sheet))
 
 
-## Asked for: equipment stands on the plate's level light, but mustn't hide it.
+## Equipment stands on the plate's level light, but mustn't hide it.
 func test_every_defense_leaves_its_level_light_showing() -> void:
 	var light := _picture("build-plate-level-1")
 	var plate := light.get_width()
@@ -158,8 +44,6 @@ func test_every_defense_leaves_its_level_light_showing() -> void:
 		check(least >= 0.5, "%s hides too much of it (%d%% shows)" % [item["id"], roundi(least * 100.0)])
 
 
-## Every one built, upgraded, fought round, broken and rebuilt, and as a
-## ghost, without a script error.
 func test_everything_survives_a_fight() -> void:
 	await _start()
 	for item: Dictionary in SiegeDefenses.LIST:
@@ -198,38 +82,6 @@ func test_everything_survives_a_fight() -> void:
 	_stop()
 
 
-# --- How strong they are ---------------------------------------------------------------------
-
-## Both, or each step would be that much longer instead of there being more.
-func _hurry(times: int) -> void:
-	Engine.time_scale = times
-	Engine.physics_ticks_per_second = 60 * times
-
-
-## How many of a tight group of `count` Grunts get past `defense`.
-func _get_past(defense: Node, count: int) -> int:
-	var from: Vector2 = defense.global_position + Vector2(260, 0)
-	for i in count:
-		var at := from + Vector2.from_angle(i * 2.4) * 12.0 * sqrt(i)
-		_game.spawn_enemy_at(load("res://game/enemies/enemy.tscn"), _game.map.nearest_floor(at))
-	var past := 0
-	for i in 3000:
-		await get_tree().physics_frame
-		var left := 0
-		for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
-			if enemy.is_dead():
-				continue
-			if enemy.global_position.distance_to(_game.crystal.global_position) < 60.0:
-				past += 1
-				enemy.free()
-			else:
-				left += 1
-		if left == 0:
-			break
-	return past
-
-
-## Asked for: one tower stops a couple of enemies, but not a tight group.
 func test_one_tower_stops_a_couple_but_not_a_crowd() -> void:
 	await _start()
 	_hurry(6)
@@ -303,7 +155,6 @@ func test_every_level_hits_harder() -> void:
 	_stop()
 
 
-## Asked for: towers do most of the work, so no gun gets through a wave.
 func test_players_alone_are_no_match_for_a_wave() -> void:
 	await _start()
 	_game._start_wave()
@@ -312,7 +163,6 @@ func test_players_alone_are_no_match_for_a_wave() -> void:
 		var enemy: Enemy = entry["group"].enemy_scene.instantiate()
 		health += enemy.max_health * _game.wave_enemy_health() * SiegeTuning.ENEMY_HEALTH * entry["count"]
 		enemy.free()
-	# From the first enemy out to the last one's walk to the crystal.
 	var time: float = _game._schedule[-1]["time"] + 30.0
 	for class_id: String in SiegeProgress.ORDER:
 		var most := Guns.base_dps(Guns.get_gun(CharacterClasses.get_class_data(class_id)["gun"])) * time
@@ -320,27 +170,22 @@ func test_players_alone_are_no_match_for_a_wave() -> void:
 	_stop()
 
 
-# --- What they've dealt ---------------------------------------------------------------------
-
-func _panel(defense: Node) -> String:
-	_game.builder.open(_player(), defense.plate)
-	var text := str(_game.builder.panel(_player())["lines"])
-	_game.builder.close(_player())
-	return text
-
-
-## Asked for: each keeps count of its own damage, and its panel says so.
 func test_each_keeps_count_of_what_it_deals() -> void:
 	await _start()
 	for item: Dictionary in SiegeDefenses.LIST:
-		if not item.has("damage") or item["id"] in ["stake_wall", "crystal_wall", "explosive_barrel", "riposte_wall"]:
-			continue  # (Those need setting off: the next test.)
+		if not item.has("damage") or item["id"] in ["stake_wall", "crystal_wall", "explosive_barrel", "riposte_wall", "powder_wall",
+				"arc_fence", "mounted_gun"]:
+			continue  # Those need setting off: the next test, and test_siege_more_defenses.gd.
 		var defense := _build(item["id"])
 		var before := _player().damage_total
-		var far := 100.0 if item.has("min_range") else 24.0
+		var far := 24.0
+		if item.has("min_range"):
+			far = 100.0
+		elif item["id"] == "chain_winch":
+			far = 60.0
+		elif item["does"] in ["floor_trap", "shredder", "bear_trap", "breaching_charge"]:
+			far = 0.0
 		var enemy := _enemy(defense.global_position + Vector2(far, 0))
-		if item["id"] in ["spike_trap", "razor_grass", "goo_pool", "razor_wire", "caltrops"]:
-			enemy.global_position = defense.global_position
 		for i in 60:
 			await _frames(5)
 			if defense.damage_done > 0.0:
@@ -398,8 +243,6 @@ func test_the_count_outlives_hits_and_breaking() -> void:
 	_stop()
 
 
-## Asked for: no "back" hint at something built, and nothing about damage at
-## what deals none.
 func test_what_a_built_ones_panel_leaves_out() -> void:
 	await _start()
 	var wall := _build("wall")
@@ -410,8 +253,6 @@ func test_what_a_built_ones_panel_leaves_out() -> void:
 	await _clear(wall)
 	_stop()
 
-
-# --- Walls ----------------------------------------------------------------------------------
 
 func test_walls_that_hurt() -> void:
 	await _start()
@@ -425,7 +266,7 @@ func test_walls_that_hurt() -> void:
 	check(_hurt(enemy) > first, "and goes on hurting after")
 	await _clear(wall)
 	wall = _build("riposte_wall")
-	enemy = _enemy(wall.global_position + Vector2(48, 0))  # In its reach, but not wearing it down.
+	enemy = _enemy(wall.global_position + Vector2(48, 0))
 	wall.hurt(roundi(wall.max_hp * 0.15))
 	await _frames(5)
 	check_eq(_hurt(enemy), 0, "a Riposte Wall waits until it's had enough")
@@ -544,18 +385,20 @@ func test_shooting_through_a_gun_slit() -> void:
 	_stop()
 
 
-# --- Towers ---------------------------------------------------------------------------------
-
-## Whatever's in reach of each is hurt, wherever round it.
 func test_towers_hurt_what_comes_near() -> void:
 	await _start()
 	for item: Dictionary in SiegeDefenses.LIST:
-		if item["kind"] != "tower":
-			continue
+		if item["kind"] != "tower" or item["id"] in ["mounted_gun", "boulder_chute", "executioner", "shadow_double"]:
+			continue  # Those pick their moment or their side: test_siege_more_defenses.gd.
 		var id: String = item["id"]
+		var far := 34.0
+		if item.has("min_range") and item["min_range"] > far:
+			far = item["min_range"] + 4.0
+		elif id == "chain_winch":
+			far = 60.0
 		for way: Vector2 in [Vector2.RIGHT, Vector2.UP]:
 			var tower := _build(id)
-			var enemy := _enemy(tower.global_position + way * (84.0 if id == "mortar" else 34.0))
+			var enemy := _enemy(tower.global_position + way * far)
 			if not _game.map.is_floor_at(enemy.global_position):
 				await _clear(tower)
 				continue
@@ -633,8 +476,6 @@ func test_scrap_slinger_drops() -> void:
 	_stop()
 
 
-# --- Traps and supports ------------------------------------------------------------------------
-
 func test_floor_traps() -> void:
 	await _start()
 	for id: String in ["razor_wire", "caltrops", "goo_pool", "spike_trap", "razor_grass", "tar_pit"]:
@@ -652,9 +493,9 @@ func test_floor_traps() -> void:
 	trap = _build("razor_grass")
 	enemy = _enemy(trap.global_position)
 	enemy.velocity = Vector2(120, 0)
-	var quick: float = trap._speed_mult(enemy)
+	var quick: float = trap._damage_mult(enemy)
 	enemy.velocity = Vector2(15, 0)
-	check(quick > trap._speed_mult(enemy) * 3.0, "razor grass is worst for the fast")
+	check(quick > trap._damage_mult(enemy) * 3.0, "razor grass is worst for the fast")
 	await _clear(trap)
 	_stop()
 
@@ -814,19 +655,6 @@ func test_explosive_barrel() -> void:
 	_stop()
 
 
-## A shot from a player (or a tower) across `defense`, stopping short of anyone beyond.
-func _shoot(defense: Node, from_equipment: bool) -> void:
-	var shot := Projectile.new()
-	shot.direction = Vector2.UP
-	shot.speed = 240.0
-	shot.lifetime = 0.2
-	shot.shooter = _player()
-	shot.from_equipment = from_equipment
-	shot.position = defense.global_position + Vector2(0, 24)
-	_game.add_child(shot)
-	await _frames(16)
-
-
 func test_supports() -> void:
 	await _start()
 	var depot := _build("ammo_depot")
@@ -859,7 +687,6 @@ func test_supports() -> void:
 	_stop()
 
 
-## Someone in front of a wall is drawn over it, someone behind it under it.
 func test_things_are_drawn_in_order_of_depth() -> void:
 	await _start()
 	check(_game.y_sort_enabled and _game.players_root.y_sort_enabled, "players, enemies and defenses are sorted together")
@@ -870,3 +697,25 @@ func test_things_are_drawn_in_order_of_depth() -> void:
 	wall.hurt(99999)
 	check(wall.z_index < _player().z_index, "and so is rubble")
 	_stop()
+
+
+func test_players_are_drawn_in_front() -> void:
+	await _start()
+	var player := _player()
+	for id: String in ["gun_turret", "wall", "caltrops"]:
+		var defense := _build(id)
+		check(_z(player) > _z(defense), "%s: behind the player" % id)
+		check(_z(player.get_node("PlayerShadow")) < _z(defense) or not defense.solid, "%s: but over their shadow" % id)
+		await _clear(defense)
+	check(_z(player) > _z(_game.crystal), "and so is the Crystal")
+	_stop()
+
+
+func _z(node: Node) -> int:
+	var z := 0
+	while node is CanvasItem:
+		z += node.z_index
+		if not node.z_as_relative:
+			break
+		node = node.get_parent()
+	return z

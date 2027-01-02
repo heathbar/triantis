@@ -1,54 +1,25 @@
 extends Node
-## Squads game: everything our players' equipment puts into the world
-## (game/equipment/*.gd) shows up in every other squad's game too, as a
-## ghost (Deployable.ghost): the same thing, drawn the same way, following
-## the real one, but doing nothing there. Their shots and Tesla bolts aren't
-## copied; blasts (mines, grenades, air strikes) are, wherever they can be
-## seen.
-##
-## One kind of ghost does work in the other game, because each game heals
-## only its own players:
-##   Healing Bubble - revives and heals that game's players inside it.
-##
-## Messages (Squads mode messages, to every other squad):
-##   ["equip", id, kind, at, stats, duration, age, colour, state, setup]
-##       one of ours went down (reliable)
-##   ["equip_at", ids, positions, states]
-##       where they are and their ghost_state(), for those that changed
-##       lately (unreliable, every SEND_INTERVAL)
-##   ["equip_gone", id]           it went (reliable)
-##   ["equip_blast", at, radius]  one of its blasts (unreliable)
-##
-## The arena's link (game/net/squad_link.gd) and the Campaign's
-## (game/braid/braid_link.gd) each add one.
+## The Healing Bubble's ghost is the one that works in other games, because each
+## game heals only its own players.
 
 const Equipment := preload("res://game/equipment/equipment.gd")
 const Blast := preload("res://game/equipment/blast.gd")
 
-## Seconds between position updates (NetFollow expects about this).
 const SEND_INTERVAL := 0.05
-## After one stops changing, keep sending it for this long (seconds), so
-## one lost update doesn't leave its ghosts wrong.
+## So one lost update doesn't leave its ghosts wrong.
 const RESEND_FOR := 0.5
-## Updates per message, so each fits in one network packet.
+## So each message fits in one network packet.
 const PER_MESSAGE := 64
 
-## The game scene (ghosts go under its players, as our own equipment does).
 var game: Node2D
-## Our coordinates -> shared coordinates, and back (the same in the
-## Campaign, where every game builds the same level).
+## The same in the Campaign, where every game builds the same level.
 var to_shared: Callable
 var to_local: Callable
-## Whether a position (ours) is somewhere we might see: blasts anywhere
-## else aren't shown (or heard).
 var can_see: Callable
 
 var _next_id := 1
-## id -> one of ours, shared.
 var _shared := {}
-## id -> [shared position, state, _clock when it last changed] as last sent.
 var _sent := {}
-## Vector2i(squad, id) -> another squad's, as a ghost.
 var _ghosts := {}
 var _send_timer := 0.0
 var _clock := 0.0
@@ -59,8 +30,6 @@ func _ready() -> void:
 	Squads.roster_changed.connect(_forget_departed_squads)
 
 
-## One of our players put `deployed` into the world: show it in the other
-## squads' games too, until it goes here.
 func share(node: Node) -> void:
 	if not node is Deployable:
 		return
@@ -111,7 +80,7 @@ func _physics_process(delta: float) -> void:
 		if not at.is_equal_approx(last[0]) or not is_equal_approx(state, last[1]):
 			_sent[id] = [at, state, _clock]
 		elif _clock - float(last[2]) > RESEND_FOR:
-			continue  # Settled, and its ghosts know.
+			continue
 		ids.append(id)
 		positions.append(at)
 		states.append(state)
@@ -154,7 +123,7 @@ func _put_up(key: Vector2i, kind: String, at: Vector2, stats: Dictionary, durati
 	if script == null:
 		return
 	_take_down(key)
-	for old in _ghosts.keys():  # (cleared away with the field at the wave's end)
+	for old in _ghosts.keys():  # Cleared away with the field at the wave's end.
 		if not is_instance_valid(_ghosts[old]):
 			_ghosts.erase(old)
 	var ghost: Deployable = script.new()
@@ -190,8 +159,6 @@ func _forget_departed_squads() -> void:
 			_take_down(key)
 
 
-## `setup` with its positions (Vector2, PackedVector2Array) passed through
-## `convert` (to_shared or to_local).
 static func _convert(setup: Dictionary, to_coords: Callable) -> Dictionary:
 	var out := {}
 	for key in setup:

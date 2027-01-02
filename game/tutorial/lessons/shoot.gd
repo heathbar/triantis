@@ -1,7 +1,5 @@
 extends "res://game/tutorial/lesson.gd"
-## Shooting: everyone knocks out a few enemies with their gun.
 
-## The open field they come into (progress); the next lessons play there too.
 const FIELD_FROM := 660.0
 const FIELD_TO := 1880.0
 
@@ -27,7 +25,7 @@ func begin() -> void:
 	enemies.target = _who_to_chase
 
 
-## The nearest player who still has some to go: the others leave them to them.
+## Not those who are done: they leave them to the others.
 func _who_to_chase(enemy: Enemy) -> Node2D:
 	var best: Player = null
 	for player: Player in game.all_players:

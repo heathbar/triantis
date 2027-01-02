@@ -1,8 +1,6 @@
-"""Mock of the title screen's main menu in each button look, with labels in
-the theme's font colours (Godot's default font is Open Sans SemiBold).
-Second button is hovered + focused, third pressed, fourth disabled.
+"""Run buttons_hd.py first.
 
-python3 buttons_mock.py -> previews/buttons_mock.png (run buttons_hd.py first)
+python3 buttons_mock.py
 """
 import os
 import numpy as np
@@ -10,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from buttons_hd import OUT, PREV, PAD, tiled, over, HERE
 
-SC = 3                      # screen pixels per texel in the mock
+SC = 3
 FONT = "/usr/share/fonts/open-sans/OpenSans-Semibold.ttf"
 LABELS = ["New Local Game", "New Squads Game", "Controls", "Settings", "Exit"]
 STATES = ["normal", "hover", "pressed", "disabled", "normal"]

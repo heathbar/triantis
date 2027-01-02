@@ -1,12 +1,4 @@
 extends CanvasLayer
-## Squads game: the cut scene a squad sits in once it's ready for the next wave
-## (or campaign chapter) but the other squads aren't yet. The squad's players
-## gather round an animated bonfire in a forest clearing at night: the first
-## two to its left and right, toasting marshmallows, the rest behind it. The
-## waiting text stays at the top, where the HUD shows it.
-## Covers the frozen game (and the HUD) until close(). Runs while the tree is
-## paused.
-## Used by game_base.gd's show_waiting_campfire().
 
 const PlayerSprite := preload("res://game/player/player_sprite.gd")
 const PlayerSkins := preload("res://game/player/player_skins.gd")
@@ -21,40 +13,28 @@ const FIRE_FRAMES: Array[Texture2D] = [
 	preload("res://assets/misc/bonfire-6.png"),
 ]
 
-## Everything below is placed in the background picture's own pixels; the
-## whole scene is then scaled to cover the screen (cropping its sides or top
-## and bottom on other aspect ratios, never stretching it).
-## Middle of the bonfire's base, in the clearing's lit grass.
+## Everything below is placed in the background picture's own pixels; the whole
+## scene is then scaled to cover the screen, cropping it on other aspect ratios,
+## never stretching it.
 const FIRE_BASE := Vector2(836, 800)
-## Picture pixels per art pixel: the fire is drawn larger than the people so
-## it holds its own beside them and the marshmallows.
+## Larger than the people, so the fire holds its own beside them and the
+## marshmallows.
 const FIRE_SCALE := 6.0
 const PLAYER_SCALE := 4.0
 const MARSHMALLOW_SCALE := 3.0
 const FIRE_FRAME_SECS := 0.1
-## The left and right players' distance from the fire's middle.
 const SIDE_DISTANCE := 175.0
-## How far up (back) the players behind the fire stand, and how far either
-## side of its middle (two of them: one each side; one: to the right).
 const BEHIND_RISE := 70.0
 const BEHIND_SPREAD := 50.0
-## Where the stick's held: in front of the figure, a bit under halfway up.
 const HAND_FORWARD := 16.0
 const HAND_HEIGHT := 0.45
-## The stick's held end in marshmallow-1.png (its marshmallow is up and to
-## the right).
 const STICK_GRIP := Vector2(3, 30)
-## How far the sticks are tipped down toward the fire, and the slow sway
-## either way of it (radians, seconds per sway).
 const STICK_TILT := deg_to_rad(25.0)
 const STICK_SWAY := deg_to_rad(4.0)
 const STICK_SWAY_SECS := 2.6
-## The fire's warm glow on the clearing: colour, radius (picture pixels) and
-## how much its brightness flickers.
 const GLOW_COLOR := Color(1.0, 0.55, 0.2, 0.32)
 const GLOW_RADIUS := 300.0
 const GLOW_FLICKER := 0.25
-## Same look as the HUD's notice (health_hud.gd).
 const TEXT_COLOR := Color(1, 0.85, 0.3)
 const TEXT_SIZE := 64
 const TEXT_OUTLINE := 14
@@ -62,12 +42,10 @@ const TEXT_TOP := 40.0
 const FADE_IN_SECS := 0.35
 
 var _root: Control
-## Holds the scene in background-picture pixels (see _fit()).
 var _stage: Node2D
 var _fire: Sprite2D
 var _glow: Sprite2D
 var _label: Label
-## [Sprite2D stick, base rotation, sway phase] for each marshmallow.
 var _sticks: Array = []
 var _time := 0.0
 
@@ -77,9 +55,6 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## Shows `players` (this squad's, in order: anything with a `skin` and a
-## `color`, team-mates' BraidRemotePlayers too) round the fire, with `text`
-## at the top.
 func open(players: Array[Node], text: String) -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -149,8 +124,6 @@ func close() -> void:
 	queue_free()
 
 
-## One player standing with their feet at `feet`, facing the fire (left of it
-## faces right). `marshmallow`: a stick held out over the fire.
 func _add_player(player: Node, feet: Vector2, faces_right: bool, marshmallow: bool) -> void:
 	var sprite := PlayerSprite.new()
 	sprite.skin = player.skin
@@ -175,11 +148,9 @@ func _add_player(player: Node, feet: Vector2, faces_right: bool, marshmallow: bo
 	stick.scale = Vector2.ONE * MARSHMALLOW_SCALE
 	stick.position = (feet + Vector2(HAND_FORWARD * toward, -height * HAND_HEIGHT)).round()
 	_stage.add_child(stick)
-	# Tipped down toward the fire: clockwise on the left, anticlockwise on the right.
 	_sticks.append([stick, STICK_TILT * toward, randf() * TAU])
 
 
-## A soft orange light pooled round the fire, added onto what's under it.
 func _make_glow() -> Sprite2D:
 	var gradient := Gradient.new()
 	gradient.set_color(0, Color.WHITE)
@@ -204,7 +175,6 @@ func _make_glow() -> Sprite2D:
 	return glow
 
 
-## Scales the stage so the background covers the whole screen, centred.
 func _fit() -> void:
 	var view := get_viewport().get_visible_rect()
 	var picture := Vector2(BACKGROUND.get_size())

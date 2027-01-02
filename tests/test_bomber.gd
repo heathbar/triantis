@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## Bombers (game/enemies/bomber.gd): a melee kill's blast, and the blasts
-## it sets off, spare the player who struck it.
 
 const PLAYER_SCENE := "res://game/player/player.tscn"
 const BOMBER_SCENE := "res://game/enemies/bomber.tscn"
@@ -22,9 +20,8 @@ func test_bombers_set_off_by_a_melee_kill_spare_the_striker() -> void:
 	var world := Node2D.new()
 	add_child(world)
 	var first := _bomber(world, Vector2.ZERO)
-	var second := _bomber(world, Vector2(50, 0))  # in the first one's blast
+	var second := _bomber(world, Vector2(50, 0))
 	second.health = 1
-	# Both near the second bomber only (out of the first's reach).
 	var striker := _player(world, Vector2(120, 0))
 	var other := _player(world, Vector2(120, 8))
 	_melee_kill(first, striker)
@@ -45,7 +42,6 @@ func test_shot_kill_still_hurts_the_shooter() -> void:
 	await _clear(world)
 
 
-## Lets the blasts' deferred clouds land, then removes everything.
 func _clear(world: Node2D) -> void:
 	await get_tree().process_frame
 	world.free()

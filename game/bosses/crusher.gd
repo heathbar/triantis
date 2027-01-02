@@ -1,79 +1,14 @@
 extends Boss
-## The Crusher (boss of wave 15, Campaign act 3): a monster truck that tears round the map
-## and runs players over.
-##
-## Charges: it picks a target, revs for REV_TIME (turning to follow them and
-## showing its lane on the ground), locks its aim LOCK_TIME before it goes,
-## then floors it down the lane: OVERSHOOT past where the target was (and
-## never less than MIN_CHARGE in all), then it brakes. While charging it
-## steers after its target (CHARGE_TURN) until it's within commit_dist() of
-## them, then it's committed and drives straight: stepping aside early isn't
-## enough, dodge once it's close. Anyone it drives over (while it's going
-## faster than HURT_SPEED) loses RUN_OVER_DAMAGE and is thrown out to the
-## side. Regular enemies in its way are crushed too (no points, but they drop
-## their resources).
-##
-## Room: it only charges a player at least CLOSE_RANGE away with MIN_CHARGE
-## of clear road towards them (and nothing in the way before them). If no
-## player gives it that, or every few charges anyway (ROAM_EVERY_MIN..MAX),
-## it goes for a wild drive instead: it swerves off along a winding route
-## (shown on the ground) to somewhere well away (at least ROAM_MIN), picked so
-## that from there it can come at the next player in its rotation from a new
-## direction. That drags the fight round the map, through the enemies.
-##
-## Walls: if it reaches the edge of the arena (or its garage) going faster
-## than CRASH_SPEED, it slams into it and stalls for STALL_TIME, taking
-## STALL_MULT damage. So the way to fight it is to stand with a wall behind
-## you and sidestep at the last moment.
-##
-## The garage (game/bosses/crusher_garage.gd): it stands somewhere random
-## in the top half of the map, clear of the HUD at the top (garage_door,
-## until 2026-12-12 against the top edge in the middle), so players can get
-## behind it. It starts the fight inside and bursts out. The first time it drops to 2/3 of its health, and again at
-## 1/3 (GARAGE_MARKS), it drives back in (it can't be hurt from the moment it
-## reaches the mark), the door comes down, and it mends HEAL_RATE of its
-## health a second (the boss bar flashes green). Shooting a propane tank by
-## the garage until it blows (TANK_HEALTH of the truck's health) blasts the
-## door up and out it charges. The tanks can only be hurt while it's inside;
-## the first one to blow is gone, and the other is back to full for next time.
-##
-## Acid (game/bosses/crusher_fire.gd, fire until 2026-12-12): once it's
-## down to 75% health, a strip of acid pools down the middle of wherever it
-## drives fast. Half a heart a second to stand in, for a few seconds
-## (CrusherFire.LONG_BURN_MULT times as long below 40% health).
-##
-## Parked or revving, it doesn't hurt to touch: a brush used to give the
-## player hit cooldown that let the charge straight after pass harmlessly
-## (2026-11-24).
-##
-## Pace: each charge is driven to suit the player it's after. Its top speed,
-## acceleration and steering are scaled by that player's move speed over
-## PACE_SPEED (clamped to PACE_MIN..PACE_MAX), so a slow class gets the same
-## time to sidestep as a fast one.
-##
-## Enraged (ENRAGE_AT): shorter revs, a faster top speed, a second charge
-## straight after each one, and longer-burning fire.
-##
-## Freeze Ray: slows its top speed and acceleration (at boss strength,
-## Boss.STATUS_STRENGTH). Knockback and pulls don't move it.
-##
-## Beaten (game/bosses/crusher_wreck.gd, since 2026-12-13): it blows up,
-## its wheels fly off and the wreck burns, and the wave waits
-## CrusherWreck.TIME for it (instead of the other bosses' quick burst).
-##
-## Squads game: the arena is every present squad's map put together, and the
-## host drives. Each charge goes after a player in the squad it went after
-## least recently (a squad with nobody up is skipped), so it takes turns
-## visiting each squad's map: a squad can only hit it while it's on their
-## map. The garage stands in the part every map overlaps (its spot along it
-## random), so every squad can shoot the tanks. Squads report where their players are; the
-## host sends where the truck is, which way it faces, its speed, what it's
-## doing, its route and the tanks' health, and every copy carries it on
-## between updates. Each copy runs over only its own players and crushes only
-## its own enemies; the fire is hazards.
-##
-## (Until 2026-12-12 it did donuts flinging rocks every 4th move and a
-## wheelie slam on anyone standing close; the wild drives replaced both.)
+## The way to fight it is to stand with a wall behind you and sidestep at the
+## last moment: a fast crash stalls it, and it takes extra damage. Wild drives
+## drag the fight round the map and bring it at the next player from a new
+## direction. Each charge's speed, acceleration and steering are scaled by its
+## target's move speed, so a slow class gets the same time to sidestep as a fast
+## one. Parked or revving, it doesn't hurt to touch: a brush would give the
+## player hit cooldown, and the charge straight after would pass harmlessly. In a
+## squads game the host drives, taking turns visiting each squad's map (a squad
+## can only hit it while it's there), and every copy carries it on between
+## updates, running over only its own players and enemies.
 
 const CrusherFire := preload("res://game/bosses/crusher_fire.gd")
 const CrusherGarage := preload("res://game/bosses/crusher_garage.gd")
@@ -85,73 +20,48 @@ const BLAST_VOLUME := 0.45
 const DEFAULT_HEALTH := 3600
 const ENRAGE_AT := 240.0
 
-## The truck, tyres included: its length (along its facing) and width (the
-## art, assets/junkyard/boss/crusher.png, is drawn facing up: 52 wide, 72 long).
+## The art is drawn facing up: 52 wide, 72 long.
 const SIZE := Vector2(72, 52)
 const HALF := SIZE / 2.0
-## Anything whose centre is within this of the truck's outline is under it
-## (it shoves things a little ahead of its bumper as it goes).
+## It shoves things a little ahead of its bumper as it goes.
 const FOOT_MARGIN := 6.0
-## Its centre stays this far inside the map edges.
 const ARENA_INSET := 42.0
 
 const REV_TIME := 0.8
 const ENRAGED_REV := 0.55
-## The second charge of an enraged pair revs for this long.
 const DOUBLE_REV := 0.45
 const LOCK_TIME := 0.3
-## Turning speed while revving (radians a second).
 const REV_TURN := 9.0
 const TOP_SPEED := 270.0
 const ENRAGED_TOP_SPEED := 320.0
 const ACCEL := 1000.0
 const BRAKE := 650.0
 const OVERSHOOT := 110.0
-## The shortest charge it makes (pixels of road from where it starts), and
-## the shortest it'll still go through with if its lane has shrunk while it
-## revved (a player ran behind the garage): any shorter and it drives off.
+## A lane can shrink while it revs (a player ran behind the garage), so the
+## shortest it'll still go through with is less.
 const MIN_CHARGE := 260.0
 const MIN_LANE := 200.0
-## A player closer than this can't be charged (no run-up): it goes after
-## someone else, or drives off to come back at them.
+## No run-up.
 const CLOSE_RANGE := 110.0
-## Steering while charging (radians a second), towards its target while
-## they're still ahead of it.
 const CHARGE_TURN := 0.9
 const ENRAGED_CHARGE_TURN := 1.3
-## Once its target is close ahead, it stops steering: the sidestep window.
-## How close is worked out from its size (commit_dist), so the target has
-## DODGE_SLACK times the time they need to walk out of its path (HALF.y +
-## FOOT_MARGIN sideways) before its bumper (plus FOOT_MARGIN) reaches them,
-## at its unenraged top speed against PACE_SPEED (each charge's pace scales
-## both, so that holds for every class). Enraged, it's faster, so the window
-## is tighter. 4/3 is what the old 48x38 truck gave (90 px of road at 270 px/s
-## for a 25 px sidestep at 100 px/s). (It used to steer right up to its
-## bumper, which no class could outrun: 2026-11-16. A fixed 120 px from its
-## middle left no window at all once the truck grew to 72x52: 2026-11-25.)
+## The sidestep window: how close is worked out from its size (commit_dist), so
+## the target has DODGE_SLACK times the time they need to walk out of its path
+## before its bumper reaches them. It's against the unenraged top speed, so
+## enraged the window is tighter; each charge's pace scales both speeds, so it
+## holds for every class.
 const DODGE_SLACK := 4.0 / 3.0
 const PAUSE := 0.45
-## Pace (see above): the player speed the numbers above are tuned for (the
-## base player speed), and the limits on how far a charge is scaled.
+## The player speed the numbers above are tuned for, and the limits on how far a
+## charge is scaled.
 const PACE_SPEED := 100.0
 const PACE_MIN := 0.65
 const PACE_MAX := 1.4
 const ENRAGED_PAUSE := 0.25
 
-## Wild drives: every ROAM_EVERY_MIN..MAX charges (picked at random each
-## time), or whenever no player can be charged. It wheelspins for ROAM_REV
-## (its route showing), then drives the route at up to ROAM_SPEED, turning at
-## ROAM_TURN (slowing down for sharp turns), to a spot at least ROAM_MIN
-## away, ideally ROAM_RUNUP from the player it'll charge next. The route
-## swerves from side to side every ROAM_LEG pixels by ROAM_SWERVE_MIN..MAX. A
-## turn it can't make within ROAM_LEG_TIME is skipped. (2026-12-12, asked:
-## twice as fast and routes 30% longer. Speed 230 -> 460, and turning 3.4 ->
-## 10 so it keeps to the route it shows: it drives within ~1% of the line's
-## length, as before, where 6.8 swung 11% wide of it. The map's too small to
-## just go 30% further, so the routes got longer both ways: ROAM_MIN
-## 260 -> 450 and the swerves 45..100 -> 70..150, which made the planned
-## routes 731 -> 946 px on average over random fight positions. A drive
-## averages ~380 px/s, against ~205 before: it still brakes for the turns.)
+## ROAM_TURN is high so it keeps to the route it shows; slower, it swings wide of
+## it. The map's too small for a much longer straight drive, so the swerves make
+## up the length.
 const ROAM_EVERY_MIN := 2
 const ROAM_EVERY_MAX := 4
 const ROAM_REV := 0.5
@@ -165,16 +75,13 @@ const ROAM_SWERVE_MAX := 150.0
 const ROAM_REACH := 26.0
 const ROAM_LEG_TIME := 2.0
 const ROAM_PAUSE := 0.3
-## How slow it goes to turn onto a point close by that's well off its nose.
 const ROAM_CRAWL := 70.0
 const ROAM_TRIES := 48
-## Where its routes and spots stay inside the arena.
 const ROAM_INSET := 24.0
 
 const HURT_SPEED := 70.0
 const RUN_OVER_DAMAGE := 3
 const ENRAGED_RUN_OVER_DAMAGE := 4
-## How far past its side a run-over player lands.
 const FLING := 10.0
 const CRUSH_DAMAGE := 1000000
 
@@ -183,14 +90,7 @@ const STALL_TIME := 3.0
 const STALL_MULT := 2.0
 const RECOVER := 0.5
 
-## The garage (see above): the health marks it goes in at (fractions of its
-## max), how much it mends a second inside, a tank's health (of the truck's
-## max), how fast it drives there (GARAGE_DRIVE_SPEED, turning at
-## GARAGE_DRIVE_TURN: the wild drives' old pace) and in, and the charge it
-## bursts out with: revving
-## EXIT_REV with the door up (BLAST_REV after a tank blows), down a lane of up
-## to EXIT_LANE. The fight starts with it inside, the door going up at
-## FIRST_MOVE - EXIT_REV.
+## The exit revs are timed so the door is up as it goes.
 const GARAGE_MARKS: Array[float] = [2.0 / 3.0, 1.0 / 3.0]
 const HEAL_RATE := 0.006
 const TANK_HEALTH := 0.12
@@ -202,31 +102,27 @@ const FIRST_MOVE := 2.5
 const EXIT_REV := 1.0
 const BLAST_REV := 0.8
 const EXIT_LANE := 320.0
-## A tank's blast (drawn; it hurts nobody).
+## Drawn only: it hurts nobody.
 const TANK_BLAST_RADIUS := 56.0
-## Where the garage stands (garage_door): somewhere random in the top half
-## of the map, its roof at least GARAGE_TOP_GAP screen pixels (at
-## garage_zoom()) below the top (the boss bar and the players' corner panels
-## cover about the top 90), and GARAGE_SIDE_ROOM in from the map's sides, so
-## the truck can drive round it. In a squads game it stays
-## GARAGE_SHARED_INSET inside the part every squad's map shares.
+## The boss bar and the players' corner panels cover about the top 90, and it
+## needs room at the sides for the truck to drive round it. In a squads game it
+## stays inside the part every squad's map shares, so every squad can shoot the
+## tanks.
 const GARAGE_TOP_GAP := 100.0
 const GARAGE_SIDE_ROOM := 130.0
 const GARAGE_SHARED_INSET := 16.0
 
-## Tyre tracks: a mark every TRACK_STEP pixels driven, fading over TRACK_FADE.
 const TRACK_STEP := 5.0
 const TRACK_FADE := 5.0
 const MAX_TRACKS := 400
 
 const TEXTURE := preload("res://assets/junkyard/boss/crusher.png")
-## How far its shadow falls (px, down and right on screen): it's about this tall.
+## It's about this tall.
 const SHADOW_REACH := 11.0
 const ActThemeArt := preload("res://game/visuals/act_theme.gd")
 const SunShadows := preload("res://game/visuals/sun_shadows.gd")
 const FLASH_TINT := Color(1.0, 0.55, 0.5)
 const HEAL_COLOR := Color(0.35, 1.0, 0.4)
-## Where the exhausts are (behind the rear bumper, either side).
 const EXHAUST := Vector2(-37.0, 12.0)
 
 enum Mode { IDLE, REV, CHARGE, BRAKE, STALL, ROAM_REV, ROAM, GARAGE_DRIVE, GARAGE_ENTER, GARAGE,
@@ -236,72 +132,47 @@ var body: BossBody
 var hp := 1
 var max_hp := 1
 var mode := Mode.GARAGE_EXIT
-## When the current mode ends (wave seconds; idle, rev, stall, wheelspin,
-## garage exit).
 var mode_end := FIRST_MOVE
-## Facing (radians) and speed (pixels a second) of the truck (our copy).
 var heading := PI / 2.0
 var speed := 0.0
-## The lane it's revving for / charging down: its length from where it is.
 var lane := 0.0
-## Speed multiplier from slows (host's), and how long it has left.
 var slow_mult := 1.0
 var _slow_left := 0.0
 
-## The garage and its tanks (bodies 1 and 2).
 var garage: CrusherGarage
 var tanks: Array[BossBody] = []
-## Each tank's health, and what it starts with.
 var tank_hp: Array[int] = [1, 1]
 var tank_max := 1
-## Garage visits done (0..2), and whether it's reached the next mark and is
-## on its way (it can't be hurt from then on).
+## It can't be hurt once it's on its way.
 var garage_done := 0
 var garage_pending := false
-## The route of its wild drive / drive to the garage (our coordinates), and
-## which point it's heading for.
 var path: Array[Vector2] = []
 var path_at := 0
 
-## Host: player key -> [shared position, when heard, move speed].
 var _positions := {}
-## Host: the current charge's pace (see PACE_SPEED).
 var pace := 1.0
-## Host: squad -> when it was last charged at; player key -> the same.
 var _squad_last := {}
 var _player_last := {}
-## Host: the player it's after (key), or -1.
 var target := -1
-## Host: how far is left of this charge, and whether this is the second of
-## an enraged pair.
 var _charge_left := 0.0
 var _second := false
-## Host: charges left before its next wild drive.
 var _charges_to_roam := ROAM_EVERY_MAX
-## Host: the drive that just ended was a wild drive (no enraged second charge).
+## No enraged second charge after one.
 var _after_roam := false
-## Host: seconds spent on the current route point.
 var _leg_time := 0.0
-## Host: mending not yet a whole point.
+## Mending not yet a whole point.
 var _heal_acc := 0.0
-## Host: the fire it's laying behind it.
 var _fire := CrusherFire.new()
-## Once it's beaten: its blowing up and burning wreck (crusher_wreck.gd).
 var _wreck := CrusherWreck.new()
-## Our players a flying wheel has already bonked (_check_wheels).
 var _bonked := {}
-## A wheel this close to a player's middle bonks them.
 const WHEEL_BONK := 12.0
 
-## Not the host: the truck as the host last told us, and when.
 var _host_pos := Vector2.ZERO
 var _host_heading := 0.0
 var _host_at := -1.0
 
-## Tyre marks (our coordinates): [position, heading, when].
 var _tracks: Array = []
 var _since_track := 0.0
-## Our strongest slow since the last report: [mult, seconds].
 var _pending_slow := []
 
 
@@ -326,10 +197,6 @@ func boss_begin() -> void:
 	_exit_garage(FIRST_MOVE)
 
 
-# --- Where it can drive ---------------------------------------------------------------
-
-## Every present squad's map put together (just ours in a local game), less
-## ARENA_INSET, in our coordinates.
 func arena() -> Rect2:
 	var bounds := map_rect()
 	if squads_game:
@@ -342,19 +209,15 @@ func arena() -> Rect2:
 	return bounds.grow(-ARENA_INSET)
 
 
-## Where the garage's door is (the middle of its bottom edge, our
-## coordinates): somewhere random in the top half of garage_area() (see
-## GARAGE_TOP_GAP). Picked from the run's seed, so it's the same spot on
-## every squad's copy.
+## Picked from the run's seed, so it's the same spot on every squad's copy.
 func garage_door() -> Vector2:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([Global.run_seed, wave_index, "crusher garage"])
 	return CrusherGarage.random_door(garage_area(), GARAGE_TOP_GAP / garage_zoom(), rng)
 
 
-## Where the garage can go (our coordinates): the map in from its sides, or
-## in a squads game the part every squad's map shares (so every squad can
-## shoot the tanks), whose top is the top of the lower squads' maps.
+## In a squads game the part every squad's map shares, so every squad can shoot
+## the tanks.
 func garage_area() -> Rect2:
 	var map := map_rect()
 	if squads_game:
@@ -364,13 +227,11 @@ func garage_area() -> Rect2:
 	return map.grow_individual(-GARAGE_SIDE_ROOM, 0.0, -GARAGE_SIDE_ROOM, 0.0)
 
 
-## The camera's zoom the garage's gap from the top is measured at (the
-## arena's camera at its closest, as it is unless players spread out).
+## The arena's camera at its closest, as it is unless players spread out.
 func garage_zoom() -> float:
 	return 1.0
 
 
-## How far `from` can go along `dir` before leaving `rect`.
 static func edge_distance(from: Vector2, dir: Vector2, rect: Rect2) -> float:
 	var t := INF
 	if dir.x > 0.001:
@@ -384,8 +245,6 @@ static func edge_distance(from: Vector2, dir: Vector2, rect: Rect2) -> float:
 	return maxf(t, 0.0)
 
 
-## How far its centre can go from `from` along `dir` before the arena's edge
-## or the garage stops it.
 func room_ahead(from: Vector2, dir: Vector2) -> float:
 	return minf(edge_distance(from, dir, arena()), CrusherGarage.ray_to_rect(from, dir, garage.blocked()))
 
@@ -403,17 +262,14 @@ func is_driving() -> bool:
 		and not is_defeated()
 
 
-## Shut in its garage, mending.
 func in_garage() -> bool:
 	return mode == Mode.GARAGE and not is_defeated()
 
 
-## Can't be hurt: on its way to the garage, or in it.
 func shielded() -> bool:
 	return garage_pending or mode in [Mode.GARAGE_DRIVE, Mode.GARAGE_ENTER, Mode.GARAGE]
 
 
-## Whether tank `i` can be hurt now.
 func tank_open(i: int) -> bool:
 	return in_garage() and tank_hp[i] > 0
 
@@ -425,8 +281,6 @@ func _door_down() -> bool:
 func _top_speed() -> float:
 	return (ENRAGED_TOP_SPEED if is_enraged() else TOP_SPEED) * slow_mult * pace
 
-
-# --- Every frame ----------------------------------------------------------------------
 
 func boss_tick(delta: float) -> void:
 	_slow_left = maxf(_slow_left - delta, 0.0)
@@ -441,10 +295,10 @@ func boss_tick(delta: float) -> void:
 		_host_think(delta)
 	else:
 		_follow_host(delta)
-	# The wreck's drawn square to the screen (its flames rise up it).
+	# The wreck's flames rise up the screen.
 	body.rotation = 0.0 if is_defeated() else heading
-	# Brushing it while it's going fast counts as being run over (or the
-	# smaller touch would land first and its hit cooldown would eat the run-over).
+	# Brushing it while it's going fast counts as being run over, or the smaller
+	# touch would land first and its hit cooldown would eat the run-over.
 	var fast := is_driving() and speed >= HURT_SPEED
 	body.contact_damage = _run_over_damage() if fast else 0
 	_update_garage(delta)
@@ -456,7 +310,6 @@ func boss_tick(delta: float) -> void:
 	queue_redraw()
 
 
-## Host: the truck's mind and its driving.
 func _host_think(delta: float) -> void:
 	for player in living_players():
 		_positions[key_of(player)] = [to_shared_pos(player.global_position), elapsed,
@@ -465,8 +318,7 @@ func _host_think(delta: float) -> void:
 		if elapsed - float(_positions[key][1]) > POSITION_STALE:
 			_positions.erase(key)
 
-	# Reached a garage mark: off it goes, unless it's mid-charge (it finishes
-	# that first, see _stopped).
+	# Unless it's mid-charge: it finishes that first (_stopped).
 	if garage_pending and mode in [Mode.IDLE, Mode.REV, Mode.ROAM_REV, Mode.ROAM, Mode.STALL]:
 		_go_to_garage()
 
@@ -484,7 +336,7 @@ func _host_think(delta: float) -> void:
 					room_ahead(body.global_position, facing()))
 			if elapsed >= mode_end:
 				if lane < MIN_LANE:
-					# Its lane closed up (its target got behind something): off it goes.
+					# Its lane closed up (its target got behind something).
 					_second = false
 					_roam()
 				else:
@@ -518,7 +370,7 @@ func _host_think(delta: float) -> void:
 			_drive_in(delta)
 		Mode.GARAGE:
 			if garage.door >= 1.0:
-				heading = PI / 2.0  # Turned round in there, ready to come out.
+				heading = PI / 2.0
 			_heal_acc += max_hp * HEAL_RATE * delta
 			var whole := floori(_heal_acc)
 			_heal_acc -= whole
@@ -531,20 +383,16 @@ func _host_think(delta: float) -> void:
 		body.global_position - facing() * CrusherFire.REAR, burn)
 
 
-## Seconds new fire burns now (0: none yet).
 func _burn_time() -> float:
 	return CrusherFire.burn_time(float(hp) / maxf(max_hp, 1.0), is_enraged())
 
 
-## How far ahead of its middle its target is when it stops steering (see
-## DODGE_SLACK): ~157 px for the 72x52 truck.
 static func commit_dist() -> float:
 	var sidestep := (HALF.y + FOOT_MARGIN) / PACE_SPEED
 	return HALF.x + FOOT_MARGIN + sidestep * TOP_SPEED * DODGE_SLACK
 
 
-## Host: turns a charge towards its target, if they're still ahead, but
-## never into a wall (or the garage) it wasn't already going to hit.
+## Never into a wall it wasn't already going to hit.
 func _steer(delta: float) -> void:
 	if target < 0 or not _positions.has(target):
 		return
@@ -559,17 +407,15 @@ func _steer(delta: float) -> void:
 		heading = turned
 
 
-## Host: moves it along its facing at its speed; the arena edge (or the
-## garage) either stalls it (fast) or just stops it.
 func _drive(delta: float) -> void:
 	var step := speed * delta
 	var room := room_ahead(body.global_position, facing())
 	if step >= room:
-		# (Stopping just short, so it's not on the garage's edge: see
-		# CrusherGarage.inside.)
+		# Stopping just short, so it's not on the garage's edge
+		# (CrusherGarage.inside).
 		body.global_position += facing() * maxf(room - 0.5, 0.0)
-		# Fast into the edge stalls it, even if it had started braking (a
-		# charge that steered on its way can run out just short of a wall).
+		# Even if it had started braking: a charge that steered on its way can
+		# run out just short of a wall.
 		if speed >= CRASH_SPEED * minf(pace, 1.0):
 			speed = 0.0
 			mode = Mode.STALL
@@ -589,13 +435,11 @@ func _drive(delta: float) -> void:
 			mode = Mode.BRAKE
 
 
-## Host: the end of a rev: down the lane it goes.
 func _go() -> void:
 	mode = Mode.CHARGE
 	_charge_left = lane
 
 
-## Host: it has come to a halt after a charge or a wild drive.
 func _stopped() -> void:
 	lane = 0.0
 	if garage_pending:
@@ -621,8 +465,7 @@ func _idle(seconds: float) -> void:
 	speed = 0.0
 
 
-## Host: to the garage if it's due, a wild drive every few charges, else a
-## charge at the next player in turn it has room for (a wild drive if none).
+## A wild drive when it has room for a charge at nobody.
 func _next_move() -> void:
 	if garage_pending:
 		_go_to_garage()
@@ -631,9 +474,6 @@ func _next_move() -> void:
 		_roam()
 
 
-## Host: players' keys, the one it should go after next first: the squad it
-## went after least recently, and in it the player it went after least
-## recently, the nearer of two.
 func _target_order() -> Array:
 	var here := body.global_position
 	var keys := _positions.keys()
@@ -648,8 +488,6 @@ func _target_order() -> Array:
 	return keys
 
 
-## Host: whether it can charge player `key` from `from`: far enough off for a
-## run-up, with MIN_CHARGE of road their way and nothing between.
 func _can_charge(key: int, from: Vector2) -> bool:
 	var to := to_local_pos(_positions[key][0]) - from
 	var d := to.length()
@@ -658,7 +496,6 @@ func _can_charge(key: int, from: Vector2) -> bool:
 	return room_ahead(from, to / d) >= maxf(MIN_CHARGE, d)
 
 
-## Host: revs at the first player in turn it can charge (false if none).
 func _try_charge(seconds: float) -> bool:
 	for key in _target_order():
 		if _can_charge(key, body.global_position):
@@ -683,9 +520,6 @@ func _rev(key: int, seconds: float) -> void:
 	lane = 0.0
 
 
-# --- Wild drives ----------------------------------------------------------------------
-
-## Host: off on a wild drive to somewhere else.
 func _roam() -> void:
 	_charges_to_roam = randi_range(ROAM_EVERY_MIN, ROAM_EVERY_MAX)
 	var order := _target_order()
@@ -701,10 +535,7 @@ func _roam() -> void:
 	mode_end = elapsed + ROAM_REV
 
 
-## Host: where a wild drive ends: at least ROAM_MIN from here, nobody close,
-## and (if it has someone to go after next, at `next`) about ROAM_RUNUP from
-## them with clear road their way, from a different side than now. The best
-## of ROAM_TRIES random spots, with a little chance thrown in.
+## A little chance thrown in, so it isn't predictable.
 func roam_spot(next: Variant) -> Vector2:
 	var area := arena().grow(-ROAM_INSET)
 	var keep_off := garage.blocked().grow(20.0)
@@ -733,7 +564,6 @@ func roam_spot(next: Variant) -> Vector2:
 			if d > 1.0 and room_ahead(p, to / d) < maxf(MIN_CHARGE, d):
 				score -= 300.0
 			score -= absf(d - ROAM_RUNUP) * 0.5
-			# From a new side: the angle round them between here and there.
 			var turn := absf(angle_difference((here - next).angle(), (p - next).angle()))
 			score += minf(turn, PI / 2.0) * 120.0
 		if score > best_score:
@@ -742,8 +572,6 @@ func roam_spot(next: Variant) -> Vector2:
 	return best
 
 
-## A route from `from` to `to`: round the garage if it's in the way (via one
-## or two of its corners), and, if `swerve`, zigzagging every ROAM_LEG pixels.
 func plan_route(from: Vector2, to: Vector2, swerve: bool) -> Array[Vector2]:
 	var blocked := garage.blocked()
 	var stops: Array[Vector2] = [from]
@@ -767,9 +595,6 @@ func plan_route(from: Vector2, to: Vector2, swerve: bool) -> Array[Vector2]:
 	return route
 
 
-## The corners of `around` (the garage's blocked area grown a little) to go
-## by on the way from `from` to `to`, if the straight line crosses `rect`:
-## one corner if one clears it, else two along one side; the shortest.
 static func detour(from: Vector2, to: Vector2, rect: Rect2, around: Rect2) -> Array[Vector2]:
 	if not _crosses(from, to, rect):
 		return []
@@ -794,8 +619,6 @@ static func detour(from: Vector2, to: Vector2, rect: Rect2, around: Rect2) -> Ar
 	return best
 
 
-## Whether the segment `a`-`b` passes through `rect` (not counting starting
-## inside it).
 static func _crosses(a: Vector2, b: Vector2, rect: Rect2) -> bool:
 	var d := b - a
 	var length := d.length()
@@ -804,17 +627,13 @@ static func _crosses(a: Vector2, b: Vector2, rect: Rect2) -> bool:
 	return CrusherGarage.ray_to_rect(a, d / length, rect) < length
 
 
-## Host: drives along `path` (wild drive or to the garage) at up to
-## `top` px/s, turning at `turn` radians a second, slowing for sharp turns
-## and, towards its last point, to `arrive` px/s. True once it's reached the
-## last point.
 func _follow_path(delta: float, top: float, turn: float, arrive: float) -> bool:
 	if path_at >= path.size():
 		return true
 	var here := body.global_position
 	_leg_time += delta
-	# (A point it can't make in time is skipped, but never the last: that's
-	# where it's going, the garage's door included.)
+	# A point it can't make in time is skipped, but never the last: that's where
+	# it's going, the garage's door included.
 	var stuck := _leg_time > ROAM_LEG_TIME and path_at < path.size() - 1
 	if here.distance_to(path[path_at]) <= ROAM_REACH or stuck:
 		path_at += 1
@@ -829,8 +648,7 @@ func _follow_path(delta: float, top: float, turn: float, arrive: float) -> bool:
 	var near := here.distance_to(point)
 	if path_at == path.size() - 1:
 		want = minf(want, sqrt(2.0 * BRAKE * near) + arrive)
-	# Close to a point it's facing well away from: slow right down to turn
-	# onto it rather than circling it.
+	# Slow right down to turn onto it rather than circling it.
 	if off > 1.0 and near < 90.0:
 		want = minf(want, ROAM_CRAWL)
 	speed = move_toward(speed, want, (ACCEL if speed < want else BRAKE) * delta)
@@ -844,9 +662,6 @@ func _follow_path(delta: float, top: float, turn: float, arrive: float) -> bool:
 	return false
 
 
-# --- The garage -------------------------------------------------------------------------
-
-## Host: off to the garage, round it if need be, to line up with its door.
 func _go_to_garage() -> void:
 	path = plan_route(body.global_position, garage.approach_spot(), false)
 	path_at = 0
@@ -859,7 +674,6 @@ func _go_to_garage() -> void:
 	mode = Mode.GARAGE_DRIVE
 
 
-## Host: in through the door to its spot inside, then the door comes down.
 func _drive_in(delta: float) -> void:
 	heading = rotate_toward(heading, -PI / 2.0, ENTER_TURN * delta)
 	speed = ENTER_SPEED
@@ -872,8 +686,6 @@ func _drive_in(delta: float) -> void:
 		mode = Mode.GARAGE
 
 
-## Host: parked inside facing out, it revs for `seconds` with the door going
-## up for the last of them, then charges out.
 func _exit_garage(seconds: float) -> void:
 	body.global_position = garage.park_spot()
 	heading = PI / 2.0
@@ -888,13 +700,11 @@ func _exit_garage(seconds: float) -> void:
 	mode_end = elapsed + seconds
 
 
-## How long it revs with the door up before coming out.
 func _exit_rev() -> float:
 	return BLAST_REV if garage_done > 0 else EXIT_REV
 
 
-## Host: tank `i` blows: the door goes up and out it comes. The other tank
-## (if it's still there) is good as new for next time.
+## The other tank, if it's still there, is good as new for next time.
 func _blow_tank(i: int) -> void:
 	tank_hp[i] = 0
 	var other := 1 - i
@@ -906,7 +716,6 @@ func _blow_tank(i: int) -> void:
 	_exit_garage(BLAST_REV)
 
 
-## Every copy: the door, the tanks' looks and whether they can be shot.
 func _update_garage(delta: float) -> void:
 	garage.tick(delta, _door_down(), elapsed)
 	garage.healing = in_garage() and hp < max_hp
@@ -931,9 +740,7 @@ func _follow_host(delta: float) -> void:
 	heading = lerp_angle(heading, _host_heading, 1.0 - exp(-15.0 * delta))
 
 
-## Squads game: the truck is only there to touch and shoot while it's on
-## our map (it's still drawn coming in from the edge). Shut in the garage,
-## it's not there at all.
+## It's still drawn off our map, so it's seen coming in from the edge.
 func _update_presence() -> void:
 	var map := map_rect()
 	var hidden := in_garage() and garage.door >= 1.0
@@ -956,9 +763,6 @@ func _lay_tracks(before: Vector2, _delta: float) -> void:
 			_tracks.pop_front()
 
 
-# --- Running things over ------------------------------------------------------------
-
-## Where `pos` is relative to the truck: x along its facing, y to its side.
 func _truck_local(pos: Vector2) -> Vector2:
 	return (pos - body.global_position).rotated(-heading)
 
@@ -968,7 +772,6 @@ func _under_truck(pos: Vector2, margin: float) -> bool:
 	return absf(p.x) < HALF.x + margin and absf(p.y) < HALF.y + margin
 
 
-## Our players and enemies under it while it's moving fast.
 func _run_over() -> void:
 	if body.dormant or not is_driving() or speed < HURT_SPEED:
 		return
@@ -981,7 +784,7 @@ func _run_over() -> void:
 			if tracker:
 				tracker.run_over(player)
 		elif tracker and _under_truck(player.global_position, FOOT_MARGIN + PLAYER_HALF):
-			tracker.run_over(player)  # (brushing it at speed: its contact hit)
+			tracker.run_over(player)  # Brushing it at speed is its contact hit.
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy is BossBody or enemy.is_in_group("objective_structures") \
 				or bool(enemy.get("is_mirror")) or not enemy.has_method("take_damage"):
@@ -994,9 +797,6 @@ func _run_over_damage() -> int:
 	return ENRAGED_RUN_OVER_DAMAGE if is_enraged() else RUN_OVER_DAMAGE
 
 
-## Throws a player out past the truck's nearer side.
-## Spare Tire: one of our players under a wheel still flying off the wreck.
-## Each player once a fight.
 func _check_wheels() -> void:
 	if game == null or game.challenges == null:
 		return
@@ -1024,8 +824,7 @@ func _throw_aside(player: Node2D) -> void:
 		player.stay_in_bounds()
 
 
-## Our players can't stand inside it: they're pushed out of the nearest side
-## of its outline (replaces the base's circle). Nor in its garage or tanks.
+## Out of its outline's nearest side: the base's circle doesn't fit a truck.
 func _keep_players_out() -> void:
 	if body == null:
 		return
@@ -1049,9 +848,6 @@ func _keep_players_out() -> void:
 			player.stay_in_bounds()
 
 
-# --- Hits ---------------------------------------------------------------------------
-
-## Shots at the truck do nothing (and don't flash it) while it's shielded.
 func on_body_hit(hit_body: Node, amount: int, source: Node, at: Vector2, from_equipment: bool) -> void:
 	if hit_body == body and shielded():
 		body.flash = 0.0
@@ -1069,8 +865,6 @@ func on_body_slow(_body: Node, mult: float, seconds: float) -> void:
 		_pending_slow = [m, seconds]
 
 
-## Host: damage to the truck (part 0) stops at its next garage mark and sends
-## it there; damage to a tank only counts while the truck's inside.
 func apply_damage(part: int, amount: int, _squad: int) -> void:
 	if part > 0:
 		var i := part - 1
@@ -1156,16 +950,12 @@ func apply_boss_state(state: Dictionary) -> void:
 		path_at = int(state.get("ra", 0))
 
 
-# --- HUD ----------------------------------------------------------------------------
-
-## The wave waits for it to blow up and burn a while (CrusherWreck.TIME).
 func outcome() -> int:
 	if is_defeated() and elapsed >= defeated_at + CrusherWreck.TIME:
 		return Outcome.SUCCESS
 	return Outcome.RUNNING
 
 
-## Its health bar flashes green while it mends.
 func bar_segments() -> Array:
 	var color: Color = info["color"]
 	if garage != null and garage.healing:
@@ -1186,8 +976,7 @@ func bar_note() -> String:
 	return super.bar_note()
 
 
-## Shown off our map too, so a squad sees it coming; while it's in the
-## garage, the tanks to shoot instead.
+## So a squad sees it coming.
 func markers() -> Array:
 	if is_defeated() or body == null:
 		return []
@@ -1199,8 +988,6 @@ func markers() -> Array:
 		return list
 	return [[body.global_position, info.get("color", Color.WHITE)]]
 
-
-# --- Hazards ------------------------------------------------------------------------
 
 func hazard_tick(h: Dictionary, _delta: float) -> void:
 	if CrusherFire.hazard_tick(self, h):
@@ -1222,12 +1009,9 @@ func draw_hazard(h: Dictionary) -> void:
 		ExplosionArt.draw(self, garage.door_at + Vector2(0, -12), t - 0.08, TANK_BLAST_RADIUS * 0.7)
 
 
-# --- Drawing ------------------------------------------------------------------------
-
 func _draw() -> void:
 	if garage != null:
 		garage.draw_back(self)
-	# Tyre tracks under everything else.
 	for mark: Array in _tracks:
 		var fade := 1.0 - (elapsed - float(mark[2])) / TRACK_FADE
 		var track_dir := Vector2.from_angle(float(mark[1]))
@@ -1252,7 +1036,6 @@ func _draw() -> void:
 			Color(1.0, 0.25, 0.15, flicker))
 		draw_line(start + side, tip + side, Color(1.0, 0.35, 0.2, 0.8), 1.0)
 		draw_line(start - side, tip - side, Color(1.0, 0.35, 0.2, 0.8), 1.0)
-		# Chevrons down the lane, marching forward.
 		var step := 24.0
 		var offset := fmod(elapsed * 60.0, step)
 		var d := offset
@@ -1265,8 +1048,6 @@ func _draw() -> void:
 		_draw_route(from)
 
 
-## The rest of its wild drive's route: dashes marching along it, brighter
-## while it's wheelspinning to go.
 func _draw_route(from: Vector2) -> void:
 	if path_at >= path.size():
 		return
@@ -1326,7 +1107,6 @@ static func paint_preview(c: CanvasItem, age: float) -> void:
 	c.draw_set_transform(Vector2.ZERO)
 
 
-## TEXTURE turned a quarter clockwise to face +x (made once, on first use).
 static var _turned: Texture2D
 
 
@@ -1340,11 +1120,8 @@ static func _turned_art() -> Texture2D:
 	return _turned
 
 
-## The truck facing +x (its art turned a quarter: it's drawn facing up),
-## its shadow, exhaust puffs while it revs or drives, and steam and stars
-## while it's stalled. `roll` is unused (the art has no moving treads).
-## `turned`: how far round `c` is on screen, where the shadow falls down and
-## right whichever way it faces.
+## The art is drawn facing up. `turned`: how far round `c` is on screen, so the
+## shadow falls down and right whichever way the truck faces.
 static func paint_truck(c: CanvasItem, age: float, shake: Vector2, flashing: bool, stalled: bool,
 		revving: bool, _roll: float, turned := 0.0) -> void:
 	var o := shake
@@ -1352,7 +1129,6 @@ static func paint_truck(c: CanvasItem, age: float, shake: Vector2, flashing: boo
 	var corner := o - art.get_size() / 2.0
 	for layer: Array in SunShadows.from_above(SHADOW_REACH, ActThemeArt.shadow_ink()):
 		c.draw_texture(art, corner + (layer[0] as Vector2).rotated(-turned), layer[1])
-	# Exhausts, puffing while it revs or drives (under the truck).
 	if revving:
 		for fy in [-1.0, 1.0]:
 			var k := fmod(age * 3.0 + (0.5 if fy > 0 else 0.0), 1.0)
@@ -1360,7 +1136,6 @@ static func paint_truck(c: CanvasItem, age: float, shake: Vector2, flashing: boo
 				Color(0.35, 0.35, 0.38, 0.6 * (1.0 - k)))
 	c.draw_texture(art, corner, FLASH_TINT if flashing else Color.WHITE)
 	if stalled:
-		# Steam from the bonnet and stars round it.
 		for i in 3:
 			var k := fmod(age * 1.2 + i * 0.33, 1.0)
 			c.draw_circle(o + Vector2(18.0 + 6.0 * k, -4.0 + i * 4.0 - 8.0 * k), 2.0 + 4.0 * k,

@@ -1,24 +1,10 @@
-"""The Crusher's garage and its two propane tanks (game/bosses/crusher_garage.gd),
-rendered photo-real with pixr.py like the act's other props.
+"""Front and back are separate because the front is drawn over the truck, so
+it vanishes under the roof as it drives in; the door goes between the two.
+game/bosses/crusher_garage.gd relies on where things are in the pictures:
+the middle of the door's bottom edge is (52, 104) and the doorway runs x
+23..81, y 80..104; the middle of a tank's footprint is (28, 30).
 
-  garage-back.png     104x116  what the truck drives over and into: the dark
-                               inside seen through the open doorway, the
-                               concrete apron and the garage's ground shadow
-  garage-front.png    104x116  the shed itself (corrugated walls, gable roof,
-                               door housing, lamp), with the doorway left
-                               empty: drawn over the truck, so it vanishes
-                               under the roof as it drives in
-  garage-door.png      58x24   the roller door filling the doorway (drawn
-                               between the two, rolled up from the bottom)
-  propane-tank-1.png   56x44   a big white propane tank on its feet
-  propane-tank-2.png   56x44   the same, dented, chipped and scorched
-  propane-tank-3.png   56x44   what's left once it blows: a torn, charred shell
-
-Where things are (pixels, in the 104x116 garage pictures): the middle of the
-door's bottom edge, on the ground, is (52, 104); the doorway runs x 23..81,
-y 80..104. In the tank pictures the middle of the tank's footprint is (28, 30).
-
-python3 garage_hd.py [--install] -> out/boss/*.png, previews/hd_garage.png
+python3 garage_hd.py [--install]
 """
 import math, os, shutil, sys
 import numpy as np
@@ -36,14 +22,12 @@ SH = SHADOW
 
 COS, SIN = math.cos(pixr.PHI), math.sin(pixr.PHI)
 
-# --- the garage (world units = pixels; y up, z toward the viewer, the door's
-# bottom edge runs along x at y = 0, z = 0) ---
-GW, GD, GH = 38.0, 88.0, 38.0      # half width, depth, wall height
-RIDGE = 12.0                       # ridge above the eaves
+GW, GD, GH = 38.0, 88.0, 38.0
+RIDGE = 12.0
 DOOR_HALF, DOOR_H = 29.0, 31.0
 WALL = 2.0
 G_W, G_H = 104, 116
-G_ANCHOR = (52, 104)               # where (0, 0, 0) lands
+G_ANCHOR = (52, 104)
 
 
 def materials():
@@ -67,7 +51,6 @@ def materials():
 
 
 def roof_plane(p):
-    """Signed distance (roughly) below the gable roof's underside."""
     k = RIDGE / GW
     return (p[:, 1] - (GH + RIDGE) + k * np.abs(p[:, 0])) / math.sqrt(1 + k * k)
 
@@ -82,7 +65,6 @@ def shed_sd(p):
 
 
 def shed_bump(p):
-    # Corrugations: vertical ribs on the walls, 4 px apart.
     on_side = np.abs(np.abs(p[:, 0]) - GW) < 1.5
     along = np.where(on_side, p[:, 2], p[:, 0])
     return 0.45 * np.sin(along * 2 * math.pi / 4.0)
@@ -91,7 +73,6 @@ def shed_bump(p):
 def shed_paint(pl, pw, n):
     mats = np.full(len(pl), "galv", dtype=object)
     mult = np.ones(len(pl))
-    # Rust creeping up from the ground and down from the eaves, in blotches.
     up = np.clip(1 - pl[:, 1] / 14.0, 0, 1)
     down = np.clip((pl[:, 1] - (GH - 6)) / 6.0, 0, 1)
     blot = fbm(pl * np.array([0.09, 0.05, 0.09]), 4, 3)
@@ -99,13 +80,10 @@ def shed_paint(pl, pw, n):
     rust = blot * 0.7 + up * 0.55 + down * streak * 0.6
     mats[rust > 0.78] = "rust"
     mats[rust > 0.95] = "dark_rust"
-    # Sheet seams (every 19 px) and bolts.
     along = np.where(np.abs(np.abs(pl[:, 0]) - GW) < 1.5, pl[:, 2], pl[:, 0])
     mult[np.abs(np.mod(along + 2, 19.0) - 1) < 0.6] *= 0.7
-    # The inside: dark.
     inside = (np.abs(pl[:, 0]) < GW - WALL + 0.3) & (pl[:, 2] < -WALL + 0.3) & (pl[:, 2] > -GD + WALL - 0.3)
     mats[inside] = "inside"
-    # Dirt splashed up the bottom.
     mats[(pl[:, 1] < 3.0) & (noise(pl * 0.6, 9) > 0.45) & ~inside] = "dust"
     return mats, mult
 
@@ -130,14 +108,11 @@ def roof_paint(pl, pw, n):
     rust = blot * 0.75 + run * 0.35
     mats[rust > 0.7] = "rust"
     mats[rust > 0.86] = "dark_rust"
-    # A patched sheet, near the back on the left.
     patch = (pl[:, 0] < -8) & (pl[:, 0] > -30) & (pl[:, 2] < -50) & (pl[:, 2] > -72)
     mats[patch & (mats == "galv")] = "door"
     mult[patch] *= 0.92
-    # Ridge cap and the sheet overlaps.
     mult[np.abs(pl[:, 0]) < 1.6] *= 1.15
     mult[np.abs(np.mod(pl[:, 2] + 3, 30.0) - 1) < 0.6] *= 0.75
-    # Bolts in rows.
     bolts = (np.abs(np.mod(pl[:, 2] + 1, 4.0) - 2) < 0.5) & (np.abs(np.mod(np.abs(pl[:, 0]) + 2, 12.0) - 6) < 0.5)
     mult[bolts] *= 1.3
     return mats, mult
@@ -155,14 +130,12 @@ def door_paint(pl, pw, n):
     mats = np.full(len(pl), "door", dtype=object)
     mult = np.ones(len(pl))
     y = pl[:, 1]
-    # A hazard stripe along the bottom rail.
     stripe = y < 3.5
     band = np.mod(pl[:, 0] + y + 40, 6.0) < 3
     mats[stripe & band] = "hazard_y"
     mats[stripe & ~band] = "black"
     rust = fbm(pl * np.array([0.12, 0.2, 0.12]), 3, 21) + np.clip(1 - y / 10, 0, 1) * 0.3
     mats[(rust > 0.75) & ~stripe] = "rust"
-    # Dents and a grimy handle.
     mult[(np.abs(pl[:, 0] - 18) < 3) & (np.abs(y - 6) < 1.2)] *= 1.35
     mult[noise(pl * 0.8, 23) > 0.82] *= 0.8
     return mats, mult
@@ -183,17 +156,14 @@ def garage_scene(with_door=True):
     sc = Scene(materials())
     sc.add(Shape(shed_sd, "galv", paint=shed_paint, bump=shed_bump, bump_k=0.8, obj=0))
     sc.add(Shape(roof_sd, "galv", paint=roof_paint, bump=roof_bump, bump_k=0.7, obj=1))
-    # The inside floor, and the concrete apron out front.
     sc.add(Shape(lambda p: sd_box(p - np.array([0, 0.3, -GD / 2]), [GW - 0.5, 0.3, GD / 2 - 0.5]),
                  "inside", obj=2))
     sc.add(Shape(lambda p: sd_box(p - np.array([0, 0.4, 5.0]), [DOOR_HALF + 5, 0.4, 5.0], 0.3),
                  "concrete", paint=apron_paint, obj=3))
-    # The roller door's housing over the doorway, and a lamp above it.
     sc.add(Shape(lambda p: sd_cyl((p - np.array([0, DOOR_H + 2.6, 0.6]))[:, [1, 0, 2]], 2.8, DOOR_HALF + 2, 0.6),
                  "door", obj=4))
     sc.add(Shape(lambda p: sd_box(p - np.array([0, GH + 5.5, 1.2]), [3.5, 1.4, 1.6], 0.5), "black", obj=5))
     sc.add(Shape(lambda p: sd_box(p - np.array([0, GH + 4.0, 2.2]), [2.6, 0.7, 1.0], 0.4), "lamp", obj=6))
-    # A downpipe on the front right corner.
     sc.add(Shape(lambda p: sd_cyl(p - np.array([GW - 2.5, GH / 2, 1.3]), 1.2, GH / 2, 0.3), "galv", obj=7))
     if with_door:
         sc.add(Shape(door_sd, "door", paint=door_paint, bump=door_bump, bump_k=0.8, obj=9))
@@ -207,12 +177,10 @@ def render_garage():
     img = pixr.to_photo(sc, buf, seed=77)
     obj = buf["obj"]
     a = buf["alpha"]
-    # The doorway on screen (the front face is the plane z = 0).
     y0 = G_ANCHOR[1] - DOOR_H * COS
     ys, xs = np.mgrid[0:G_H, 0:G_W]
     doorway = (xs >= G_ANCHOR[0] - DOOR_HALF) & (xs < G_ANCHOR[0] + DOOR_HALF) & (ys >= int(round(y0))) & (ys < G_ANCHOR[1])
     door_px = a & (obj == 9)
-    # Back: the inside, seen through the doorway; the apron; the ground shadow.
     sc_open = garage_scene(False)
     buf_open = sc_open.render(G_W, G_H, center, ground=True)
     open_img = pixr.to_photo(sc_open, buf_open, seed=77)
@@ -223,19 +191,17 @@ def render_garage():
     back[apron] = img[apron]
     shade = ~a & (img[..., 3] > 0)
     back[shade] = img[shade]
-    # Front: the rest of the shed, the doorway left empty.
     front = img.copy()
     front[~a] = 0
     front[doorway] = 0
     front[apron] = 0
-    # The door on its own, cut to the doorway.
     top = int(round(y0))
     door = np.zeros((G_ANCHOR[1] - top, int(DOOR_HALF * 2), 4), np.uint8)
     crop = img[top:G_ANCHOR[1], G_ANCHOR[0] - int(DOOR_HALF):G_ANCHOR[0] + int(DOOR_HALF)]
     mask = door_px[top:G_ANCHOR[1], G_ANCHOR[0] - int(DOOR_HALF):G_ANCHOR[0] + int(DOOR_HALF)]
     door[mask] = crop[mask]
-    # Fill any gap pixels in the door (edges the shed's wall covered) from
-    # the row above, so the rolled door is solid.
+    # Edges the shed's wall covered are gaps: filled so the rolled door is
+    # solid.
     for y in range(door.shape[0]):
         for x in range(door.shape[1]):
             if door[y, x, 3] == 0:
@@ -246,7 +212,6 @@ def render_garage():
     return back, front, door, img
 
 
-# --- the propane tanks (footprint centred on the origin, long axis along x) ---
 T_W, T_H = 56, 44
 T_ANCHOR = (28, 30)
 T_R, T_HALF = 9.5, 13.0
@@ -257,21 +222,17 @@ def tank_paint(damage, seed):
     def f(pl, pw, n):
         mats = np.full(len(pl), "white", dtype=object)
         mult = np.ones(len(pl))
-        # Grime settles low and rust bleeds down from the valve cover.
         low = pw[:, 1] < T_Y - 3
         mats[low & (fbm(pw * 0.3, 3, seed) > 0.55)] = "dust"
         bleed = (np.abs(pw[:, 0]) < 4 + 3 * noise(pw * np.array([0.3, 0.1, 0.3]), seed + 1)) \
             & (noise(pw * np.array([1.1, 0.06, 1.1]), seed + 2) > 0.62) & (pw[:, 1] > T_Y - 2)
         mats[bleed] = "rust"
         mats[fbm(pw * 0.5, 3, seed + 3) > 0.78] = "rust"
-        # A red placard on the side facing us.
         placard = (np.abs(pw[:, 0] - 6) + np.abs(pw[:, 1] - T_Y) < 3.6) & (pw[:, 2] > 5)
         mats[placard] = "red"
         mult[(np.abs(pw[:, 0] - 6) + np.abs(pw[:, 1] - T_Y) < 1.0) & (pw[:, 2] > 5)] *= 1.5
-        # A weld seam round each end.
         mult[np.abs(np.abs(pw[:, 0]) - T_HALF) < 0.5] *= 0.75
         if damage:
-            # Chipped paint, scorch and bullet pocks.
             chips = noise(pw * 0.9, seed + 5) > 0.7
             mats[chips & (mats == "white")] = "galv"
             scorch = fbm(pw * 0.18 + 3, 3, seed + 6) > 0.6
@@ -301,14 +262,12 @@ def tank_scene(state):
                 d = d - tank_dents(p) * 0.6
             return d
         sc.add(Shape(body, "white", paint=tank_paint(state == 2, seed), obj=0))
-        # The valve cover: a squat dome on a collar.
         sc.add(Shape(lambda p: sd_cyl(p - np.array([0, T_Y + T_R + 0.8, 0]), 4.4, 1.2, 0.4), "white",
                      paint=tank_paint(state == 2, seed + 10), obj=1))
         sc.add(Shape(lambda p: sd_ellipsoid(p - np.array([0, T_Y + T_R + 2.0, 0]), [4.6, 2.6, 4.6]), "white",
                      paint=tank_paint(state == 2, seed + 20), obj=2))
         sc.add(Shape(lambda p: sd_cyl(p - np.array([1.6, T_Y + T_R + 4.3, 0.8]), 0.9, 1.0, 0.2), "door", obj=3))
     else:
-        # Burst: the shell torn open along the top and peeled back, charred.
         def shell(p):
             d = sd_capsule(p, (-T_HALF, T_Y - 2.5, 0), (T_HALF, T_Y - 2.5, 0), T_R - 0.5)
             d = d + (fbm(p * 0.35, 3, 5) - 0.5) * 2.2
@@ -323,9 +282,7 @@ def tank_scene(state):
             mats[(noise(pw * 1.6, 9) > 0.8) & (pw[:, 1] > T_Y - 5)] = "ember"
             return mats, None
         sc.add(Shape(shell, "char", paint=char, obj=0))
-        # The valve cover, blown off and lying in front.
         sc.add(Shape(lambda p: sd_ellipsoid(p - np.array([-12, 2.0, 11]), [4.4, 2.2, 4.4]), "char", obj=1))
-    # Two concrete saddle blocks under it.
     for i, x in enumerate((-9.0, 9.0)):
         sc.add(Shape(lambda p, x=x: sd_box(p - np.array([x, 2.4, 0]), [2.6, 2.4, 7.0], 0.5), "concrete",
                      obj=10 + i))
@@ -366,7 +323,6 @@ def build():
     for name, img in names.items():
         pixr.save(img, os.path.join(OUT, name + ".png"))
         print("drew", name, img.shape[1], "x", img.shape[0])
-    # Preview: back+front (door down), back+front (door up), the tanks.
     closed = back.copy()
     for layer in (front,):
         a = layer[..., 3:4] / 255.0

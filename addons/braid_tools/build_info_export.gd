@@ -1,9 +1,7 @@
 @tool
 extends EditorExportPlugin
-## Puts a fresh game/core/build_info.gd (the commit and its date, for the version number:
-## game/core/version.gd) in every export, from git at export time, so a build
-## made with uncommitted changes says -dirty even though the git hooks last
-## wrote the file at a clean commit. Added by plugin.gd.
+## From git at export time, so a build made with uncommitted changes says -dirty
+## even though the git hooks last wrote the file at a clean commit.
 
 const Version := preload("res://game/core/version.gd")
 

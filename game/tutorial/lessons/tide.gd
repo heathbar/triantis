@@ -1,5 +1,4 @@
 extends "res://game/tutorial/lesson.gd"
-## The tide: the last chapter, played as in a real run.
 
 
 func _init() -> void:

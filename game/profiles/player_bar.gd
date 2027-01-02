@@ -1,27 +1,8 @@
 extends Control
-## The title screen's row of players (game/ui/title_screen.gd), across the
-## top of the screen: who's signed in on which controller, and where the
-## others join. Players sign in here and stay signed in through every menu
-## and game until they sign out or the game closes (Global.profiles).
-##
-##   Nobody signed in - the title screen asks to "Press A to start"; the
-##                      first controller (or the keyboard / a click) to do it
-##                      picks a profile and becomes player 1.
-##   Player 1         - drives the menus. Y opens their profile picker
-##                      (switch profile, sign out).
-##   Anyone else      - A on a controller that isn't signed in joins (opens
-##                      a profile picker in the next free card); Y on a
-##                      signed-in one opens its picker. Their other presses
-##                      go nowhere: only player 1 drives the menus.
-##   Disconnected     - the card says so; A on any controller that isn't
-##                      signed in takes that player over.
-##
-## Every input event comes here first (gate(), as Global.profiles.menu_gate)
-## and only player 1's (and the mouse's) go on to the menus.
-## The mouse acts for the keyboard player: click an empty card to join, your
-## own card to switch, a picker's rows to choose.
+## Only player 1 drives the menus, so every input event comes here first (gate(),
+## as Global.profiles.menu_gate) and only player 1's and the mouse's go on to
+## them.
 
-## Player 1 signed in or out (the title screen shows or hides its menus).
 signal player_one_changed
 
 const MenuInput := preload("res://game/ui/menu_input.gd")
@@ -34,13 +15,11 @@ const SlabStyle := preload("res://game/ui/slab_style.gd")
 const CARD_SIZE := Vector2(600, 150)
 const CARD_GAP := 28.0
 const TOP_MARGIN := 18.0
-## The cards' rims: player 1's (who drives the menus), everyone else's.
 const LEAD_RIM := Color(1, 0.86, 0.5)
 const RIM := Color(1, 1, 1, 0.35)
 const EMPTY_TINT := Color(0.7, 0.7, 0.7)
 const MUTED := Color(1, 1, 1, 0.55)
 const WARN := Color(1, 0.5, 0.4)
-## What the kinds of profile are called on the cards.
 const KIND_TEXT := {
 	ProfileService.KIND_LOCAL: "Local profile",
 	ProfileService.KIND_XBOX: "Xbox",
@@ -48,10 +27,7 @@ const KIND_TEXT := {
 }
 
 var menu_input := MenuInput.new()
-## Per slot: {"column", "card", "style", "tag", "name", "status", "drop",
-## "picker"}.
 var _views: Array[Dictionary] = []
-## Waiting for someone to press A to start (nobody signed in or choosing).
 var _splash := true
 
 
@@ -82,8 +58,6 @@ func _exit_tree() -> void:
 		Global.profiles.held_slots = Callable()
 
 
-## Nobody's signed in (or choosing a profile to): the title screen should
-## ask someone to press A.
 func waiting_to_start() -> bool:
 	return _splash
 
@@ -95,10 +69,6 @@ func _process(delta: float) -> void:
 			_views[slot]["picker"].press(press["intent"])
 
 
-# --- Input --------------------------------------------------------------------
-
-## Global.profiles.menu_gate: every input event, first. True keeps it from the
-## menus.
 func gate(event: InputEvent, device: int) -> bool:
 	var profiles := Global.profiles
 	if device == ProfileService.MOUSE:
@@ -108,8 +78,8 @@ func gate(event: InputEvent, device: int) -> bool:
 			return true
 		return false
 	if device == ProfileService.NO_DEVICE:
-		# Presses made by code (menu_repeat's held-direction repeats come
-		# from player 1's controller): not while player 1 is in their picker.
+		# Presses made by code (menu_repeat's held-direction repeats) come from
+		# player 1's controller, so not while player 1 is in their picker.
 		return _splash or _picking_slot(profiles.menu_device()) != -1
 	var picking := _picking_slot(device)
 	# The keyboard player typing a new profile's name gets every key.
@@ -147,7 +117,6 @@ func _typing_in_text_box(device: int) -> bool:
 	return focus is LineEdit or focus is TextEdit
 
 
-## A press from a controller (or the keyboard) that isn't player 1's.
 func _other_press(device: int, intent: String) -> void:
 	var profiles := Global.profiles
 	var slot := profiles.slot_of_device(device)
@@ -157,7 +126,6 @@ func _other_press(device: int, intent: String) -> void:
 		return
 	if intent not in ["accept", "start"]:
 		return
-	# Take over a player whose controller disconnected, else join.
 	var waiting := profiles.waiting_slot()
 	if waiting != -1:
 		profiles.reassign(waiting, device)
@@ -167,7 +135,6 @@ func _other_press(device: int, intent: String) -> void:
 		_open_picker(free, device, false)
 
 
-## Someone pressed A (or clicked) to start: they choose a profile as player 1.
 func _start(device: int) -> void:
 	var slot := Global.profiles.free_slot(0)
 	if slot == -1:
@@ -196,7 +163,6 @@ func _on_picker_finished(changed: bool, slot: int) -> void:
 		player_one_changed.emit()
 
 
-## The slot whose picker `device` is using, or -1.
 func _picking_slot(device: int) -> int:
 	for i in _views.size():
 		if _views[i]["drop"].visible and _views[i].get("device") == device:
@@ -204,15 +170,14 @@ func _picking_slot(device: int) -> int:
 	return -1
 
 
-## Global.profiles.held_slots: cards choosing a profile for someone who
-## isn't signed in yet stay put when player 1 leaves.
+## Cards choosing a profile for someone who isn't signed in yet stay put when
+## player 1 leaves.
 func _held_slots() -> Array:
 	return _picking_slots().filter(func(i: int) -> bool:
 		return not Global.profiles.is_signed_in_slot(i))
 
 
-## Player 1 signed out and the others moved up: anyone who'd opened their
-## own picker (to switch) closes it, as it's on their old card.
+## Anyone who'd opened their own picker closes it, as it's on their old card.
 func _on_slots_moved(moves: Dictionary) -> void:
 	for from: int in moves:
 		var v := _views[from]
@@ -252,8 +217,6 @@ func _on_card_mouse(event: InputEvent, slot: int) -> void:
 		_open_picker(slot, kb, false)
 
 
-# --- Cards --------------------------------------------------------------------
-
 func _build_card(row: HBoxContainer, slot: int) -> Dictionary:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
@@ -280,7 +243,6 @@ func _build_card(row: HBoxContainer, slot: int) -> Dictionary:
 	var status := ButtonPrompts.label("", Color.WHITE, 30, 6)
 	vbox.add_child(status)
 
-	# The profile picker drops down under the card.
 	var drop := PanelContainer.new()
 	drop.add_theme_stylebox_override("panel", StonePanelStyle.make(26, slot + 1))
 	drop.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -310,16 +272,15 @@ func _refresh() -> void:
 			style.rim_color = RIM if picking else Color.TRANSPARENT
 			v["name"].text = "Choosing..." if picking else " "
 			v["name"].modulate = Color.WHITE
-			# (Nobody joins till player 1 has signed in.)
+			# Nobody joins till player 1 has signed in.
 			ButtonPrompts.set_text(v["status"], "Press {A} to join" if lead != -1 and not picking
 				else " ")
 			v["status"].modulate = MUTED
 			continue
 		style.tint = Color.WHITE
-		# Player 1's card has the gold rim: they drive the menus.
 		style.rim_color = LEAD_RIM if i == lead else RIM
 		v["name"].text = entry["name"]
-		# (A guest's name says it already.)
+		# A guest's name says it already.
 		var kind: String = "" if entry["kind"] == ProfileService.KIND_GUEST \
 			else KIND_TEXT.get(entry["kind"], "")
 		v["tag"].text = "P%d   %s" % [i + 1, kind] if kind != "" else "P%d" % (i + 1)
@@ -335,6 +296,6 @@ func _refresh() -> void:
 
 func _label(parent: Node, font_size: int, color: Color) -> Label:
 	var label := UiFonts.label("", color, font_size, -1, UiFonts.BOLD)
-	label.add_theme_constant_override("outline_size", 6)  # in the theme's outline colour
+	label.add_theme_constant_override("outline_size", 6)
 	parent.add_child(label)
 	return label

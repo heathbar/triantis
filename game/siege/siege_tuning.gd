@@ -25,8 +25,7 @@ const MOST_ALIVE := 250
 # For picking up what the last enemies dropped.
 const LOOT_TIME := 4.0
 const BIG_WAVE_COUNT := 1.35
-# Blue resources from enemies, against what the standard run's fewer enemies
-# leave in all.
+# Against what the standard run's fewer enemies leave in all.
 const DROPS := 1.15
 const BUILD_TIME := 45.0
 const FIRST_BUILD_TIME := 90.0
@@ -36,17 +35,15 @@ const CRYSTAL_HP := 1500
 const CRYSTAL_RADIUS := 20.0
 const CRYSTAL_WAVE_HEAL := 0.25
 
-# Build points, as one player alone would get them. Everyone has their own:
-# holding a wave pays all the same, and an enemy pays by who hurt it.
+# As one player alone would get them. Everyone has their own, so nobody spends a
+# teammate's.
 const START_BP := 135
 const BP_PER_WAVE := 40
 const BP_PER_WAVE_STEP := 6
 const KILL_BP := 0.4
 const BIG_KILL_BP := 1.2
-# After each wave everyone gets this much of what they've earned less than
-# the best earner. So a lead is worth having but never runs away: it settles
-# at about four waves' worth of the difference, and halves in three waves
-# once the others keep up.
+# So a lead is worth having but never runs away: it settles at about four waves'
+# worth of the difference, and halves in three waves once the others keep up.
 const CATCH_UP := 0.2
 # The plates are as many however many play, so a squad's total grows by only
 # this much for each extra player.

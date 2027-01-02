@@ -1,32 +1,16 @@
 extends RefCounted
-## Every challenge (achievement): what the Challenges page lists and the
-## popup shows. What earns each one is game/challenges/challenge_tracker.gd
-## (and a few hooks it names); where they're kept is
-## game/challenges/challenge_service.gd.
-##
-## Entry: {"id", "name", "text", "section"} plus, where it applies:
-##   "class"   the class it's for (a class id, game/player/character_classes.gd)
-##   "secret"  listed as "???" until earned
-##   "goal"    a counter kept over every game: earned on reaching it. The
-##             page shows progress as count / goal, divided by "per" (Band-Aid
-##             Budget counts half hearts and shows hearts).
-##   "bar"     (with "goal") the page draws a progress bar under the count
-## Numbers in the text are the ones the tracker uses (its constants).
 
 const CharacterClasses := preload("res://game/player/character_classes.gd")
 
-const SECTIONS := ["Basics", "Class Signatures", "Feats", "Bosses", "Diplomas", "Team Play", "Extras"]
+const SECTIONS := ["Basics", "Class Signatures", "Kit Challenges", "Feats", "Bosses", "Diplomas", "Team Play", "Extras"]
 
-## The ten playable classes, in character select's order, for the diplomas.
 const DIPLOMA_CLASSES := ["soldier", "scavenger", "sniper", "engineer", "brawler", "mage",
 	"medic", "gunner", "tank", "duelist"]
 
 const LIST := [
-	# --- Diplomas (one per class; made in all() from DIPLOMA_CLASSES) --------------
 	{"id": "full_roster", "name": "Full Roster", "section": "Diplomas",
 		"text": "Earn all ten class diplomas."},
 
-	# --- Basics -----------------------------------------------------------------
 	{"id": "shish_kebab", "name": "Shish Kebab", "section": "Basics",
 		"text": "Kill 4 enemies with one shot."},
 	{"id": "lawnmower", "name": "Lawnmower", "section": "Basics",
@@ -46,7 +30,6 @@ const LIST := [
 	{"id": "retail_therapy", "name": "Retail Therapy", "section": "Basics",
 		"text": "Spend 1,000 resources in one shop visit."},
 
-	# --- Class signatures ---------------------------------------------------------
 	{"id": "danger_close", "name": "Danger Close", "section": "Class Signatures", "class": "soldier",
 		"text": "As the Soldier, kill 8 enemies with one Air Strike."},
 	{"id": "hoover", "name": "Hoover", "section": "Class Signatures", "class": "scavenger",
@@ -58,7 +41,6 @@ const LIST := [
 		"text": "As the Engineer, have your turrets kill 25 enemies in one wave or chapter."},
 	{"id": "bouncer", "name": "Bouncer", "section": "Class Signatures", "class": "brawler",
 		"text": "As the Breacher, shove 25 different enemies with your Riot Shield in one wave or chapter."},
-	# (Took the place of the Scout's Peekaboo, 2026-12-18.)
 	{"id": "crowd_surfer", "name": "Crowd Surfer", "section": "Class Signatures", "class": "mage",
 		"text": "As the Mage, hit 12 enemies with one Arcane Orb."},
 	{"id": "lullaby", "name": "Lullaby", "section": "Class Signatures", "class": "medic",
@@ -72,7 +54,27 @@ const LIST := [
 	{"id": "en_garde", "name": "En Garde", "section": "Class Signatures", "class": "duelist",
 		"text": "As the Duelist, block 10 hits with Riposte in one wave or chapter."},
 
-	# --- Feats --------------------------------------------------------------------
+	{"id": "kit_crash_test", "name": "Crash Test", "section": "Kit Challenges", "class": "soldier",
+		"text": "With Booby Trap, kill 8 enemies with one exploding Decoy."},
+	{"id": "kit_penny_pincher", "name": "Penny Pincher", "section": "Kit Challenges", "class": "scavenger",
+		"text": "With Tightwad, beat the Lighthouse having not spent any money at the stores in act 2."},
+	{"id": "kit_steady_hands", "name": "Steady Hands", "section": "Kit Challenges", "class": "sniper",
+		"text": "With Marksman, hit with 25 shots in a row. (Shots at bosses don't count.)"},
+	{"id": "kit_delegating", "name": "Delegating", "section": "Kit Challenges", "class": "engineer",
+		"text": "With Two for One, your turrets kill 30 in a chapter, and more than you do."},
+	{"id": "kit_full_house", "name": "Full House", "section": "Kit Challenges", "class": "brawler",
+		"text": "With Both Barrels, kill 6 enemies with one shot."},
+	{"id": "kit_critical_mass", "name": "Critical Mass", "section": "Kit Challenges", "class": "mage",
+		"text": "With Fireball, kill 8 enemies with one fireball."},
+	{"id": "kit_quarantine", "name": "Quarantine", "section": "Kit Challenges", "class": "medic",
+		"text": "With Plague Doctor, kill 10 enemies with one bubble's poison."},
+	{"id": "kit_running_hot", "name": "Running Hot", "section": "Kit Challenges", "class": "gunner",
+		"text": "With Redline, kill 30 enemies above three-quarters heat without overheating."},
+	{"id": "kit_signed_for", "name": "Signed For", "section": "Kit Challenges", "class": "tank",
+		"text": "With Special Delivery, stun 8 enemies with one landing."},
+	{"id": "kit_touche", "name": "Touché", "section": "Kit Challenges", "class": "duelist",
+		"text": "With Fencer, kill 3 elites with the rapier without being hit."},
+
 	{"id": "defused", "name": "Defused", "section": "Feats",
 		"text": "Kill 5 bombers with melee in one run. (A melee kill spares you from the blast.)"},
 	{"id": "chain_reaction", "name": "Chain Reaction", "section": "Feats",
@@ -100,7 +102,6 @@ const LIST := [
 	{"id": "air_traffic_control", "name": "Air Traffic Control", "section": "Feats",
 		"text": "Have 8 of your Drones flying at once."},
 
-	# --- Bosses -------------------------------------------------------------------
 	{"id": "whack_a_mole", "name": "Whack-a-Mole", "section": "Bosses",
 		"text": "Finish the Great Mole with a melee hit."},
 	{"id": "fin_ished", "name": "Fin-ished", "section": "Bosses",
@@ -112,7 +113,6 @@ const LIST := [
 	{"id": "youre_welcome", "name": "You're Welcome", "section": "Bosses",
 		"text": "Read the thank-you note: beat the game for the first time."},
 
-	# --- Team play ----------------------------------------------------------------
 	{"id": "back_on_your_feet", "name": "Back on Your Feet", "section": "Team Play",
 		"text": "Revive a downed player."},
 	{"id": "good_samaritan", "name": "Good Samaritan", "section": "Team Play",
@@ -131,7 +131,6 @@ const LIST := [
 		"secret": true,
 		"text": "Get through a whole wave or chapter without killing anything while your team does the work."},
 
-	# --- Extras -------------------------------------------------------------------
 	{"id": "spare_tire", "name": "Spare Tire", "section": "Extras", "secret": true,
 		"text": "Get hit by one of the Crusher's flying wheels."},
 	{"id": "read_the_manual", "name": "Read the Manual", "section": "Extras",
@@ -144,8 +143,6 @@ static var _all: Array = []
 static var _by_id := {}
 
 
-## Every challenge, in the page's order (a section's entries together, the
-## sections in SECTIONS' order).
 static func all() -> Array:
 	if _all.is_empty():
 		var entries := []
@@ -164,7 +161,6 @@ static func all() -> Array:
 	return _all
 
 
-## The challenge `id`, or {} if there's no such challenge.
 static func find(id: String) -> Dictionary:
 	all()
 	return _by_id.get(id, {})

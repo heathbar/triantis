@@ -1,7 +1,7 @@
 extends "res://game/siege/siege_defense.gd"
 
 const SiegeTargeting := preload("res://game/siege/siege_targeting.gd")
-# At its door, or beside the kennel where there's a wall in front.
+# Beside the kennel where there's a wall in front.
 const BEDS := [Vector2(0, 27), Vector2(27, 8), Vector2(-27, 8), Vector2(0, 14)]
 const FACES := 8
 const STRIDE := 4
@@ -26,17 +26,11 @@ func _ready() -> void:
 		_bed = bed
 		if game.map.is_floor_at(position + bed) and game.map.is_floor_at(position + bed + Vector2(0, 6)):
 			break
-	dog = Layer.new()
-	dog.paint = _draw_dog
-	dog.position = position + _bed
-	# Beside the kennel in the tree, so it's in front of or behind whoever it
-	# runs past.
-	get_parent().add_child.call_deferred(dog)
+	dog = _beside(_draw_dog, position + _bed)
 
 
-func _exit_tree() -> void:
-	if is_instance_valid(dog):
-		dog.queue_free()
+func can_echo() -> bool:
+	return false
 
 
 func set_rubble(on: bool) -> void:

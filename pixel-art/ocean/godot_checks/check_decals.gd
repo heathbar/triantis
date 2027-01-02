@@ -1,7 +1,5 @@
 extends SceneTree
-## Scratch check (not part of the project; adapted from the junkyard's):
-## decals in a built Braid level: the meadow, ocean and junkyard draw theirs
-## (ocean and junkyard only variants 1-5; 6-7 are the meadow's own).
+## Scratch check, not part of the project.
 
 var _ran := false
 
@@ -27,7 +25,7 @@ func _process(_delta: float) -> bool:
 				func(n: Node) -> bool: return n.get_script() == Decal)
 			var blocks: int = level.wall_rects().size()
 			var with_art := 0
-			var base_variants := 0  # variants 1-5 (every decal act); 6-7 are the meadow's own
+			var base_variants := 0  # 6-7 are the meadow's own.
 			var outside := 0
 			var z_ok := 0
 			for d: Node2D in decals:
@@ -55,7 +53,6 @@ func _process(_delta: float) -> bool:
 			for p in problems:
 				print("  problem: ", p)
 			level.queue_free()
-	# Turned strips: a lane running up keeps its decals inside its pieces.
 	print("DECAL CHECK: ", "PASS" if fails == 0 else "FAIL (%d)" % fails)
 	quit(1 if fails else 0)
 	return true

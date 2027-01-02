@@ -1,80 +1,41 @@
 class_name Player
 extends CharacterBody2D
-## A player. `device` is the joypad id it listens to, or Global.KEYBOARD.
-##
-## The keyboard player's keys and mouse buttons are InputMap actions (set up
-## in Global._setup_controller_ui_input): "fire", "melee", "use_equipment",
-## "drop", the keypad's "code_a" / "code_b" / "code_x" / "code_y" and the
-## lock's "pick_lock".
-## Controllers use their sticks, triggers and face buttons directly.
 
-## Health (in half hearts) went up or down.
 signal health_changed(health: int)
 signal died(hit_position: Vector2)
 signal points_changed(points: int)
 signal resources_changed(resources: int)
-## Brought back after being knocked out (between waves).
 signal revived
-## An attribute changed (see change_attribute).
 signal attributes_changed(attributes: Dictionary)
-## This player just fired `shot` (already in the world). A gun with several
-## pellets fires once per pellet.
 signal shot_fired(shot: Node)
-## The player swung their melee weapon.
 signal melee_swung
-## The swing melee_swung started, once it's set up and swinging (Class Mods
-## included): a Squads game shows it in the other games too.
 signal swing_started(swing: Node)
-## The player swapped guns (see equip_gun).
 signal gun_changed(gun: Dictionary)
-## The player swapped melee weapons (see equip_melee).
 signal melee_changed(weapon: Dictionary)
-## The player's equipment changed (see equip_equipment); {} = none.
 signal equipment_changed(equipment: Dictionary)
-## The player used their equipment; `deployed` is what it put in the world.
 signal equipment_used(deployed: Node)
-## Something (a Healing Bubble) started or stopped healing this player.
 signal healing_changed(healing: bool)
-## Another player bought a Gift (game/items/items.gd): `amount` resources from
-## `from` (their name), already added.
 signal gift_received(amount: int, from: String)
 
 const SPEED = 100
 const STICK_DEADZONE = 0.2
-## How far the right trigger must be pulled (0..1) to swing the melee weapon.
 const MELEE_TRIGGER_THRESHOLD = 0.5
-## How far the left trigger must be pulled (0..1) to use the equipment, and
-## below what it counts as let go.
 const EQUIPMENT_TRIGGER_THRESHOLD := 0.5
 const EQUIPMENT_TRIGGER_RELEASE := 0.3
-## Seconds a dash keeps the player safe after it ends.
 const DASH_GRACE := 0.15
-## Players walk through each other (PLAYERS is off their collision mask, so
-## walls, fences and enemies still stop them as before). Instead, two players
-## whose centres are closer than PLAYER_SPACE are eased apart at up to
-## PLAYER_PUSH pixels per second, falling to 0 as they come apart (see
-## _player_spacing). The Hurtbox is untouched: this only changes bumping.
+## Players walk through each other, so PLAYERS is off their collision mask, and
+## are eased apart instead.
 const PLAYER_SPACE := 16.0
 const PLAYER_PUSH := 90.0
 
-## Health, in half hearts, before the class is applied. Touching an enemy
-## costs its contact_damage (half a heart for most; a full heart for
-## Brutes, Chargers and elites).
-## (The real cap is max_health: the "lives" attribute, in hearts, x2.)
 const MAX_HEALTH := CharacterClasses.LIVES_DEFAULT * CharacterClasses.HALVES_PER_HEART
-## Seconds of invulnerability after a hit (or a hit armor ignored), so a
-## touching enemy doesn't drain health, or reroll the armor chance, every
+## So a touching enemy doesn't drain health, or reroll the armor chance, every
 ## physics frame.
 const HIT_COOLDOWN := 1.0
 const FLASH_COLOR := Color(1, 0, 0)
-## Flash when armor ignores a hit.
 const BLOCK_FLASH_COLOR := Color(0.75, 0.85, 1.0)
-## Flash when a heart is healed back.
 const HEAL_FLASH_COLOR := Color(0.45, 1.0, 0.55)
 const FLASH_HOLD := 0.1
-## Played when the player loses health (one at random) and when armor
-## deflects a hit (the white flash), at these volumes (0-1, of the Effects
-## volume).
 const HURT_SOUNDS: Array[AudioStream] = [
 	preload("res://assets/player/hurt-1.wav"),
 	preload("res://assets/player/hurt-2.wav"),
@@ -94,12 +55,9 @@ const Melee := preload("res://game/weapons/melee.gd")
 const MeleeSwing := preload("res://game/weapons/melee_swing.gd")
 const Equipment := preload("res://game/equipment/equipment.gd")
 const Items := preload("res://game/items/items.gd")
+const Kits := preload("res://game/kits/kits.gd")
 const ClassMod := preload("res://game/class_mods/class_mod.gd")
 
-## Melee swing sounds, one picked at random per swing: QUICK ones for swings
-## at least every QUICK_SWING_INTERVAL seconds (knife, machete, or any
-## weapon sped up that far by tier, tune-ups and fire rate), SLOW ones
-## for heavier swings (wrench, katana, spiked bat, sledgehammer).
 const QUICK_SWING_SOUNDS: Array[AudioStream] = [
 	preload("res://assets/weapons/melee/melee-whoosh-01.wav"),
 	preload("res://assets/weapons/melee/melee-whoosh-02.wav"),
@@ -115,294 +73,161 @@ const SLOW_SWING_SOUNDS: Array[AudioStream] = [
 	preload("res://assets/weapons/melee/melee-whoosh-10.wav"),
 ]
 const QUICK_SWING_INTERVAL := 0.55
-## Swing sounds play at this fraction of the Effects volume (gun shots set
-## theirs per gun: player_gun.gd SHOT_SOUNDS).
 const SWING_VOLUME := 0.2
-## Overlapping swing sounds allowed (a fast weapon's swings overlap).
 const SWING_POLYPHONY := 3
-## Speed (x normal) while carrying something (a Hot Potato).
 const CARRY_SPEED := 0.55
-## Seconds a gun's recoil push (Guns "recoil") takes to fade out after a shot.
+const TIGHTWAD_FULL := 45.0
 const RECOIL_FADE := 0.2
-## Guns that overheat (Guns "overheat"): seconds for a full heat bar to drain
-## once the trigger is let go, and the default lockout once overheated.
 const HEAT_COOL_TIME := 1.5
 const HEAT_LOCKOUT := 2.0
-## The heat bar under the player: size, and how far below their centre.
 const HEAT_BAR_SIZE := Vector2(20, 2)
 const HEAT_BAR_Y := 16.0
-## The gun's tint at full heat.
 const HOT_GUN_COLOR := Color(1.0, 0.35, 0.25)
 
-## The game scene (game/core/game_base.gd). Set before the player enters the
-## tree; null when the player is used outside a game.
 var game: GameBase
 var player_index := 0
-## The player's profile name ("" if none). See display_name().
 var player_name := ""
-## Their profile (Global.profiles), "" for a guest or NPC.
 var profile_id := ""
 var device := Global.KEYBOARD
 var color := Color.WHITE
-## The look picked on character select (index into game/player/player_skins.gd).
-## Cosmetic only.
 var skin := 0
-## Current health in half hearts (2 = one heart).
 var health := MAX_HEALTH
-## Score earned by this player (from eliminating enemies).
 var points := 0
-## Enemies this player has finished off.
 var kills := 0
-## Times this player has pulled the trigger (a volley: every pellet of one
-## shares it, Projectile.trigger_pull), for challenges.
 var trigger_pulls := 0
-## Times this player has been knocked out (the scoreboards show it).
 var deaths := 0
-## Kills towards the next Vampire Fangs heal (see record_kill).
 var _fang_kills := 0
-## Resources this player holds. Every pickup gives each player their own copy.
 var resources := 0
-## World-space area the player's square must stay inside (set by arena_game.gd from
-## the grass background; in the Campaign the whole act, or the boss room). An
-## empty Rect2 means no limit.
 var move_bounds := Rect2()
-## Where they last were on the map (game/player/map_guard.gd: what it puts
-## them back by if something shoves them off it). INF until it has looked.
 var map_spot := Vector2.INF
 
-## Attribute id -> value, from the character's class. "lives" is a heart
-## count; the rest are -100 .. +100.
-## Set before the player enters the tree; change later with change_attribute().
-## See game/player/character_classes.gd.
 var attributes := {}
-## The character's class id (game/player/character_classes.gd), e.g. "engineer".
 var class_id := ""
-## Id of the gun this player holds (game/weapons/guns.gd). Set before the player
-## enters the tree; swap later with equip_gun().
+var kit := ""
+var raised_caps := {}
+var tightwad_bonus := 0
+var shop_price_waves := 1:
+	set(value):
+		shop_price_waves = value
+		_update_tightwad()
 var gun_id := ""
-## The held gun's entry from Guns.LIST.
 var gun: Dictionary = Guns.get_gun("")
-## Tune-ups bought for the held gun (0 .. Guns.MAX_LEVEL); see tune_gun().
 var gun_level := 0
-## Id of the melee weapon this player holds (game/weapons/melee.gd). Set before the
-## player enters the tree; swap later with equip_melee().
 var melee_id := ""
-## The held melee weapon's entry from Melee.LIST.
 var melee: Dictionary = Melee.get_weapon("")
-## Tune-ups bought for the held melee weapon (0 .. Melee.MAX_LEVEL); see
-## tune_melee().
 var melee_level := 0
-## Id of the equipment this player holds (game/equipment/equipment.gd), "" for none.
-## Set before the player enters the tree; swap later with equip_equipment().
 var equipment_id := ""
-## The held equipment's entry from Equipment.LIST, or {} for none.
 var equipment: Dictionary = {}
-## Seconds until the equipment can be used again (0 = ready).
 var equipment_cooldown := 0.0
-## The wave's enemy health multiplier (in the shop: the next wave's). Some
-## equipment stats grow with it (Equipment.WAVE_SCALING). Set by arena_game.gd.
 var wave_enemy_health := 1.0
-## Retunes this player's equipment (see Equipment.stats for the format);
-## {} = as listed. Braid sets it (BraidTuning.EQUIPMENT_TUNING).
 var equipment_tuning := {}
-## Class Mods picked so far: {branch id: stage reached (1..3)}
-## (game/class_mods/class_mod.gd). Some retune the gun (Afterburner's
-## heat), so a new pick rebuilds the stats.
 var class_mod_picks := {}:
 	set(value):
 		class_mod_picks = value
 		if is_inside_tree():
 			_recalculate_stats()
-## The full length of the current cooldown (for the HUD's pie chart).
 var equipment_cooldown_total := 0.0
 
-# Effective stats, rebuilt by _recalculate_stats() from the attributes.
-# Don't set directly; change attributes instead.
 var max_health := MAX_HEALTH
 var move_speed := float(SPEED)
 var fire_interval := 0.5
-## Damage per projectile; a gun can fire several (shot_pellets) at once.
 var damage := Projectile.DAMAGE
 var shot_lifetime := Projectile.LIFETIME
-## How far a shot flies, in pixels.
 var shot_range := Projectile.LIFETIME * Projectile.SPEED
 var shot_pellets := 1
-var shot_spread := 0.0  # radians
+var shot_spread := 0.0
 var shot_speed := Projectile.SPEED
 var shot_size := Projectile.SIZE
-## The held gun's shots carry leftover damage through kills (Guns "overkill").
 var shot_overkill := false
-## Pixels each projectile shoves the enemy it hits.
 var shot_knockback := 0.0
-## Recoil push per shot (pixels/second) and seconds of fire to overheat
-## (0 = never), with the lockout once overheated; see Guns.
 var shot_recoil := 0.0
 var overheat_time := 0.0
 var overheat_lockout := HEAT_LOCKOUT
-## The gun's heat, 0..1 (only guns that overheat), and whether it overheated
-## and is locked until it cools to 0.
 var heat := 0.0
 var overheated := false
 var hit_cooldown := HIT_COOLDOWN
-## Chance (0..1) that an enemy hit is ignored, from the armor attribute.
 var block_chance := CharacterClasses.BLOCK_CHANCE_AVERAGE
-## Chance an enemy hit that lands takes an extra half heart (armor below 0:
-## CharacterClasses.extra_damage_chance).
 var extra_damage_chance := 0.0
-## Melee swing: damage per enemy hit, seconds between swings, reach past the
-## edge of the player's square (pixels) and arc (radians).
 var melee_damage := 1
 var melee_interval := 0.5
 var melee_range := 0.0
 var melee_arc := 0.0
 var melee_knockback := 0.0
-## Resources gained per pickup (fractions carry over between pickups).
 var harvest_rate := 1.0
-## How far this player's resource magnet reaches, times its base reach
-## (game/items/resource_pickup.gd): the square root of the harvesting multiplier
-## on the full stat range (0.2x .. 4x). harvest_rate's own range is much
-## narrower (it caps income), and the magnet isn't held to it.
+## The magnet isn't held to harvest_rate's narrow range, which is there to cap
+## income.
 var magnet_reach := 1.0
+var blast_reach := 1.0
 
 var _harvest_carry := 0.0
-## Temporary attribute bonuses (an Adrenaline Shot): source instance id ->
-## {attribute id -> change}. They add to `attributes` in the effective stats
-## only; see add_boost().
 var _boosts := {}
-## Ids of shop items bought, in order (game/items/items.gd).
+var _hud_boosts := {}
 var items: Array[String] = []
-## Item ids saved in the shop for the next wave (game/items/items.gd).
 var banked_items: Array[String] = []
-## Banked item id -> the waves-done its price was locked at when it was first
-## banked, so a banked item doesn't get dearer from wave to wave (see shop.gd).
+## So a banked item doesn't get dearer from wave to wave.
 var banked_price_waves := {}
 
-## Can't be hurt at all: the boss is beaten (its death throes, then the
-## screens and shop until the next round starts). Set by the game
-## (GameBase.set_players_safe).
 var safe := false
 
 var _hit_cooldown := 0.0
 var _fire_cooldown := 0.0
-## The melee swing in progress (freed when it ends); see melee_busy().
 var _active_swing: Node
 var _melee_cooldown := 0.0
-## Players for the QUICK_SWING_SOUNDS and SLOW_SWING_SOUNDS (each picks one
-## at random per play, so overlapping swings don't cut each other off).
 var _quick_swing_sound: AudioStreamPlayer
 var _slow_swing_sound: AudioStreamPlayer
-## Physics layers while up (a knocked-out player is on none).
 var _live_collision_layer := PhysicsLayers.PLAYERS
-## True while the left trigger is held (see _poll_equipment_trigger).
 var _equipment_trigger_down := false
-## The current recoil push (fades over RECOIL_FADE).
 var _recoil_velocity := Vector2.ZERO
-## Draws the heat bar (guns that overheat).
+var _recoil_fade := 0.0
 var _heat_bar: Node2D
-## The heat the bar and gun tint last showed. (Shots add heat before
-## _update_heat runs, so it compares against this, not the frame's start:
-## else the bar sat still while heating up and only moved cooling down.)
+## Shots add heat before _update_heat runs, so it compares against this rather
+## than the frame's start, or the bar would sit still while heating up.
 var _shown_heat := 0.0
-## Which way the next swing sweeps; flips every swing.
 var _swing_clockwise := true
 var _death_marker: Node2D
-## Instance ids of whatever is healing this player right now.
 var _healing_sources := {}
-## Aiming (right stick, or the mouse while firing) this physics frame: body
-## faces the aim. Shooters dodge sideways when aimed at (shooter.gd).
 var aiming := false
-## A dash going on (start_dash): its velocity and seconds left.
 var _dash_velocity := Vector2.ZERO
 var _dash_left := 0.0
-## Instance ids of whatever stops enemies hurting this player by touch (a
-## Riot Shield or Invisibility Cloak, game/equipment/). Bosses still do.
 var _contact_shields := {}
-## Optional: func(amount, hit_position) -> bool. An enemy attack it returns
-## true for is blocked (like armor does). Class Mods use it.
+var _coolers := {}
 var hit_filter := Callable()
-## Optional, set by the Class Mod effects (game/class_mods/mod_fx_guns.gd):
-## shot_script() -> the Script a new shot is made from (null: a plain
-## Projectile), and shot_prepare(shot) -> false to drop the shot, called once
-## its flight is set and before it's added (Class Mods go on it there).
 var shot_script := Callable()
 var shot_prepare := Callable()
-## Objective waves: what this player is carrying (a Hot Potato,
-## game/objectives/hot_potato.gd), or null. Carrying slows them and stops
-## them shooting, swinging and using equipment; B (Q on the keyboard) drops
-## it, which calls its player_dropped(player).
 var carrying: Node = null
-## Boss waves: the keypad this player stands at (the Vault,
-## game/bosses/vault.gd), or null. While set, the buttons it takes
-## (keypad.station_actions: face buttons / 1-4 at the keypad, X / F / Space
-## at the lock) go to it as presses: keypad.code_press(player, button) with
-## "A", "B", "X" or "Y". It also stops them using their equipment, and the
-## keyboard player swinging while Space picks the lock.
 var keypad: Node = null
-## A fixed gun this player is manning (Braid's mounted turrets,
-## game/braid/braid_turret.gd), or null. While set they can't move, their
-## own gun, melee and equipment stay idle, and each physics frame their aim
-## (right stick, or the mouse while firing) goes to mount.mounted_aim(self,
-## aim, delta). Set it with set_mount().
 var mount: Node = null
-## A dummy squad's stand-in player (game/net/dummy_squad.gd, set before it
-## joins the tree): nothing hurts it, and walls and enemies don't stop it (so
-## the Campaign's tide can always push it along).
+## Walls and enemies don't stop it, so the Campaign's tide can always push it
+## along.
 var dummy := false
-## An NPC teammate driving this player (game/player/player_bot.gd, a child
-## of it; testing only), or null. Its move / aim / melee / interact replace
-## the controller's.
 var bot: Node = null
-## Thrown through the air (the Vault blasting players out of its wall,
-## game/bosses/vault.gd), or null. Set it with toss().
 var _toss: Toss = null
-## Siege mode: true while the player is choosing at a build plate (game/
-## siege/siege_builder.gd): they stand still (their stick scrolls through the
-## defenses), and their gun, melee weapon and equipment stay quiet.
 var building := false
-## Every point this player earns is multiplied by this (the Campaign's
-## modifiers raise it: game/braid/braid_modifiers.gd).
 var score_multiplier := 1.0
-## Part points left over from kills (a low score_multiplier makes a kill worth
-## 2.5, say), carried to the next.
 var _kill_points_carry := 0.0
 
-## The debug menu's DPS readout (game/ui/health_hud.gd) averages the
-## damage this player dealt over the last this many seconds.
 const DPS_WINDOW := 5.0
-## The window is kept as slices this long (damage per slice), so a hit costs
-## one addition however many land.
+## Kept as slices, so a hit costs one addition however many land.
 const DPS_SLICE := 0.25
-## Damage this player has dealt to enemies and bosses this run (every source
-## credited to them: guns, swings, equipment, class mods, and the extra their
-## marks and shred made enemies take).
 var damage_total := 0.0
-## damage_total split by what dealt it (DamageStats kind -> damage), for the
-## end-of-run DAMAGE page. The extra an enemy takes from this player's mark
-## or shred is theirs (CLASS_MOD), whoever's hit it was.
 var damage_by_kind := {}
-## Damage dealt in each of the last DPS_WINDOW / DPS_SLICE slices of time,
-## at slice number % size, and the slice number each one is for.
 var _dps_damage := PackedFloat64Array()
 var _dps_slice := PackedInt64Array()
 
-## The player's square: invisible now, but it still sets the size and its
-## rotation is the facing direction.
+## Invisible, but it still sets the size, and its rotation is the facing
+## direction.
 @onready var body: ColorRect = $ColorRect
-## The character art, palette-swapped to the player's colour.
 @onready var sprite: Sprite2D = $Sprite
-## The gun, drawn over the character and pointing along the aim.
 @onready var gun_sprite: Sprite2D = $Gun
 @onready var hurtbox: Area2D = $Hurtbox
 
 
-## A throw through the air (see toss()).
 class Toss:
 	var from: Vector2
 	var to: Vector2
 	var time: float
 	var left: float
 	var height: float
-	## Where the sprite and gun sat before the throw, under its lift.
 	var sprite_at: Vector2
 	var gun_at: Vector2
 
@@ -417,7 +242,6 @@ func _ready() -> void:
 		collision_mask = 0
 	_quick_swing_sound = _swing_player(QUICK_SWING_SOUNDS)
 	_slow_swing_sound = _swing_player(SLOW_SWING_SOUNDS)
-	# Unlike "players", knocked-out players stay in this one.
 	add_to_group("all_players")
 	if attributes.is_empty():
 		attributes = CharacterClasses.starting_attributes("")
@@ -427,13 +251,13 @@ func _ready() -> void:
 	melee = Melee.get_weapon(melee_id)
 	melee_id = melee["id"]
 	equipment = Equipment.find(equipment_id)
+	_update_tightwad()
 	_recalculate_stats()
 	health = max_health
 	body.color = color
 	sprite.armor_color = color
 	sprite.skin = skin
 	preload("res://game/visuals/act_theme.gd").add_player_shadow(self, sprite)
-	# Rotate the square around the player's origin (not the rect's top-left).
 	body.pivot_offset = -body.position
 	_heat_bar = Node2D.new()
 	_heat_bar.z_index = 1
@@ -456,7 +280,6 @@ func _physics_process(delta: float) -> void:
 	if _hit_cooldown == 0.0:
 		var enemy := _touching_enemy()
 		if enemy:
-			# The hit lands where the two squares meet.
 			hurt_by(_contact_damage(enemy), global_position.lerp(enemy.global_position, 0.5))
 			if is_dead():
 				return
@@ -481,11 +304,7 @@ func _physics_process(delta: float) -> void:
 	stay_in_bounds()
 	_stay_on_screen(before_move)
 	velocity -= _recoil_velocity + spacing
-	if shot_recoil > 0.0:
-		_recoil_velocity = _recoil_velocity.move_toward(Vector2.ZERO,
-			shot_recoil / RECOIL_FADE * delta)
-	else:
-		_recoil_velocity = Vector2.ZERO
+	_recoil_velocity = _recoil_velocity.move_toward(Vector2.ZERO, _recoil_fade * delta)
 
 	# Cooldowns carry their overshoot into the next shot (see _shoot), so a
 	# gun fires at its stated rate, not rounded up to whole physics frames.
@@ -493,9 +312,7 @@ func _physics_process(delta: float) -> void:
 	_fire_cooldown -= delta
 	var aim := _read_aim()
 	aiming = aim != Vector2.ZERO
-	# Melee and shooting don't mix: the gun is quiet while the melee button
-	# is held or a swing is still going (aiming still turns the player, so
-	# swings go where they aim).
+	# Aiming still turns the player, so swings go where they aim.
 	var firing := aim and not is_carrying() and not overheated and not mounted and not melee_busy() \
 		and not building
 	if mounted:
@@ -509,7 +326,6 @@ func _physics_process(delta: float) -> void:
 		if _fire_cooldown <= 0.0 and firing:
 			_shoot(aim)
 	elif direction:
-		# Not shooting: face the way they're walking.
 		body.rotation = direction.angle()
 		sprite.face(body.rotation)
 		gun_sprite.aim(body.rotation)
@@ -526,9 +342,6 @@ func _physics_process(delta: float) -> void:
 	_update_heat(delta, firing)
 
 
-## Guns that overheat: cools the gun while it isn't firing (slower once it
-## has overheated, see overheat_lockout) and updates the heat bar and tint.
-## Heat itself is added per shot, in _shoot().
 func _update_heat(delta: float, firing: bool) -> void:
 	if overheat_time <= 0.0:
 		heat = 0.0
@@ -552,15 +365,11 @@ func _draw_heat_bar() -> void:
 		Color(0, 0, 0, 0.6))
 	var fill := Color(1.0, 0.85, 0.2).lerp(Color(1.0, 0.2, 0.1), heat)
 	if overheated:
-		# Blinks while locked out.
 		fill = Color(1.0, 0.2, 0.1) if fmod(Time.get_ticks_msec() / 1000.0, 0.3) < 0.15 \
 			else Color(1.0, 0.9, 0.8)
 	_heat_bar.draw_rect(Rect2(origin, Vector2(HEAT_BAR_SIZE.x * heat, HEAT_BAR_SIZE.y)), fill)
 
 
-## "use_equipment" (F) uses the keyboard player's equipment (controllers use
-## the left trigger: see _poll_equipment_trigger). "drop" (Q, or B on a
-## controller) drops what they carry.
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
@@ -578,9 +387,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True if `event` presses `action` on this player's own input: the keyboard
-## and mouse for the keyboard player (and a pressed InputEventAction, as tests
-## send), their own controller otherwise.
 func _is_my_press(event: InputEvent, action: StringName) -> bool:
 	if not event.is_action_pressed(action):
 		return false
@@ -590,10 +396,8 @@ func _is_my_press(event: InputEvent, action: StringName) -> bool:
 	return event is InputEventJoypadButton and event.device == device
 
 
-## Controllers: pulling the left trigger uses the equipment, once per pull
-## (it has to come back past EQUIPMENT_TRIGGER_RELEASE before it fires again).
 func _poll_equipment_trigger() -> void:
-	if device == Global.KEYBOARD or bot:  # (an NPC uses it itself)
+	if device == Global.KEYBOARD or bot:  # An NPC uses it itself.
 		return
 	var pull := Input.get_joy_axis(device, JOY_AXIS_TRIGGER_LEFT)
 	if _equipment_trigger_down:
@@ -603,9 +407,6 @@ func _poll_equipment_trigger() -> void:
 		use_equipment()
 
 
-## The keypad or lock button `event` presses for this player ("A", "B", "X"
-## or "Y"), or "": whichever of the station's actions it is
-## (keypad.station_actions).
 func _code_button(event: InputEvent) -> String:
 	var actions: Dictionary = keypad.station_actions(self)
 	for action: StringName in actions:
@@ -614,8 +415,6 @@ func _code_button(event: InputEvent) -> String:
 	return ""
 
 
-## True while this player holds their interact button: X on their
-## controller, E on the keyboard (Braid's airstrike pads and turrets).
 func interact_held() -> bool:
 	if bot:
 		return bot.interact
@@ -624,8 +423,6 @@ func interact_held() -> bool:
 	return Input.is_joy_button_pressed(device, JOY_BUTTON_X)
 
 
-## True while this player holds their "drop" button: B on their controller,
-## Q on the keyboard (also how they get off a Braid turret).
 func drop_held() -> bool:
 	if bot:
 		return false
@@ -634,8 +431,6 @@ func drop_held() -> bool:
 	return Input.is_joy_button_pressed(device, JOY_BUTTON_B)
 
 
-## Mans fixed gun `node` (null to let go): see `mount`. Their own gun is
-## hidden while they're on it.
 func set_mount(node: Node) -> void:
 	mount = node
 	gun_sprite.visible = node == null
@@ -643,9 +438,6 @@ func set_mount(node: Node) -> void:
 		_recoil_velocity = Vector2.ZERO
 
 
-## Throws this player from where they are to `to` in an arc `height` px high
-## over `seconds`. In the air they can't move, shoot, swing or be hurt, and
-## they stay unhurtable for `grace` seconds after landing.
 func toss(to: Vector2, seconds: float, height: float, grace: float) -> void:
 	if is_dead():
 		return
@@ -654,7 +446,7 @@ func toss(to: Vector2, seconds: float, height: float, grace: float) -> void:
 	velocity = Vector2.ZERO
 	_recoil_velocity = Vector2.ZERO
 	if _toss:
-		_toss_step(INF)  # Already in the air: land that toss first.
+		_toss_step(INF)
 	_toss = Toss.new()
 	_toss.from = global_position
 	_toss.to = to
@@ -670,12 +462,10 @@ func is_tossed() -> bool:
 	return _toss != null
 
 
-## The landing spot of the toss this player is in the air for.
 func toss_target() -> Vector2:
 	return _toss.to if _toss else global_position
 
 
-## How high off the ground a tossed player is (0 on the ground).
 func toss_height() -> float:
 	if not _toss:
 		return 0.0
@@ -694,7 +484,7 @@ func _toss_step(delta: float) -> void:
 	if k >= 1.0:
 		_toss = null
 		stay_in_bounds()
-		map_spot = global_position  # (thrown over whatever was in between)
+		map_spot = global_position  # Thrown over whatever was in between.
 
 
 func is_mounted() -> bool:
@@ -703,7 +493,6 @@ func is_mounted() -> bool:
 	return mount != null
 
 
-## True while this player is pushing to move.
 func wants_to_move() -> bool:
 	return _read_direction() != Vector2.ZERO
 
@@ -716,8 +505,6 @@ func has_equipment() -> bool:
 	return not equipment.is_empty()
 
 
-## Swaps the held equipment for another (game/equipment/equipment.gd; "" = none).
-## Anything the old one put in the world stays until it runs out.
 func equip_equipment(id: String) -> void:
 	equipment = Equipment.find(id)
 	equipment_id = equipment.get("id", "")
@@ -725,23 +512,17 @@ func equip_equipment(id: String) -> void:
 	equipment_changed.emit(equipment)
 
 
-## The held equipment's numbers in this player's hands (Equipment.stats()),
-## or {} with none.
 func equipment_stats() -> Dictionary:
 	if equipment.is_empty():
 		return {}
 	return Equipment.stats(equipment, get_attribute("engineering"), wave_enemy_health,
-		equipment_tuning)
+		Equipment.tuning_of(self))
 
 
-## Makes the equipment usable right away (at the start of every wave).
 func recharge_equipment() -> void:
 	equipment_cooldown = 0.0
 
 
-## Uses the held equipment, if it's charged and the player is up: puts its
-## deployable down where they stand and starts the cooldown. Anything already
-## out stays (equipment is never used up). Returns true if it was used.
 func use_equipment() -> bool:
 	if equipment.is_empty() or is_dead() or not is_inside_tree() or building \
 			or is_carrying() or (keypad != null and is_instance_valid(keypad)) or is_mounted():
@@ -752,20 +533,17 @@ func use_equipment() -> bool:
 		return false
 	var stats := equipment_stats()
 	var deployed := Equipment.create(equipment, self, stats)
-	deployed.position = global_position  # before add_child
+	deployed.position = global_position
 	var world := get_parent()
 	world.add_child(deployed)
 	# Drawn under the players (and the enemies, which come later in the tree).
 	world.move_child(deployed, 0)
-	equipment_cooldown = stats["cooldown"]
+	equipment_cooldown = deployed.cooldown_when_used(stats["cooldown"])
 	equipment_cooldown_total = equipment_cooldown
 	equipment_used.emit(deployed)
 	return true
 
 
-## Packs away the nearest of our own deployables within reach that can be
-## picked up (Deployable.can_pick_up), taking what's left of its time off
-## the cooldown. False if there's none.
 func _pack_up_deployable() -> bool:
 	var best: Deployable = null
 	var best_dist := INF
@@ -784,10 +562,6 @@ func _pack_up_deployable() -> bool:
 	return true
 
 
-## The push (pixels per second) easing this player away from every other
-## living player closer than PLAYER_SPACE. Each player works out its own half,
-## so a pair drifts apart evenly. Dummies, mounted and dashing players
-## aren't pushed (dummies don't push either).
 func _player_spacing() -> Vector2:
 	if dummy or is_mounted() or _dash_left > 0.0:
 		return Vector2.ZERO
@@ -805,18 +579,11 @@ func _player_spacing() -> Vector2:
 		var dist := sqrt(d2)
 		var away := apart / dist
 		if dist <= 0.01:
-			# Exactly on top of each other: opposite ways for the two of them.
 			away = Vector2.RIGHT if get_instance_id() > other.get_instance_id() else Vector2.LEFT
 		push += away * (PLAYER_PUSH * (1.0 - dist / PLAYER_SPACE))
 	return push
 
 
-## Moves the player at `dash_velocity` for `seconds`, whatever the stick says
-## (a Dash Pack, game/equipment/dash_pack.gd): straight through enemies,
-## and enemies can't hurt them until DASH_GRACE after it ends. (Enemies are
-## never on a player's collision mask, so nothing needs switching off here;
-## it used to put ENEMIES on the mask when the dash ended, leaving the player
-## stuck against enemies for the rest of the run.)
 func start_dash(dash_velocity: Vector2, seconds: float) -> void:
 	_dash_velocity = dash_velocity
 	_dash_left = seconds
@@ -827,13 +594,21 @@ func is_dashing() -> bool:
 	return _dash_left > 0.0
 
 
+func kick(push: Vector2) -> void:
+	_recoil_velocity = push
+	_recoil_fade = push.length() / RECOIL_FADE
+
+
+func stop_dash() -> void:
+	if is_dashing():
+		_end_dash()
+
+
 func _end_dash() -> void:
 	_dash_left = 0.0
 	velocity = _dash_velocity.normalized() * move_speed
 
 
-## Something (`source`, a Riot Shield) starts or stops keeping enemies from
-## hurting this player by touch.
 func set_contact_shield(source: Object, on: bool) -> void:
 	if on:
 		_contact_shields[source.get_instance_id()] = true
@@ -841,8 +616,19 @@ func set_contact_shield(source: Object, on: bool) -> void:
 		_contact_shields.erase(source.get_instance_id())
 
 
-## A healing source (`source`, e.g. a Healing Bubble) starts or stops healing
-## this player. healing_changed fires when that changes whether anything is.
+func set_cooled(source: Object, on: bool) -> void:
+	if on:
+		_coolers[source.get_instance_id()] = true
+		heat = 0.0
+		overheated = false
+	else:
+		_coolers.erase(source.get_instance_id())
+
+
+func is_cooled() -> bool:
+	return not _coolers.is_empty()
+
+
 func set_healing(source: Object, healing: bool) -> void:
 	var was := is_healing()
 	if healing:
@@ -857,9 +643,6 @@ func is_healing() -> bool:
 	return not _healing_sources.is_empty()
 
 
-## Gives back `amount` half hearts (not past max_health) to a player who's up.
-## `healer`: the player who did it (this one, for their own Vampire Fangs),
-## credited for challenges; null if it's nobody of ours.
 func heal(amount: int = 1, healer: Node = null) -> void:
 	if is_dead() or health >= max_health:
 		return
@@ -871,12 +654,10 @@ func heal(amount: int = 1, healer: Node = null) -> void:
 		game.challenges.healed(healer, health - before)
 
 
-## Puts this player at `at` on purpose (the start of a round, a rescue), walls
-## in between or not. Any other jump through a wall is taken for a shove and
-## undone (game/player/map_guard.gd).
+## Any other jump through a wall is taken for a shove and undone (map_guard.gd).
 func place_at(at: Vector2) -> void:
 	if _toss:
-		_toss_step(INF)  # In the air: that throw is over.
+		_toss_step(INF)
 	global_position = at
 	velocity = Vector2.ZERO
 	map_spot = at
@@ -884,12 +665,9 @@ func place_at(at: Vector2) -> void:
 		_death_marker.global_position = at
 
 
-## Keeps the player's whole square inside move_bounds (bosses call this after
-## shoving a player).
 func stay_in_bounds() -> void:
 	if not move_bounds.has_area():
 		return
-	# Keep the whole square (not just its centre) inside the bounds.
 	var lo := move_bounds.position - body.position
 	var hi := move_bounds.end - (body.position + body.size)
 	var clamped := global_position.clamp(lo, hi)
@@ -900,11 +678,8 @@ func stay_in_bounds() -> void:
 	global_position = clamped
 
 
-## Keeps this player close enough to the other living players that the
-## camera (arena_game.gd) can show them all: no further than max_player_spread()
-## from the furthest of them on each axis. A player already further out (put
-## there, or thrown) isn't pulled in, but can't go further than `from` (where
-## they were before this move).
+## A player already further out (put there, or thrown) isn't pulled in, but can't
+## go further.
 func _stay_on_screen(from: Vector2) -> void:
 	if game == null:
 		return
@@ -918,7 +693,6 @@ func _stay_on_screen(from: Vector2) -> void:
 		else:
 			others = Rect2(other.global_position, Vector2.ZERO)
 			any = true
-	# Team-mates playing on other screens (a shared Campaign lane) too.
 	for at: Vector2 in game.spread_anchors():
 		if any:
 			others = others.expand(at)
@@ -939,8 +713,6 @@ func _stay_on_screen(from: Vector2) -> void:
 	global_position = clamped
 
 
-## Returns a unit vector to face/shoot along, or Vector2.ZERO when not shooting.
-## Keyboard players shoot toward the mouse while it's held.
 func _read_aim() -> Vector2:
 	if bot:
 		return bot.aim
@@ -961,19 +733,19 @@ func _read_aim() -> Vector2:
 
 
 func _shoot(aim: Vector2) -> void:
-	# At most one shot per physics frame, however fast the gun.
 	_fire_cooldown = maxf(_fire_cooldown + fire_interval, 0.0)
 	if shot_recoil > 0.0:
-		_recoil_velocity = -aim * shot_recoil
-	if overheat_time > 0.0:
-		# Firing non-stop for overheat_time fills the bar, at any fire rate.
+		kick(-aim * shot_recoil)
+	var shot_damage := damage
+	if gun.has("heat_damage"):
+		var by_heat: Vector2 = gun["heat_damage"]
+		shot_damage = maxi(roundi(damage * lerpf(by_heat.x, by_heat.y, heat)), 1)
+	if overheat_time > 0.0 and not is_cooled():
 		heat = minf(heat + fire_interval / overheat_time, 1.0)
-		overheated = heat >= 0.999  # float sums fall just short of 1
+		overheated = heat >= 0.999  # Float sums fall just short of 1.
 	gun_sprite.play_shot()
 	trigger_pulls += 1
 	for i in shot_pellets:
-		# Pellets fan out evenly across the spread; a lone shot strays randomly
-		# within it.
 		var angle := 0.0
 		if shot_pellets > 1:
 			angle = lerpf(-shot_spread / 2.0, shot_spread / 2.0, i / float(shot_pellets - 1))
@@ -983,7 +755,7 @@ func _shoot(aim: Vector2) -> void:
 		var script: Script = shot_script.call() if shot_script.is_valid() else null
 		var shot: Projectile = script.new() if script else Projectile.new()
 		shot.direction = direction
-		shot.damage = damage
+		shot.damage = shot_damage
 		shot.lifetime = shot_lifetime
 		shot.speed = shot_speed
 		shot.size = shot_size
@@ -991,7 +763,7 @@ func _shoot(aim: Vector2) -> void:
 		shot.overkill = shot_overkill
 		shot.shooter = self
 		shot.trigger_pull = trigger_pulls
-		shot.position = muzzle_position(direction)  # before add_child
+		shot.position = muzzle_position(direction)
 		if shot_prepare.is_valid() and not shot_prepare.call(shot):
 			shot.free()
 			continue
@@ -999,22 +771,15 @@ func _shoot(aim: Vector2) -> void:
 		shot_fired.emit(shot)
 
 
-## Where shots along `direction` (a unit vector) appear: out of the held
-## gun's barrel, which pivots at chest height, or out of the top of a gun
-## held upright (PlayerGun.muzzle()).
 func muzzle_position(direction: Vector2) -> Vector2:
 	return global_position + gun_sprite.muzzle(direction)
 
 
-## True while this player holds their melee button: the right trigger on
-## their controller (the "melee" action, Space or the right mouse button, for
-## the keyboard player). Holding it swings again each time the weapon is
-## ready, so tapping can't swing any faster.
+## Tapping can't swing any faster than holding.
 func _melee_held() -> bool:
 	if bot:
 		return bot.melee
 	if device == Global.KEYBOARD:
-		# Space picks the Vault's lock instead.
 		if keypad != null and is_instance_valid(keypad) \
 				and keypad.station_actions(self).has(&"pick_lock"):
 			return false
@@ -1022,18 +787,12 @@ func _melee_held() -> bool:
 	return Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) > MELEE_TRIGGER_THRESHOLD
 
 
-## True while the melee button is held (when a swing could happen) or a
-## swing is still sweeping: no shooting then.
 func melee_busy() -> bool:
 	if is_instance_valid(_active_swing):
 		return true
 	return _melee_held() and not is_carrying() and not is_mounted() and not is_dead()
 
 
-## Swings the melee weapon where the player faces. The swing hits enemies
-## as the weapon passes through them (game/weapons/melee_swing.gd), within the
-## weapon's arc (centred on where they face) and reach. A swing that hits
-## nothing still uses up the weapon's interval.
 func _try_melee() -> void:
 	var player_half := (body.size.x + body.size.y) / 4.0
 	_melee_cooldown = maxf(_melee_cooldown + melee_interval, 0.0)
@@ -1057,7 +816,6 @@ func _try_melee() -> void:
 	swing_started.emit(swing)
 
 
-## A random whoosh, quick or slow to match how fast this player swings.
 func _play_swing_sound() -> void:
 	if melee_interval < QUICK_SWING_INTERVAL:
 		_quick_swing_sound.play()
@@ -1065,8 +823,6 @@ func _play_swing_sound() -> void:
 		_slow_swing_sound.play()
 
 
-## A sound player (child of this player) that plays one of `sounds` at
-## random each time.
 func _swing_player(sounds: Array[AudioStream]) -> AudioStreamPlayer:
 	var randomizer := AudioStreamRandomizer.new()
 	randomizer.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
@@ -1082,8 +838,6 @@ func _swing_player(sounds: Array[AudioStream]) -> AudioStreamPlayer:
 	return sound_player
 
 
-## Swaps the held melee weapon for another (game/weapons/melee.gd); the old one is
-## gone, and so are its tune-ups.
 func equip_melee(id: String) -> void:
 	melee = Melee.get_weapon(id)
 	melee_id = melee["id"]
@@ -1092,25 +846,16 @@ func equip_melee(id: String) -> void:
 	melee_changed.emit(melee)
 
 
-## One more tune-up for the held melee weapon (see Melee UPGRADE KITS). No
-## charge here.
 func tune_melee() -> void:
 	melee_level = mini(melee_level + 1, Melee.MAX_LEVEL)
 	_recalculate_stats()
 	melee_changed.emit(melee)
 
 
-## The held melee weapon's name, with its tune-up level.
 func melee_name() -> String:
 	return Melee.display_name(melee, melee_level)
 
 
-## What `weapon` (from Melee.LIST), tuned up `level` times, would do in this
-## player's hands: {damage, interval, range, arc (radians), knockback}. Melee
-## damage scales the damage, fire rate scales the swing speed and the
-## knockback attribute scales knockback; reach isn't affected by the range
-## attribute (only by tune-ups). Class perks (CharacterClasses "perks") then
-## change the swing interval and reach.
 func melee_stats(weapon: Dictionary, level: int = 0) -> Dictionary:
 	return {
 		"damage": maxi(Melee.upgraded_damage(weapon["damage"] * _stat_mult("melee_damage"), level), 1),
@@ -1123,8 +868,6 @@ func melee_stats(weapon: Dictionary, level: int = 0) -> Dictionary:
 	}
 
 
-## Swaps the held gun for another (game/weapons/guns.gd); the old one is gone,
-## and so are its tune-ups.
 func equip_gun(id: String) -> void:
 	gun = Guns.get_gun(id)
 	gun_id = gun["id"]
@@ -1139,30 +882,24 @@ func equip_gun(id: String) -> void:
 	gun_changed.emit(gun)
 
 
-## One more tune-up for the held gun (see Guns UPGRADE KITS). No charge here.
 func tune_gun() -> void:
 	gun_level = mini(gun_level + 1, Guns.MAX_LEVEL)
 	_recalculate_stats()
 	gun_changed.emit(gun)
 
 
-## The held gun's name, with its tune-up level.
 func gun_name() -> String:
 	return Guns.display_name(gun, gun_level)
 
 
-## What `of_gun`, tuned up `level` times, would do in this player's hands,
-## after their range, ranged damage, fire rate and knockback attributes:
-## {damage, pellets, interval, range, lifetime, speed, size, spread
-## (radians), knockback (per pellet), recoil, overheat, lockout, overkill
-## (see Guns)}. The Tank's Afterburner (Class Mod) stretches overheat and
-## shortens the lockout.
 func gun_stats(of_gun: Dictionary, level: int = 0) -> Dictionary:
 	var speed: float = of_gun.get("speed", Projectile.SPEED)
 	var heat_mod: Dictionary = ClassMod.mechanics(self).get("afterburner", {})
-	var range_px: float = of_gun["range"] * _stat_mult("range") * Guns.level_mult("range", level)
+	var range_px: float = of_gun["range"] * _stat_mult("range") * Guns.level_mult("range", level) \
+		* Kits.perk(self, "gun_range", 1.0)
+	var base_damage: float = of_gun["damage"] * _stat_mult("ranged_damage") * Kits.perk(self, "gun_damage", 1.0)
 	return {
-		"damage": maxi(Guns.upgraded_damage(of_gun["damage"] * _stat_mult("ranged_damage"), level), 1),
+		"damage": maxi(Guns.upgraded_damage(base_damage, level), 1),
 		"pellets": int(of_gun.get("pellets", 1)),
 		"interval": of_gun["interval"] / (_stat_mult("fire_rate") * Guns.level_mult("fire_rate", level)),
 		"range": range_px,
@@ -1193,8 +930,6 @@ func add_kill_points(amount: float) -> void:
 
 func record_kill() -> void:
 	kills += 1
-	# Vampire Fangs (Items): half a heart every Items.fang_kills() kills,
-	# fewer the more pairs owned (wasted at full health or while knocked out).
 	var fangs := Items.owned(self, "vampire_fangs")
 	if fangs > 0:
 		_fang_kills += 1
@@ -1205,10 +940,23 @@ func record_kill() -> void:
 
 func add_resources(amount: int) -> void:
 	resources += amount
+	_update_tightwad()
 	resources_changed.emit(resources)
 
 
-## Collects a resource pickup worth `amount`, scaled by the harvesting attribute.
+# "Full" pockets follow the shop's prices, or late in a run everyone would have
+# them all the time.
+func _update_tightwad() -> void:
+	var most := Kits.perk(self, "tightwad")
+	if most == 0.0:
+		return
+	var full := TIGHTWAD_FULL * Items.price_mult(shop_price_waves, self)
+	var bonus := roundi(lerpf(-most, most, clampf(resources / full, 0.0, 1.0)))
+	if bonus != tightwad_bonus:
+		tightwad_bonus = bonus
+		_recalculate_stats()
+
+
 func harvest(amount: int) -> void:
 	_harvest_carry += amount * harvest_rate
 	var whole := int(_harvest_carry)
@@ -1217,17 +965,16 @@ func harvest(amount: int) -> void:
 		add_resources(whole)
 
 
-## Another player's Gift (game/items/items.gd): `amount` resources from `from`.
 func receive_gift(amount: int, from: String) -> void:
 	add_resources(amount)
 	gift_received.emit(amount, from)
 
 
-## `shopping`: spent in the shop (Challenges count it), not the end of a
-## run cashing leftovers in for points.
+## Cashing leftovers in for points at the end of a run isn't shopping.
 func spend_resources(amount: int, shopping := true) -> void:
 	var paid := clampi(amount, 0, resources)
 	resources = maxi(resources - amount, 0)
+	_update_tightwad()
 	resources_changed.emit(resources)
 	if shopping and paid > 0 and is_inside_tree():
 		var tracker := ChallengeTracker.find(self)
@@ -1239,26 +986,25 @@ func get_attribute(id: String) -> int:
 	return attributes.get(id, CharacterClasses.default_value(id))
 
 
-## Raises (or lowers, with a negative delta) an attribute, kept in its range
-## (see CharacterClasses.clamp_attribute), and updates the stats that depend on it.
+func stat_cap(id: String) -> int:
+	return raised_caps.get(id, CharacterClasses.MAX_VALUE)
+
+
 func change_attribute(id: String, delta: int) -> void:
 	set_attribute(id, get_attribute(id) + delta)
 
 
 func set_attribute(id: String, value: int) -> void:
-	attributes[id] = CharacterClasses.clamp_attribute(id, value)
+	attributes[id] = CharacterClasses.clamp_attribute(id, value, stat_cap(id))
 	_recalculate_stats()
 	health_changed.emit(health)
 	attributes_changed.emit(attributes)
 
 
-## Rebuilds the effective stats from the attributes.
-## (Engineering isn't cached here: it's read when equipment is used, see
-## equipment_stats().)
+## Engineering isn't cached here: it's read when equipment is used.
 func _recalculate_stats() -> void:
 	var old_max := max_health
 	max_health = get_attribute("lives") * CharacterClasses.HALVES_PER_HEART
-	# Gaining hearts heals that much; losing them caps current health.
 	if is_inside_tree() and not is_dead():
 		health = clampi(health + maxi(max_health - old_max, 0), 0, max_health)
 
@@ -1285,7 +1031,10 @@ func _recalculate_stats() -> void:
 	melee_arc = melee_now["arc"]
 	melee_knockback = melee_now["knockback"]
 	harvest_rate = _stat_mult("harvesting")
-	magnet_reach = sqrt(CharacterClasses.stat_multiplier(boosted_attribute("harvesting")))
+	magnet_reach = sqrt(CharacterClasses.stat_multiplier(
+		mini(boosted_attribute("harvesting"), CharacterClasses.MAX_VALUE)))
+	# The ground a blast covers grows as its damage does.
+	blast_reach = sqrt(_stat_mult("ranged_damage"))
 	block_chance = CharacterClasses.block_chance(boosted_attribute("armor"))
 	extra_damage_chance = CharacterClasses.extra_damage_chance(boosted_attribute("armor"))
 
@@ -1294,49 +1043,54 @@ func _stat_mult(attribute_id: String) -> float:
 	return CharacterClasses.stat_multiplier(boosted_attribute(attribute_id), attribute_id)
 
 
-## The attribute with any temporary boosts on top (kept in its range). The
-## effective stats use this; get_attribute() is the lasting value.
+## Only the stat itself stops at its cap. What a kit, mod or piece of equipment
+## adds for a while counts in full on top, or it would do nothing for a player
+## who has built that stat up.
 func boosted_attribute(id: String) -> int:
-	var value := get_attribute(id)
+	var value := CharacterClasses.clamp_attribute(id, get_attribute(id), stat_cap(id))
+	if id == "fire_rate":
+		value += tightwad_bonus
 	for effects: Dictionary in _boosts.values():
 		value += int(effects.get(id, 0))
-	return CharacterClasses.clamp_attribute(id, value)
+	return value
 
 
-## Adds temporary attribute changes from `source` (replacing any it already
-## gave) until remove_boost(source). Not for "lives".
-func add_boost(source: Object, effects: Dictionary) -> void:
+## Without `on_hud`, whoever adds it puts it on the HUD some other way.
+func add_boost(source: Object, effects: Dictionary, on_hud := true) -> void:
 	_boosts[source.get_instance_id()] = effects
+	if on_hud:
+		_hud_boosts[source.get_instance_id()] = effects
 	_recalculate_stats()
 
 
 func remove_boost(source: Object) -> void:
+	_hud_boosts.erase(source.get_instance_id())
 	if _boosts.erase(source.get_instance_id()):
 		_recalculate_stats()
+
+
+func hud_boosts() -> Array:
+	return _hud_boosts.values()
 
 
 func is_boosted() -> bool:
 	return not _boosts.is_empty()
 
 
-## The melee weapon is ready to swing again right away.
 func reset_melee_cooldown() -> void:
 	_melee_cooldown = 0.0
 
 
-## Takes `seconds` off the wait before the next shot (INF: ready now).
 ## Never banks a shot: the wait stops at 0.
 func shorten_fire_cooldown(seconds: float) -> void:
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(_fire_cooldown - seconds, 0.0)
 
 
-## Can't be hurt for at least the next `seconds`.
 func extend_invulnerability(seconds: float) -> void:
 	_hit_cooldown = maxf(_hit_cooldown, seconds)
 
 
-## Refills every heart (between waves), reviving the player if knocked out.
 func restore_all_lives() -> void:
 	if is_dead():
 		revive(max_health)
@@ -1345,12 +1099,11 @@ func restore_all_lives() -> void:
 	health_changed.emit(health)
 
 
-## Brings a knocked-out player back with `with_health` half hearts.
 func revive(with_health: int = CharacterClasses.HALVES_PER_HEART) -> void:
 	if not is_dead():
 		return
 	if is_dashing():
-		_end_dash()  # Knocked out mid-dash: don't carry it on.
+		_end_dash()
 	health = clampi(with_health, 1, max_health)
 	_hit_cooldown = hit_cooldown
 	add_to_group("players")
@@ -1365,8 +1118,6 @@ func revive(with_health: int = CharacterClasses.HALVES_PER_HEART) -> void:
 	revived.emit()
 
 
-## Takes `amount` half hearts of damage (at least 1), then is briefly
-## invulnerable.
 func take_hit(amount: int = 1, hit_position: Vector2 = global_position) -> void:
 	if is_dead() or dummy or safe:
 		return
@@ -1379,8 +1130,6 @@ func take_hit(amount: int = 1, hit_position: Vector2 = global_position) -> void:
 		_die(hit_position)
 
 
-## This player dealt `amount` damage as `kind` (a DamageStats kind: see
-## DamageStats.credit) for the debug DPS readout and the DAMAGE page.
 func record_damage(amount: float, kind := DamageStats.EQUIPMENT) -> void:
 	if amount <= 0.0:
 		return
@@ -1394,7 +1143,6 @@ func record_damage(amount: float, kind := DamageStats.EQUIPMENT) -> void:
 	_dps_damage[i] += amount
 
 
-## Damage per second over the last DPS_WINDOW seconds.
 func dps() -> float:
 	var now := _dps_now()
 	var sum := 0.0
@@ -1404,7 +1152,6 @@ func dps() -> float:
 	return sum / DPS_WINDOW
 
 
-## The current DPS slice number (sizing the slices on first use).
 func _dps_now() -> int:
 	if _dps_damage.is_empty():
 		var count := roundi(DPS_WINDOW / DPS_SLICE)
@@ -1415,9 +1162,6 @@ func _dps_now() -> int:
 	return Time.get_ticks_msec() / roundi(DPS_SLICE * 1000.0)
 
 
-## An enemy attack (a touch, a blast) worth `amount` half hearts: ignored
-## while still invulnerable from the last hit, and armor may block it (or,
-## in the red, add half a heart to it: _armor_extra).
 func hurt_by(amount: int, hit_position: Vector2 = global_position) -> void:
 	if is_dead() or dummy or safe or _hit_cooldown > 0.0:
 		return
@@ -1429,28 +1173,22 @@ func hurt_by(amount: int, hit_position: Vector2 = global_position) -> void:
 		take_hit(maxi(amount, 1) + _armor_extra(), hit_position)
 
 
-## Like hurt_by, but armor and shields (hit_filter) can't stop it: a fully
-## built boss rampage (game/bosses/boss_rampage.gd). The hit cooldown
-## still applies.
+## Armor and shields can't stop a fully built boss rampage.
 func hurt_unblockable(amount: int, hit_position: Vector2 = global_position) -> void:
 	if is_dead() or dummy or safe or _hit_cooldown > 0.0:
 		return
 	take_hit(maxi(amount, 1) + _armor_extra(), hit_position)
 
 
-## Negative armor: an extra half heart on an enemy hit, extra_damage_chance
-## of the time.
 func _armor_extra() -> int:
 	return 1 if extra_damage_chance > 0.0 and randf() < extra_damage_chance else 0
 
 
-## Half hearts a touching enemy takes per hit (its contact_damage).
 static func _contact_damage(enemy: Node) -> int:
 	var amount: Variant = enemy.get("contact_damage")
 	return int(amount) if amount != null else 1
 
 
-## Armor ignored an enemy hit: no health lost, but the same invulnerability.
 func _block_hit() -> void:
 	_hit_cooldown = hit_cooldown
 	_flash(BLOCK_FLASH_COLOR)
@@ -1462,12 +1200,9 @@ func _touching_enemy() -> Node2D:
 		# Objective structures (nests) are shot like enemies but don't hurt.
 		if not other.is_in_group("enemies") or other.is_in_group("objective_structures"):
 			continue
-		# Harmless for now (contact_damage 0: e.g. a Braid splitter's fresh
-		# pieces), or held off by a Riot Shield (which bosses ignore).
 		var amount: Variant = other.get("contact_damage")
 		if amount != null and int(amount) <= 0:
 			continue
-		# Frozen solid in its ice cube (the Freeze Ray): harmless to touch.
 		if other.has_method("is_frozen") and other.is_frozen():
 			continue
 		if not _contact_shields.is_empty() and other is CharacterBody2D:
@@ -1481,27 +1216,23 @@ func _flash(flash_color: Color = FLASH_COLOR) -> void:
 
 
 func _die(hit_position: Vector2) -> void:
-	# Out of health: the character is frozen in place until revived
-	# (_physics_process returns early once is_dead() is true).
 	deaths += 1
 	velocity = Vector2.ZERO
 	if is_tossed():
-		# Knocked out in the air: down where they are.
 		sprite.position = _toss.sprite_at
 		gun_sprite.position = _toss.gun_at
 		_toss = null
-	remove_from_group("players")  # enemies stop chasing, camera stops tracking
+	remove_from_group("players")
 	# Nothing bumps into a knocked-out player (they'd block a keypad, a doorway...).
 	_live_collision_layer = collision_layer
 	collision_layer = 0
-	# Knocked-out players are drawn as a dim version of themselves.
 	sprite.dimmed = true
 	gun_sprite.set_dimmed(true)
 
 	_death_marker = DeathMarker.new()
 	_death_marker.color = color
 	get_parent().add_child(_death_marker)
-	# Centre the X on the knocked-out player (not where the hit landed).
+	# Not where the hit landed.
 	_death_marker.global_position = global_position
 
 	died.emit(hit_position)
@@ -1526,7 +1257,6 @@ func _read_direction() -> Vector2:
 	return (stick + dpad).limit_length(1.0)
 
 
-## The player's name, or "P1".."P4" if they didn't enter one.
 func display_name() -> String:
 	@warning_ignore("static_called_on_instance")
 	return Global.player_label(player_index, player_name)

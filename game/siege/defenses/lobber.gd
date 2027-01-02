@@ -23,18 +23,26 @@ func _animate(delta: float) -> void:
 		shell["left"] -= delta
 		if shell["left"] <= 0.0:
 			_shells.remove_at(i)
-			_land(shell["at"])
+			_land(shell["at"], shell["damage"])
 
 
 func _act(_delta: float) -> void:
 	if _cooldown > 0.0:
 		return
-	var target := _thickest() if item.get("aims_at", "") == "crowd" else _furthest_along()
+	var target := _called_in_reach()
+	if target == null:
+		target = _thickest() if item.get("aims_at", "") == "crowd" else _furthest_along()
 	if target:
 		_cooldown = stat("interval")
 		var at := _ahead(target, stat("flight"))
 		_aim = (global_position + Vector2(0, -stat("head"))).angle_to_point(at)
-		_shells.append({"at": at, "left": stat("flight")})
+		_throw(at)
+
+
+func _throw(at: Vector2, wait := 0.0) -> Dictionary:
+	var shell := {"at": at, "left": stat("flight") + wait, "damage": _damage()}
+	_shells.append(shell)
+	return shell
 
 
 func _in_reach() -> Array:
@@ -66,9 +74,9 @@ func _thickest() -> Enemy:
 	return best
 
 
-func _land(at: Vector2) -> void:
+func _land(at: Vector2, damage: int) -> void:
 	for enemy: Enemy in game.crowd.within(at, stat("radius")):
-		_hurt(enemy, _damage(), at.direction_to(enemy.global_position) * PUSH)
+		_hurt(enemy, damage, at.direction_to(enemy.global_position) * PUSH)
 	Blast.spawn(get_parent(), at, stat("radius"))
 
 
@@ -94,6 +102,8 @@ func _draw_over(canvas: CanvasItem) -> void:
 	super(canvas)
 	for shell: Dictionary in _shells:
 		var t: float = 1.0 - shell["left"] / stat("flight")
+		if t < 0.0:
+			continue
 		var at := _where(shell, t)
 		var heading := _where(shell, t - 0.02).angle_to_point(_where(shell, t + 0.02))
 		draw_art(canvas, item["round"], ROUND_FRAMES, posmod(roundi(heading / TAU * ROUND_FRAMES), ROUND_FRAMES), at)

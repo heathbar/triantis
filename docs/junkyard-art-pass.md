@@ -67,8 +67,8 @@ sheets land in `previews/`.
 | `bricks_hd.py` | `block-1a..f`: 24px tiling clay bricks (see below). |
 | `walls_hd.py` | `wall-1a..g`: the lane walls' corrugated sheets (64x16). `wall-edge-1a..g`: their cut top edges, where they meet open ground. |
 | `pixr.py` | A small SDF ray-marcher for rendering 3D props: soft shadows, AO, supersampling, cast shadows on the ground. Its photo mode replaces outlines with soft darkened edges. |
-| `props_hd.py` | New props:<br>- `block-2c` tyre stacks, `2e` scrap bales, `2g` junk heap (64x64)<br>- `block-3e` cable spool, `3f` car seat, `3g` cinder blocks (48x48) |
-| `props2_hd.py` | More of them:<br>- `block-2a` boiler, `2b` pallet stacks (64x64)<br>- `block-3d` gas pump, `3h` wheelbarrow (48x48) |
+| `props_hd.py` | New props:<br>- `block-2c` tyre stacks, `2e` scrap bales, `2g` junk heap (64x64)<br>- `block-3e` cable spool, `3f` car seat (48x48) |
+| `props2_hd.py` | More of them:<br>- `block-2a` boiler, `2b` pallet stacks (64x64)<br>- `block-3d` gas pump, `3g` stacked cinder blocks filling the whole square, `3h` wheelbarrow (48x48) |
 | `tufts_hd.py` | `tuft-1`: ten 16x12 weeds and bits of rubble for the foot of walls, and two rarer flowers. |
 | `cast_shadows.py` | The shadows of the props, the lane walls, and the Crusher's garage and tanks: `block-shadow-2a..g`, `block-shadow-3a..h`, `wall-shadow-1`, `boss/garage-shadow`, `boss/propane-tank-shadow-1`, `-3`. Made from the finished pictures, so it runs last. |
 | `upgrade.py` | `photo_upgrade()` for the user's props and `actor_upgrade()` for enemies: the junkyard's own settings. The working part is every act's, in `../upgrade_common.py`. |

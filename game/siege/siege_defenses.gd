@@ -1,31 +1,13 @@
 extends RefCounted
-## Every defense in Siege (SiegeProgress.ORDER says which class builds which).
-## Their numbers are in balance/siege/defenses.json, which says what each means;
-## here is what they are called, look like and do.
-##
-## The towers' damage aims for what the user asked for (2026-12-29): one
-## tower stops a couple of Grunts walking past, but of five to ten close
-## together several get by with little or no damage.
-##
-##   id      - unique key, and its entry in defenses.json
-##   name    - shown in the build strip
-##   kind    - "blocker" (walls: enemies break them or go round), "tower"
-##             (shoots), "trap" (on the floor: walked over, never attacked)
-##             or "support"
-##   solid   - enemies can't walk through it, and break it only when there's
-##             no way round (siege_targeting.gd); traps aren't
-##   blurb   - one line for the build strip
-##   does    - its script in game/siege/defenses/ (none: it just stands
-##             there)
-##   art     - its sheet in assets/siege/, if not named after its id;
-##             `frames`: how many pictures are in it
-##   head, tip - px from the plate up to what turns, and on to its muzzle
-##             (defense_towers.py prints them)
+## balance/siege/defenses.json has the numbers; the looks are here. Damage aims
+## for this: one tower stops a couple of Grunts walking past, but of five to ten
+## close together several get by with little or no damage. Traps aren't solid, so
+## they're never attacked. "head" and "tip" are printed by defense_towers.py and
+## defense_guns.py.
 
 const NUMBERS := "res://balance/siege/defenses.json"
 const MAX_LEVEL := 3
-## Damage grows with the wave: x 1 + this x (enemy health multiplier - 1)
-## (equipment's damage weight, Equipment.WAVE_SCALING).
+## Equipment's damage weight (Equipment.WAVE_SCALING).
 const WAVE_DAMAGE := 0.8
 
 const LOOKS := [
@@ -59,6 +41,12 @@ const LOOKS := [
 	{"id": "riposte_wall", "name": "Riposte Wall", "kind": "blocker", "solid": true,
 		"color": Color(0.85, 0.3, 0.25), "does": "riposte_wall", "frames": 2,
 		"blurb": "Stores the damage it takes, then lets it out in one slash"},
+	{"id": "powder_wall", "name": "Powder Wall", "kind": "blocker", "solid": true,
+		"color": Color(0.8, 0.4, 0.25), "does": "powder_wall", "frames": 3,
+		"blurb": "Blows up in the attackers' faces when it breaks"},
+	{"id": "riot_screen", "name": "Riot Screen", "kind": "blocker", "solid": true,
+		"color": Color(0.55, 0.75, 0.9), "does": "riot_screen", "frames": 2,
+		"blurb": "Bullets and grenades can't scratch it; claws can"},
 	{"id": "gun_turret", "name": "Gun Turret", "kind": "tower", "solid": true,
 		"color": Color(0.45, 0.6, 0.75), "does": "shooter", "frames": 32, "head": 16.0, "tip": 23.2,
 		"flash": true,
@@ -119,6 +107,71 @@ const LOOKS := [
 	{"id": "junkyard_dog", "name": "Junkyard Dog", "kind": "tower", "solid": true,
 		"color": Color(0.7, 0.45, 0.3), "does": "junkyard_dog", "art": "dog_kennel",
 		"blurb": "Chained robot dog that chases Runners first"},
+	{"id": "suppressor", "name": "Suppressor", "kind": "tower", "solid": true,
+		"color": Color(0.6, 0.62, 0.4), "does": "shooter", "frames": 32, "head": 13.9, "tip": 23.5,
+		"shot_size": Vector2(5, 2), "shot_color": Color(0.85, 0.9, 1.0), "flash": true,
+		"blurb": "Weak, but slows everything in a wide cone"},
+	{"id": "ap_cannon", "name": "AP Cannon", "kind": "tower", "solid": true,
+		"color": Color(0.5, 0.55, 0.4), "does": "shooter", "frames": 32, "head": 12.7, "tip": 31.2,
+		"shot_size": Vector2(16, 3), "shot_color": Color(1.0, 0.9, 0.6), "flash": true,
+		"blurb": "A slow shot that goes through a whole line"},
+	{"id": "ricochet_tower", "name": "Ricochet Tower", "kind": "tower", "solid": true,
+		"color": Color(0.95, 0.8, 0.35), "does": "shooter", "frames": 32, "head": 17.0, "tip": 20.4,
+		"shot_size": Vector2(7, 3), "shot_color": Color(1.0, 0.85, 0.35), "flash": true,
+		"blurb": "Its shots bounce from enemy to enemy"},
+	{"id": "drone_perch", "name": "Drone Perch", "kind": "tower", "solid": true,
+		"color": Color(0.4, 0.75, 0.85), "does": "drone_perch", "card": "drone_perch_card",
+		"blurb": "Its drone hunts whoever gets closest to the crystal"},
+	{"id": "ballista", "name": "Ballista", "kind": "tower", "solid": true,
+		"color": Color(0.65, 0.45, 0.3), "does": "shooter", "frames": 32, "head": 13.9, "tip": 20.5,
+		"shot_size": Vector2(18, 3), "shot_color": Color(0.85, 0.75, 0.6),
+		"blurb": "A heavy bolt that pins its target to the ground"},
+	{"id": "laser_tower", "name": "Laser Tower", "kind": "tower", "solid": true,
+		"color": Color(1.0, 0.35, 0.35), "does": "beam", "frames": 32, "head": 18.3, "tip": 17.9,
+		"beam": [Color(1.0, 0.25, 0.25)],
+		"blurb": "A beam that grows the longer it stays on one enemy"},
+	{"id": "missile_rack", "name": "Missile Rack", "kind": "tower", "solid": true,
+		"color": Color(0.8, 0.5, 0.35), "does": "missile_rack", "frames": 32, "head": 16.8, "tip": 12.5,
+		"round": "rocket_round", "arc": 34.0,
+		"blurb": "Six rockets for six enemies, then a long reload"},
+	{"id": "flak_gun", "name": "Flak Gun", "kind": "tower", "solid": true,
+		"color": Color(0.7, 0.6, 0.35), "does": "shooter", "frames": 32, "head": 13.7, "tip": 23.4,
+		"shot_size": Vector2(7, 4), "shot_color": Color(1.0, 0.7, 0.35), "flash": true,
+		"blurb": "Its shells burst into fragments"},
+	{"id": "prism", "name": "Prism", "kind": "tower", "solid": true,
+		"color": Color(0.75, 0.85, 1.0), "does": "beam", "frames": 4, "head": 20.4,
+		"beam": [Color(0.95, 0.95, 1.0), Color(0.35, 0.95, 1.0), Color(1.0, 0.45, 0.9)],
+		"blurb": "A beam that splits onto two more enemies"},
+	{"id": "leech_coil", "name": "Leech Coil", "kind": "tower", "solid": true,
+		"color": Color(0.85, 0.3, 0.45), "does": "leech_coil", "frames": 2, "head": 25.7, "bolt": Color(1.0, 0.35, 0.5),
+		"blurb": "Drains enemies to mend the most damaged defense near it"},
+	{"id": "bulldozer_cannon", "name": "Bulldozer Cannon", "kind": "tower", "solid": true,
+		"color": Color(0.9, 0.7, 0.2), "does": "shooter", "frames": 32, "head": 11.9, "tip": 16.9,
+		"shot_size": Vector2(14, 14), "ball": "cannonball", "flash": true,
+		"blurb": "A cannonball that pushes the crowd back"},
+	{"id": "napalm_mortar", "name": "Napalm Mortar", "kind": "tower", "solid": true,
+		"color": Color(1.0, 0.5, 0.2), "does": "napalm_mortar", "frames": 16, "head": 16.0, "tip": 7.0,
+		"aims_at": "crowd", "round": "napalm_round", "arc": 56.0,
+		"blurb": "Sets a patch of ground on fire"},
+	{"id": "mounted_gun", "name": "Mounted Gun", "kind": "tower", "solid": true,
+		"color": Color(0.55, 0.6, 0.55), "does": "mounted_gun", "frames": 32, "head": 14.5, "tip": 24.7,
+		"shot_size": Vector2(9, 2), "shot_color": Color(1.0, 0.9, 0.5), "flash": true,
+		"blurb": "Man it yourself in a wave: huge damage, but no moving"},
+	{"id": "chain_winch", "name": "Chain Winch", "kind": "tower", "solid": true,
+		"color": Color(0.6, 0.6, 0.7), "does": "chain_winch", "frames": 32, "head": 13.3, "tip": 17.4,
+		"blurb": "Drags the toughest enemy in range to itself"},
+	{"id": "wrecking_ball", "name": "Wrecking Ball", "kind": "tower", "solid": true,
+		"color": Color(0.65, 0.6, 0.55), "does": "wrecking_ball", "card": "wrecking_ball_card",
+		"blurb": "Swings in a circle, knocking enemies back"},
+	{"id": "boulder_chute", "name": "Boulder Chute", "kind": "tower", "solid": true,
+		"color": Color(0.65, 0.55, 0.42), "does": "boulder_chute", "frames": 2,
+		"blurb": "Rolls a boulder up the lane every so often"},
+	{"id": "executioner", "name": "Executioner", "kind": "tower", "solid": true,
+		"color": Color(0.8, 0.2, 0.25), "does": "executioner", "frames": 4,
+		"blurb": "Finishes off any badly hurt enemy in reach"},
+	{"id": "shadow_double", "name": "Shadow Double", "kind": "tower", "solid": true,
+		"color": Color(0.5, 0.35, 0.85), "does": "shadow_double", "card": "shadow_double_card", "frames": 4,
+		"blurb": "Copies your swings at enemies near it, wherever you are"},
 	{"id": "spike_trap", "name": "Spike Trap", "kind": "trap", "solid": false,
 		"color": Color(0.6, 0.6, 0.6), "does": "floor_trap", "frames": 3,
 		"blurb": "Hurts whatever walks over it"},
@@ -161,6 +214,42 @@ const LOOKS := [
 	{"id": "explosive_barrel", "name": "Explosive Barrel", "kind": "trap", "solid": true,
 		"color": Color(1.0, 0.4, 0.25), "does": "explosive_barrel", "frames": 2,
 		"blurb": "Shoot it to set it off; refills each wave"},
+	{"id": "claymore", "name": "Claymore", "kind": "trap", "solid": false,
+		"color": Color(0.55, 0.65, 0.35), "does": "claymore", "frames": 8,
+		"blurb": "One blast up the lane, then it rearms itself"},
+	{"id": "bear_trap", "name": "Bear Trap", "kind": "trap", "solid": false,
+		"color": Color(0.65, 0.6, 0.55), "does": "bear_trap", "frames": 4,
+		"blurb": "Grabs one enemy and holds it, then resets"},
+	{"id": "shredder", "name": "Shredder", "kind": "trap", "solid": false,
+		"color": Color(0.8, 0.55, 0.35), "does": "shredder", "frames": 4,
+		"blurb": "Saw blades that hurt more the longer an enemy stays"},
+	{"id": "arc_fence", "name": "Arc Fence", "kind": "trap", "solid": true,
+		"color": Color(0.5, 0.75, 1.0), "does": "arc_fence", "frames": 2, "head": 24.4,
+		"blurb": "Two of them make an electric line between them"},
+	{"id": "saw_rail", "name": "Saw Rail", "kind": "trap", "solid": false,
+		"color": Color(0.8, 0.8, 0.85), "does": "saw_rail", "frames": 2,
+		"blurb": "A saw that slides back and forth across the lane"},
+	{"id": "breaching_charge", "name": "Breaching Charge", "kind": "trap", "solid": false,
+		"color": Color(0.9, 0.55, 0.3), "does": "breaching_charge", "frames": 3,
+		"blurb": "One huge blast under a group; you rearm it by hand"},
+	{"id": "frost_rune", "name": "Frost Rune", "kind": "trap", "solid": false,
+		"color": Color(0.55, 0.85, 1.0), "does": "frost_rune", "frames": 4,
+		"blurb": "Slows whoever is on it more and more, then freezes them"},
+	{"id": "blink_gate", "name": "Blink Gate", "kind": "trap", "solid": false,
+		"color": Color(0.7, 0.4, 1.0), "does": "blink_gate", "frames": 6,
+		"blurb": "Sends an enemy back to the start of the lane, once each"},
+	{"id": "plague_pit", "name": "Plague Pit", "kind": "trap", "solid": false,
+		"color": Color(0.6, 0.8, 0.25), "does": "floor_trap", "frames": 4,
+		"blurb": "Poison that spreads when whoever has it dies"},
+	{"id": "minefield", "name": "Minefield", "kind": "trap", "solid": false,
+		"color": Color(0.7, 0.5, 0.3), "does": "minefield",
+		"blurb": "Three mines that grow back one at a time"},
+	{"id": "furnace_grate", "name": "Furnace Grate", "kind": "trap", "solid": false,
+		"color": Color(1.0, 0.5, 0.2), "does": "floor_trap", "frames": 4,
+		"blurb": "Sets enemies alight and makes every hit on them hurt more"},
+	{"id": "smoke_vent", "name": "Smoke Vent", "kind": "trap", "solid": false,
+		"color": Color(0.6, 0.62, 0.68), "does": "smoke_vent", "frames": 2, "gas": Color(0.62, 0.64, 0.7),
+		"blurb": "Enemies in its smoke don't know where to go"},
 	{"id": "lure_totem", "name": "Lure Totem", "kind": "support", "solid": true,
 		"color": Color(1.0, 0.75, 0.3), "does": "lure_totem", "frames": 2,
 		"blurb": "Draws enemies near it to attack it"},
@@ -171,17 +260,70 @@ const LOOKS := [
 		"color": Color(1.0, 0.4, 0.3), "does": "spotter_post", "frames": 32, "head": 18.8, "tip": 8.4,
 		"blurb": "Marks enemies so they take more damage from everyone"},
 	{"id": "ammo_depot", "name": "Ammo Depot", "kind": "support", "solid": true,
-		"color": Color(0.75, 0.7, 0.35), "does": "ammo_depot",
+		"color": Color(0.75, 0.7, 0.35), "does": "aura",
 		"blurb": "Players near it fire faster"},
+	{"id": "foxhole", "name": "Foxhole", "kind": "support", "solid": false,
+		"color": Color(0.6, 0.5, 0.35), "does": "foxhole",
+		"blurb": "A player standing in it takes fewer hits"},
+	{"id": "rally_banner", "name": "Rally Banner", "kind": "support", "solid": true,
+		"color": Color(0.75, 0.65, 0.3), "does": "aura", "frames": 4,
+		"blurb": "Players and towers near it fire faster"},
+	{"id": "magnet_post", "name": "Magnet Post", "kind": "support", "solid": true,
+		"color": Color(0.9, 0.35, 0.35), "does": "magnet_post", "frames": 3,
+		"blurb": "Pulls in resources, and sometimes finds an extra one"},
+	{"id": "recycler", "name": "Recycler", "kind": "support", "solid": true,
+		"color": Color(0.45, 0.8, 0.45), "does": "recycler", "frames": 3,
+		"blurb": "Broken defenses near it cost half to rebuild"},
+	{"id": "bounty_post", "name": "Bounty Post", "kind": "support", "solid": true,
+		"color": Color(0.45, 0.85, 0.4), "does": "bounty_post", "frames": 2,
+		"blurb": "Kills near it pay you extra, up to a limit each wave"},
+	{"id": "flare_post", "name": "Flare Post", "kind": "support", "solid": true,
+		"color": Color(1.0, 0.6, 0.3), "does": "aura", "frames": 4,
+		"blurb": "Towers near it see further"},
+	{"id": "generator", "name": "Generator", "kind": "support", "solid": true,
+		"color": Color(0.95, 0.8, 0.3), "does": "aura", "frames": 4,
+		"blurb": "Towers near it fire faster"},
+	{"id": "shield_generator", "name": "Shield Generator", "kind": "support", "solid": true,
+		"color": Color(0.45, 0.8, 1.0), "does": "shield_generator", "frames": 4,
+		"blurb": "A bubble that stops bullets and grenades, till it's worn"},
+	{"id": "close_quarters_post", "name": "Close Quarters Post", "kind": "support", "solid": true,
+		"color": Color(1.0, 0.45, 0.3), "does": "close_quarters_post",
+		"blurb": "Players near it hit harder while an enemy is close"},
+	{"id": "hex_totem", "name": "Hex Totem", "kind": "support", "solid": true,
+		"color": Color(0.7, 0.45, 0.95), "does": "hex_totem", "frames": 2,
+		"blurb": "Turns the toughest enemy near it into a frog for a while"},
+	{"id": "echo_stone", "name": "Echo Stone", "kind": "support", "solid": true,
+		"color": Color(0.75, 0.55, 1.0), "does": "echo_stone", "frames": 2,
+		"blurb": "Repeats every shot of the nearest tower at half strength"},
+	{"id": "healing_station", "name": "Healing Station", "kind": "support", "solid": true,
+		"color": Color(0.4, 1.0, 0.6), "does": "healing_station", "frames": 2,
+		"blurb": "Heals a player near it half a heart now and then"},
+	{"id": "stim_post", "name": "Stim Post", "kind": "support", "solid": true,
+		"color": Color(0.4, 0.9, 0.95), "does": "aura", "frames": 2,
+		"blurb": "Players near it move and shoot faster"},
+	{"id": "revive_beacon", "name": "Revive Beacon", "kind": "support", "solid": true,
+		"color": Color(0.55, 1.0, 0.75), "does": "revive_beacon", "frames": 2,
+		"blurb": "Brings one fallen player back each wave"},
+	{"id": "tracer_post", "name": "Tracer Post", "kind": "support", "solid": true,
+		"color": Color(1.0, 0.5, 0.25), "does": "tracer_post", "frames": 2,
+		"blurb": "Towers near it shoot whatever you're shooting"},
+	{"id": "guardian_statue", "name": "Guardian Statue", "kind": "support", "solid": true,
+		"color": Color(0.65, 0.75, 0.95), "does": "guardian_statue", "frames": 2,
+		"blurb": "Takes half the damage meant for defenses near it"},
+	{"id": "dash_pad", "name": "Dash Pad", "kind": "support", "solid": false,
+		"color": Color(1.0, 0.85, 0.35), "does": "dash_pad", "frames": 4,
+		"blurb": "A burst of speed, and your next swing hits harder"},
+	{"id": "duel_banner", "name": "Duel Banner", "kind": "support", "solid": true,
+		"color": Color(0.9, 0.25, 0.25), "does": "duel_banner", "frames": 4,
+		"blurb": "The toughest enemy near it takes more from your swings"},
 ]
 
-## LOOKS with the numbers put in.
 static var LIST: Array[Dictionary] = []
 static var level_hp := 1.0
 static var level_damage := 1.0
 static var level_effect := 1.0
 static var upgrade_cost := 1.0
-## What's wrong with the file, for whoever is editing it.
+## For whoever is editing the file.
 static var problems := PackedStringArray()
 
 
@@ -241,10 +383,9 @@ static func _whole(value: Variant) -> Variant:
 	return int(value) if value is float and value == floorf(value) else value
 
 
-
 static func make(item: Dictionary) -> Node:
 	var does: String = item.get("does", "")
-	# (Loaded, not preloaded: the scripts preload this one.)
+	# Loaded, not preloaded: the scripts preload this one.
 	return load("res://game/siege/siege_defense.gd" if does == "" else "res://game/siege/defenses/%s.gd" % does).new()
 
 
@@ -262,19 +403,15 @@ static func index_of(id: String) -> int:
 	return -1
 
 
-## BP to go from level `level` to the next (level 0: to build it).
 static func price(item: Dictionary, level: int) -> int:
 	if level <= 0:
 		return int(item["cost"])
 	return roundi(item["cost"] * upgrade_cost * level)
 
 
-## The builder's engineering attribute as a multiplier: x0.5 at -100, x1 at
-## 0, x2 at +100 (like equipment's ENGINEERING_POWER_MIN / MAX).
 static func engineering_power(engineering: float) -> float:
 	return pow(2.0, clampf(engineering, -100.0, 100.0) / 100.0)
 
 
-## Damage grows with the wave's enemy health multiplier.
 static func wave_damage(enemy_health_mult: float) -> float:
 	return 1.0 + WAVE_DAMAGE * maxf(enemy_health_mult - 1.0, 0.0)

@@ -1,13 +1,10 @@
 extends "res://game/tutorial/lesson.gd"
-## Equipment: everyone uses theirs, waits for it to recharge, and uses it
-## again.
 
 const Equipment := preload("res://game/equipment/equipment.gd")
 
-## Enemies to use it on come in here (progress).
 const FIELD_FROM := 1930.0
 const FIELD_TO := 2540.0
-## It recharges in this many seconds, for now.
+## Short, so nobody waits long for the second go.
 const RECHARGE := 4.0
 
 
@@ -26,7 +23,7 @@ func note_for(player: Player) -> String:
 	var equipment := Equipment.find(player.equipment_id)
 	var blurb: String = equipment.get("blurb", "")
 	if game.all_players.size() > 2:
-		blurb = blurb.get_slice(". ", 0)  # (their chips are narrow)
+		blurb = blurb.get_slice(". ", 0)  # Their chips are narrow.
 	return "%s: %s" % [equipment.get("name", ""), blurb]
 
 

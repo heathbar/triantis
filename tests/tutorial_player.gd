@@ -1,27 +1,19 @@
 extends RefCounted
-## Plays the tutorial (game/tutorial/) as one player on a made-up
-## controller, for test_tutorial.gd: reads its cards, does its lessons and
-## walks on, through the same input events a real controller sends. Call
-## think() every physics frame.
 
 const LessonCard := preload("res://game/tutorial/lesson_card.gd")
 const TutorialShop := preload("res://game/tutorial/tutorial_shop.gd")
 const ClassModPicker := preload("res://game/class_mods/class_mod_picker.gd")
 
-## Frames between two button presses on a menu.
 const TAP_EVERY := 12
-## Physics frames between looking for a way round things again.
 const REPLAN := 12
-## Where the first slot with a fence starts (world x).
 const FENCE_X := 3328.0
 
 var game: Node
 var player: Node2D
 var device := 0
-## What it presses on the shop's board, one after the other.
 var shopping: Array = []
 
-## Buttons and axes as last sent, so only changes are.
+## So only changes are sent.
 var _buttons := {}
 var _axes := {}
 var _tapped := -1
@@ -34,7 +26,7 @@ func _init(of_game: Node, of_player: Node2D) -> void:
 	game = of_game
 	player = of_player
 	device = player.device
-	var kit_row: int = 4  # (Items.OFFER_COUNT items, then the kits)
+	var kit_row: int = 4  # Items.OFFER_COUNT items, then the kits.
 	shopping = [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER]
 	for i in kit_row:
 		shopping.append(JOY_BUTTON_DPAD_DOWN)
@@ -66,14 +58,11 @@ func think() -> void:
 		call("_do_" + lesson_name, lesson)
 
 
-## Lets go of everything.
 func stop() -> void:
 	_let_go()
 	for b: int in _buttons:
 		button(b, false)
 
-
-# --- Menus ----------------------------------------------------------------------------
 
 func _menu() -> Node:
 	var found: Node = null
@@ -87,7 +76,7 @@ func _menu() -> Node:
 
 
 ## The shop and the Class Mods don't wait for a player whose controller isn't
-## plugged in, and ours isn't really: takes that back, once.
+## plugged in, and ours isn't really.
 func _plug_in(menu: Node) -> void:
 	if menu.has_meta("plugged_in_%d" % device):
 		return
@@ -108,13 +97,10 @@ func _use_menu(menu: Node) -> void:
 		if not shopping.is_empty():
 			tap(shopping.pop_front())
 	else:
-		# The first card, then Start.
 		var seat: Dictionary = menu._seats.filter(func(s: Dictionary) -> bool: return s["player"] == player)[0]
 		if not seat["ready"]:
 			tap(JOY_BUTTON_START if seat["selected"] >= 0 else JOY_BUTTON_A)
 
-
-# --- Lessons ----------------------------------------------------------------------------
 
 func _do_move(lesson: Node) -> void:
 	if lesson.has_finished(player):
@@ -170,8 +156,6 @@ func _do_revive(lesson: Node) -> void:
 
 func _do_fences(lesson: Node) -> void:
 	button(JOY_BUTTON_X, false)
-	# Up to the fence, along with whoever's nearest on the other side (its two
-	# panes are 64 to 256 and 288 to 480 px into the slot).
 	var target := _nearest(game.get_tree().get_nodes_in_group("enemies"))
 	var x: float = target.global_position.x if target else lesson.beat_from
 	var spot := Vector2(clampf(x, FENCE_X + 72.0, FENCE_X + 472.0), 326.0)
@@ -233,7 +217,6 @@ func _do_tide(lesson: Node) -> void:
 	aim(player.global_position.direction_to(target.global_position) if target else Vector2.ZERO)
 
 
-## Goes for the nearest enemy, with the gun or the melee weapon.
 func _fight(melee: bool) -> void:
 	var target := _nearest(game.get_tree().get_nodes_in_group("enemies"))
 	if target == null:
@@ -243,7 +226,7 @@ func _fight(melee: bool) -> void:
 		return
 	var away: float = player.global_position.distance_to(target.global_position)
 	var reach: float = 22.0 if melee else minf(player.shot_speed * player.shot_lifetime * 0.8, 170.0)
-	# (Not aiming on the way there: that shoots.)
+	# Not aiming on the way there: that shoots.
 	aim(player.global_position.direction_to(target.global_position) if not melee or away < 34.0 else Vector2.ZERO)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if melee and away < 34.0 else 0.0)
 	if away > reach:
@@ -261,13 +244,10 @@ func _nearest(nodes: Array) -> Node2D:
 	return best
 
 
-# --- Walking ----------------------------------------------------------------------------
-
-## Pushes the stick towards `to`, round the walls.
 func walk(to: Vector2) -> void:
 	if _frames % REPLAN == 0 or _goal == Vector2.INF or _goal.distance_to(to) > 24.0:
 		_goal = to
-		# (Clear of the walls if it can be: a player's wider than a cell.)
+		# Clear of the walls if it can be: a player's wider than a cell.
 		_path = _way(player.global_position, to, 2)
 		if _path.is_empty():
 			_path = _way(player.global_position, to, 1)
@@ -280,8 +260,6 @@ func walk(to: Vector2) -> void:
 	stick(off.normalized() if off.length() > 2.0 else Vector2.ZERO)
 
 
-## Cell centres from `from` to `to` over open floor with at least `room`
-## clearance (BraidGrid.clearance), breadth first.
 func _way(from: Vector2, to: Vector2, room: int) -> Array[Vector2]:
 	var grid: RefCounted = game.level.grid
 	var start: Vector2i = grid.cell_of(from)
@@ -305,8 +283,6 @@ func _way(from: Vector2, to: Vector2, room: int) -> Array[Vector2]:
 		c = came[c]
 	return out
 
-
-# --- The controller ---------------------------------------------------------------------
 
 func stick(v: Vector2) -> void:
 	axis(JOY_AXIS_LEFT_X, v.x)
@@ -341,7 +317,6 @@ func button(which: int, down: bool) -> void:
 	Input.parse_input_event(event)
 
 
-## Presses `which`, until the next frame.
 func tap(which: int) -> void:
 	button(which, true)
 	_tapped = which

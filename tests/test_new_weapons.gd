@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Tank's Flamethrower, the Mage (Arcane Staff, Staff, its Class Mods)
-## and the Tank's Searing and Bulwark (2026-12-18, reworked 2026-12-28).
 
 const CharacterClasses := preload("res://game/player/character_classes.gd")
 const Guns := preload("res://game/weapons/guns.gd")
@@ -94,7 +92,7 @@ func test_orb_goes_through_the_line_and_pops() -> void:
 	a.position = Vector2(30, 0)
 	var b := _Body.new()
 	b.position = Vector2(60, 0)
-	var side := _Body.new()  # off the orb's path, inside its pop
+	var side := _Body.new()  # Off the orb's path, inside its pop.
 	side.position = Vector2(120, 16)
 	for e in [a, b, side]:
 		fx.game.add_child(e)
@@ -117,11 +115,6 @@ func test_orb_goes_through_the_line_and_pops() -> void:
 	fx.free()
 
 
-## An orb flies right through an enemy at x 10 towards a boss body whose
-## near face is at x 60 (`barrier`: BossBody.blocks_shots; its centre well
-## behind, as the Lighthouse's and the Vault's are), with an enemy beyond it
-## at x 160 and one beside its path just short of it. Returns [beyond,
-## side, boss hits].
 func _orb_at_boss_body(barrier: bool) -> Array:
 	var fx := _fx_with_game()
 	add_child(fx)
@@ -129,7 +122,7 @@ func _orb_at_boss_body(barrier: bool) -> Array:
 	fx.game.add_child(boss)
 	var body := BossBody.new()
 	body.boss = boss
-	body.box_size = Vector2(88, 40)  # its shape is 0.9 x that: x 60.4 to 139.6
+	body.box_size = Vector2(88, 40)  # Its shape is 0.9 x that: x 60.4 to 139.6.
 	body.radius = 1.0
 	body.contact_damage = 0
 	body.blocks_shots = barrier
@@ -138,7 +131,7 @@ func _orb_at_boss_body(barrier: bool) -> Array:
 	front.position = Vector2(10, 0)
 	var beyond := _Body.new()
 	beyond.position = Vector2(160, 0)
-	var side := _Body.new()  # off the orb's path, in reach of a pop at the wall
+	var side := _Body.new()  # Off the orb's path, in reach of a pop at the wall.
 	side.position = Vector2(50, 14)
 	for n in [body, front, beyond, side]:
 		fx.game.add_child(n)
@@ -173,8 +166,6 @@ func test_boss_barriers_stop_orbs() -> void:
 	check_eq(open[2], 2, "so the boss takes the hit and the pop")
 
 
-## A Storm orb flying through the middle of a boss the Lighthouse's size,
-## with a barrier body on the same spot (its logs, all sunk).
 func test_storm_reaches_a_boss_by_its_edge() -> void:
 	var fx := _fx_with_game()
 	add_child(fx)
@@ -239,8 +230,7 @@ func test_frost_slows_bosses_but_not_through_a_barrier() -> void:
 	fx.free()
 
 
-## A long boss (the Crusher) hit on its end: its centre is out of the pop's
-## reach, but the pop still lands.
+## Its centre is out of the pop's reach, but the pop still lands.
 func test_orb_pops_on_the_end_of_a_long_boss() -> void:
 	var fx := _fx_with_game()
 	add_child(fx)
@@ -329,8 +319,6 @@ func test_frost_slows_then_freezes() -> void:
 	fx.free()
 
 
-## Frost I (2026-12-23): the orb's chill reaches enemies beside its path,
-## each once, and leaves frozen ones alone.
 func test_frost_chills_beside_the_path() -> void:
 	var fx := _fx_with_game()
 	var near := _Target.new()
@@ -358,7 +346,6 @@ func test_frost_chills_beside_the_path() -> void:
 	fx.free()
 
 
-## Frost II: an enemy an orb kills bursts into cold, freezing its neighbours.
 func test_frost_kill_bursts_into_cold() -> void:
 	var fx := _fx_with_game()
 	add_child(fx)
@@ -390,8 +377,6 @@ func test_frost_kill_bursts_into_cold() -> void:
 	fx.free()
 
 
-## Frost III: an enemy a Frost III Mage froze takes +50% damage, and when it
-## dies (to anyone) it shatters: neighbours are frozen, then hit.
 func test_frost_iii_frozen_enemies_take_more_and_shatter() -> void:
 	var fx := _fx_with_game()
 	add_child(fx)
@@ -423,8 +408,6 @@ func test_frost_iii_frozen_enemies_take_more_and_shatter() -> void:
 	fx.free()
 
 
-## Void II: each enemy an orb kills feeds it (up to 10): a harder, wider
-## pop, a bigger orb, slower (to half speed at most).
 func test_void_kills_feed_the_orb() -> void:
 	var orb := ModShot.new()
 	orb.damage = 20
@@ -459,7 +442,6 @@ func test_void_kills_feed_the_orb() -> void:
 	orb.free()
 
 
-## Void III: the vortex collapses at its end, hitting what's in its middle.
 func test_void_vortex_collapses() -> void:
 	var fx := _fx_with_game()
 	add_child(fx)
@@ -589,9 +571,6 @@ func test_arcane_staff_is_held_upright_and_fires_from_its_top() -> void:
 	check_near(gun.rotation, 0.0, "still upright facing left")
 	check(gun.flip_h, "mirrored")
 	check(gun.position.x + gun.offset.x + gun.texture.get_width() < 0.0, "in the left hand")
-	# The crystal (muzzle less its step along the aim) mirrors across the
-	# body for mirrored aims, sits over the middle aiming straight up or
-	# down, and slides steadily between.
 	var crystal := func(angle: float) -> Vector2:
 		gun.aim(angle)
 		var d := Vector2.from_angle(angle)
@@ -659,7 +638,7 @@ func test_afterburner_vents_when_it_overheats() -> void:
 	fx.game.add_child(tank)
 	fx._st[tank] = fx._new_state(tank)
 	var near := _Target.new()
-	near.position = Vector2(40, 30)  # 50 px out: inside 48 + its half width
+	near.position = Vector2(40, 30)  # 50 px out: inside 48 + its half width.
 	var far := _Target.new()
 	far.position = Vector2(70, 0)
 	fx.game.add_child(near)
@@ -714,6 +693,7 @@ class _FakeShooter:
 	extends Node2D
 	var class_id := ""
 	var class_mod_picks := {}
+	var kit := ""
 	var body := Node2D.new()
 	var gun := {}
 	var damage := 10
@@ -730,7 +710,7 @@ class _ArmouredShooter:
 	extends _FakeShooter
 	var melee_interval := 0.5
 
-	func add_boost(_key: Object, _effects: Dictionary) -> void:
+	func add_boost(_key: Object, _effects: Dictionary, _on_hud := true) -> void:
 		pass
 
 	func remove_boost(_key: Object) -> void:
@@ -752,7 +732,6 @@ class _Takes:
 		return false
 
 
-## A Tank for the effects node's per-frame tick: overheats on demand.
 class _FakeTank:
 	extends _FakeShooter
 	var overheated := false
@@ -767,7 +746,6 @@ class _FakeTank:
 		return false
 
 
-## An enemy that counts damage and slows (no physics body).
 class _Target:
 	extends Node2D
 	var taken := 0
@@ -790,7 +768,6 @@ class _Target:
 		slows.append(mult)
 
 
-## A _Target that can die, with Enemy's damage multiplier.
 class _Mortal:
 	extends _Target
 	var health := 100
@@ -811,7 +788,6 @@ class _Mortal:
 		return 0 if health <= 0 else ceili(health / damage_taken_multiplier)
 
 
-## Stands in for a boss: counts the hits and slows its bodies pass on.
 class _Boss:
 	extends Node2D
 	var hits := 0
@@ -827,7 +803,6 @@ class _Boss:
 		pass
 
 
-## An enemy a shot can find (a body on the enemy layer).
 class _Body:
 	extends StaticBody2D
 	var taken := 0
@@ -852,7 +827,6 @@ class _Body:
 		return 4.0
 
 
-## Just a gun_sprite, as Player has.
 class _Holder:
 	extends Node2D
 	var gun_sprite := Sprite2D.new()

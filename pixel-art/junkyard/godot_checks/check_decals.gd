@@ -1,5 +1,5 @@
 extends SceneTree
-## Scratch check (not part of the project): decals in a built Braid level.
+## Scratch check, not part of the project.
 
 var _ran := false
 
@@ -50,7 +50,6 @@ func _process(_delta: float) -> bool:
 			for p in problems:
 				print("  problem: ", p)
 			level.queue_free()
-	# Turned strips: a lane running up keeps its decals inside its pieces.
 	print("DECAL CHECK: ", "PASS" if fails == 0 else "FAIL (%d)" % fails)
 	quit(1 if fails else 0)
 	return true

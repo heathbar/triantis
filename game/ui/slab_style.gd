@@ -1,55 +1,32 @@
 @tool
 extends StyleBox
-## The menus' button background: a granite slab in the meadow's photo-real
-## pixel art (pixel-art/meadow/buttons_hd.py, installed in
-## assets/ui/buttons/slab-<size>-<look>.png at 5 UI units per texel).
-##
-## Used by the menu theme's Button styles (game/ui/menu_theme.tres, so every
-## Button and OptionButton under it) and by panels that act as buttons: the
-## pause menu's tabs, the modifiers' BEGIN. (Not the shop, which keeps its
-## own dark rows.)
-##
-## The slab comes in three heights; the tallest that fits the control is
-## drawn. It's a nine-patch: the ends (moss, lichen, clover) are drawn once,
-## the middle repeats across (whole tiles, stretched a little to fit) and its
-## middle rows stretch down. The shadow and the gold rim are drawn outside
-## the control's rect (PAD texels each side).
 
 enum Look { NORMAL, HOVER, PRESSED, DISABLED, FOCUS, LIT }
 const LOOK_NAMES := ["normal", "hover", "pressed", "disabled", "focus", "lit"]
 
-## Which picture: NORMAL, HOVER (sunlit + gold rim), PRESSED (sunk, gold rim),
-## DISABLED (washed out), FOCUS (the gold rim alone), LIT (sunlit, no rim).
 @export var look: Look = Look.NORMAL:
 	set(value):
 		if look != value:
 			look = value
 			emit_changed()
-## A rim drawn round the slab in this colour; transparent for none.
 @export var rim_color := Color(1, 1, 1, 0):
 	set(value):
 		if rim_color != value:
 			rim_color = value
 			emit_changed()
 
-## Multiplies the slab's colours (not the rim).
 @export var tint := Color.WHITE:
 	set(value):
 		if tint != value:
 			tint = value
 			emit_changed()
-## Mixed into the slab's seed, which picks its weathering (a slightly
-## different stone, now and then a dark speck, striations across it, a chip, a
-## hairline crack or a stain by an end). Each button has its own seed (new
-## each game, the same for all its looks: StonePanelStyle.layout_for()), so
-## this is for telling slabs apart on purpose.
+## Each button has its own seed, so this is for telling slabs apart on purpose.
 @export var variation := 0:
 	set(value):
 		if variation != value:
 			variation = value
 			emit_changed()
-## The slab stands in the meadow's grass (the main menu): a contact shadow,
-## soil and grass round its foot. Off where buttons sit on a stone board.
+## Off where buttons sit on a stone board.
 @export var grounded := false:
 	set(value):
 		if grounded != value:
@@ -58,36 +35,29 @@ const LOOK_NAMES := ["normal", "hover", "pressed", "disabled", "focus", "lit"]
 
 const StonePanelStyle := preload("res://game/ui/stone_panel_style.gd")
 const Kit := preload("res://game/ui/stone_kit.gd")
-## The theme's Button styles vary() copies (focus, the rim alone, isn't).
+## Focus is the rim alone, so it isn't copied.
 const VARIED_STYLES := ["normal", "hover", "pressed", "disabled", "hover_pressed"]
 
-## UI units per texel of the slab art.
 const TEXEL := 5.0
-## Texels round the body (shadow, rim), each end's fixed texels, the
-## repeating middle and the stretching middle rows (buttons_hd.py's PAD,
-## CAP, TILE, MID).
+## The same as buttons_hd.py's PAD, CAP, TILE and MID; keep them in step.
 const PAD := 3
 const CAP := 14
 const MID := 4
-## [body height in texels, file size name], tallest first. A size is used
-## once the control is at least MIN_FILL of its body tall.
 const SIZES := [[28, "tall"], [18, "short"], [14, "slim"]]
 const MIN_FILL := 0.9
 const PATH := "res://assets/ui/buttons/slab-%s-%s.png"
 
-## Text on a slab: cream with a thick dark outline (the theme's Button
-## colours in game/ui/menu_theme.tres match these).
+## The theme's Button colours in game/ui/menu_theme.tres match these.
 const TEXT_COLOR := Color(1, 0.94, 0.8)
 const TEXT_OUTLINE := Color(0.2, 0.11, 0.04)
 const TEXT_OUTLINE_SIZE := 12
 
-## How strongly the iron staining and striations show (text sits on them).
+## Faint, as text sits on them.
 const MARKS := 0.9
 
 static var _textures := {}
 
 
-## Colours a label that sits on a slab (a panel acting as a button).
 static func style_label(label: Label) -> void:
 	label.add_theme_color_override("font_color", TEXT_COLOR)
 	label.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
@@ -101,8 +71,6 @@ static func _texture(size_name: String, look_name: String) -> Texture2D:
 	return _textures[key]
 
 
-## A slab style with the given look and content margins (left/right,
-## top/bottom), for panels built in code.
 static func make(look_: Look, margin_x: float, margin_y: float) -> StyleBox:
 	var style = load("res://game/ui/slab_style.gd").new()
 	style.look = look_
@@ -113,8 +81,6 @@ static func make(look_: Look, margin_x: float, margin_y: float) -> StyleBox:
 	return style
 
 
-## Gives each of `buttons` its own copies of its slab styles (variation 1,
-## 2, ...), standing in the grass if `in_grass`.
 static func vary(buttons: Array, in_grass: bool) -> void:
 	for i in buttons.size():
 		var button: Button = buttons[i]
@@ -123,7 +89,7 @@ static func vary(buttons: Array, in_grass: bool) -> void:
 				continue
 			var style := button.get_theme_stylebox(state)
 			if not ("variation" in style and "grounded" in style):
-				continue  # not a slab
+				continue  # Not a slab.
 			var copy := style.duplicate() as StyleBox
 			copy.set("variation", i + 1)
 			copy.set("grounded", in_grass)
@@ -154,8 +120,8 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 	var face_tint: Color = tint * layout["tone"]
 	_patch(to_canvas_item, outer, _texture(size_name, LOOK_NAMES[look]), side, face_tint)
 	if look != Look.FOCUS:
-		# A pressed slab sinks a texel; its marks go with it. A disabled one
-		# is washed out and see-through, its marks with it.
+		# A pressed slab sinks a texel and a disabled one is see-through, and
+		# the marks go with it.
 		var sunk := Vector2(0, TEXEL) if look == Look.PRESSED else Vector2.ZERO
 		var marks := face_tint if look != Look.DISABLED else Color(face_tint, face_tint.a * 0.6)
 		StonePanelStyle.draw_ops(to_canvas_item, layout["face"], o + sunk, t, marks)
@@ -176,10 +142,8 @@ func _get_draw_rect(rect: Rect2) -> Rect2:
 	return rect.grow((StonePanelStyle.REACH if grounded else PAD) * TEXEL)
 
 
-## A w x h (texels) slab's weathering ("face", "tone") and, `in_grass`, the
-## ground round it ("under", "over", "shadow"; empty otherwise). Each part
-## from its own stream, marks measured from the slab's ends, so it keeps its
-## looks if its width changes (as StonePanelStyle's layouts do).
+## Each part has its own stream, and marks are measured from the slab's ends, so
+## it keeps its looks if its width changes (as StonePanelStyle's layouts do).
 static func _build(layout_seed: int, w: int, h: int, variant: int, in_grass: bool) -> Dictionary:
 	var sd := hash([layout_seed, variant, "slab"])
 	var out := {"face": [], "under": [], "over": []}
@@ -188,11 +152,7 @@ static func _build(layout_seed: int, w: int, h: int, variant: int, in_grass: boo
 	var warm := r.randf_range(-0.03, 0.05)
 	out["tone"] = Color(1 + v + warm, 1 + v, 1 + v - warm)
 	var face: Array = out["face"]
-	# Iron staining and striations are in the stone, so they run anywhere
-	# across it (under the label too, a little fainter): specks, sets of
-	# fine lines along the slab, about
-	# `per` of each per 100 texels of slab (`low`: in its upper part only).
-	# Cut to the face inside its chamfered corners.
+	# Fainter under the label. Cut to the face inside its chamfered corners.
 	var on_face := Rect2i(2, 1, w - 4, h - 2)
 	var across := func(group: String, per: float, low: float, fits: Callable) -> void:
 		var ar := StonePanelStyle._stream(sd, group)
@@ -204,8 +164,6 @@ static func _build(layout_seed: int, w: int, h: int, variant: int, in_grass: boo
 			var d := StonePanelStyle._pick(group, ar, fits)
 			if kept and x >= 0.0:
 				StonePanelStyle.put_clipped(face, d, Vector2i(roundi(x), y), on_face, MARKS)
-	# No brown at all (the user's call): a rare dark grey speck, and dark
-	# grey striations.
 	across.call("grey_specks", 0.12, 1.0, Callable())
 	across.call("stria", 1.07, 1.0, func(rr: Rect2i, _a: Vector2i) -> bool: return rr.size.x >= 3 * rr.size.y)
 	# Chips and cracks keep to the ends (CAP texels), clear of the label.

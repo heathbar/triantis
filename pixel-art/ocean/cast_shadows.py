@@ -1,27 +1,10 @@
-"""The shadows the ocean's block pictures, reef and Lighthouse cast on the
-sea floor, drawn by the game under everything else
-(game/braid/braid_block.gd, game/bosses/lighthouse.gd).
+"""The Lighthouse is seen from above, like the shop, so its shadow falls as a
+building's does. It's white: the game colours it with the act's ink and
+fades it as the Lighthouse sinks. Not baked into the pictures: a block
+picture fills its canvas (its block collides as the whole of it), so
+there's no room for a shadow in it.
 
-  block-shadow-2a.png ...  one for each block-2 and block-3 picture, with the
-                           same letter. Its top-left corner goes on the
-                           picture's; it is bigger, to hold the shadow.
-  wall-shadow-1.png        64x6, the lumpy far edge of a reef's shadow (the
-                           shadow itself is plain rectangles).
-  boss/lighthouse-shadow.png  the Lighthouse's, 160x160, its top-left on the
-                           art's. White: the game colours it with the act's
-                           ink and fades it as the Lighthouse sinks.
-
-How a shadow is worked out, and the slant it shares with the players' and
-enemies', is in ../shadows_common.py. The Lighthouse is seen from above, like
-the shop, so its shadow falls as a building's does: the ground it stands on,
-slid down and right (lighthouse()).
-
-Not baked into the pictures: a block picture fills its canvas (its block
-collides as the whole of it), so there's no room for a shadow in it.
-
-python3 cast_shadows.py -> out/environment/*-shadow-*.png,
-                           out/boss/lighthouse-shadow.png,
-                           previews/cast_shadows.png
+python3 cast_shadows.py
 """
 import glob, os, sys
 import numpy as np
@@ -35,8 +18,8 @@ from shadows_common import cast_apart, clumpy_edge, opaque, preview, room, shade
 OUT = os.path.join(HERE, "out", "environment")
 BOSS = os.path.join(HERE, "out", "boss")
 GROUND = os.path.join(HERE, "..", "..", "assets", "ocean", "environment", "background-1.png")
-# As dark as the act's ink, but as blue as the sea floor (the ink itself turned
-# the shaded floor grey). The game's: ActTheme.SUNLIT "shade".
+# As dark as the act's ink, but as blue as the sea floor: the ink itself turns
+# the shaded floor grey. The same as ActTheme.SUNLIT "shade".
 SHADE = "#051535"
 
 
@@ -52,8 +35,6 @@ def picture(name):
 
 
 def slid(ground, reach, near=0.62, far=0.4):
-    """The shadow (alpha) of something standing on the mask `ground` and as
-    tall as its shadow is long: `reach` px, down and right alike."""
     best = np.zeros(ground.shape)
     for t in np.arange(0, reach + 1):
         moved = ndimage.shift(ground.astype(float), (t, t), order=0)
@@ -62,9 +43,8 @@ def slid(ground, reach, near=0.62, far=0.4):
 
 
 def lighthouse():
-    """The Lighthouse's: its tower and the lantern on top of it, the rocks
-    round it, and its steps, each as tall as it looks. The tower stands on
-    the ground its roof covers, WALL px lower in the picture."""
+    """The tower stands on the ground its roof covers, WALL px lower in the
+    picture."""
     art, body = opaque(os.path.join(BOSS, "lighthouse.png"))
     WALL = 20
     size = (160, 160)

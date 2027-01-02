@@ -1,4 +1,3 @@
-"""What stands on a plate without aiming: pylons, posts, barrels."""
 from defense_common import *  # noqa: F401,F403
 
 
@@ -11,7 +10,6 @@ def tesla_coil(k):
             cyl(sc, 1.0, 0.5, (x, 3.6, z), "chrome", 0.2)
     cyl(sc, 5.4, 1.4, (0, 4.6, 0), "hazard", 0.4, paint=stripes(width=2.2, along=(0, 1), seed=5))
 
-    # The winding: copper wire laid turn on turn round a dark core.
     def turns(pl, n, m, mult):
         return m, mult * (0.62 + 0.55 * np.abs(np.sin(pl[:, 1] * 2.6)))
 
@@ -33,7 +31,6 @@ def gravity_well(k):
     sc = scene()
     cyl(sc, 9.8, 1.4, (0, 1.4, 0), "basalt", 0.5, paint=rough("basalt", 5), bump=pits(3, 0.4, 0.8))
     add(sc, lambda p: sd_torus(p, 7.6, 0.8), "gold", (0, 3.0, 0))
-    # Three arms hold up nothing but the pull itself.
     for i in range(3):
         a = math.pi / 2 + i * 2 * math.pi / 3 + 0.5
         d = np.array([math.cos(a), 0, math.sin(a)])
@@ -76,7 +73,6 @@ def freeze_pylon(k):
         ident, edge = cells(pl * 0.16 + 2.5, seed=6)
         return None, (0.78 + 0.5 * ident) * np.where(edge < 0.02, 1.35, 1.0)
 
-    # One tall crystal, smaller ones leaning out of its foot.
     for i, (x, z, lean, turn, r, h) in enumerate(((0, 0, 3, 0, 4.6, 15.0), (-4.6, 2.4, 20, 200, 2.7, 9.0), (4.8, 1.6, 22, -30, 2.9, 8.4),
                                                   (0.8, 5.4, 26, 280, 2.3, 6.6), (-1.8, -4.8, 18, 100, 2.4, 9.4))):
         add(sc, lambda p, r=r, h=h: np.maximum(_hexagon(p) - r * np.clip((h * 1.35 - p[:, 1]) / (h * 0.5), 0.0, 1.0),
@@ -96,13 +92,11 @@ def _hexagon(p):
 @prop("repair_post", 84, 88, frames=2, zoom=1.15, exposure=1.7)
 def repair_post(k):
     sc = scene()
-    # A bench under a jib crane, its lamp green while it works.
     box(sc, (12.4, 0.9, 8.0), (0, 9.0, 3.0), "wood", 0.3, paint=grain("wood", 0, 4, plank=4.0, across=2))
     for x in (-10.8, 10.8):
         for z in (-3.6, 9.6):
             box(sc, (0.9, 4.2, 0.9), (x, 4.2, z), "iron", 0.3, paint=rusty("iron", int(x + z) + 30, 0.35))
     box(sc, (10.6, 0.5, 6.4), (0, 2.6, 3.0), "steel", 0.2, paint=worn("steel", 9, 0.3, chip="rust", chip_at=0.66))
-    # Its toolbox, a vice, a gear and a spanner laid out.
     box(sc, (4.2, 2.1, 2.4), (-6.0, 12.0, 1.2), "red", 0.5, paint=worn("red", 5, 0.2, 0.7, chip="steel", chip_at=0.7,
         extra=lambda pl, n, m, mult: (m, mult * np.where(np.abs(pl[:, 1] - 0.5) < 0.25, 0.5, 1.0))))
     rod(sc, (-8.4, 15.4, 1.2), (-3.6, 15.4, 1.2), 0.5, "chrome")
@@ -132,7 +126,6 @@ def lure_totem(k):
         a = i / 7 * 2 * math.pi
         ball(sc, (2.6 + 0.6 * math.sin(i * 5), 1.8, 2.4), (math.cos(a) * 7.4, 1.0, math.sin(a) * 7.4), "stone", paint=rough("stone", i + 4), obj=40 + i)
 
-    # Two carved heads, one on the other.
     def head(p, r, h):
         body = sd_cyl(p, r, h, 0.8)
         brow = sd_box(p - [0, h * 0.42, r * 0.84], (r * 0.82, h * 0.13, r * 0.42), 0.5)
@@ -163,7 +156,6 @@ def lure_totem(k):
             ball(sc, r * 0.2, (s * r * 0.44, y + h * 0.14, r * 0.86), "lamp")
         for i in range(4):
             spike(sc, (-r * 0.42 + i * r * 0.28, y - h * 0.46, r * 0.96), (-r * 0.42 + i * r * 0.28, y - h * 0.72, r * 1.0), r * 0.12, "enamel")
-    # Wings, and a crest of feathers.
     for s in (-1, 1):
         box(sc, (5.6, 2.2, 0.8), (s * 9.4, 24.6, 0), "hazard", 0.5, R=rot(roll=s * 16), paint=worn("hazard", 4, 0.24, 0.7, chip="wood", chip_at=0.62,
             extra=lambda pl, n, m, mult: (np.where(np.mod(pl[:, 0], 3.6) < 0.8, "red", m), mult)))
@@ -189,7 +181,6 @@ def flashbang_post(k):
     sc = scene()
     cyl(sc, 8.6, 1.4, (0, 1.4, 0), "gunmetal", 0.5, paint=worn("gunmetal", 3, 0.24, chip="steel", chip_at=0.68))
     cyl(sc, 2.4, 6.6, (0, 9.0, 0), "hazard", 0.3, paint=stripes(width=2.4, along=(1, 0), seed=3))
-    # Flash canisters in clips round the pole.
     for i in range(5):
         a = i * 2 * math.pi / 5 + 0.3
         x, z = math.cos(a) * 5.8, math.sin(a) * 5.8
@@ -198,7 +189,6 @@ def flashbang_post(k):
         cyl(sc, 0.8, 0.7, (x, 10.5, z), "gunmetal", 0.2, obj=66 + i)
         rod(sc, (x, 10.9, z), (x + 1.4, 9.0, z + 0.6), 0.3, "chrome", obj=72 + i)
     cyl(sc, 5.8, 1.0, (0, 16.4, 0), "gunmetal", 0.4)
-    # The lamp: a glass dome over mirrors.
     add(sc, lambda p: np.maximum(sd_ellipsoid(p, (5.0, 6.4, 5.0)) * 0.9, -p[:, 1]), "lamp" if k else "glass", (0, 17.4, 0),
         paint=None if k else (lambda pl, pw, n: (np.where(np.mod(np.arctan2(pl[:, 2], pl[:, 0]) + 0.2, math.pi / 4) < 0.16, "chrome", "enamel"),
                                                  0.8 + 0.3 * np.sin(pl[:, 1] * 2.2))))
@@ -232,7 +222,6 @@ def ammo_depot(k):
 
     crate((14.8, 5.0, 10.6), (0, 5.0, -13.4), 3)
     crate((10.0, 4.4, 7.0), (-3.2, 14.6, -14.0), 5, 6)
-    # The open one in front, shells standing in rows.
     def bin_(p):
         return np.maximum(sd_box(p, (14.4, 4.6, 9.6), 0.4), -sd_box(p - [0, 3.0, 0], (13.0, 4.6, 8.2))) * 0.95
 
@@ -242,7 +231,6 @@ def ammo_depot(k):
             x, z = -10.8 + i * 3.6, 7.6 + j * 4.8
             cyl(sc, 1.35, 2.6, (x, 6.2, z), "brass", 0.2, obj=60 + (i + j) % 2)
             ball(sc, (1.2, 2.4, 1.2), (x, 9.0, z), ("copper", "red", "copper")[j], obj=62 + (i + j) % 2)
-    # A belt hung over the crates, a can beside them.
     for i in range(12):
         t = i / 11
         x = 8.8 + 2.4 * t
@@ -255,7 +243,6 @@ def ammo_depot(k):
 @prop("explosive_barrel", 76, 84, frames=2, zoom=0.86, exposure=1.7)
 def explosive_barrel(k):
     sc = scene()
-    # A pallet to stand on.
     for z in (-15.6, -7.8, 0.0, 7.8, 15.6):
         box(sc, (13.6, 0.7, 3.2), (0, 3.4, z), "oldwood", 0.2, paint=grain("oldwood", 0, int(z) + 30) if not k else _charred(int(z) + 30))
     for x in (-11.4, 0, 11.4):
@@ -292,7 +279,6 @@ def explosive_barrel(k):
         ball(sc, 0.9, (3.4, 27.4, 9.2), "lamp")
         return sc, light(sc, "lamp", GLOW_AMBER, lambda x, y, l: 0.9, glow_at=(3.4, 27.4, 9.2), radius=5, color="#ffb040", strength=0.5)
 
-    # Burst open: torn stumps, black inside.
     for i, (x, z, tall) in enumerate(((-6.9, -9.6, 4.6), (7.0, -7.6, 6.4), (0.4, 7.2, 3.4))):
         def stump(p, tall=tall, i=i):
             r = np.hypot(p[:, 0], p[:, 2])

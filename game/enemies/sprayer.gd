@@ -1,70 +1,27 @@
 extends Enemy
-## Sprayer: never hurts by touch. Its body stays upright (mirrored to face
-## left or right) and only its nozzle turns, to point the straw at its target,
-## so it sprays in any direction: it walks to a spot
-## STANDOFF from its target (on whichever side it's already on) and, once in
-## range and aimed, sprays straight away (no warning): a thick stream straight
-## out of the straw for a moment. While spraying it stands still but keeps
-## turning toward its target at SPRAY_TURN_RATE, so the stream sweeps after
-## a player who runs. Players in the stream take spray_damage; walls, fences
-## and solid structures stop the stream (STREAM_BLOCKERS). The art faces right; it's mirrored to face left, and the
-## nozzle turns up to about 100 degrees either way from there.
-##
-## Art (meadow, the default: a frog; "the straw" below is its mouth): it
-## hops along on its lily pad (sprayer-1a/b, 34x27), spits with its mouth
-## open (sprayer-open-1) and shuts it as the stream winds down
-## (sprayer-shut-1). The frog has no separate nozzle: its stream turns
-## round the back of its mouth (MOUTH_BACK) and starts there, behind the
-## body, so the water shows through its open (see-through) mouth. In Braid act 3 the body is a fire extinguisher and in act
-## 4 a robot canister instead (THEMED_LAYOUTS), each with a separate nozzle
-## image (sprayer-nozzle.png, pointing right) that turns round a pivot.
-## sprayer-spray-1..9.png (131x26) are the water stream (every theme's),
-## drawn pointing right from its left edge: 1-3 start, 4-6 flow (looped),
-## 7-9 wind down.
 
 enum Phase { CHASE, SPRAY }
 
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 
-## Where the frog's stream starts and turns round, from the enemy's centre,
-## facing right: the back of its mouth (open-mouth art x 21, with the sprite
-## offset by SPRITE_OFFSET), on the row the stream has always come out at.
-## Then the art's offset and the frog's collision rectangle (centred on the
-## enemy).
+## The back of the frog's mouth, so the water shows through its open
+## (see-through) mouth.
 const MOUTH_BACK := Vector2(4.0, -1.0)
 const SPRITE_OFFSET := Vector2(-17.0, -14.0)
 const BODY := Vector2(26.0, 24.0)
-## The frog: hopping on its lily pad, mouth open, mouth shut.
 const WALK_FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadow/enemies/sprayer-1a.png"),
 	preload("res://assets/meadow/enemies/sprayer-1b.png"),
 ]
 const OPEN_LOOK := preload("res://assets/meadow/enemies/sprayer-open-1.png")
 const SHUT_LOOK := preload("res://assets/meadow/enemies/sprayer-shut-1.png")
-## Seconds per walk frame, and per frame of act-themed frames.
 const WALK_FRAME_TIME := 0.25
 const THEMED_FRAME_TIME := 0.15
-## Act-themed bodies (ActTheme), by theme: where the body art sits
-## ("offset"), the collision rectangle ("body", centred on the enemy), the
-## nozzle image ("nozzle"), the body-art pixel it turns round ("pivot") and
-## the nozzle-art pixel that sits there ("nozzle_pivot", on the barrel's
-## middle row: the stream comes out of the nozzle art's right edge on that
-## row; "flip": the nozzle art is mirrored first, and "nozzle_pivot" is in
-## the mirrored art; "body_flip": the body art faces away from the spray,
-## "offset" and "pivot" still being in the unmirrored art). The nozzle and
-## the stream (its child) draw behind the body: the nozzle comes first in the
-## scene. The stream art stays the same.
-## Junkyard (act 3, 18x44): the extinguisher is x 0-15; the hose (15x8,
-## coupling x 0-3, tube rows 2-5) is flipped so the water comes out of the
-## wide coupling, and turns round its thin end, fixed to the valve's left side
-## (where the old one-piece art's hose came out). The body faces away from the
-## spray, so its red handles point back.
-## Robot (act 4, 24x55): the canister is x 2-23, y 8-54; the cannon (23x11,
-## base x 0-11, barrel rows 1-7) sits where the old one-piece art had it
-## (its top-left at x 17, y 24) and turns round the middle of its base.
-## Themed frames play while it walks; it holds the first one while spraying.
-## A frame drawn lower than the first (its top row of pixels lower: the
-## robot's bob) carries the nozzle down with it.
+## Junkyard: the hose turns round its thin end, fixed to the valve, and is
+## flipped so the water comes out of the wide coupling; the body faces away from
+## the spray so its red handles point back. Robot: the cannon turns round the
+## middle of its base. A frame drawn lower than the first (the robot's bob)
+## carries the nozzle down with it.
 const THEMED_LAYOUTS := {
 	
 	"junkyard": {
@@ -79,46 +36,30 @@ const THEMED_LAYOUTS := {
 		"pivot": Vector2(22.0, 28.5), "nozzle_pivot": Vector2(5.0, 4.5),
 	},
 }
-## The stream art's row that lines up with the straw (middle of its root).
 const SPRAY_ROOT_Y := 12.5
-## Where it stands: this many pixels of gap between the straw tip and its
-## target's centre.
 const STANDOFF := 70.0
-## It sprays when the straw points within AIM_TOLERANCE (radians) of its
-## target and the target is between these gaps from the straw tip.
 const AIM_TOLERANCE := 0.12
 const MIN_GAP := 8.0
 const MAX_GAP := 115.0
-## How fast it turns its aim (radians a second): walking, and while spraying
-## (slower, so a running player can outpace the sweep).
+## Slower while spraying, so a running player can outpace the sweep.
 const AIM_TURN_RATE := 6.0
 const SPRAY_TURN_RATE := 0.8
-## What the stream can't pass (as the Shooter's bullets): Braid walls and
-## fences, and solid structures.
 const STREAM_BLOCKERS := PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BARRICADES
-## Aim angle steps sent to mirrors (net_state).
 const AIM_STEPS := 64
-## Close enough to the spot it wants: stands still.
 const ARRIVED := 3.0
-## Its target has to be this far past its middle before it turns round (so
-## it doesn't flicker back and forth while a player stands on top of it).
+## So it doesn't flicker back and forth while a player stands on top of it.
 const TURN_MARGIN := 10.0
-## Seconds per start / flow / wind-down frame, and how long the flow lasts.
 const START_FRAME_TIME := 0.07
 const FLOW_FRAME_TIME := 0.08
 const END_FRAME_TIME := 0.07
 const FLOW_TIME := 1.1
-## Walking time after a spray before it can spray again.
 const SPRAY_COOLDOWN := 1.4
-## Each stream frame's wet part, in art pixels: x from, x to (from the
-## straw). Its height is SPRAY_HALF_HEIGHT either side of the straw.
 const SPRAY_SPANS := [
 	Vector2(0, 56), Vector2(0, 85), Vector2(0, 108),
 	Vector2(0, 131), Vector2(0, 130), Vector2(0, 125),
 	Vector2(31, 125), Vector2(57, 131), Vector2(95, 131),
 ]
 const SPRAY_HALF_HEIGHT := 7.0
-## A player's body counts as reaching this far from their centre.
 const PLAYER_HALF := Vector2(13.0, 12.0)
 const SPRAY_FRAMES := [
 	preload("res://assets/meadow/enemies/sprayer-spray-1.png"),
@@ -132,37 +73,24 @@ const SPRAY_FRAMES := [
 	preload("res://assets/meadow/enemies/sprayer-spray-9.png"),
 ]
 
-## Half hearts the stream costs a player it hits (once per hit: a player
-## standing in it is hit again whenever their post-hit invulnerability ends).
 @export var spray_damage := 1
 
 var _phase: int = Phase.CHASE
 var _timer := 0.0
-## Seconds since the spray began (picks its frame).
 var _spray_t := 0.0
-var _cooldown := 0.8  # Lines up a little before its first spray.
-## 1 facing right, -1 facing left.
+var _cooldown := 0.8
 var _facing := 1.0
-## Which way the straw points (global, unit length). _facing follows its x.
 var _aim := Vector2.RIGHT
-## How far the stream gets this frame before a wall or structure stops it
-## (art pixels; see _spray_reach).
 var _reach := 131.0
 var _visual: Node2D
 var _sprite: Sprite2D
 var _nozzle_sprite: Sprite2D
 var _spray: Sprite2D
-## What the nozzle turns round, from the enemy's centre, facing right (the
-## back of the frog's mouth, MOUTH_BACK), and how far out along the aim the
-## straw's tip is from there (0 for the frog: the water starts in its mouth).
 var _pivot := MOUTH_BACK
 var _tip_length := 0.0
-## Drawn as the frog (default art), not a still act-themed body.
 var _animated := true
 var _walk := 0.0
-## Act-themed body's frames (one for a still image).
 var _themed_frames: Array = []
-## Each body texture's top row of pixels (see _top_row).
 static var _top_rows := {}
 
 
@@ -186,7 +114,6 @@ func _ready() -> void:
 		var nozzle_pivot: Vector2 = layout["nozzle_pivot"]
 		_pivot = sprite_offset + layout["pivot"]
 		if layout.get("body_flip", false):
-			# Mirror the body about the enemy's centre (the nozzle side flips too).
 			sprite_offset.x = -(sprite_offset.x + look.get_width())
 			_pivot.x = -_pivot.x
 			if _sprite:
@@ -214,14 +141,14 @@ func _ready() -> void:
 		_spray.position = Vector2(_tip_length, 0.0)
 		_spray.offset = Vector2(0.0, -SPRAY_ROOT_Y)
 		_spray.visible = false
-	# Its body sprite is under Visual and set up after Enemy._ready.
+	# Here because its body sprite is under Visual and set up after
+	# Enemy._ready.
 	ActTheme.add_contact_shadow(self, _sprite)
 
 
 func make_elite(scaling: PlayerScaling) -> void:
 	super(scaling)
 	spray_damage = maxi(spray_damage, ELITE_DAMAGE)
-	# Elites tint the sprite (no ColorRect for the base class to recolour).
 	# self_modulate, so it stacks with the Freeze Ray's modulate.
 	for path in ["Visual/Sprite2D", "Visual/Nozzle"]:
 		var sprite := get_node_or_null(path) as Sprite2D
@@ -229,7 +156,7 @@ func make_elite(scaling: PlayerScaling) -> void:
 			sprite.self_modulate = elite_color
 
 
-## Only the body and nozzle flash when hit, not the spray.
+## Not the spray.
 func _flash_targets() -> Array[CanvasItem]:
 	var out: Array[CanvasItem] = []
 	if _sprite:
@@ -239,25 +166,20 @@ func _flash_targets() -> Array[CanvasItem]:
 	return out
 
 
-## The sprayer is after players (or a Decoy) only: objectives are left to the
-## enemies that can touch them.
+## Objectives are left to enemies that can touch them.
 func _objective_target() -> Node2D:
 	return null
 
 
-## The nozzle's rotation inside the (mirrored) Visual, so it points along
-## _aim whichever way the body faces.
 func _nozzle_turn() -> float:
 	return Vector2(_aim.x * _facing, _aim.y).angle()
 
 
-## The straw's tip, in global coordinates.
 func _nozzle() -> Vector2:
 	var local := Vector2(_pivot.x * _facing, _pivot.y) + _aim * _tip_length
 	return global_position + local * scale
 
 
-## The top row of `texture`'s drawn pixels (cached; 0 if unreadable).
 static func _top_row(texture: Texture2D) -> int:
 	if not _top_rows.has(texture):
 		var image := texture.get_image()
@@ -265,9 +187,7 @@ static func _top_row(texture: Texture2D) -> int:
 	return _top_rows[texture]
 
 
-## Turns the aim toward `point` by at most `rate` * `delta` radians, and
-## faces whichever side the aim is on (with a margin so it doesn't flicker
-## when aiming straight up or down).
+## The margin keeps it from flickering when aiming straight up or down.
 func _turn_aim(point: Vector2, rate: float, delta: float) -> void:
 	var want := (point - global_position).angle()
 	var diff := angle_difference(_aim.angle(), want)
@@ -278,7 +198,7 @@ func _turn_aim(point: Vector2, rate: float, delta: float) -> void:
 
 func _desired_velocity(target: Node2D, delta: float) -> Vector2:
 	if _slow_mult <= 0.0:
-		return Vector2.ZERO  # Frozen or asleep: everything waits, the spray too.
+		return Vector2.ZERO
 	_timer -= delta
 	match _phase:
 		Phase.SPRAY:
@@ -288,7 +208,6 @@ func _desired_velocity(target: Node2D, delta: float) -> Vector2:
 				_set_phase(Phase.CHASE, 0.0)
 				_cooldown = SPRAY_COOLDOWN
 			return Vector2.ZERO
-	# Phase.CHASE
 	_cooldown -= delta
 	if target == null:
 		return Vector2.ZERO
@@ -302,14 +221,13 @@ func _desired_velocity(target: Node2D, delta: float) -> Vector2:
 			and gap >= MIN_GAP and gap <= MAX_GAP * scale.x:
 		_set_phase(Phase.SPRAY, _spray_length())
 		return Vector2.ZERO
-	# The spot: STANDOFF (plus the straw) out from the target, on our side.
 	var away := -to_target.normalized() if to_target.length() > 0.01 else Vector2(-_facing, 0.0)
 	var spot := target.global_position + away * (STANDOFF + _pivot.x + _tip_length) * scale.x
 	var to_spot := spot - global_position
 	if to_spot.length() <= ARRIVED:
 		return Vector2.ZERO
 	if steering.is_valid() and to_spot.length() > STANDOFF:
-		return super(target, delta)  # Braid mode: round walls first.
+		return super(target, delta)
 	# Ease in on the last few pixels so it doesn't jitter past the spot.
 	var step := minf(speed * _slow_mult, to_spot.length() / maxf(delta, 0.001))
 	return to_spot.normalized() * step
@@ -326,8 +244,6 @@ static func _spray_length() -> float:
 	return 3.0 * START_FRAME_TIME + FLOW_TIME + 3.0 * END_FRAME_TIME
 
 
-## Which stream frame (0-8) shows `t` seconds into a spray, or -1 once it's
-## over.
 static func _spray_frame(t: float) -> int:
 	var start := 3.0 * START_FRAME_TIME
 	if t < start:
@@ -345,18 +261,15 @@ func _physics_process(delta: float) -> void:
 	super(delta)
 	if _phase != Phase.SPRAY:
 		return
-	if is_mirror:  # Its owner doesn't send timings: play the spray ourselves.
+	if is_mirror:  # Its owner doesn't send timings.
 		_spray_t += delta if _slow_mult > 0.0 else 0.0
 	elif not is_dead():
 		_spray_t = _spray_length() - maxf(_timer, 0.0)
 	_reach = _spray_reach()
-	# Frozen or asleep, the stream holds still and does no harm.
 	if _slow_mult > 0.0:
 		_spray_hits()
 
 
-## How far the stream can go before a wall or structure stops it (art
-## pixels; 0 when the straw's tip is inside one).
 func _spray_reach() -> float:
 	var from := _nozzle()
 	var to := from + _aim * 131.0 * scale.x
@@ -368,8 +281,7 @@ func _spray_reach() -> float:
 	return from.distance_to(hit.position) / maxf(scale.x, 0.01)
 
 
-## Hurts our players in this frame's stream. Mirrors do it too: each
-## squad's game sprays its own players (as bomber blasts do).
+## Mirrors do it too: each squad's game sprays its own players.
 func _spray_hits() -> void:
 	var frame := _spray_frame(_spray_t)
 	if frame < 0:
@@ -382,7 +294,6 @@ func _spray_hits() -> void:
 	var near := span.x * scale.x
 	var far := minf(span.y, reach) * scale.x
 	var half := SPRAY_HALF_HEIGHT * scale.y
-	# The player's box, measured along the stream and across it.
 	var c := absf(_aim.x)
 	var sn := absf(_aim.y)
 	var along_half := c * PLAYER_HALF.x + sn * PLAYER_HALF.y
@@ -418,7 +329,6 @@ func _process(delta: float) -> void:
 		_nozzle_sprite.rotation = _nozzle_turn()
 	var frame := _spray_frame(_spray_t) if _phase == Phase.SPRAY else -1
 	if _animated and _sprite:
-		# Mouth open while the stream flows, shut as it winds down, else hopping.
 		_walk += anim_delta(delta)
 		if frame >= 6:
 			_sprite.texture = SHUT_LOOK
@@ -427,12 +337,11 @@ func _process(delta: float) -> void:
 		else:
 			_sprite.texture = ActTheme.frame_at(WALK_FRAMES, _walk, WALK_FRAME_TIME)
 	elif _sprite and _themed_frames.size() > 1:
-		# Walking frames; holds still (the first, which the layout matches)
-		# while it sprays.
+		# Holds the first frame while it sprays: the layout matches that one.
 		_walk += anim_delta(delta)
 		_sprite.texture = _themed_frames[0] if frame >= 0 \
 				else ActTheme.frame_at(_themed_frames, _walk, THEMED_FRAME_TIME)
-		if _nozzle_sprite:  # Bobs with the body.
+		if _nozzle_sprite:
 			var bob := _top_row(_sprite.texture) - _top_row(_themed_frames[0])
 			_nozzle_sprite.position = _pivot + Vector2(0.0, bob)
 	if _spray == null:
@@ -440,6 +349,5 @@ func _process(delta: float) -> void:
 	_spray.visible = frame >= 0
 	if frame >= 0:
 		_spray.texture = SPRAY_FRAMES[frame]
-		# Cut the stream off at a wall or structure.
 		_spray.region_enabled = true
 		_spray.region_rect = Rect2(0.0, 0.0, ceilf(_reach), 26.0)

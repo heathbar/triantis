@@ -6,7 +6,7 @@ var _grown := 0.0
 func _ready() -> void:
 	super()
 	if not ghost:
-		add_to_group("siege_scrap_heaps")
+		add_to_group("siege_death_watch")
 
 
 func enemy_fell(at: Vector2) -> void:

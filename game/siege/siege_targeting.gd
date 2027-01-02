@@ -2,11 +2,9 @@ extends RefCounted
 
 const SiegeTuning := preload("res://game/siege/siege_tuning.gd")
 
-## sight, player: how far it sees players, and how it weighs them against a
-## lure. lures: a Lure Totem draws it, and it may bear a grudge
-## (SiegeTuning.GRUDGE_CHANCE). together: the fewest that come in one pack
-## (siege_packs.gd): towers stop a couple of ordinary enemies, so fewer than
-## this are no threat, and many more of the big ones too much of one.
+## "together" is the fewest that come in one pack (siege_packs.gd): towers stop a
+## couple of ordinary enemies, so fewer than this are no threat, and many more of
+## the big ones too much of one.
 const ROLES := {
 	"grunt": {"sight": 110.0, "together": 5, "player": 2.0, "lures": true},
 	"splitter": {"sight": 110.0, "together": 2, "player": 2.0, "lures": true},
@@ -26,6 +24,7 @@ var game: Node
 var map: Node2D
 var flow: RefCounted
 var crystal: Node2D
+var grudge_chance := SiegeTuning.GRUDGE_CHANCE
 
 var _memory := {}
 var _clock := 0.0
@@ -40,6 +39,11 @@ func advance(delta: float) -> void:
 
 func forget(enemy: Node) -> void:
 	_memory.erase(enemy.get_instance_id())
+
+
+func lose(enemy: Enemy, seconds: float) -> void:
+	pick(enemy)
+	_memory[enemy.get_instance_id()]["lost"] = _clock + seconds
 
 
 static func _width(enemy: Enemy) -> float:
@@ -69,10 +73,12 @@ func pick(enemy: Enemy) -> Node2D:
 	if memory == null:
 		var role := role_of(enemy)
 		memory = {"target": null, "next": 0.0, "role": role, "width": _width(enemy),
-			"grudge": role["lures"] and randf() < SiegeTuning.GRUDGE_CHANCE, "prey": null, "breaking": null,
-			"from": enemy.global_position,
+			"grudge": role["lures"] and randf() < grudge_chance, "prey": null, "breaking": null,
+			"from": enemy.global_position, "lost": 0.0,
 			"check": _clock + SiegeTuning.STUCK_TIME, "nudge": Vector2.ZERO, "nudged": 0.0}
 		_memory[id] = memory
+	if _clock < memory["lost"]:
+		return null
 	var target: Variant = memory["target"]
 	# Having no target must wait its turn too: looking again every frame
 	# took half of a big wave's frame time.
@@ -87,10 +93,14 @@ func pick(enemy: Enemy) -> Node2D:
 func _still_valid(target: Variant) -> bool:
 	if target == null or not is_instance_valid(target):
 		return false
-	if target.has_method("is_dead") and target.is_dead():
+	if target.has_method("is_dead") and target.is_dead() or _is_hidden(target):
 		return false
 	return target.is_in_group("players") or target.is_in_group("remote_players") \
 		or target.is_in_group("siege_structures")
+
+
+func _is_hidden(player: Node) -> bool:
+	return player.is_in_group(&"cloaked")
 
 
 func _refresh_lists(tree: SceneTree) -> void:
@@ -113,7 +123,8 @@ func _choose(enemy: Enemy, memory: Dictionary) -> Node2D:
 	var candidates: Array = []
 	if role["player"] > 0.0:
 		for player in _players:
-			if not is_instance_valid(player) or (player.has_method("is_dead") and player.is_dead()):
+			if not is_instance_valid(player) or (player.has_method("is_dead") and player.is_dead()) \
+					or _is_hidden(player):
 				continue
 			var d := at.distance_to(player.global_position)
 			if d <= role["sight"]:
@@ -171,7 +182,7 @@ func is_attacking(enemy: Node, structure: Node) -> bool:
 	if structure == crystal:
 		return true
 	var memory: Variant = _memory.get(enemy.get_instance_id())
-	return memory != null and is_same(memory["target"], structure)
+	return memory != null and is_same(memory["target"], structure) and _clock >= memory["lost"]
 
 
 func steer(enemy: Node2D, target: Node2D) -> Vector2:

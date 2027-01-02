@@ -1,20 +1,8 @@
-"""The junkyard's Grenadier (game/enemies/grenadier.gd): a battered old
-toaster that hops along on its bottom and pops a slice of burning toast up
-out of its slot and flings it.
+"""All frames of the toaster share one canvas, its bottom on the bottom row
+when sat down, facing right (the game mirrors it to face left). The toast
+is drawn pixel by pixel: it's too small to model.
 
-Out (out/enemies/, installed into assets/junkyard/enemies/ by build.py):
-  grenadier-1a..d       hopping along (sat down, leaning into the hop, at the
-                        top, coming down nose up)
-  grenadier-throw-1     the wind-up: a charred, glowing slice popped up
-  grenadier-shell-1a..d the slice in flight, a quarter turn per frame
-All frames of the toaster share one canvas, its bottom on the bottom row
-when sat down, facing right (the game mirrors it to face left).
-
-Modelled with pixr, outlined by ../grenadier_common.py, then given the same
-treatment and grade as the junkyard's other enemies (harmonize: actor_upgrade
-defaults). The toast is drawn pixel by pixel (too small to model).
-
-python3 grenadier_hd.py  -> out/enemies/grenadier-*.png + previews/grenadier.png
+python3 grenadier_hd.py
 """
 import math, os, sys
 import numpy as np
@@ -33,7 +21,7 @@ PREVIEW = os.path.join(HERE, "previews", "grenadier.png")
 
 W, H = 24, 20
 SHELL = 11
-# (No `halo` or `close`: the toast's glowing edges aren't stray specks.)
+# No `halo` or `close`: the toast's glowing edges aren't stray specks.
 ACTOR = {"grime": 0.09, "texture": 0.09, "halo": False, "close": False}
 SMALL = {"spec": 0.3, "volume": 0.22, "parts": 0.15, "relief": 0.3, "texture": 0.04, "halo": False, "close": False}
 
@@ -50,18 +38,14 @@ TOAST_HEX = {
     "char": ["#140c08", "#2a1a10", "#46301e"],
     "ember": ["#8a2a10", "#d05a1c", "#f8a038", "#fff0a8"],
 }
-BODY_C = np.array([0.0, 6.4, 0.0])   # sat on the ground, no legs
+BODY_C = np.array([0.0, 6.4, 0.0])
 BODY_HALF = (7.6, 6.2, 5.0)
 
 
-BAND = -0.6   # the enamel panel's top, below the body's middle
+BAND = -0.6
 
 
 def body_paint(pl, pw, n):
-    """Chrome over a red enamel panel (chipped, rust showing through where
-    it's worn), rust freckles on the chrome. The chrome reflects the world:
-    bright sky on top and the upper sides, a dark horizon band across the
-    middle, the brown ground below it."""
     y = pl[:, 1] - BODY_C[1]
     band = y < BAND
     wear = fbm(pl * 0.7, 3, 21)
@@ -69,21 +53,17 @@ def body_paint(pl, pw, n):
     freckle = ~band & (fbm(pl * 1.3, 2, 5) > 0.66)
     names = np.where(chips | freckle, "rust", np.where(band, "enamel", "chrome"))
     yr = y / BODY_HALF[1]
-    side = 1.22 - 0.5 * np.exp(-((yr - 0.15) / 0.3) ** 2)   # the horizon band
+    side = 1.22 - 0.5 * np.exp(-((yr - 0.15) / 0.3) ** 2)
     side = np.where(yr < -0.05, 0.75, side)
     refl = np.where(n[:, 1] > 0.6, 1.25, side)
     light = np.where(band | chips | freckle, 1.0, refl)
     seam = np.abs(y - BAND) < 0.4
-    # Soot round the slots (years of burnt toast).
     soot = np.clip((y - BODY_HALF[1] + 2.2) / 2.2, 0, 1) * (0.5 + 0.5 * fbm(pl * 1.6, 2, 13))
     light = np.where(seam, 0.4, light) * (0.94 + 0.12 * fbm(pl * 2.0, 2, 8)) * (1 - 0.45 * soot)
     return names, light
 
 
 def toaster(pose):
-    """pose: bob (body up off the ground, px), tilt (degrees, + leans
-    forward: nose down), toast (how far up the slice has popped, px;
-    0 = none)."""
     s = Scene(dict(MATS))
     bob = pose["bob"]
     up = np.array([0.0, bob, 0.0])
@@ -100,7 +80,6 @@ def toaster(pose):
 
     def paint(pl, pw, n):
         names, light = body_paint(pl - up, pw, n)
-        # Slot insides: dark.
         inside = (pl[:, 1] < top_y - 0.25) & (pl[:, 1] > top_y - 3.0) & \
                  (np.abs(pl[:, 0] - c[0]) < 5.3) & (np.abs(np.abs(pl[:, 2] - c[2]) - 2.1) < 1.15)
         names = np.where(inside, "dark", names)
@@ -108,7 +87,6 @@ def toaster(pose):
         return names, light
     s.add(Shape(body, "chrome", paint=paint, bump=lambda p: fbm(p * 0.6, 2, 3) * 0.25, bump_k=0.6, obj=0))
 
-    # The lever (right end) in its slot, and the browning dial on the front.
     s.add(Shape(box(c + np.array([BODY_HALF[0] + 0.1, 0.6, 0.0]), (0.4, 3.0, 0.5)), "dark", obj=1))
     s.add(Shape(box(c + np.array([BODY_HALF[0] + 0.7, 1.6 - (2.2 if pose["toast"] == 0 else 0.0), 0.0]),
                     (1.0, 0.7, 1.3), round_=0.3), "dark", obj=2))
@@ -117,7 +95,6 @@ def toaster(pose):
     s.add(Shape(box(c + np.array([4.2, -3.0, BODY_HALF[2] + 0.8]), (0.25, 0.75, 0.2)), "dark", obj=4))
 
     if pose["tilt"]:
-        # Rock the whole toaster about the middle of its bottom edge.
         pivot = np.array([0.0, c[1] - BODY_HALF[1], 0.0])
         a = math.radians(-pose["tilt"])
         R = np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]])
@@ -132,9 +109,6 @@ def toaster(pose):
 
 
 def toast_pixels(n=SHELL):
-    """A slice of toast face on, drawn pixel by pixel: a bread-slice shape
-    (square with a domed top), a brown crust round a golden middle with
-    scorch marks, glowing red-hot along its edges. Ungraded."""
     from grade import from_oklab
     labs = {k: gc.ramp_lab(v) for k, v in TOAST_HEX.items()}
 
@@ -150,7 +124,6 @@ def toast_pixels(n=SHELL):
     for y in range(n):
         for x in range(n):
             dx = x - cx
-            # Bottom: a square 8 wide; top: two shoulders domed over it.
             body = abs(dx) <= 3.6 and 3 <= y <= n - 2
             dome = (dx + 1.6) ** 2 / 3.0 ** 2 + (y - 3.6) ** 2 / 2.4 ** 2 <= 1 or \
                    (dx - 1.6) ** 2 / 3.0 ** 2 + (y - 3.6) ** 2 / 2.4 ** 2 <= 1
@@ -160,7 +133,7 @@ def toast_pixels(n=SHELL):
     pad2 = np.pad(shape & ~edge, 1)
     rim = shape & ~edge & ~(pad2[:-2, 1:-1] & pad2[2:, 1:-1] & pad2[1:-1, :-2] & pad2[1:-1, 2:])
     rng = np.random.default_rng(7)
-    # Browned toward one corner (not spots: spots made a face).
+    # Not spots: spots make a face.
     for y in range(n):
         for x in range(n):
             if not shape[y, x]:
@@ -183,7 +156,6 @@ def render(scene, center, pose, w=W, h=H):
     buf = scene.render(w, h, center=center, ss=4, steps=160)
     img = gc.source_pixels(scene, buf, inner=0.55)
     if pose["toast"]:
-        # The slice stands in the near slot, its bottom hidden inside.
         top_y = BODY_C[1] + BODY_HALF[1] + pose["bob"]
         lip = np.array([0.4, top_y, 2.1])
         tx, ty = gc.project(pixr, lip + np.array([0.0, pose["toast"], 0.0]), center, w, h)

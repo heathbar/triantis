@@ -1,16 +1,10 @@
 extends "res://game/tutorial/lesson.gd"
-## What the lessons about the lane next door share (fences, airstrike pads,
-## turrets): a player of another squad over there, walking up and down with
-## enemies after them, for ours to help.
 
-## Where enemies already are when it starts, from the middle of the beat.
 const AT_FIRST: Array[Vector2] = [Vector2(110, 60), Vector2(-120, 90), Vector2(30, 130), Vector2(-50, 150)]
 
-## The stretch of their lane they walk (progress), and the row they walk in.
 var beat_from := 0.0
 var beat_to := 0.0
 var row := 44.0
-## The stretch enemies come into.
 var enemies_from := 0.0
 var enemies_to := 0.0
 
@@ -22,7 +16,7 @@ func prepare() -> void:
 	var a := game.level.point_at(game.NEXT_DOOR, beat_from, row)
 	var b := game.level.point_at(game.NEXT_DOOR, beat_to, row)
 	neighbour = game.add_extra(game.spare_characters()[0], a.lerp(b, 0.5), "")
-	neighbour.damage = 1  # (the kills are for ours)
+	neighbour.damage = 1  # The kills are for ours.
 	neighbour.bot.path = [a, b] as Array[Vector2]
 	neighbour.bot.shoots = true
 	enemies = send_enemies(game.NEXT_DOOR, enemies_from, enemies_to, 2 + 2 * game.all_players.size())

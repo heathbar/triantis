@@ -1,22 +1,6 @@
 extends "res://game/class_mods/mod_fx_core.gd"
-## Gun Class Mods (part of the Class Mod effects node: class_mod_fx.gd). Each
-## shot a player fires is made a ModShot (game/class_mods/mod_shot.gd) when
-## they have a Class Mod or their gun has shot features (Guns.shot_features),
-## carrying every gun Class Mod they have (Player.shot_script /
-## shot_prepare), plus a burst after it for Fan / Spray; Choke narrows a
-## volley's pellets (or folds them into one slug), and Point Blank / Pump
-## Action count each volley's hits (_volley_hit). Also the Laser Sight beam,
-## what a modded shot's hit does besides its damage (on_shot_hit), Frost,
-## Afterburner III's vent and Triage / Stim shots passing players.
 
 
-# --- Laser Sight --------------------------------------------------------------
-
-
-## Laser Sight: while the player aims, a beam runs from the muzzle as far as
-## the gun reaches, stopped by walls and by the first enemy on it (it's
-## drawn in _draw). While it's on an enemy, or was within LASER_GRACE s, the
-## player gets the stage's fire rate, speed and armor.
 func _tick_laser(p: Node, s: PlayerState, st: Dictionary, aim: Vector2, alive: bool) -> void:
 	s.laser = []
 	if aim != Vector2.ZERO and not p.is_carrying() and not p.is_mounted():
@@ -24,7 +8,7 @@ func _tick_laser(p: Node, s: PlayerState, st: Dictionary, aim: Vector2, alive: b
 		var to: Vector2 = from + aim * p.shot_speed * p.shot_lifetime
 		var space := get_world_2d().direct_space_state
 		var ray := PhysicsRayQueryParameters2D.create(from, to, PhysicsLayers.WALLS)
-		ray.hit_from_inside = true  # the muzzle can poke into a wall
+		ray.hit_from_inside = true  # The muzzle can poke into a wall.
 		var wall := space.intersect_ray(ray)
 		if not wall.is_empty():
 			to = wall["position"]
@@ -43,7 +27,6 @@ func _tick_laser(p: Node, s: PlayerState, st: Dictionary, aim: Vector2, alive: b
 	_set_boost(p, "laser", effects)
 
 
-## The enemy nearest `from` on the beam from `from` to `to`, or null.
 func _laser_target(space: PhysicsDirectSpaceState2D, from: Vector2, to: Vector2, aim: Vector2) -> Node2D:
 	if _laser_query == null:
 		_laser_query = PhysicsShapeQueryParameters2D.new()
@@ -66,12 +49,6 @@ func _laser_target(space: PhysicsDirectSpaceState2D, from: Vector2, to: Vector2,
 	return best
 
 
-# --- Shots --------------------------------------------------------------------
-
-
-## Player.shot_script: what `player`'s next shot is made from: a ModShot if
-## they have a Class Mod or their gun has shot features, else null (a plain
-## Projectile).
 func new_shot_script(player: Node) -> Script:
 	if not _st.has(player):
 		return null
@@ -80,11 +57,7 @@ func new_shot_script(player: Node) -> Script:
 	return ModShot
 
 
-## Player.shot_prepare: puts the gun's shot features and every gun Class Mod
-## `player` has on `shot` (a ModShot from new_shot_script, flight already
-## set, not yet in the tree). Returns false to drop it: Choke III's slug
-## carries the rest of its volley. A volley's first shot may start a Fan /
-## Spray burst.
+## False drops the shot: Choke III's slug carries the rest of its volley.
 func prepare_shot(shot: Node, player: Node) -> bool:
 	if shot.get_script() != ModShot or not _st.has(player):
 		return true
@@ -96,7 +69,6 @@ func prepare_shot(shot: Node, player: Node) -> bool:
 	if first:
 		s.volley = frame
 		s.shots += 1
-		# A Bayonet / Stock Bash bonus goes on every pellet of this volley.
 		s.volley_bonus = s.shot_bonus
 		s.shot_bonus = 1.0
 		s.slug = ev.has("choke") and ev["choke"].has("slug_every") \
@@ -104,20 +76,19 @@ func prepare_shot(shot: Node, player: Node) -> bool:
 	elif s.slug:
 		# Choke III: the slug (this volley's first pellet) carries this one.
 		return false
-	# Fan / Spray's burst copies the shot as the gun fired it.
+	# Fan / Spray's burst copies the shot as the gun fired it, before any mods.
 	var flight := [shot.direction, shot.damage, shot.lifetime, shot.speed, shot.size, shot.knockback]
 	shot.fx = self
 	shot.tint = _tint_for(ev)
 	shot.volley = s.shots
 	shot.volley_size = player.shot_pellets
-	_gun_features(shot, features)
+	_gun_features(shot, features, player.blast_reach)
 	_apply(shot, player, ev, first)
 	if ev.has("choke"):
 		_choke(shot, player, ev["choke"], s.slug)
 	if s.volley_bonus > 1.0:
 		shot.damage = roundi(shot.damage * s.volley_bonus)
 		shot.size = Vector2(shot.size.x, shot.size.y + 1.0)
-	# "every" N: only every Nth volley is a burst (default every one).
 	if first and ev.has("fan") and s.shots % int(ev["fan"].get("every", 1)) == 0:
 		var st: Dictionary = ev["fan"]
 		var extra := int(st["extra"])
@@ -128,9 +99,6 @@ func prepare_shot(shot: Node, player: Node) -> bool:
 	return true
 
 
-## Choke: pulls pellet `s` in toward the aim (x the stage's spread) and
-## sends it further. With `slug`, it becomes Choke III's slug instead: dead
-## on the aim, every pellet's damage, twice as far, through everything.
 func _choke(s: Node, player: Node, st: Dictionary, slug: bool) -> void:
 	var aim := Vector2.from_angle(player.body.rotation)
 	s.lifetime *= st["range"]
@@ -140,7 +108,7 @@ func _choke(s: Node, player: Node, st: Dictionary, slug: bool) -> void:
 		s.pellet_weight = maxi(player.shot_pellets, 1)
 		s.lifetime *= 2.0
 		s.pierce_left = 99
-		s.flak_shards = 0  # a slug doesn't burst
+		s.flak_shards = 0
 		s.size = Vector2(7, 4)
 		s.tint = TINTS["choke"]
 	else:
@@ -148,8 +116,6 @@ func _choke(s: Node, player: Node, st: Dictionary, slug: bool) -> void:
 	s.position = player.muzzle_position(s.direction)
 
 
-## Puts every gun Class Mod `player` has (`ev`) on shot `s`. `first` is the
-## first shot of a volley (per-volley things: every-Nth shots).
 func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 	var state: PlayerState = _st[player]
 	var st: Dictionary
@@ -234,10 +200,18 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.vortex_radius = st.get("vortex", 0.0)
 		s.vortex_secs = st.get("vortex_secs", 0.0)
 		s.vortex_crush = st.get("crush", 0.0)
+		if st.get("feed_next", false):
+			s.void_feed = 0
+			s.feeds_next = true
+			if first:
+				s.fed = state.fed_next
+				s.size *= 1.0 + ModShot.VOID_GROW * s.fed
+				state.fed_next = 0
 	if ev.has("focus"):
 		st = ev["focus"]
 		s.focus_first = st["first"]
 		s.focus_pop = st.get("pop_first", false)
+		s.burst_radius *= st.get("wide", 1.0)
 		if st.has("speed"):
 			# The same range, sooner.
 			s.speed *= st["speed"]
@@ -255,22 +229,29 @@ func _apply(s: Node, player: Node, ev: Dictionary, first: bool) -> void:
 		s.nail_secs = ev["nail"]["secs"]
 
 
-## Puts the gun's own shot features (Guns.shot_features) on shot `s`.
-func _gun_features(s: Node, features: Dictionary) -> void:
+func _gun_features(s: Node, features: Dictionary, blast_reach := 1.0) -> void:
 	if features.get("pierce", false):
 		s.pierce_left += 99
 	if features.has("burst"):
 		s.burst_radius = features["burst"]
 		s.burst_mult = features.get("burst_mult", 0.5)
+		if features.get("burst_grows", false):
+			s.burst_radius *= blast_reach
 	if features.has("burn"):
 		var burn: Dictionary = features["burn"]
 		s.burn_dps = burn["dps"]
 		s.burn_secs = burn["secs"]
 		s.burn_stacks = int(burn.get("stacks", 1))
 	s.wave_art = features.get("art", s.wave_art)
+	s.comes_home = features.get("returns", false)
+	s.returns = s.returns or s.comes_home
+	s.pin_secs = features.get("pin", 0.0)
+	s.stick_secs = features.get("stick", 0.0)
+	if features.has("scorch"):
+		s.scorch_secs = features["scorch"]["secs"]
+		s.scorch_stacks = int(features["scorch"]["stacks"])
 
 
-## The colour for `ev`'s shots: its first gun branch's.
 func _tint_for(ev: Dictionary) -> Color:
 	for mech in ev:
 		if ev[mech]["slot"] == "gun":
@@ -302,11 +283,15 @@ func _fan_shot(player: Node, dir: Vector2, damage: int, life: float, spd: float,
 		game.link.report_shot(s)
 
 
-# --- Hits ---------------------------------------------------------------------
+## A fireball ends at its first hit, too soon to feed itself, so what it killed
+## feeds the next.
+func feed_next(player: Node, kills: int) -> void:
+	if not is_instance_valid(player) or not _st.has(player):
+		return
+	var cap := int(ClassMod.mechanics(player).get("void", {}).get("feed", 0))
+	_st[player].fed_next = mini(_st[player].fed_next + kills, cap)
 
 
-## Everything a hit from one of our ModShots does that the shot itself
-## doesn't (it has already dealt its damage).
 func on_shot_hit(shot: Node, enemy: Node) -> void:
 	var p: Node = shot.shooter
 	if not is_instance_valid(p) or not _st.has(p):
@@ -344,14 +329,15 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 	if ev.has("shred"):
 		_shred_hit(enemy, ev["shred"], p, shot.damage)
 	if ev.has("burn"):
-		# Incendiary's fire is the mod's (the Flamethrower's own, below, is the gun's).
+		# Incendiary's fire is the mod's (the Flamethrower's own, below, is the
+		# gun's).
 		var st: Dictionary = ev["burn"]
 		DamageStats.push(DamageStats.CLASS_MOD)
 		poison(enemy, maxf(shot.damage * st["dps"], 1.0), st["secs"], 0.0, p, false, "burn",
 			st.get("explode", 0.0), int(st.get("stacks", 1)))
 		DamageStats.pop()
 	if shot.burn_secs > 0.0:
-		# The Flamethrower's fire (small numbers: no 1-a-second floor).
+		# Small numbers, so no 1-a-second floor.
 		var explode: float = ev["burn"].get("explode", 0.0) if ev.has("burn") else 0.0
 		poison(enemy, maxf(shot.damage * shot.burn_dps, 0.1), shot.burn_secs, 0.0, p, false, "burn",
 			explode, shot.burn_stacks)
@@ -361,10 +347,6 @@ func on_shot_hit(shot: Node, enemy: Node) -> void:
 		_shoved.append({"enemy": enemy, "until": _time + 0.5, "stun": ev["push"]["wall_stun"]})
 
 
-## Point Blank III and Pump Action: counts `shot`'s hit toward its volley.
-## Every pellet of a volley on one enemy knocks it down (Point Blank III);
-## the volley's first kill (or, Pump III, its 4th pellet landed) takes some
-## of the wait off the next shot, once per volley (Pump Action).
 func _volley_hit(shot: Node, enemy: Node, p: Node, ev: Dictionary) -> void:
 	var key := "%d:%d" % [p.get_instance_id(), shot.volley]
 	if not _volleys.has(key):
@@ -395,7 +377,7 @@ func _shred_hit(enemy: Node, st: Dictionary, p: Node, shot_damage: int) -> void:
 	sh["stacks"] = mini(sh["stacks"] + 1, int(st["max"]))
 	sh["per"] = st["per"]
 	sh["until"] = _time + SHRED_SECS
-	sh["by"] = p  # (the last to shred it gets its extra damage: DamageStats)
+	sh["by"] = p  # The last to shred it gets its extra damage (DamageStats).
 	_shred[id] = sh
 	_refresh_taken(enemy)
 	if sh["stacks"] >= int(st["max"]) and st.has("bleed"):
@@ -404,7 +386,6 @@ func _shred_hit(enemy: Node, st: Dictionary, p: Node, shot_damage: int) -> void:
 		DamageStats.pop()
 
 
-## Bulldozer III: a shoved enemy that runs into a wall is stunned.
 func _tick_shoved() -> void:
 	for i in range(_shoved.size() - 1, -1, -1):
 		var e: Dictionary = _shoved[i]
@@ -412,26 +393,38 @@ func _tick_shoved() -> void:
 		if not is_instance_valid(enemy) or _time >= e["until"] or enemy.is_dead():
 			_shoved.remove_at(i)
 			continue
-		for k in enemy.get_slide_collision_count():
-			var collider: Variant = enemy.get_slide_collision(k).get_collider()
-			if collider is CollisionObject2D and collider.collision_layer & PhysicsLayers.WALLS:
-				enemy.apply_slow(0.02, e["stun"])
-				Visuals.ring(game, enemy.global_position, 12.0, TINTS["push"])
-				_shoved.remove_at(i)
-				break
+		if against_wall(enemy, e.get("dir", Vector2.ZERO)):
+			wall_stun(enemy, e["stun"])
+			_shoved.remove_at(i)
 
 
-# --- Frost --------------------------------------------------------------------
+func wall_stun(enemy: Node, secs: float) -> void:
+	enemy.apply_slow(0.02, secs)
+	Visuals.ring(game, enemy.global_position, 12.0, TINTS["push"])
 
 
-## Frost: an orb slows what it hits; one already slowed by Frost freezes
-## (Frost II), and the slow is kept count of here. A boss feels either as a
-## slow at boss strength (Boss.boss_slow): 30% off is 9%, frozen is 30%.
+# With `dir`, a wall it's only sliding along doesn't count.
+func against_wall(enemy: Node, dir := Vector2.ZERO) -> bool:
+	var solid := PhysicsLayers.WALLS if dir == Vector2.ZERO \
+		else PhysicsLayers.WALLS | PhysicsLayers.FENCES | PhysicsLayers.BARRICADES
+	for k in enemy.get_slide_collision_count():
+		var hit: KinematicCollision2D = enemy.get_slide_collision(k)
+		var collider: Variant = hit.get_collider()
+		if collider is CollisionObject2D and collider.collision_layer & solid \
+				and (dir == Vector2.ZERO or hit.get_normal().dot(dir) < -WALL_FACING):
+			return true
+	if dir == Vector2.ZERO:
+		return false
+	var field: Rect2 = game.shot_bounds()
+	return field.has_area() and field.has_point(enemy.global_position - dir * EDGE_DEPTH) \
+		and not field.grow(-enemy.half_extent()).has_point(enemy.global_position)
+
+
 func _frost_hit(enemy: Node, shot: Node) -> void:
 	var id := enemy.get_instance_id()
 	if shot.frost_freeze > 0.0 and _time < float(_chilled.get(id, -INF)):
 		_freeze(enemy, shot.frost_freeze, shot.shooter)
-		# (On a boss, where the orb struck: its own art would hide it.)
+		# On a boss, where the orb struck: its own art would hide it.
 		Visuals.ring(game, shot.global_position if enemy is BossBody else enemy.global_position,
 			10.0, TINTS["frost"])
 	else:
@@ -439,9 +432,7 @@ func _frost_hit(enemy: Node, shot: Node) -> void:
 	_chilled[id] = _time + shot.frost_secs
 
 
-## Frost: an orb's chill reached `enemy` as it flew past (ModShot
-## frost_aura). It's slowed, and counts as chilled for Frost II's freeze;
-## a frozen one is left alone (a slow would stretch its freeze).
+## A frozen one is left alone: a slow would stretch its freeze.
 func frost_chill(shot: Node, enemy: Node) -> void:
 	if not is_instance_valid(enemy) or enemy.is_dead() or not enemy.has_method("apply_slow"):
 		return
@@ -452,8 +443,6 @@ func frost_chill(shot: Node, enemy: Node) -> void:
 	_chilled[id] = maxf(float(_chilled.get(id, -INF)), _time + shot.frost_secs)
 
 
-## Frost II: an orb killed an enemy at `at`; the cold bursts out of it,
-## freezing every enemy within frost_burst (not bosses).
 func frost_burst(shot: Node, at: Vector2) -> void:
 	var r: float = shot.frost_burst
 	for e: Node2D in get_tree().get_nodes_in_group("enemies"):
@@ -466,9 +455,6 @@ func frost_burst(shot: Node, at: Vector2) -> void:
 	Visuals.ring(game, at, r, TINTS["frost"])
 
 
-## Freezes `enemy` for `secs`, by our player `by` (or null). With Frost III
-## (`by`'s "taken" / "shatter") our own enemy (not a boss or another squad's)
-## takes more damage while frozen and shatters if it dies so.
 func _freeze(enemy: Node, secs: float, by: Node) -> void:
 	enemy.apply_slow(0.0, secs)
 	if enemy is BossBody or enemy.get("is_mirror") or not "damage_taken_multiplier" in enemy \
@@ -487,10 +473,8 @@ func _freeze(enemy: Node, secs: float, by: Node) -> void:
 	_refresh_taken(enemy)
 
 
-## Frost III: a frozen enemy died at `at`: it shatters, freezing everything
-## within `radius` and then hitting it for `by`'s damage (so the freeze's
-## extra damage counts, and a frozen enemy it kills shatters in turn).
-## Deferred: it happens inside the hit that killed it.
+## Freezes before it hits, so the freeze's extra damage counts and a frozen enemy
+## it kills shatters in turn. Deferred: it happens inside the hit that killed it.
 func _shatter(at: Vector2, radius: float, by: Node) -> void:
 	Visuals.ring(game, at, radius, TINTS["frost"])
 	ModArt.play(game, "ice_shatter", at, 0.05)
@@ -510,14 +494,8 @@ func _shatter_now(at: Vector2, radius: float, by: Node) -> void:
 	_area(at, radius, maxi(int(by.damage), 1), by)
 
 
-# --- Flamethrower -------------------------------------------------------------
-
-
-## Afterburner III: `p`'s Flamethrower just overheated and vents a ring of
-## fire round them: a hit (st.hit x the gun's damage) on everything within
-## st.vent, and st.stacks stacks of the gun's own fire on all but bosses.
-## The challenge tracker hears who was caught before anything's hurt (some
-## die of the hit itself).
+## The challenge tracker hears who was caught before anything's hurt, as some die
+## of the hit itself.
 func _vent(p: Node, st: Dictionary) -> void:
 	var at: Vector2 = p.global_position
 	var radius: float = st["vent"]
@@ -548,11 +526,6 @@ func _vent(p: Node, st: Dictionary) -> void:
 	ModArt.play(game, "fire_vent", at, VENT_FRAME)
 
 
-# --- Triage and Stim ----------------------------------------------------------
-
-
-## A Triage or Stim shot moving from -> to: heals, boosts or revives the
-## players it passes.
 func ally_along(shot: Node, from: Vector2, to: Vector2) -> void:
 	var reach := 16.0
 	var shooter: Node = shot.shooter

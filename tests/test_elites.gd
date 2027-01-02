@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Elite enemies (Enemy.make_elite): a full heart a hit, and a crown.
 
 const EliteCrown := preload("res://game/enemies/elite_crown.gd")
 const SCENES := [

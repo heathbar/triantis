@@ -1,20 +1,6 @@
 extends CanvasLayer
-## The local high score table (game/core/high_scores.gd) for one game mode,
-## shown after the end-of-run scoreboard (wave_summary.gd show_final). One row
-## per entry: rank, the player's skin in their character's colour, name,
-## class and points. Entries from the run just played are highlighted.
-##
-## Emits `continued` when a player presses A / Enter / Space / Start or
-## B / Escape (only B / Escape if `back_only`), then removes itself. Input
-## counts straight away, with the prompt shown from the start: the press that
-## opened the screen was handled by the screen before, so it can't count here
-## too. Clicking the prompt also continues. Runs while paused.
-##
-## With `can_go_back` (from the end-of-run screen), B / Escape goes back to
-## it instead: "{B} back" shows after the prompt (clickable too), and
-## `continued` comes with `went_back` set. Only A / Enter / Space / Start
-## go on then, and with no prompt (the screen seen again from character
-## select) nothing does.
+## Input counts straight away: the press that opened the screen was handled by
+## the screen before, so it can't count here too.
 
 signal continued
 
@@ -30,26 +16,20 @@ const HEADING_COLOR := Color(0.7, 0.7, 0.7)
 const TEXT_COLOR := Color(0.85, 0.85, 0.85)
 const NEW_COLOR := Color(0.45, 0.95, 0.45)
 const ROW_FONT := 72
-## Skin preview size (the art is ~25px tall, scaled up with crisp pixels).
 const SKIN_SIZE := Vector2(84, 84)
 const COLUMNS := ["#", "", "Player", "Class", "Points", ""]
-## Fixed widths so the table doesn't change shape with its contents. The
-## Player column fits a full-length name (ProfileService.MAX_NAME_LENGTH).
+## Fixed, so the table doesn't change shape with its contents. The Player column
+## fits a full-length name (ProfileService.MAX_NAME_LENGTH).
 const COLUMN_WIDTHS := [110, 84, 600, 340, 280, 160]
 
-## Room between the prompt and "{B} back".
 const PROMPT_GAP := 96
 
-## True: only B / Escape continues. Set before show_table().
 var back_only := false
-## True: B / Escape goes back (see the top). Set before show_table().
 var can_go_back := false
-## Set when B left the screen (can_go_back): read it on `continued`.
 var went_back := false
 
 var _prompt: HBoxContainer
 var _accepting := false
-## Whether A / Enter / Space / Start go on (see back_only, can_go_back).
 var _accept_continues := true
 
 
@@ -58,8 +38,6 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## Shows `table` (HighScores entries, best first) under `subtitle` (the
-## mode's name). Entries whose id is in `new_ids` are this run's.
 func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.85)
@@ -70,7 +48,6 @@ func show_table(subtitle: String, table: Array, new_ids: Array, prompt: String) 
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# The whole screen sits in a dark stone box (the menus' board).
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", StonePanelStyle.floating(56))
 	center.add_child(box)
@@ -122,7 +99,6 @@ func _add_row(grid: GridContainer, rank: int, entry: Dictionary, is_new: bool) -
 	var rank_label := UiFonts.label("%d" % (rank + 1), NEW_COLOR if is_new else TEXT_COLOR, ROW_FONT, 14)
 	grid.add_child(rank_label)
 
-	# The skin, palette-swapped to the character's colour (as in game).
 	var skin_index := int(entry.get("skin", 0))
 	var skin := TextureRect.new()
 	skin.custom_minimum_size = SKIN_SIZE
@@ -178,7 +154,6 @@ func _go_back() -> void:
 	_continue()
 
 
-## `label` (a prompt) calls `on_click` when left-clicked.
 func _clickable(label: RichTextLabel, on_click: Callable) -> RichTextLabel:
 	label.mouse_filter = Control.MOUSE_FILTER_STOP
 	label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

@@ -1,15 +1,4 @@
-"""New ocean props, rendered with pixr.py, put under a light water veil
-(water.py, like the reef walls) and the act's grade.
-
-  block-2e  64x64  brain coral: a big grooved dome, a violet sea fan, a red
-                   ball coral, reef rocks
-  block-2f  64x64  sunken ruins: a broken fluted column, a fallen drum,
-                   barnacles, kelp ribbons, a sea star
-  block-3d  48x48  treasure chest: half sunk in the sand, lid ajar, coins
-  block-3e  48x48  amphorae: one stood in the sand, one lying broken
-
-python3 props_hd.py [name ...]  -> out/environment/<name>.png, previews/hd_*.png
-"""
+"""python3 props_hd.py [name ...]"""
 import math, os, sys
 import numpy as np
 
@@ -29,7 +18,7 @@ ACT = "ocean"
 WA, TE, SA, KE, CO, GO, VI, ST, WO = (RAMPS[k] for k in ("water", "teal", "sand", "kelp", "coral", "gold", "violet",
                                                          "stone", "wood"))
 SH = SHADOW
-VEIL = 0.26   # lighter than the floor's: props rise toward the light (walls_hd.py uses 0.28)
+VEIL = 0.26  # Lighter than the floor's: props rise toward the light.
 
 
 def mat(ramp, at=0.7, **kw):
@@ -69,14 +58,10 @@ def finish(sc, w, h, name, **kw):
 
 
 def _water(img, buf):
-    """The water's veil, then the act's grade, over the opaque pixels."""
     solid = img[..., 3] == 255
     rgb = veil(img[solid, :3].astype(float), VEIL)
     img[solid, :3] = np.clip(np.round(grade(rgb)), 0, 255).astype(np.uint8)
 
-
-# ---------------------------------------------------------------------------
-# Brain coral.
 
 def brain_sd(R, H, seed):
     def sd(p):
@@ -87,7 +72,6 @@ def brain_sd(R, H, seed):
 
 
 def _maze(p, seed):
-    """Meandering ridges: a domain-warped stripe pattern, 0 in the grooves."""
     warp = fbm(p * 0.09 + seed, 3, seed) * 9.0 + fbm(p * 0.21 + seed * 2, 2, seed + 1) * 3.0
     return np.abs(np.sin(p[:, 0] * 0.85 + p[:, 2] * 0.5 + p[:, 1] * 0.3 + warp * 1.3))
 
@@ -100,14 +84,12 @@ def brain_paint(seed):
         mats[groove] = "brain_groove"
         mult = 0.7 + 0.4 * m
         mult *= 0.92 + 0.16 * noise(pl * 2.0, seed + 3)
-        mats[(pl[:, 1] < 1.8) & (fbm(pw * 0.5, 2, seed + 4) > 0.5)] = "algae"   # skirt of algae
+        mats[(pl[:, 1] < 1.8) & (fbm(pw * 0.5, 2, seed + 4) > 0.5)] = "algae"
         return mats, mult
     return f
 
 
 def sea_fan_sd(p):
-    # A flat, rounded fan standing up, a trunk at its foot; holes where the
-    # lattice opens.
     q = p - np.array([0, 16.0, 0])
     disc = sd_ellipsoid(q, (14.0, 15.5, 0.8))
     ident, edge = cells(np.stack([p[:, 0] * 0.42, p[:, 1] * 0.36, p[:, 2] * 0.0], -1), 81)
@@ -153,7 +135,6 @@ def brain_coral():
     sc.add(Shape(brain_sd(17.0, 13.5, 3), "brain", at=(-5.5, 0.0, 1.0), obj=1, paint=brain_paint(3),
                  bump=lambda p: 0.5 * _maze(p, 3), bump_k=1.4))
     sc.add(Shape(ball_sd, "ball", at=(15.0, 0.0, 6.5), obj=2, paint=ball_paint))
-    # Two little anemone tufts on the rocks.
     for k, (x, y, z) in enumerate([(-22.0, 4.5, 6.0), (19.0, 3.8, -4.0)]):
         def tuft(p, c=np.array([x, y, z])):
             q = p - c
@@ -164,9 +145,6 @@ def brain_coral():
     return finish(sc, 64, 64, "block-2e")
 
 
-# ---------------------------------------------------------------------------
-# Sunken ruins.
-
 COL_R = 6.4
 
 
@@ -176,7 +154,6 @@ def column_sd(height, seed, broken=True):
         flute = 0.8 * np.abs(np.sin(ang * 8))
         d = sd_cyl(p - np.array([0, height / 2, 0]), COL_R, height / 2, 0.6) + (0.8 - flute)
         if broken:
-            # A jagged break across the top.
             cut = height - 2.5 + 3.0 * (noise(np.stack([p[:, 0] * 0.35, p[:, 2] * 0.35, p[:, 0] * 0], -1), seed) - 0.5) \
                 + p[:, 0] * 0.22
             d = np.maximum(d, p[:, 1] - cut)
@@ -196,13 +173,12 @@ def marble_paint(seed, axis=1):
         mats[(fbm(pw * 0.3, 3, seed + 2) > 0.6) & (n[:, 1] > 0.2)] = "algae"
         mats[(noise(pw * 1.3, seed + 3) > 0.83) & (mats == "marble")] = "barnacle"
         mult *= 0.9 + 0.2 * noise(pl * 1.8, seed + 4)
-        mats[pw[:, 1] < 1.4] = "sand"   # silt drifted round the foot
+        mats[pw[:, 1] < 1.4] = "sand"
         return mats, mult
     return f
 
 
 def kelp_sd(base, height, sway, seed, width=1.6):
-    """A kelp ribbon: a flat blade swaying up from `base`."""
     base = np.asarray(base, float)
     def sd(p):
         q = p - base
@@ -219,8 +195,6 @@ def kelp_sd(base, height, sway, seed, width=1.6):
 
 def ruins():
     sc = Scene(materials())
-    # A tall broken column at the back left on its plinth, a shorter one in
-    # front on the right, a chunk of capital and kelp.
     sc.add(Shape(lambda p: sd_box(p, (9.0, 2.2, 8.0), 0.6) + (noise(p * 0.4, 101) - 0.5) * 0.8, "marble",
                  at=(-8.0, 2.2, -6.0), R=rot(yaw=8), obj=0, paint=marble_paint(101)))
     sc.add(Shape(column_sd(40.0, 102), "marble", at=(-8.0, 4.4, -6.0), obj=1, paint=marble_paint(102)))
@@ -229,12 +203,10 @@ def ruins():
     sc.add(Shape(lambda p: sd_box(p, (6.0, 2.6, 5.0), 0.8) + np.maximum(noise(p * 0.45, 104) - 0.6, 0) * 5,
                  "marble", at=(-15.0, 2.4, 9.0), R=rot(yaw=-25, pitch=8), obj=3, paint=marble_paint(104)))
     rocks(sc, [((19.0, 1.6, 11.0), (4.0, 3.0, 3.4)), ((5.0, 1.2, -10.0), (4.5, 3.0, 3.5))], 4, seed=40)
-    # Kelp rising round the columns.
     for k, (base, h, sway) in enumerate([((-19.0, 0, -4.0), 34.0, 3.0), ((3.0, 0, -9.5), 36.0, -2.5),
                                          ((22.0, 0, -3.0), 26.0, 2.0)]):
         sc.add(Shape(kelp_sd(base, h, sway, k * 2.1), "kelp", obj=10 + k,
                      paint=lambda pl, pw, n, k=k: (None, 0.8 + 0.35 * np.sin(pw[:, 1] * 0.9 + k))))
-    # A sea star on the short column's top.
     def star(p):
         r, ang = radial(p)
         a = np.mod(ang + math.pi / 5, 2 * math.pi / 5) - math.pi / 5
@@ -246,10 +218,7 @@ def ruins():
     return finish(sc, 64, 64, "block-2f")
 
 
-# ---------------------------------------------------------------------------
-# Treasure chest.
-
-CH_W, CH_H, CH_D = 11.0, 6.0, 7.0   # half sizes of the box
+CH_W, CH_H, CH_D = 11.0, 6.0, 7.0
 
 
 def chest_box(p):
@@ -259,7 +228,6 @@ def chest_box(p):
 
 
 def lid_sd(p):
-    # Half a cylinder along x (the curved top), hollow underneath.
     q = p
     r = np.linalg.norm(q[:, [1, 2]], axis=-1)
     d = np.maximum(np.maximum(r - CH_D, np.abs(q[:, 0]) - CH_W), -q[:, 1])
@@ -275,7 +243,6 @@ def plank_paint(axis, seed):
         mats = np.full(len(pl), "wood", dtype=object)
         mult = (0.86 + 0.2 * rand1(plank, seed)) * (0.85 + 0.3 * noise(np.stack([pl[:, 0] * 0.2, u * 2.0, pl[:, 2] * 0.2], -1), seed))
         mult[(frac < 0.12)] *= 0.55
-        # Iron bands near the ends and corner straps.
         band = (np.abs(np.abs(pl[:, 0]) - (CH_W - 3.0)) < 0.9)
         mats[band] = "iron"
         mats[band & (fbm(pw * 0.6, 2, seed + 1) > 0.55)] = "rust"
@@ -287,14 +254,12 @@ def plank_paint(axis, seed):
 def treasure_chest():
     sc = Scene(materials())
     tilt = rot(yaw=-22, roll=-5, pitch=4)
-    at = np.array([0.0, 4.0, 0.0])   # sunk about 2 px in the sand
+    at = np.array([0.0, 4.0, 0.0])
     sc.add(Shape(chest_box, "wood", at=at, R=tilt, obj=0, paint=plank_paint(1, 1)))
-    # The lid, hinged at the back edge and open about 35 degrees.
     hinge = at + tilt @ np.array([0.0, CH_H, -CH_D])
     lid_R = tilt @ rot(pitch=-70)
     sc.add(Shape(lambda p: lid_sd(p - np.array([0, 0, CH_D])), "wood", at=hinge, R=lid_R, obj=1,
                  paint=plank_paint(2, 2)))
-    # Gold heaped inside and spilling out of the front.
     sc.add(Shape(lambda p: np.maximum(sd_ellipsoid(p, (CH_W - 1.5, 3.2, CH_D - 1.5)), -p[:, 1] - 2),
                  "gold", at=at + tilt @ np.array([0, CH_H - 0.4, 0]), R=tilt, obj=2,
                  paint=lambda pl, pw, n: (None, 0.55 + 0.55 * np.clip(cells(pl * 0.75, 111)[1] * 5, 0, 1) ** 0.5)))
@@ -304,7 +269,6 @@ def treasure_chest():
         sc.add(Shape(lambda p: sd_cyl(p, 1.4, 0.35, 0.15), "gold", at=(x, 0.4 + rng.uniform(0, 0.6), z),
                      R=rot(pitch=rng.uniform(-25, 25), roll=rng.uniform(-25, 25)), obj=10 + k))
     sc.add(Shape(lambda p: sd_ellipsoid(p, (1.2, 1.2, 1.2)), "pearl", at=(7.0, 1.2, 12.0), obj=20))
-    # Sand drifted against its front corner.
     sc.add(Shape(lambda p: np.maximum(sd_ellipsoid(p, (5.0, 1.8, 3.5)) + (fbm(p * 0.3, 3, 112) - 0.5) * 1.0,
                                       -p[:, 1]),
                  "sand", at=(-10.0, 0.0, 6.5), obj=30,
@@ -312,16 +276,12 @@ def treasure_chest():
     return finish(sc, 48, 48, "block-3d")
 
 
-# ---------------------------------------------------------------------------
-# Amphorae.
-
 def amphora_sd(scale=1.0, broken=None):
     s = scale
     def sd(p):
         q = p / s
         r = np.linalg.norm(q[:, [0, 2]], axis=-1)
         y = q[:, 1]
-        # Profile: pointed foot, fat belly, shoulder, narrow neck, lip.
         belly = sd_ellipsoid(q - np.array([0, 10.5, 0]), (6.0, 8.5, 6.0))
         foot = sd_capsule(q, (0, 0.8, 0), (0, 5.0, 0), 1.3)
         neck = sd_cyl(q - np.array([0, 21.5, 0]), 2.2, 3.5, 0.4)
@@ -338,7 +298,6 @@ def amphora_sd(scale=1.0, broken=None):
             nx, ny, nz, off = broken
             jag = (noise(q * 0.6, 7) - 0.5) * 1.6
             d = np.maximum(d, q[:, 0] * nx + q[:, 1] * ny + q[:, 2] * nz - off + jag)
-            # ... and hollow: the jar's wall shows at the break.
             d = np.maximum(d, -(sd_ellipsoid(q - np.array([0, 10.5, 0]), (5.0, 7.5, 5.0))))
         return d * s
     return sd
@@ -348,7 +307,6 @@ def clay_paint(seed):
     def f(pl, pw, n):
         mats = np.full(len(pl), "clay", dtype=object)
         mult = 0.88 + 0.16 * noise(pl * 1.6, seed)
-        # Painted bands round the shoulder.
         y = pl[:, 1]
         mats[(np.abs(y - 15.5) < 0.6) | (np.abs(y - 13.5) < 0.35)] = "clay_dark"
         mats[(fbm(pw * 0.35, 3, seed + 1) > 0.6) & (n[:, 1] > 0.2)] = "algae"
@@ -364,7 +322,6 @@ def amphorae():
     lying = rot(yaw=-12) @ rot(roll=-84)
     sc.add(Shape(amphora_sd(0.62, broken=(0.0, -1.0, 0.0, -6.5)), "clay", at=(-1.0, 3.6, 10.0), R=lying, obj=2,
                  paint=clay_paint(2)))
-    # Sherds and a rock.
     rng = np.random.default_rng(9)
     for k in range(3):
         sc.add(Shape(lambda p: sd_box(p, (1.8, 0.5, 1.3), 0.3), "clay", at=(rng.uniform(-14, 14), 0.6, rng.uniform(9, 13)),

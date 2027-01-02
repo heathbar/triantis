@@ -1,44 +1,4 @@
 extends RefCounted
-## Everything sold in the between-wave shop. Most items permanently shift some
-## of the buyer's attributes (game/player/character_classes.gd) - some are pure
-## buffs, most trade one strength for a weakness.
-##
-## Every wave each player is offered OFFER_COUNT different items: whatever
-## they banked last wave, topped up with random ones they haven't banked.
-## Each offered item can be bought once that wave. A banked item keeps the
-## price it had when it was banked (prices otherwise rise every wave, see
-## price_mult). Items not bought or banked
-## are gone (but can turn up again later). Buying the same item again in a
-## later wave stacks its effects.
-##
-## To add one: add an entry to LIST.
-##   id       - unique key (used for banking and counting purchases)
-##   name     - shown in the shop
-##   cost     - price in resources in the first shop; it rises by
-##              PRICE_RISE_PER_WAVE of that each wave after (price)
-##   effects  - attribute id -> change. Lives changes are whole hearts; the
-##              other attributes stay within -100 .. +100.
-##   blurb    - optional: one line on what it does, for items whose effect
-##              isn't an attribute (their code checks how many the player
-##              owns: owned()). Shown in the shop above any effects.
-##
-## Guns and melee weapons are never sold: every class keeps the gun and melee
-## weapon it starts with, in the arena and the Campaign alike. They get
-## better through the UPGRADE KIT rows below (and Class Mods after bosses).
-##
-## Equipment (game/equipment/equipment.gd) is sold too, with an "equipment" key, and
-## turns up EQUIPMENT_WEIGHT times as often as an ordinary item. Buying it replaces the buyer's
-## equipment; they're never offered the one they already hold.
-##
-## Besides the offer, every shop has an UPGRADE KIT row for the player's gun
-## (tune_offer): tune it up, promote it once fully tuned, or nothing (a fully
-## tuned top-tier gun). See Guns UPGRADE KITS. A second row does the same for
-## their melee weapon (melee_tune_offer; Melee UPGRADE KITS).
-##
-## A player can re-roll their offer in the shop (Y / R): every item they haven't
-## banked is replaced with a new random one. Each re-roll in the same wave
-## costs twice the last (reroll_cost). Re-rolls, Upgrade Kits and promotions
-## rise with the wave like everything else (price_mult).
 
 const CharacterClasses := preload("res://game/player/character_classes.gd")
 const Guns := preload("res://game/weapons/guns.gd")
@@ -46,18 +6,15 @@ const Melee := preload("res://game/weapons/melee.gd")
 const Equipment := preload("res://game/equipment/equipment.gd")
 
 const OFFER_COUNT := 4
-## The first re-roll in a wave costs this; each one after costs double.
 const REROLL_BASE_COST := 8
 
 const LIST := [
-	# --- Upgrades: small single-stat boosts ---------------------------------
 	{"id": "extra_heart", "name": "Extra Heart", "cost": 20, "effects": {"lives": 1}},
 	{"id": "heavy_rounds", "name": "Heavy Rounds", "cost": 7, "effects": {"ranged_damage": 10}},
 	{"id": "light_boots", "name": "Light Boots", "cost": 6, "effects": {"speed": 10}},
 	{"id": "quick_trigger", "name": "Quick Trigger", "cost": 7, "effects": {"fire_rate": 10}},
 	{"id": "heavy_slugs", "name": "Heavy Slugs", "cost": 6, "effects": {"knockback": 15}},
 
-	# --- Pure buffs: small and cheap ----------------------------------------
 	{"id": "running_shoes", "name": "Running Shoes", "cost": 8, "effects": {"speed": 15}},
 	{"id": "lucky_charm", "name": "Loot Glutes", "cost": 8, "effects": {"harvesting": 15}},
 	{"id": "whetstone", "name": "Whetstone", "cost": 7, "effects": {"melee_damage": 20}},
@@ -71,7 +28,6 @@ const LIST := [
 	{"id": "field_manual", "name": "Field Manual", "cost": 12,
 		"effects": {"range": 5, "speed": 5, "ranged_damage": 5, "armor": 5}},
 
-	# --- Trade-offs: bigger gains with a cost --------------------------------
 	{"id": "scope", "name": "Scope", "cost": 12,
 		"effects": {"ranged_damage": 20, "armor": -5}},
 	{"id": "bipod", "name": "Bipod", "cost": 12,
@@ -155,41 +111,25 @@ const LIST := [
 	{"id": "fanny_pack", "name": "Fanny Pack", "cost": 6,
 		"effects": {"harvesting": 10, "armor": -5}},
 
-	# --- Specials: effects that aren't attributes (see "blurb") --------------
-	# Vampire Fangs: Player.record_kill. Each copy shortens the wait between
-	# heals (FANG_KILLS); after the last there's none to sell (can_offer).
-	# The shop shows fang_blurb() in place of this.
 	{"id": "vampire_fangs", "name": "Vampire Fangs", "cost": 14, "effects": {},
 		"blurb": "Every 50 kills heals half a heart"},
-	# Coupon: discount(). Copies stack (0.9 x 0.9 = 19% off for two).
 	{"id": "coupon", "name": "Coupon", "cost": 30, "effects": {},
 		"blurb": "10% off everything in the shop from now on"},
-	# Gift: buy() hands every other player in the game, other squads' too,
-	# GIFT_SHARE of what it cost (give_gift). Only offered when there's
-	# someone to give to (can_offer). The shop shows gift_blurb().
 	{"id": "gift", "name": "Gift", "cost": 20, "effects": {},
 		"blurb": "Every other player in the game gets 80% of what this costs"},
 ]
 
-## Vampire Fangs: half a heart every FANG_KILLS[n - 1] kills with n owned. The
-## shop stops offering them once a player has them all.
 const FANG_KILLS: Array[int] = [50, 40, 30]
-## Each Coupon takes this share off every later shop price.
 const COUPON_DISCOUNT := 0.1
-## Each other player gets this share of what a Gift cost its buyer.
 const GIFT_SHARE := 0.8
 
 
-## Shop ids of equipment are the equipment id with this in front.
 const EQUIPMENT_PREFIX := "equip:"
-## How likely each piece of equipment is to be offered, next to an ordinary
-## item's 1.0 (some piece of it turns up in about 1 shop in 5).
 const EQUIPMENT_WEIGHT := 0.35
 
 static var _all: Array = []
 
 
-## Every item for sale: LIST, then each piece of equipment.
 static func all() -> Array:
 	if _all.is_empty():
 		_all = LIST.duplicate()
@@ -211,10 +151,7 @@ static func is_equipment(item: Dictionary) -> bool:
 	return item.has("equipment")
 
 
-## False for the equipment `player` holds (or can't use), and for items that
-## would take their hearts below CharacterClasses.LIVES_MIN (so a player on 1
-## heart is never offered one that costs a heart); everything else can be
-## offered.
+## Never one that would take a player's last heart.
 static func can_offer(player: Node, item: Dictionary) -> bool:
 	if item.is_empty():
 		return false
@@ -231,9 +168,6 @@ static func can_offer(player: Node, item: Dictionary) -> bool:
 	return true
 
 
-## This wave's offer for `player`: their banked items (in order) followed by
-## random others, OFFER_COUNT in all, with no repeats. Each random pick is
-## weighted by the item's "weight" (default 1.0).
 static func roll_offer(player: Node) -> Array[String]:
 	var offer: Array[String] = []
 	for id in player.banked_items:
@@ -243,11 +177,9 @@ static func roll_offer(player: Node) -> Array[String]:
 	return offer
 
 
-## Up to `count` random item ids `player` can be offered, none of them in
-## `exclude`, weighted by their "weight" (default 1.0).
 static func roll_random(player: Node, count: int, exclude: Array) -> Array[String]:
-	# Weighted sampling without replacement: give each item the key
-	# randf() ^ (1 / weight) and take the highest keys.
+	# Weighted sampling without replacement: give each item the key randf() ^ (1
+	# / weight) and take the highest keys.
 	var pool := []
 	for item in all():
 		if item["id"] not in exclude and can_offer(player, item):
@@ -259,20 +191,13 @@ static func roll_random(player: Node, count: int, exclude: Array) -> Array[Strin
 	return picked
 
 
-## Price of a player's re-roll after `rerolls` re-rolls already this wave,
-## in the shop after `waves_done` waves: 8, 16, 32, 64, ... in the first shop.
 static func reroll_cost(rerolls: int, waves_done: int, player: Node = null) -> int:
 	return roundi(REROLL_BASE_COST * pow(2.0, rerolls) * price_mult(waves_done, player))
 
 
-## Effects in display order: buffs, then debuffs, each in the attribute order
-## from CharacterClasses. Returns [[attribute_dict, delta], ...].
-## How much buying a +`delta` `id` effect would really change `player`'s
-## attribute: attributes stop at -100 and +100 (CharacterClasses.clamp_attribute),
-## so at +95 speed a +10 is a +5, and at +100 it's +0.
 static func effective_delta(player: Node, id: String, delta: int) -> int:
 	var now: int = player.get_attribute(id)
-	return CharacterClasses.clamp_attribute(id, now + delta) - now
+	return CharacterClasses.clamp_attribute(id, now + delta, player.stat_cap(id)) - now
 
 
 static func effects_in_order(item: Dictionary) -> Array:
@@ -285,25 +210,19 @@ static func effects_in_order(item: Dictionary) -> Array:
 	return buffs + debuffs
 
 
-## Each shop after the first adds this fraction of an item's listed cost
-## (not compounding), so the shop after wave n charges
-## cost * (1 + 0.5 * (n - 1)): x1.5 after wave 2, x5.5 after wave 10.
-## Linear because income grows about linearly with the wave: this keeps a
-## wave's earnings worth ~2-3 shop items all run, where compounding prices
-## would leave nothing affordable in the late waves.
+## Linear because income grows about linearly with the wave: this keeps a wave's
+## earnings worth about 2-3 shop items all run, where compounding prices would
+## leave nothing affordable in the late waves.
 const PRICE_RISE_PER_WAVE := 0.5
 
 
-## Multiplier on every shop price after `waves_done` waves (1 for the first
-## shop), times `player`'s Coupon discount if a player is given.
 static func price_mult(waves_done: int, player: Node = null) -> float:
 	return (1.0 + PRICE_RISE_PER_WAVE * maxi(waves_done - 1, 0)) * discount(player) \
 		* squad_mult(player)
 
 
 ## Squad mates get copies of each other's pickups and each extra player brings
-## more enemies, so everyone earns more the bigger the squad. This makes up
-## for it.
+## more enemies, so everyone earns more the bigger the squad.
 const PRICE_RISE_PER_EXTRA_PLAYER := 0.5
 
 
@@ -317,25 +236,19 @@ static func squad_mult(player: Node) -> float:
 	return 1.0 + PRICE_RISE_PER_EXTRA_PLAYER * maxi(squad - 1, 0)
 
 
-## Kills per Vampire Fangs heal with `count` owned (0 for none).
 static func fang_kills(count: int) -> int:
 	return FANG_KILLS[mini(count, FANG_KILLS.size()) - 1] if count > 0 else 0
 
 
-## The Vampire Fangs line in `player`'s shop: what owning one more would do
-## (`sold`: what the one just bought does).
 static func fang_blurb(player: Node, sold: bool) -> String:
 	var count := owned(player, "vampire_fangs") + (0 if sold else 1)
 	return "Every %d kills heals half a heart" % fang_kills(count)
 
 
-## What each other player gets from a Gift that cost `paid`.
 static func gift_share(paid: int) -> int:
 	return roundi(paid * GIFT_SHARE)
 
 
-## How many players a Gift from `player` goes to: everyone else in their
-## game, and in a Squads game every other squad's players too.
 static func gift_recipients(player: Node) -> int:
 	var others := 0
 	if player != null and player.is_inside_tree():
@@ -348,15 +261,12 @@ static func gift_recipients(player: Node) -> int:
 	return maxi(others, 0)
 
 
-## The Gift line in `player`'s shop for one that costs `paid`.
 static func gift_blurb(player: Node, paid: int) -> String:
 	var count := gift_recipients(player)
 	return "Gives %d to every other player in the game (%d player%s)" % [
 		gift_share(paid), count, "" if count == 1 else "s"]
 
 
-## Hands `amount` to every player but `giver`: ours here, the other squads'
-## through Squads (GameBase gives it to theirs).
 static func give_gift(giver: Node, amount: int) -> void:
 	var from: String = giver.display_name()
 	for other in giver.get_tree().get_nodes_in_group("all_players"):
@@ -365,19 +275,14 @@ static func give_gift(giver: Node, amount: int) -> void:
 	Squads.send_mode_message(-1, ["gift", amount, from])
 
 
-## How many of item `id` `player` has bought.
 static func owned(player: Node, id: String) -> int:
 	return player.items.count(id) if player else 0
 
 
-## Multiplier on `player`'s shop prices from their Coupons (1 with none).
 static func discount(player: Node) -> float:
 	return pow(1.0 - COUPON_DISCOUNT, owned(player, "coupon"))
 
 
-## What `item` sells for in the shop after `waves_done` waves (1 = the first
-## shop, at the item's listed cost) to `player` (their Coupons; null = full
-## price), rounded to the nearest whole resource.
 static func price(item: Dictionary, waves_done: int, player: Node = null) -> int:
 	return roundi(item["cost"] * price_mult(waves_done, player))
 
@@ -386,10 +291,6 @@ static func can_buy(player: Node, item: Dictionary, waves_done: int) -> bool:
 	return player.resources >= price(item, waves_done, player)
 
 
-## Charges the player and applies the item (equipment replaces the one they
-## hold).
-## Charges price(item, waves_done). Returns false if they can't afford it.
-## (The shop allows one purchase per offered item per wave.)
 static func buy(player: Node, item: Dictionary, waves_done: int) -> bool:
 	if not can_buy(player, item, waves_done):
 		return false
@@ -408,9 +309,6 @@ static func buy(player: Node, item: Dictionary, waves_done: int) -> bool:
 	return true
 
 
-## What the shop's Upgrade Kit row offers `player` for their gun in the shop
-## after `waves_done` waves: {"kind": "tune" | "promote" | "max", "cost" (-1
-## for "max"), "gun" (the gun after buying), "level" (its level after buying)}.
 static func tune_offer(player: Node, waves_done: int) -> Dictionary:
 	var gun: Dictionary = player.gun
 	var level: int = player.gun_level
@@ -424,8 +322,6 @@ static func tune_offer(player: Node, waves_done: int) -> Dictionary:
 	return {"kind": "promote", "cost": roundi(Guns.promote_cost(gun) * mult), "gun": next, "level": 0}
 
 
-## The same as tune_offer() for the player's melee weapon: {"kind", "cost",
-## "weapon" (the weapon after buying), "level"}.
 static func melee_tune_offer(player: Node, waves_done: int) -> Dictionary:
 	var weapon: Dictionary = player.melee
 	var level: int = player.melee_level
@@ -440,8 +336,6 @@ static func melee_tune_offer(player: Node, waves_done: int) -> Dictionary:
 		"weapon": next, "level": 0}
 
 
-## Charges the player for melee_tune_offer() and applies it. Returns false
-## if there's nothing to buy or they can't afford it.
 static func buy_melee_tune(player: Node, waves_done: int) -> bool:
 	var offer := melee_tune_offer(player, waves_done)
 	if offer["kind"] == "max" or player.resources < offer["cost"]:
@@ -454,8 +348,6 @@ static func buy_melee_tune(player: Node, waves_done: int) -> bool:
 	return true
 
 
-## Charges the player for tune_offer() and applies it. Returns false if
-## there's nothing to buy or they can't afford it.
 static func buy_tune(player: Node, waves_done: int) -> bool:
 	var offer := tune_offer(player, waves_done)
 	if offer["kind"] == "max" or player.resources < offer["cost"]:

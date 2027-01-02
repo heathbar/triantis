@@ -1,13 +1,8 @@
-"""Scatters floor decals (game/braid/braid_decal.gd) into the Campaign's
-strips and junctions, as a starting point to move round by hand.
+"""A starting point to move round by hand. Only touches pieces with no decals
+yet, so it never undoes hand placement: run it again after adding new
+strips. Lists what it would add, unless given --write.
 
-Only touches pieces with no decals yet, so it never undoes hand placement:
-run it again after adding new strips. Decals go on open floor (clear of
-blocks, the outer walls and each other); plants prefer the foot of a wall.
-Pieces are shared by every act, but only acts with decal art draw them.
-
-python3 scatter_decals.py          -> lists what it would add
-python3 scatter_decals.py --write  -> writes them into the .tscn files
+python3 scatter_decals.py [--write]
 """
 import glob, os, random, re, sys
 from PIL import Image
@@ -17,10 +12,9 @@ PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
 ART = os.path.join(HERE, "out", "environment")
 SCRIPT = "res://game/braid/braid_decal.gd"
 BAND, WALL = 360, 16
-# variant -> (weight, is a plant)
 VARIANTS = {1: (3, True), 2: (2, True), 3: (2, False), 4: (2, False), 5: (2, True)}
-AREA_PER_DECAL = 50000  # px of floor per decal
-SPACING = 56            # px between decal centres, at least
+AREA_PER_DECAL = 50000
+SPACING = 56
 
 
 def blocks(text):

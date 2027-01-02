@@ -1,5 +1,4 @@
 extends Node2D
-## A big "X" drawn over a knocked-out player.
 
 var color := Color.WHITE
 var size := 18.0
@@ -9,7 +8,7 @@ var outline := 2.0
 
 func _ready() -> void:
 	z_index = 100
-	# Pop in so it's noticeable.
+	# So it's noticeable.
 	scale = Vector2(1.6, 1.6)
 	create_tween().tween_property(self, "scale", Vector2.ONE, 0.25) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

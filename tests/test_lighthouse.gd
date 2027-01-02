@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Lighthouse's shield and turning (game/bosses/lighthouse.gd).
 
 const Lighthouse := preload("res://game/bosses/lighthouse.gd")
 const BossBody := preload("res://game/bosses/boss_body.gd")
@@ -7,7 +6,6 @@ const Fence := preload("res://game/bosses/lighthouse_fence.gd")
 const ModShot := preload("res://game/class_mods/mod_shot.gd")
 
 
-## A Lighthouse at the origin facing right (+x), not in a game.
 func _tower() -> Node:
 	var lh: Node = Lighthouse.new()
 	lh.body = BossBody.new()
@@ -77,7 +75,7 @@ func test_lamp_breaks_loose_at_half_health() -> void:
 	check_eq(lh.side_multiplier(Vector2.from_angle(1.0) * 100.0), 0.0, "shield still up")
 	check_eq(lh.hit_multiplier(lh.body, Vector2.from_angle(1.0) * 100.0), Lighthouse.VENT_MULT,
 		"while reeling the front can be hit")
-	# Just past the break (clear of vents): the first round's beams.
+	# Clear of vents.
 	lh.elapsed = 30.0 + Lighthouse.BREAK_TIME + 0.2
 	check(lh.in_stage_two() and lh.is_firing() and lh.is_lit(), "the beams come on")
 	check(not lh.is_charging(), "no stage-one warning line in stage two")
@@ -112,7 +110,6 @@ func test_broken_mirror_rounds() -> void:
 	var turn := absf(angle_difference(2.0, lh.beam_dir().angle()))
 	check(turn >= Lighthouse.SPLIT_TURN_MIN - 0.001 and turn <= Lighthouse.SPLIT_TURN_MAX + 0.001,
 		"turned to somewhere new")
-	# The turns are random, both ways, and the same every time.
 	var left := 0
 	for n in range(1, 41):
 		var t := Lighthouse.split_turn(n)
@@ -122,12 +119,10 @@ func test_broken_mirror_rounds() -> void:
 		if t < 0.0:
 			left += 1
 	check(left > 8 and left < 32, "both ways")
-	# Worked out from scratch or step by step, the same.
 	lh.elapsed = start + 7 * Lighthouse.SPLIT_ROUND + 0.1
 	var stepped: float = lh.beam_dir().angle()
 	lh._split_cache_round = -1
 	check_near(lh.beam_dir().angle(), stepped, "same angle from scratch")
-	# A vent over a round's warning skips it.
 	lh.elapsed = 68.0 + 0.1
 	check(not lh.is_split_warning() and not lh.is_firing(), "nothing while it vents")
 	_free(lh)
@@ -153,15 +148,64 @@ func test_logs_rise_in_front_and_sink_behind() -> void:
 	check(f.shields(0.0), "logs up straight ahead")
 	check(f.shields(deg_to_rad(85.0)) and f.shields(deg_to_rad(-85.0)), "logs up to either side")
 	check(not f.shields(deg_to_rad(110.0)) and not f.shields(PI), "logs down behind")
-	# It turns a little: a log rises at one end as one sinks at the other.
-	var front := Fence.nearest(deg_to_rad(90.0))
-	var back := Fence.nearest(deg_to_rad(-90.0))
+	var front := f.nearest(deg_to_rad(90.0))
+	var back := f.nearest(deg_to_rad(-90.0))
 	f.tick(Fence.RISE_TIME * 0.5, deg_to_rad(15.0), Lighthouse.FRONT_ARC, true)
-	check(f.heights[Fence.nearest(deg_to_rad(105.0))] > 0.0, "the next log starts rising")
+	check(f.heights[f.nearest(deg_to_rad(105.0))] > 0.0, "the next log starts rising")
 	check(f.heights[back] < 1.0, "the far end's log starts sinking")
 	check_eq(f.heights[front], 1.0, "the rest stay up")
 	f.tick(1.0, 0.0, Lighthouse.FRONT_ARC, false)
 	check(not f.shields(0.0), "all down while venting")
+
+
+func test_loose_lamp_turns_the_whole_ring() -> void:
+	var boss: Node2D = _StageTwo.new()
+	add_child(boss)
+	boss.body = BossBody.new()
+	boss.body.boss = boss
+	boss.add_child(boss.body)
+	var f := Fence.new()
+	boss.fence = f
+	f.setup(boss, Vector2.ZERO)
+	boss._ground = Node2D.new()
+	boss._over = Node2D.new()
+	boss.add_child(boss._ground)
+	boss.add_child(boss._over)
+	boss.angle = 0.0
+	boss.goal = PI / 2.0  # A target off to one side, which it should ignore.
+	boss.stage_two_at = 50.0
+	boss.beam_angle = 0.0
+	boss.elapsed = 50.0 + Lighthouse.BREAK_TIME + 0.01
+	f.tick(1.0, 0.0, Lighthouse.FRONT_ARC, true)
+	var up := range(Fence.LOGS).filter(f.is_up)
+	var seconds := 5.0
+	for target in [PI / 2.0, -PI / 2.0]:
+		var from: float = boss.angle
+		boss.goal = target
+		for i in roundi(seconds * 60.0):
+			boss.elapsed += 1.0 / 60.0
+			boss.boss_tick(1.0 / 60.0)
+		check_near(angle_difference(from, boss.angle), Lighthouse.REVOLVE_SPEED * seconds,
+			"the same way at the same speed, whoever it was after")
+		check_eq(range(Fence.LOGS).filter(f.is_up), up, "the same logs stay up")
+		check(f.shields(boss.angle) and not f.shields(boss.angle + PI), "and still cover its front only")
+	check_near(f.at(0).angle(), boss.angle, "the logs went round with it")
+	check(f._shapes[0].position.is_equal_approx(f.at(0)), "and so did what they block")
+	check(f.log_hit(Vector2.ZERO, f.at(0) * 1.1) == 0, "shots hit them where they are now")
+	boss.free()
+
+
+## On its own, without the match around it.
+class _StageTwo:
+	extends "res://game/bosses/lighthouse.gd"
+
+	func _ready() -> void:
+		is_authority = false
+		set_physics_process(false)
+		set_process(false)
+
+	func living_players() -> Array:
+		return []
 
 
 func test_rising_logs_push_players_out() -> void:
@@ -187,8 +231,7 @@ func test_rising_logs_push_players_out() -> void:
 
 
 
-## The Mage's orb pierces enemies but not the logs: it pops against a risen
-## one. (A stand-in boss, so the fence's body is in a world.)
+## A stand-in boss, so the fence's body is in a world.
 func test_risen_logs_stop_piercing_orbs() -> void:
 	var boss := _CountHits.new()
 	add_child(boss)
@@ -227,8 +270,6 @@ class _CountHits:
 		hits += 1
 
 
-# --- Dark lock-on -----------------------------------------------------------------
-
 func test_dark_lock_rate_follows_the_target() -> void:
 	var hug := Lighthouse.RADIUS + Lighthouse.PLAYER_HALF
 	check_near(Lighthouse.lock_rate_for(100.0), Lighthouse.LOCK_PACE * 100.0 / hug,
@@ -241,16 +282,13 @@ func test_dark_lock_rate_follows_the_target() -> void:
 
 func test_dark_hunt_keeps_its_way_round() -> void:
 	var lh := _tower()
-	# Its target just behind it, a little anticlockwise: it goes that way...
 	lh.goal = PI - 0.1
 	lh.angle = lh.hunt(0.05)
 	check(lh.angle > 0.0, "turns the short way")
-	# ...and keeps going that way when they slip past straight behind it.
 	lh.goal = -PI + 0.3
 	var before: float = lh.angle
 	lh.angle = lh.hunt(0.05)
 	check(lh.angle > before, "keeps chasing the same way round")
-	# Close to them, it follows wherever they go.
 	lh.angle = 0.0
 	lh.goal = -0.4
 	lh.angle = lh.hunt(0.05)
@@ -260,9 +298,6 @@ func test_dark_hunt_keeps_its_way_round() -> void:
 	_free(lh)
 
 
-## `seconds` dark against a 100-speed player `r` from its centre, starting
-## just off straight behind it and running away round it at `speed` (0 =
-## standing still). Returns how close it got to facing them (radians).
 func _dark_chase(r: float, speed: float, seconds := 3.3) -> float:
 	var lh := _tower()
 	var player := PI - 0.05
@@ -303,7 +338,6 @@ func test_wave_waits_for_it_to_sink() -> void:
 	check_eq(Lighthouse.sink_depth(Lighthouse.SINK_SHAKE), 0.0, "shudders in place first")
 	check_eq(Lighthouse.sink_depth(Lighthouse.SINK_SHAKE + Lighthouse.SINK_FALL), Lighthouse.SINK_DEPTH,
 		"all the way down")
-	# Deep enough that every column of its art is under.
 	for col in Lighthouse._art_columns():
 		if col.x >= 0:
 			check(Lighthouse._waterline(col) + 1 - Lighthouse.SINK_DEPTH <= col.x, "column under at the end")

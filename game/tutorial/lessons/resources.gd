@@ -1,16 +1,10 @@
 extends "res://game/tutorial/lessons/shoot.gd"
-## Resources: some lie about the field, enemies drop more, and everyone
-## collects a few.
 
-## Lying there at the start, for each player.
 const SCATTERED := 4
-## They keep this far from everyone (px): further than they can be pulled in
-## from, so nobody has them without moving.
+## Further than they can be pulled in from, so nobody has them without moving.
 const KEEP_OFF := 64.0
-## Nothing left to pick up for this long: more turn up (seconds).
 const RESTOCK := 3.0
 
-## Player -> the resources they had when it began.
 var _had := {}
 var _bare := 0.0
 
@@ -51,7 +45,6 @@ func _physics_process(delta: float) -> void:
 		_scatter(game.all_players.size())
 
 
-## Drops `times` resources about the part of the field that's on screen.
 func _scatter(times: int) -> void:
 	var seen := game.view_rect()
 	for i in times:
@@ -64,6 +57,6 @@ func _scatter(times: int) -> void:
 				break
 
 
-## (It's what's picked up that counts.)
+## It's what's picked up that counts.
 func counts(_player: Player, _enemy: Enemy) -> bool:
 	return false

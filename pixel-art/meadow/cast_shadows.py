@@ -1,26 +1,7 @@
-"""The shadows the meadow's block pictures, fence and hedges cast on the
-ground, drawn by the game under everything else (game/braid/braid_block.gd).
-
-  block-shadow-2a.png ...  one for each block-2 and block-3 picture, with the
-                           same letter. Its top-left corner goes on the
-                           picture's; it is bigger, to hold the shadow.
-  fence-shadow-1.png       the same for one length of the fence (its 32 px
-                           tile): the game lays one under each length.
-  fence-side-shadow-1.png  the shadow of fence-side-1.png, tiling downward
-                           with it.
-  wall-shadow-1.png        64x6, the leafy far edge of a hedge's shadow (the
-                           shadow itself is plain rectangles).
-
-How a shadow is worked out, and the slant it shares with the players' and
-enemies', is in ../shadows_common.py.
-
-Not baked into the pictures: a block picture fills its canvas (its block
+"""Not baked into the pictures: a block picture fills its canvas (its block
 collides as the whole of it), so there's no room for a shadow in it.
 
-python3 cast_shadows.py -> out/environment/block-shadow-*.png,
-                           fence-shadow-1.png, fence-side-shadow-1.png,
-                           wall-shadow-1.png,
-                           previews/cast_shadows.png
+python3 cast_shadows.py
 """
 import glob, os, sys
 import numpy as np
@@ -46,20 +27,20 @@ def picture(name):
     return art, save(shade(cast(body, room(body.shape[0]))), name.replace("block-", "block-shadow-"))
 
 
-FENCE = {"near": 0.55, "far": 0.42, "rise": 0.0}   # cast()'s settings for the fences
+FENCE = {"near": 0.55, "far": 0.42, "rise": 0.0}
 FENCE_ROOM = (18, 12)
 
 
 def fence():
-    """One length of fence's. Its rail runs to both ends, so the next
-    length's shadow carries straight on from it."""
+    """Its rail runs to both ends, so the next length's shadow carries
+    straight on from it."""
     art, body = opaque(os.path.join(OUT, "fence-1.png"))
     return art, save(shade(cast(body, FENCE_ROOM, **FENCE)), "fence-shadow-1.png")
 
 
 def fence_side():
-    """fence-side-1's: each post stands on the ground by itself, and the rail
-    is up in the air all along it."""
+    """Each post stands on the ground by itself, and the rail is up in the air
+    all along it."""
     art, body = opaque(os.path.join(OUT, "fence-side-1.png"))
     h, w = body.shape
     dark = np.zeros((h, w + FENCE_ROOM[0]))

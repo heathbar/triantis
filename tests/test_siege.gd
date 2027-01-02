@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## Siege (game/siege/): the map's lanes and build plates, and building at
-## them with a controller.
 
 const SiegeMap := preload("res://game/siege/siege_map.gd")
 const SiegeFlow := preload("res://game/siege/siege_flow.gd")
@@ -32,7 +30,6 @@ func _exit_tree() -> void:
 	release_test_profiles(TEST_PATH)
 
 
-## `ranked`: with every defense unlocked.
 func _start(count: int, first_device := DEVICE, ranked := true) -> void:
 	for i in count:
 		if ranked:
@@ -50,7 +47,6 @@ func _start(count: int, first_device := DEVICE, ranked := true) -> void:
 	await _frames(3)
 
 
-## The class player `i` plays in these tests.
 func _class_of(i: int) -> String:
 	return Global.CHARACTERS[i]["class"]
 
@@ -115,7 +111,6 @@ func _player(i := 0) -> Player:
 	return _game.all_players[i]
 
 
-## Player `i` beside plate `plate`, touching it.
 func _stand_by(plate: Node, i := 0) -> void:
 	_player(i).place_at(plate.global_position + Vector2(-30, 0))
 	await _frames(2)
@@ -140,8 +135,6 @@ func _set_bp(amount: int, i := 0) -> void:
 func _defenses() -> Array:
 	return get_tree().get_nodes_in_group("siege_defenses")
 
-
-# --- The map ---------------------------------------------------------------------------
 
 func test_one_lane_per_squad() -> void:
 	for squads in [1, 2, 3, 4]:
@@ -173,7 +166,6 @@ func test_every_strip_is_sound() -> void:
 		strip.free()
 
 
-## The warnings in the editor, for whoever draws the next one.
 func test_a_broken_strip_says_so() -> void:
 	var strip: Node = load(SiegeMap.STRIP_DIR + "choke.tscn").instantiate()
 	var said := func(what: String) -> bool:
@@ -235,8 +227,6 @@ func test_plates_are_clear_ground_on_every_map() -> void:
 	check_eq(hubs.size(), SiegeMap.HUB_LAYOUTS.size(), "every hub was tried")
 
 
-## Whatever's built, enemies have a way to the crystal (through walls if need
-## be); with nothing built, an open one.
 func test_enemies_can_always_reach_the_crystal() -> void:
 	for run in 8:
 		var map := SiegeMap.new()
@@ -259,7 +249,7 @@ func test_enemies_can_always_reach_the_crystal() -> void:
 ## A crowd wedged in a gap: someone getting nowhere steps aside.
 func test_a_stuck_enemy_steps_aside() -> void:
 	await _start(1)
-	_player().place_at(Vector2(-300, 200))  # (out of its sight)
+	_player().place_at(Vector2(-300, 200))  # Out of its sight.
 	_game._start_wave()
 	_game._schedule.clear()
 	_game._schedule.append({"time": 9999.0, "group": null, "elites": 0, "count": 1})
@@ -278,8 +268,6 @@ func test_a_stuck_enemy_steps_aside() -> void:
 	_stop()
 
 
-## Two turrets side by side in the middle of the lane, with room either side
-## for anything but an elite brute.
 func _start_with_turrets() -> Array:
 	await _start(1)
 	_player().place_at(Vector2(-300, 200))
@@ -387,14 +375,11 @@ func test_everyone_down_ends_the_run() -> void:
 	_stop()
 
 
-# --- Building ------------------------------------------------------------------------------
-
 func test_building_at_a_plate() -> void:
 	await _start(1)
 	var player := _player()
 	var plate: Node = _game.plates[2]
 	check(_game.plates.size() >= 12, "plates down (%d)" % _game.plates.size())
-	# Away from any plate X does nothing.
 	player.place_at(Vector2(0, 72))
 	await _press(JOY_BUTTON_X)
 	check(_picking() == null, "nowhere to build in the open")
@@ -412,7 +397,6 @@ func test_building_at_a_plate() -> void:
 	check(_ghost().modulate.a < 1.0, "see-through")
 	check(_defenses().is_empty(), "nothing is built yet")
 	check_eq(_ghost().collision_layer, 0, "and the ghost's in nobody's way")
-	# Scrolling: bumpers, D-pad, stick; round both ends. The player stands still.
 	var at := player.global_position
 	var count := _options().size()
 	var pick := 0
@@ -427,7 +411,6 @@ func test_building_at_a_plate() -> void:
 	_stick(0.0)
 	await _frames(2)
 	check(player.global_position.distance_to(at) < 0.5, "without walking off")
-	# Buying.
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	var item: Dictionary = _options()[2]
 	var bp: int = _game.bp_of(player)
@@ -471,7 +454,6 @@ func test_backing_out_and_not_affording_it() -> void:
 	await _start(1)
 	var plate: Node = _game.plates[2]
 	await _stand_by(plate)
-	# A stick already pushed over as they open it doesn't scroll.
 	_game.builder.state(_player())
 	_stick(1.0)
 	await _frames(1)
@@ -568,7 +550,6 @@ func test_upgrade_sell_and_no_accidental_ready() -> void:
 	_stop()
 
 
-## Asked for: an upgrade throws the repair in.
 func test_upgrading_repairs_for_free() -> void:
 	await _start(1)
 	var plate: Node = _game.plates[2]
@@ -595,7 +576,6 @@ func test_upgrading_repairs_for_free() -> void:
 	_stop()
 
 
-## Asked for: too little for all of it repairs what it can.
 func test_repairing_with_too_little_repairs_a_part() -> void:
 	await _start(1)
 	var plate: Node = _game.plates[2]
@@ -638,7 +618,6 @@ func test_one_player_at_a_plate() -> void:
 	await _press(JOY_BUTTON_B, 1)
 	await _press(JOY_BUTTON_X, 1)
 	check_eq(_picking(1), plate, "until it's free")
-	# Knocked out while choosing: it's free again.
 	_player(1).health = 0
 	_player(1)._die(_player(1).global_position)
 	await _frames(2)
@@ -650,7 +629,7 @@ func test_holding_x_repairs_and_rebuilds() -> void:
 	await _start(1)
 	var plate: Node = _game.plates[2]
 	await _stand_by(plate)
-	_player().dummy = true  # (nothing hurts them)
+	_player().dummy = true  # Nothing hurts them.
 	_set_bp(500)
 	_game.try_place(_player(), SiegeDefenses.find("wall"), plate)
 	_game._start_wave()
@@ -687,7 +666,7 @@ func test_defenses_last_from_act_to_act() -> void:
 	await _start(1)
 	_set_bp(9999)
 	var before: int = _game.plates.size()
-	# (The plates are the only limit: the dearest defense fits on every one.)
+	# The plates are the only limit: the dearest defense fits on every one.
 	for plate: Node in _game.plates:
 		check(_game.try_place(_player(), SiegeDefenses.find("mortar"), plate), "a mortar on it")
 	var built := _defenses().size()
@@ -700,8 +679,6 @@ func test_defenses_last_from_act_to_act() -> void:
 	check_eq(_defenses().size(), built, "and everything built still stands")
 	_stop()
 
-
-# --- Waves -----------------------------------------------------------------------------------
 
 func test_waves_are_three_times_the_standard_run() -> void:
 	await _start(1)
@@ -725,7 +702,6 @@ func test_waves_are_three_times_the_standard_run() -> void:
 	_stop()
 
 
-## Asked for: they come in packs, not in one long line.
 func test_enemies_come_in_packs() -> void:
 	await _start(1)
 	var scaling: PlayerScaling = _game.siege_waves.get_player_scaling()
@@ -783,7 +759,7 @@ func test_enemies_are_tougher_and_faster_but_defenses_no_stronger() -> void:
 	_stop()
 
 
-## Asked for: every wave's enemies are tougher, so standing still loses.
+## So standing still loses.
 func test_enemies_get_tougher_every_wave() -> void:
 	await _start(1)
 	_game._start_wave()
@@ -900,7 +876,6 @@ func test_damage_stays_until_someone_pays_for_it() -> void:
 	_stop()
 
 
-## Every gun on every plate, walls beside it or not.
 func test_turrets_hit_what_they_aim_at() -> void:
 	await _start(1)
 	_player().place_at(Vector2(-300, 200))
@@ -928,9 +903,6 @@ func test_turrets_hit_what_they_aim_at() -> void:
 	_stop()
 
 
-# --- Everyone's own build points -----------------------------------------------------------
-
-## An enemy with `health` that player i hits for `hits[i]`, then dies.
 func _kill(hits: Array) -> void:
 	var enemy: Enemy = _game.spawn_enemy_at(load("res://game/enemies/enemy.tscn"), _game.map.spawn_point(0))
 	enemy.health = hits.reduce(func(sum: int, n: int) -> int: return sum + n, 0)
@@ -1025,16 +997,14 @@ func test_selling_pays_back_whoever_paid() -> void:
 	_stop()
 
 
-# --- Ranks -----------------------------------------------------------------------------------
-
-func test_every_class_has_its_own_five() -> void:
+func test_every_class_has_its_own_ten() -> void:
 	var users := {}
 	for class_id: String in CharacterClasses.CLASSES:
 		if class_id == "custom":
 			check_eq(SiegeProgress.unlocked(class_id, 1).size(), SiegeDefenses.LIST.size(), "the sandbox class has everything")
 			continue
 		var order := SiegeProgress.order(class_id)
-		check_eq(order.size(), 5, "%s has five" % class_id)
+		check_eq(order.size(), 10, "%s has ten" % class_id)
 		for item: Dictionary in order:
 			check(not item.is_empty(), "%s's are all real" % class_id)
 			check(class_id not in users.get(item["id"], []), "%s has %s once" % [class_id, item["id"]])

@@ -1,31 +1,19 @@
 extends CanvasLayer
-## In a game, when a player's controller disconnects: everything stops and
-## this asks for it back. Alone, the game pauses (as the pause menu does); in
-## a Squads game the other squads play on, so it's only the message.
-##
-## The player stays signed in (Global.profiles) and in the game. Their
-## controller coming back carries on; so does A on any controller that isn't
-## anyone else's, which takes that player over (their profile, character and
-## everything).
-##
-## GameBase adds one once the players are spawned (`players`: the game's
-## players, `squads_game`).
+## In a Squads game the other squads play on, so there it's only a message and
+## doesn't pause.
 
 const ButtonPrompts := preload("res://game/ui/button_prompts.gd")
 const StonePanelStyle := preload("res://game/ui/stone_panel_style.gd")
 const MenuInput := preload("res://game/ui/menu_input.gd")
 
-## Above the pause menu and the shop.
 const LAYER := 120
 
-## Set before adding to the tree.
 var players: Array[Node] = []
 var squads_game := false
 
 var menu_input := MenuInput.new()
 var _root: Control
 var _text: RichTextLabel
-## True while this has paused the game (and should unpause it).
 var _paused_it := false
 
 
@@ -70,8 +58,6 @@ func _exit_tree() -> void:
 		get_tree().paused = false
 
 
-## The slots (Global.profiles) of this game's players whose controllers are
-## disconnected, lowest first.
 func _waiting() -> Array[int]:
 	var out: Array[int] = []
 	var profiles := Global.profiles
@@ -113,7 +99,7 @@ func _refresh() -> void:
 func _input(event: InputEvent) -> void:
 	if not _root.visible:
 		return
-	get_viewport().set_input_as_handled()  # nothing else while it's up
+	get_viewport().set_input_as_handled()  # Nothing else hears input while it's up.
 	var press := menu_input.read(event)
 	if press.get("intent", "") not in ["accept", "start"]:
 		return
@@ -123,7 +109,7 @@ func _input(event: InputEvent) -> void:
 		return
 	for player in players:
 		if is_instance_valid(player) and not player.bot and player.device == device:
-			return  # (someone else's controller, or keyboard)
+			return  # Someone else's controller, or the keyboard.
 	var slot := waiting[0]
 	for player in players:
 		if is_instance_valid(player) and not player.bot and player.player_index == slot:

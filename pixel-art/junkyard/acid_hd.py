@@ -1,19 +1,6 @@
-"""The Crusher's trail: pools of acid it leaves behind (game/bosses/crusher_fire.gd),
-in the same toxic green as the junkyard's ooze tide (tide_hd.py).
+"""The same toxic green as the junkyard's ooze tide (tide_hd.py).
 
-  acid-pool-1a..1c, 2a..2c, 3a..3c  24x16  three puddle shapes, three frames
-                                     each of the surface shimmering (looped
-                                     in the game); glossy, a thin meniscus
-                                     at the edge, no halo (the game draws
-                                     the stain under it)
-  acid-stain-1, -2, -3              24x16  what's left once a pool dries: the
-                                     ground etched dark, pitted, a pale crust
-                                     round the rim
-
-The game also bubbles them with the tide's tide-bubble-1a..f and lets the odd
-wisp of tide-smoke-1c rise off them.
-
-python3 acid_hd.py [--install] -> out/boss/acid-*.png, previews/hd_acid.png
+python3 acid_hd.py [--install]
 """
 import os
 import shutil
@@ -35,9 +22,6 @@ CRUST = (150, 160, 96)
 
 
 def shape(seed):
-    """The puddle's outline at supersampled size: a squashed blob with a
-    wobbly edge and a droplet or two splashed off it. Returns (inside 0..1
-    soft distance in from the edge in px, mask)."""
     rng = np.random.default_rng(seed)
     S = (H * SS, W * SS)
     yy, xx = np.mgrid[0:S[0], 0:S[1]].astype(float) / SS
@@ -46,7 +30,6 @@ def shape(seed):
     ang = np.arctan2(yy - cy, xx - cx)
     wob = 1.0 + 0.13 * np.sin(ang * 3 + rng.uniform(0, 6)) + 0.08 * np.sin(ang * 5 + rng.uniform(0, 6))
     q = np.hypot((xx - cx) / rx, (yy - cy) / ry) / wob
-    # Distance in from the edge, roughly, in pixels.
     depth = (1.0 - q) * min(rx, ry)
     for _ in range(rng.integers(1, 3)):
         a = rng.uniform(0, 2 * np.pi)
@@ -62,8 +45,6 @@ def pool(seed, frame):
     rng = np.random.default_rng(seed + 100)
     S = depth.shape
     inside = depth > 0
-    # Surface: a meniscus rounding the edge, then slow ripples that move
-    # from frame to frame (the noise field slides a little each frame).
     ripple_field = periodic_noise((S[0] * 2, S[1] * 2), 2.6, rng, low_cut=4.0)
     oy, ox = frame * 3 * SS // 2, frame * 5 * SS // 2
     ripple = np.roll(np.roll(ripple_field, oy, 0), ox, 1)[:S[0], :S[1]]
@@ -72,19 +53,17 @@ def pool(seed, frame):
     shade = 1.0 - (gx + gy) * 0.55
     t = np.clip(0.46 + (shade - 1.0) * 0.6 + ripple * 0.16, 0.05, 0.86)
     rgb = ramp(t, SLUDGE)
-    # Crisp pale reflections on the lit side of the swell; a soft glow.
     refl = inside & (shade > 1.32) & (depth > 0.9)
     rgb[refl] = rgb[refl] * 0.25 + np.array(SLUDGE[-1][1], float) * 0.75
     glow = inside & (shade > 1.15) & ~refl
     rgb[glow] = rgb[glow] * 0.6 + np.array(SLUDGE[-2][1], float) * 0.4
-    # Dark meniscus right at the edge.
     rim = inside & (depth < 0.45)
     rgb[rim] *= 0.78
     rgba = np.zeros(S + (4,))
     rgba[inside, :3] = rgb[inside]
     rgba[inside, 3] = 1.0
-    # (No halo: the game draws the pool's stain under it, so pools laid
-    # over each other run together into one streak.)
+    # No halo: the game draws the pool's stain under it, so pools laid over each
+    # other run together into one streak.
     return soft(steps(down(rgba), 6))
 
 
@@ -99,7 +78,6 @@ def stain(seed):
     rgb *= (0.85 + 0.35 * blot)[..., None]
     deep = inside & (pits > 0.55)
     rgb[deep] *= 0.55
-    # A pale dried crust round the rim, broken.
     crust = inside & (depth < 0.9) & (blot > -0.15)
     rgb[crust] = rgb[crust] * 0.4 + np.array(CRUST, float) * 0.6
     rgba = np.zeros(S + (4,))
@@ -117,7 +95,6 @@ def build():
         names["acid-stain-%d" % (s + 1)] = stain(31 + s * 7)
     for name, img in names.items():
         Image.fromarray(img).save(os.path.join(OUT, name + ".png"))
-    # Preview: each shape's frames and stain on the junkyard ground, x6.
     ground = Image.open(os.path.join(HERE, "..", "..", "assets", "junkyard", "environment",
                                      "background-1.png")).convert("RGBA")
     cols = FRAMES + 1
@@ -126,7 +103,7 @@ def build():
         for f in range(cols):
             name = "acid-pool-%d%s" % (s + 1, "abc"[f]) if f < FRAMES else "acid-stain-%d" % (s + 1)
             sheet.alpha_composite(Image.fromarray(names[name]), (4 + f * (W + 4), 4 + s * (H + 4)))
-    # And a trail: pools every 12 px, as the game lays them.
+    # Every 12 px, as the game lays them.
     trail = ground.crop((400, 400, 400 + 160, 400 + 40)).copy()
     for i in range(11):
         trail.alpha_composite(Image.fromarray(names["acid-stain-%d" % (i % 3 + 1)]), (8 + i * 12, 12))

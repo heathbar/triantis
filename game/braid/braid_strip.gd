@@ -1,23 +1,7 @@
 @tool
 extends Node2D
-## A lane strip: one hand-built piece of a Braid lane, one band tall
-## (BraidTuning.BAND_HEIGHT) and `length` long. Levels are strips placed end
-## to end (game/braid/braid_level.gd).
-##
-## Build one as a scene with this script on its root, then add:
-##   BraidBlock nodes (game/braid/braid_block.gd): walls, top-left at the
-##     node position, `size` in the inspector
-##   BraidSpawn nodes (game/braid/braid_spawn.gd): enemy spawn vents
-##   BraidDecal nodes (game/braid/braid_decal.gd): pictures painted on the
-##     floor (weeds, oil stains...), centred on the node; nothing collides
-##     with them
-## The level adds the solid top and bottom walls itself (drawn here as a
-## guide), so don't build those.
-##
-## In the editor it draws the band, one-screen guides and the door slots at
-## both ends (green), and the scene dock shows a warning when something
-## breaks the rules: a length that isn't whole screens, a block in a door
-## slot or outside the band, or no open path from one end to the other.
+## The level adds the solid top and bottom walls itself (drawn here as a guide),
+## so don't build those.
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const BraidBlock := preload("res://game/braid/braid_block.gd")
@@ -28,21 +12,14 @@ const GUIDE := Color(1, 1, 1, 0.25)
 const OUTER := Color(0.3, 0.28, 0.33, 0.6)
 const DOOR := Color(0.3, 1.0, 0.4, 0.8)
 
-## Pixels long: whole screens (BraidTuning.SCREEN_WIDTH), usually two.
 @export var length := BraidTuning.STRIP_LENGTH:
 	set(value):
 		length = value
 		queue_redraw()
 		update_configuration_warnings()
-## Tide speed while the tide crosses this strip (px/s); 0 = the usual.
 @export var tide_speed := 0.0
-## 1 (easy) to 5 (hard): the generator (game/braid/braid_generator.gd)
-## uses easy strips early in an act and hard ones late.
 @export_range(1, 5, 1) var difficulty := 1
-## How the generator uses it: "normal" anywhere, "calm" (a breather) only to
-## open a segment, "start" only to open an act (where the squads spawn).
 @export_enum("normal", "calm", "start") var zone: String = "normal"
-## The art set it belongs to; an act uses one theme's strips.
 @export var art_theme := "greybox"
 
 var _warn_timer := 0.0
@@ -74,7 +51,6 @@ func spawns() -> Array[Node]:
 		return n.get_script() == BraidSpawn)
 
 
-## This strip's wall rectangles, relative to the strip.
 func local_wall_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	for b in blocks():
@@ -105,8 +81,6 @@ func _get_configuration_warnings() -> PackedStringArray:
 	return out
 
 
-## What's wrong with this strip (empty = nothing). Also used to check strips
-## when a level is built.
 func problems() -> PackedStringArray:
 	var out := PackedStringArray()
 	if length <= 0.0 or fmod(length, BraidTuning.SCREEN_WIDTH) != 0.0:
@@ -132,7 +106,6 @@ func problems() -> PackedStringArray:
 		for r: Rect2 in walls:
 			if r.grow(4.0).has_point(s.position):
 				out.append("%s is inside a wall." % s.name)
-	# A way through from the left door to the right door, MIN_CORRIDOR wide.
 	var all := walls.duplicate()
 	all.append(Rect2(0, 0, length, BraidTuning.OUTER_WALL))
 	all.append(Rect2(0, BraidTuning.BAND_HEIGHT - BraidTuning.OUTER_WALL, length, BraidTuning.OUTER_WALL))

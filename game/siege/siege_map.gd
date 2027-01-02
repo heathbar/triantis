@@ -48,7 +48,6 @@ var wall_rects: Array = []
 var _built: Array[Node] = []
 
 
-## By name.
 static func strips() -> Dictionary:
 	if _strips.is_empty():
 		var files := Array(ResourceLoader.list_directory(STRIP_DIR))
@@ -279,7 +278,8 @@ func _build_floor() -> void:
 		ground.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		ground.centered = false
 		ground.region_enabled = true
-		# World-aligned, wrapped small (far-out regions smear on some renderers).
+		# World-aligned and wrapped small: far-out regions smear on some
+		# renderers.
 		var size := texture.get_size()
 		ground.region_rect = Rect2(Vector2(fposmod(r.position.x, size.x), fposmod(r.position.y, size.y)), r.size)
 		ground.position = r.position
@@ -336,7 +336,7 @@ func _build_walls() -> void:
 		var block := BraidBlock.new()
 		block.position = r.position
 		block.size = r.size
-		block.own_shadow = false  # (light_walls, below)
+		block.own_shadow = false  # light_walls() draws them all as one.
 		add_child(block)
 		_built.append(block)
 		blocks.append(block)

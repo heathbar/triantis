@@ -1,10 +1,4 @@
 extends "res://game/bosses/mole.gd"
-## The Great Mole in a Braid convergence room (game/braid/braid_game.gd):
-## the arena's Mole (game/bosses/mole.gd) with the map hooks pointed at
-## the room (game/braid/bosses/braid_room.gd). Every squad shares the
-## room, so it can come up under anyone, and the fire creeps in from the
-## room's walls. The lane mouths and the lanes behind them are outside the
-## fire's grid: they turn to burning ash as it starts (asked 2026-12-13).
 
 const BraidRoom := preload("res://game/braid/bosses/braid_room.gd")
 const BraidBossMortars := preload("res://game/braid/bosses/braid_boss_mortars.gd")
@@ -35,7 +29,7 @@ func fire_area() -> Rect2:
 	return BraidRoom.arena(self)
 
 
-## The level's whole floor (the fire cuts its own area out).
+## The fire cuts its own area out.
 func outer_floor() -> Array[Rect2]:
 	var floor_rects: Array[Rect2] = []
 	for p in game.level.pieces:
@@ -51,9 +45,6 @@ func to_shared_pos(local_pos: Vector2) -> Vector2:
 	return local_pos
 
 
-# --- Tyrants modifier (game/braid/braid_modifiers.gd) --------------------------
-
-## Its mortar volleys while the Tyrants modifier is on (else null).
 var mortars: BraidBossMortars
 
 
@@ -69,8 +60,8 @@ func boss_tick(delta: float) -> void:
 		mortars.tick(self)
 
 
-## (Shells are played out whether or not this copy fires them: a joiner's
-## come from the host.)
+## Shells are played out whether or not this copy fires them: a joiner's come
+## from the host.
 func hazard_tick(h: Dictionary, delta: float) -> void:
 	if not BraidBossMortars.hazard_tick(self, h):
 		super(h, delta)

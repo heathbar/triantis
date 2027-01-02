@@ -1,65 +1,35 @@
 extends Objective
-## Defend the Crystal: one crystal in the middle (the area every squad's map
-## shares) that most enemies go for instead of players, unless a player gets
-## close to them. Survive until the wave's time runs out; if the crystal is
-## destroyed, the wave is lost.
-##
-## Shield generators: each squad has one on its own map (a local game has
-## GENERATORS_SOLO). Every generator still standing shields the crystal: it
-## takes (1 - SHIELD_MAX x standing / total) of the damage done to it. Some
-## enemies (GENERATOR_SHARE of them) go for a generator instead, so a squad
-## that only guards the crystal loses its generator, and everyone's crystal
-## gets more fragile.
-##
-## Engineers (the engineer class) repair generators just by standing next to
-## one: REPAIR_RATE health a second, faster with more engineering. They can
-## even rebuild a destroyed one, which comes back online once it's rebuilt to
-## REBUILD_AT of its health.
-##
-## Squads game: the host owns the crystal's health. Every squad's copy of the
-## crystal reports the damage its own enemies do; each squad reports how many
-## of its generators are standing.
+## Some enemies go for a generator instead of the crystal, so a squad that only
+## guards the crystal loses its shield. In a Squads game the host owns the
+## crystal's health.
 
 const CRYSTAL_RADIUS := 22.0
 const CRYSTAL_HP := 300
-## Extra crystal health for each squad after the first (more squads, more
-## enemies at it).
+## More squads, more enemies at it.
 const CRYSTAL_HP_PER_SQUAD := 200
 const GENERATOR_RADIUS := 14.0
 const GENERATOR_HP := 90
 const GENERATORS_SOLO := 2
 const SHIELD_MAX := 0.75
-## Enemies whose objective_roll is under this go for a generator.
 const GENERATOR_SHARE := 0.3
-## Enemies going for the crystal turn on a player this close to them.
 const AGGRO_RADIUS := 64.0
 const CONTACT_MULTIPLIER := 2.0
-## Engineers within this of a generator's edge repair it.
 const REPAIR_REACH := 28.0
-## Health a second one engineer repairs at 0 engineering; x (1 + engineering
-## / 100), so an engineer (+40) does 1.4x this.
 const REPAIR_RATE := 12.0
-## A destroyed generator comes back online at this fraction of its health.
 const REBUILD_AT := 0.5
 const REPAIR_CLASS := "engineer"
 
 var crystal: Structure
 var crystal_hp := CRYSTAL_HP
 var crystal_max := CRYSTAL_HP
-## Generators standing / built, across every squad (host's count).
 var generators_up := 0
 var generators_total := 0
 var _generators: Array[Structure] = []
-## Generator -> repair done but not yet a whole point of health; and, for a
-## destroyed one, the health rebuilt so far.
 var _repair_carry := {}
 var _rebuild := {}
-## Generators being repaired this frame (for the sparks).
 var _repairing := {}
 var _age := 0.0
-## Damage our crystal copy has taken since the last report.
 var _pending_damage := 0
-## Squad -> [standing, total] (host only).
 var _gen_reports := {}
 
 
@@ -113,7 +83,6 @@ func _my_generators_up() -> int:
 	return up
 
 
-## The fraction of damage the crystal takes with the current shields.
 func damage_taken_fraction() -> float:
 	if generators_total <= 0:
 		return 1.0
@@ -133,7 +102,6 @@ func tick(delta: float) -> void:
 		_count_generators()
 
 
-## Our engineers fix the generators they're standing next to.
 func _repair(delta: float) -> void:
 	_repairing.clear()
 	for gen in _generators:
@@ -227,13 +195,11 @@ func markers() -> Array:
 
 
 func _draw() -> void:
-	# A beam from each standing generator of ours to the crystal.
 	for gen in _generators:
 		if gen.is_dead():
 			continue
 		var c := Color(0.55, 0.9, 1.0, 0.25 + 0.1 * sin(Time.get_ticks_msec() / 150.0))
 		draw_dashed_line(gen.position, crystal.position, c, 1.0, 8.0)
-	# Repairs: how far along a rebuild is, and sparks while one's going on.
 	for gen in _generators:
 		if _rebuild.has(gen):
 			draw_progress_ring(gen.position, gen.radius + 7.0,

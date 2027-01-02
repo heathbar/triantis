@@ -1,22 +1,9 @@
-"""The shadows the robot act's block pictures cast on the ground, drawn by the
-game under everything else (game/braid/braid_block.gd).
+"""The cases lying on the floor cast a shadow like the machine housings beside
+them, which the game draws: as long as their front is high. Not baked into
+the pictures: a block picture fills its canvas (its block collides as the
+whole of it), so there's no room for a shadow in it.
 
-  block-shadow-2a.png ...  one for each block-2 and block-3 picture, with the
-                           same letter. Its top-left corner goes on the
-                           picture's; it is bigger, to hold the shadow.
-
-The cases lying on the floor (cases_hd.py) cast one like the machine housings
-beside them, which the game draws: as long as their front is high. The rest
-stand on it: how theirs is worked out, and the slant it shares with the
-players' and enemies', is in ../shadows_common.py. (The lane walls are steel
-beams, whose shadows end in the straight line the game draws; the Vault's are
-vault_hd.py's.)
-
-Not baked into the pictures: a block picture fills its canvas (its block
-collides as the whole of it), so there's no room for a shadow in it.
-
-python3 cast_shadows.py -> out/environment/*-shadow-*.png,
-                           previews/cast_shadows.png
+python3 cast_shadows.py
 """
 import glob, os, sys
 import numpy as np
@@ -29,10 +16,10 @@ from shadows_common import cast, cast_apart, cast_low, opaque, preview, room, sh
 
 OUT = os.path.join(HERE, "out", "environment")
 GROUND = os.path.join(HERE, "..", "..", "assets", "robot", "environment", "background-1.png")
-SHADE = INK                # (the game's: ActTheme.SUNLIT "shade")
+SHADE = INK  # The same as ActTheme.SUNLIT "shade".
 CASES = ("block-2a.png", "block-2b.png", "block-2c.png")
-CASE_REACH = 11            # px: a stone wall's in the game (SunShadows.STONE_REACH)
-ON_A_FOOT = ("block-3b.png", "block-3c.png")       # held up off the floor by a narrower one
+CASE_REACH = 11  # The same as a stone wall's in the game (SunShadows.STONE_REACH).
+ON_A_FOOT = ("block-3b.png", "block-3c.png")  # Held up off the floor by a narrower one.
 
 
 def picture(name):

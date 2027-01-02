@@ -1,83 +1,36 @@
 extends Node
-## Player profiles, and who's signed in on which controller (Global.profiles).
-##
-## A profile is who a player is from one game to the next: their name for now,
-## and later their saved games, collectibles and unlocks. Kinds:
-##   KIND_LOCAL - made on this computer (the profile creator: just a name).
-##   KIND_XBOX  - an Xbox account (game/profiles/xbox_profiles.gd), once
-##                the GDK addon is in.
-##   KIND_GUEST - not a profile: a guest plays like anyone else, but nothing
-##                is kept for them.
-## Every profile's data lives in SAVE_PATH, one section per profile id (an
-## Xbox profile's too, for now: it'll move to Xbox cloud saves later).
-## Profile data is a set of keys: "kind", "name", "created", "last_used" (unix
-## times), plus whatever the game keeps for that player (get_value /
-## set_value): "last_class" + "last_skin" (character select),
-## "campaign_cleared" (BraidModifiers.page_unlocked)...
-##
-## Players sign in on the title screen (game/profiles/player_bar.gd) or by
-## joining on character select. A sign-in lasts through every menu and game
-## until the player signs out or the game closes: the session isn't saved.
-##
-## The session: one entry per player slot (0 .. Global.MAX_PLAYERS - 1), {}
-## where nobody's signed in, else
-##   {"device": int (joypad id or Global.KEYBOARD), "id": String (the profile;
-##    "" for a guest), "kind": String, "name": String, "connected": bool}
-## Player 1 is whoever is signed in in the lowest slot. While
-## `player_one_menus` is on (the title screen), only player 1 drives the
-## menus: every other controller's input goes to `menu_gate` (the title
-## screen's player bar, which lets them join, sign in and out) and never
-## reaches the menus. The mouse always reaches them, and so does the keyboard
-## while a text box has focus (typing a join address).
-##
-## A controller that disconnects stays signed in ("connected" false) until it
-## comes back (Godot gives it its old id when it can) or another controller
-## takes its place (reassign()).
+## A guest's data is never kept. The session isn't saved either: a sign-in lasts
+## until the player signs out or the game closes. The mouse always reaches the
+## menus whoever is player 1, and so does the keyboard while a text box has
+## focus. A controller that disconnects stays signed in until it comes back
+## (Godot gives it its old id when it can) or another takes its place.
 
 signal session_changed
-## A profile was signed out from outside the game (an Xbox account signed out
-## of Windows): the player in `slot` carries on as a guest.
 signal profile_lost(slot: int)
-## Player 1 signed out and everyone else moved up a place: old slot -> new
-## slot for each player still signed in. Comes before session_changed.
+## Comes before session_changed.
 signal slots_moved(moves: Dictionary)
 
 const XboxProfiles := preload("res://game/profiles/xbox_profiles.gd")
 const SafeConfig := preload("res://game/core/safe_config.gd")
 
 const SAVE_PATH := "user://profiles.cfg"
-## SAVE_PATH's section for things about the file rather than a profile.
 const META := "_meta"
 const KIND_LOCAL := "local"
 const KIND_XBOX := "xbox"
 const KIND_GUEST := "guest"
-## Longest name the profile creator lets anyone type.
 const MAX_NAME_LENGTH := 12
-## What a guest is called (then "Guest 2", "Guest 3"...).
 const GUEST_NAME := "Guest"
-## menu_gate's device for mouse events; device_of() gives it, and NO_DEVICE
-## for events from no player (actions pushed by code, touch...).
 const MOUSE := -2
 const NO_DEVICE := -3
-## Data from before profiles that the first profile made inherits: settings
-## key -> profile key (see adopt_legacy).
 const LEGACY_KEYS := ["campaign_cleared"]
 
 var session: Array[Dictionary] = []
-## Xbox sign-in; is_available() is false until the GDK addon is installed.
+## is_available() is false until the GDK addon is installed.
 var xbox := XboxProfiles.new()
-## On while a screen wants only player 1 driving the menus (the title screen).
 var player_one_menus := false
-## While player_one_menus: gets every input event first, as
-## menu_gate.call(event, device_of(event)), and returns true to keep it from
-## the rest of the screen. Unset: player 1's input goes on, everyone else's
-## (but the mouse's) is dropped.
 var menu_gate: Callable
-## Set by the screen showing the player cards: () -> Array of slots it's
-## using for someone not signed in yet (a card choosing a profile, an NPC).
-## Promotion (sign_out()) leaves those where they are.
 var held_slots: Callable
-## Where to save; tests point it somewhere else.
+## Tests point it somewhere else.
 var save_path := SAVE_PATH
 
 var _config := ConfigFile.new()
@@ -91,8 +44,8 @@ func _ready() -> void:
 	load_profiles()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	xbox.signed_out.connect(_on_xbox_signed_out)
-	# The gate sits last under the root, so its _input runs before anyone
-	# else's (the screens, their pop-ups, menu_repeat's repeats).
+	# The gate sits last under the root, so its _input runs before anyone else's
+	# (the screens, their pop-ups, menu_repeat's repeats).
 	_gate = _InputGate.new()
 	_gate.service = self
 	_gate.name = "ProfileInputGate"
@@ -101,7 +54,7 @@ func _ready() -> void:
 
 
 func load_profiles() -> void:
-	_config = SafeConfig.load_config(save_path)  # (fine if it isn't there yet)
+	_config = SafeConfig.load_config(save_path)  # Fine if it isn't there yet.
 
 
 func _save() -> void:
@@ -110,9 +63,6 @@ func _save() -> void:
 	SafeConfig.save_config(_config, save_path)
 
 
-# --- Profiles -----------------------------------------------------------------
-
-## Profile ids of `kind`, most recently used first.
 func profile_ids(kind := KIND_LOCAL) -> Array:
 	var ids := []
 	for id in _config.get_sections():
@@ -135,13 +85,10 @@ func profile_kind(id: String) -> String:
 	return str(_config.get_value(id, "kind", "")) if has_profile(id) else KIND_GUEST
 
 
-## A typed name, tidied: no spaces at the ends, at most MAX_NAME_LENGTH long.
 static func clean_name(text: String) -> String:
 	return text.strip_edges().left(MAX_NAME_LENGTH).strip_edges()
 
 
-## Why `text` can't name a local profile ("" if it can). `except_id`: the
-## profile being renamed, which may keep its own name.
 func name_problem(text: String, except_id := "") -> String:
 	var clean := clean_name(text)
 	if clean == "":
@@ -152,8 +99,6 @@ func name_problem(text: String, except_id := "") -> String:
 	return ""
 
 
-## Makes a local profile called `text`; returns its id ("" if the name won't
-## do: see name_problem).
 func create_local_profile(text: String) -> String:
 	if name_problem(text) != "":
 		return ""
@@ -170,7 +115,6 @@ func create_local_profile(text: String) -> String:
 	return id
 
 
-## Renames local profile `id`; false if the name won't do.
 func rename_profile(id: String, text: String) -> bool:
 	if profile_kind(id) != KIND_LOCAL or name_problem(text, id) != "":
 		return false
@@ -183,8 +127,6 @@ func rename_profile(id: String, text: String) -> bool:
 	return true
 
 
-## Deletes local profile `id` and everything kept for it. Not while it's
-## signed in (false).
 func delete_profile(id: String) -> bool:
 	if profile_kind(id) != KIND_LOCAL or is_signed_in(id):
 		return false
@@ -193,19 +135,16 @@ func delete_profile(id: String) -> bool:
 	return true
 
 
-## Something kept for profile `id` (`default` for a guest, or if it's not set).
 func get_value(id: String, key: String, default: Variant = null) -> Variant:
 	if not has_profile(id):
 		return default
 	return _config.get_value(id, key, default)
 
 
-## Keeps `value` for profile `id` (and saves). Does nothing for a guest.
 func set_value(id: String, key: String, value: Variant) -> void:
 	set_values(id, {key: value})
 
 
-## Keeps every key -> value in `values` for profile `id`, saving once.
 func set_values(id: String, values: Dictionary) -> void:
 	if not has_profile(id):
 		return
@@ -215,9 +154,6 @@ func set_values(id: String, values: Dictionary) -> void:
 	_save()
 
 
-## Settings saved before profiles existed (the Campaign unlock): the first
-## profile made (or the first Xbox account signed in) gets them, once.
-## Global.load_settings passes them in.
 func adopt_legacy(key: String, value: Variant) -> void:
 	if key not in LEGACY_KEYS or not value or _config.get_value(META, "legacy_given_" + key, false):
 		return
@@ -233,8 +169,6 @@ func _inherit_legacy(id: String) -> void:
 			_config.erase_section_key(META, "legacy_" + key)
 
 
-# --- Who's signed in ------------------------------------------------------------
-
 func is_signed_in(id: String) -> bool:
 	return id != "" and slot_of_profile(id) != -1
 
@@ -246,7 +180,6 @@ func slot_of_profile(id: String) -> int:
 	return -1
 
 
-## The slot signed in on `device`, or -1.
 func slot_of_device(device: int) -> int:
 	for i in session.size():
 		if not session[i].is_empty() and session[i]["device"] == device:
@@ -266,7 +199,6 @@ func signed_in_count() -> int:
 	return n
 
 
-## Player 1's slot (the lowest one signed in), or -1 with nobody signed in.
 func player_one() -> int:
 	for i in session.size():
 		if not session[i].is_empty():
@@ -274,14 +206,11 @@ func player_one() -> int:
 	return -1
 
 
-## Player 1's device, or NO_DEVICE with nobody signed in.
 func menu_device() -> int:
 	var slot := player_one()
 	return session[slot]["device"] if slot != -1 else NO_DEVICE
 
 
-## `prefer` if nobody's signed in there, else the lowest free slot; -1 when
-## every slot is taken. Slots in `also_taken` count as taken too.
 func free_slot(prefer := -1, also_taken: Array = []) -> int:
 	if prefer >= 0 and prefer < session.size() and session[prefer].is_empty() \
 			and prefer not in also_taken:
@@ -292,7 +221,6 @@ func free_slot(prefer := -1, also_taken: Array = []) -> int:
 	return -1
 
 
-## The lowest slot whose controller has disconnected, or -1.
 func waiting_slot() -> int:
 	for i in session.size():
 		if not session[i].is_empty() and not session[i]["connected"]:
@@ -300,7 +228,6 @@ func waiting_slot() -> int:
 	return -1
 
 
-## What the player in `slot` is called ("" with nobody there).
 func player_name(slot: int) -> String:
 	return session[slot]["name"] if is_signed_in_slot(slot) else ""
 
@@ -313,8 +240,6 @@ func is_guest(slot: int) -> bool:
 	return is_signed_in_slot(slot) and session[slot]["kind"] == KIND_GUEST
 
 
-## Signs profile `id` in on `device` in `slot` (replacing whoever's there).
-## False if it doesn't exist or is signed in elsewhere.
 func sign_in(slot: int, device: int, id: String) -> bool:
 	if not has_profile(id) or slot < 0 or slot >= session.size():
 		return false
@@ -330,21 +255,17 @@ func sign_in(slot: int, device: int, id: String) -> bool:
 	return true
 
 
-## Signs a guest in on `device` in `slot`. `guest_name`: what to call them
-## ("" = "Guest", "Guest 2"...).
 func sign_in_guest(slot: int, device: int, guest_name := "") -> bool:
 	if slot < 0 or slot >= session.size():
 		return false
 	_drop_device(device, slot)
-	session[slot] = {}  # (so whoever was here doesn't keep their guest name)
+	session[slot] = {}  # So whoever was here doesn't keep their guest name.
 	session[slot] = {"device": device, "id": "", "kind": KIND_GUEST,
 		"name": guest_name if guest_name != "" else _next_guest_name(), "connected": true}
 	session_changed.emit()
 	return true
 
 
-## Signs in whoever `account` is: {"id", "name"} from xbox.add_user(). Keeps
-## a section for them in SAVE_PATH. False if they're signed in elsewhere.
 func sign_in_xbox(slot: int, device: int, account: Dictionary) -> bool:
 	var id := str(account.get("id", ""))
 	if id == "":
@@ -361,8 +282,6 @@ func sign_in_xbox(slot: int, device: int, account: Dictionary) -> bool:
 	return sign_in(slot, device, id)
 
 
-## Signs out the player in `slot`. When that's player 1, everyone else moves
-## up a place (player 2 becomes player 1...): see slots_moved.
 func sign_out(slot: int) -> void:
 	if not is_signed_in_slot(slot):
 		return
@@ -376,8 +295,6 @@ func sign_out(slot: int) -> void:
 	session_changed.emit()
 
 
-## Moves the players still signed in down into the lowest slots, in order,
-## skipping slots held_slots says are in use (except `leaving`'s).
 func _promote(leaving: int) -> void:
 	var held: Array = held_slots.call() if held_slots.is_valid() else []
 	held.erase(leaving)
@@ -402,8 +319,6 @@ func _promote(leaving: int) -> void:
 	slots_moved.emit(moves)
 
 
-## Puts `device` in charge of `slot` (another controller taking over one that
-## disconnected).
 func reassign(slot: int, device: int) -> void:
 	if not is_signed_in_slot(slot):
 		return
@@ -413,8 +328,6 @@ func reassign(slot: int, device: int) -> void:
 	session_changed.emit()
 
 
-## Whether any signed-in profile has `key` set (truthy): an unlock any
-## player here has earned.
 func anyone_has(key: String) -> bool:
 	for entry in session:
 		if not entry.is_empty() and get_value(entry["id"], key, false):
@@ -422,7 +335,6 @@ func anyone_has(key: String) -> bool:
 	return false
 
 
-## Signs out whoever else is on `device` (one sign-in per device).
 func _drop_device(device: int, except_slot: int) -> void:
 	for i in session.size():
 		if i != except_slot and not session[i].is_empty() and session[i]["device"] == device:
@@ -458,10 +370,6 @@ func _on_xbox_signed_out(id: String) -> void:
 	profile_lost.emit(slot)
 
 
-# --- Player 1's menus -----------------------------------------------------------
-
-## Which player `event` is from: a joypad id, Global.KEYBOARD, MOUSE, or
-## NO_DEVICE.
 static func device_of(event: InputEvent) -> int:
 	if event is InputEventKey:
 		return Global.KEYBOARD
@@ -472,7 +380,6 @@ static func device_of(event: InputEvent) -> int:
 	return NO_DEVICE
 
 
-## True if `event` should stop at the gate (see player_one_menus).
 func _gate_blocks(event: InputEvent) -> bool:
 	if not player_one_menus:
 		return false
@@ -482,7 +389,6 @@ func _gate_blocks(event: InputEvent) -> bool:
 	return not allowed_in_menus(device)
 
 
-## Whether input from `device` may reach the menus (with player_one_menus on).
 func allowed_in_menus(device: int) -> bool:
 	if not player_one_menus or device in [MOUSE, NO_DEVICE]:
 		return true
@@ -495,8 +401,6 @@ func allowed_in_menus(device: int) -> bool:
 	return false
 
 
-## The joypads whose held directions repeat in focus-navigated menus
-## (game/ui/menu_repeat.gd): player 1's while player_one_menus, else all.
 func menu_joypads() -> Array:
 	if not player_one_menus:
 		return Input.get_connected_joypads()

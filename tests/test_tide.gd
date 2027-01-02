@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Campaign's tide (game/braid/braid_tide.gd) and players.
 
 const BraidTide := preload("res://game/braid/braid_tide.gd")
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
@@ -9,7 +8,7 @@ func test_tide_hurts_but_never_moves_players() -> void:
 	var tide := BraidTide.new()
 	add_child(tide)
 	var deep := _FakePlayer.new()
-	deep.position = Vector2(100, 0)  # far inside: once it would be knocked out
+	deep.position = Vector2(100, 0)  # Far inside, where a tide that pushed would knock it out.
 	add_child(deep)
 	var clear := _FakePlayer.new()
 	clear.position = Vector2(900, 0)
@@ -26,7 +25,6 @@ func test_tide_hurts_but_never_moves_players() -> void:
 	clear.free()
 
 
-## Just enough of a Player for the tide.
 class _FakePlayer:
 	extends Node2D
 	var hits := 0

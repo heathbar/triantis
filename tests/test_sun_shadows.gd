@@ -1,7 +1,4 @@
 extends "res://tests/test_case.gd"
-## Every act's one sun: wall shadows merged into one, which wall edges are open
-## ground, actors' and bosses' shadows, and the art they need
-## (game/visuals/sun_shadows.gd, braid_block.gd, act_theme.gd).
 
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 const SunShadows := preload("res://game/visuals/sun_shadows.gd")
@@ -14,14 +11,11 @@ const VaultArt := preload("res://game/bosses/vault_art.gd")
 const CrusherGarage := preload("res://game/bosses/crusher_garage.gd")
 
 const ACTS := 4
-## The art each act's walls and fences are lit with, besides a shadow for every
-## picture. (All of it's optional in the game: what's missing isn't drawn.)
+## All of it's optional in the game: what's missing isn't drawn.
 const LIT_WITH := [["tuft", "wall-shadow", "fence-shadow", "fence-side-shadow"], ["tuft", "wall-shadow"],
 	["tuft", "wall-shadow"], ["tuft", "block-front"]]
 
 
-## How many of `shades`' rectangles with this alpha cover each pixel: Vector2i
-## -> count.
 func _covered(shades: Array, alpha: float) -> Dictionary:
 	var out := {}
 	for shade in shades:
@@ -35,8 +29,6 @@ func _covered(shades: Array, alpha: float) -> Dictionary:
 	return out
 
 
-## True if pixel (x, y) is in one of `casters`' shadows, each `reaches` long:
-## some step of 0..reach px down and right puts the caster over it.
 func _shaded(casters: Array, reaches: Array, x: int, y: int) -> bool:
 	for i in casters.size():
 		var c := Rect2i(casters[i][0])
@@ -48,7 +40,6 @@ func _shaded(casters: Array, reaches: Array, x: int, y: int) -> bool:
 
 
 func test_wall_shadows_are_one_shadow() -> void:
-	# Walls that touch, stand close and cross the 512 px squares (and zero).
 	var casters := [[Rect2(-40, -30, 64, 16), 11], [Rect2(24, -30, 16, 40), 13], [Rect2(-20, 0, 24, 24), 11],
 		[Rect2(-40, -14, 8, 30), 11]]
 	var beyond := [Rect2(30, 4, 40, 12), Rect2(-60, 20, 30, 40)]
@@ -78,8 +69,6 @@ func test_open_edges() -> void:
 	var level := Node2D.new()
 	add_child(level)
 	var blocks: Array[BraidBlock] = []
-	# A wall with another against part of its right side (but for a crack 1 px
-	# wide), and one off by itself.
 	for r: Rect2 in [Rect2(-32, 0, 64, 16), Rect2(33, -8, 16, 48), Rect2(-200, -100, 24, 24)]:
 		var block := BraidBlock.new()
 		block.position = r.position
@@ -87,7 +76,7 @@ func test_open_edges() -> void:
 		level.add_child(block)
 		blocks.append(block)
 	var beyond := [Rect2(-64, -20, 64, 20)]
-	for time in 2:  # (the second time replaces the first's shadow)
+	for time in 2:  # The second time replaces the first's shadow.
 		SunShadows.light_walls(level, blocks, [], Color.BLACK, -5, beyond)
 	check_eq(blocks[0].open_edges[SIDE_RIGHT], [] as Array[Vector2], "covered by the other wall")
 	check_eq(blocks[0].open_edges[SIDE_TOP], [Vector2(32, 64)] as Array[Vector2], "no ground past its left half")
@@ -216,7 +205,7 @@ func test_every_picture_has_its_shadow() -> void:
 				check(shadow.get_width() >= art.get_width() and shadow.get_height() >= art.get_height(),
 					"%s: its shadow is cut off" % file)
 				check_eq(_colour_of(shadow), ActTheme.shadow_ink(), "%s: its shadow is the colour of the rest" % file)
-		if "wall-shadow" in LIT_WITH[act]:  # (its walls end in leaves, or in loose sheets)
+		if "wall-shadow" in LIT_WITH[act]:  # Its walls end in leaves, or in loose sheets.
 			for art: Texture2D in ActTheme.optional_environment_options("wall", 1):
 				check(ActTheme.companion(art, "wall-edge") != null,
 					"%s: no edge (make it with %s/walls_hd.py)" % [art.resource_path, folder])
@@ -234,7 +223,6 @@ func test_every_picture_has_its_shadow() -> void:
 	ActTheme.reset()
 
 
-## The colour of the darkest part of a shadow picture, alpha aside.
 func _colour_of(shadow: Texture2D) -> Color:
 	var image := shadow.get_image()
 	var best := Color(0, 0, 0, 0)
@@ -255,7 +243,6 @@ func test_bosses_shadows_fit_their_art() -> void:
 		var frames := 1.0 if art == VaultArt.CLOSED_ART else art.get_width() / VaultArt.CELL
 		check_eq(shadow.get_size(), Vector2(frames, 1) * VaultArt.SHADOW_CELL, "%s: one for each frame" % art.resource_path)
 		check_eq(_colour_of(shadow), Color.WHITE, "%s: white, so it takes the act's colour" % shadow.resource_path)
-		# (It had a flat one of its own, drawn in.)
 		var bytes := art.get_image().get_data()
 		var see_through := 0
 		for i in range(3, bytes.size(), 4):
@@ -306,7 +293,6 @@ func test_actor_shadows_of_any_size() -> void:
 		"a pixel's difference shares one")
 
 
-## An enemy that shows `texture`, with its shadow for the act that's on.
 func _enemy(texture: Texture2D) -> Node2D:
 	var enemy := Node2D.new()
 	var sprite := Sprite2D.new()
@@ -352,7 +338,7 @@ func test_player_shadows_follow_the_act() -> void:
 	sprite.texture = ActTheme.environment("block", null, 2)
 	player.add_child(sprite)
 	ActTheme.add_player_shadow(player, sprite)
-	ActTheme.add_player_shadow(player, sprite)  # (a new skin)
+	ActTheme.add_player_shadow(player, sprite)  # A new skin.
 	var shadows := player.get_children().filter(func(n: Node) -> bool: return n is ActTheme.PlayerShadow)
 	check_eq(shadows.size(), 1, "one each, whatever they wear")
 	var shadow: Node2D = shadows[0]

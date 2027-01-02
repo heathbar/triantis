@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## Global's music cross-fades, the sounds of a run's last hit, and the cap on
-## turret and drone shot sounds.
 
 const MEADOW := "res://assets/meadow/environment/background.ogg"
 const OCEAN := "res://assets/ocean/environment/background.ogg"
@@ -9,11 +7,10 @@ const Turret := preload("res://game/equipment/turret.gd")
 const EquipmentData := preload("res://game/equipment/equipment.gd")
 
 
-## Each test ends with this (not _exit_tree: the runner frees a test late,
-## in the middle of the next one).
+## Not _exit_tree: the runner frees a test late, in the middle of the next one.
 func _done() -> void:
 	get_tree().paused = false
-	Global.play_music("")  # Silence (no such file), no fade left running.
+	Global.play_music("")
 
 
 func test_hard_cut_by_default() -> void:
@@ -98,7 +95,6 @@ func test_turrets_and_drones_share_a_few_shot_sounds() -> void:
 		heard += int(Turret.may_sound(t + ms))
 	check_eq(heard, Turret.SHARED_SHOTS, "a shot every 10 ms: only SHARED_SHOTS heard in a window")
 	check(Turret.may_sound(t + Turret.SHARED_WINDOW_MS), "the first one's window over, the next is heard")
-	# One drone at its fastest (Engineering +100) is heard every shot.
 	Turret._heard.clear()
 	var drone: Dictionary = {}
 	for item: Dictionary in EquipmentData.LIST:

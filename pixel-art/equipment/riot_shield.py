@@ -1,22 +1,9 @@
-"""Riot Shield art: a tall, slightly curved panel of clear polycarbonate in a
-black rubber rim, with a grip bar and an arm strap on the back, standing on
-the ground the way its owner holds it. Rendered with the junkyard's
-ray-marcher (pixel-art/junkyard/pixr.py) like the other equipment, not put
-through any act's grade.
+"""The panel is see-through, so the scene is rendered twice, with and without
+it, and its pixels are laid as a half-clear tint over what's behind. Frames
+go by Godot's angles (0 = right, 90 = down), and ANCHOR has to match
+game/equipment/riot_shield.gd.
 
-The panel is see-through: the scene is rendered twice, with and without the
-panel, and the panel's pixels are laid as a pale, half-clear tint (brighter
-and more solid where it catches the light) over what's behind it, so the
-grip shows through from the front and the player and enemies show through
-in the game.
-
-Writes assets/weapons/equipment/riot_shield.png: FRAMES frames side by side,
-each W x H, frame k facing screen angle k * 360 / FRAMES degrees (0 = right,
-90 = down, toward the camera, like Godot's angles). In every frame the point
-on the ground under the shield's middle is at pixel ANCHOR
-(game/equipment/riot_shield.gd). Previews go to previews/.
-
-    python3 pixel-art/equipment/riot_shield.py
+python3 pixel-art/equipment/riot_shield.py
 """
 import math
 import os
@@ -39,16 +26,14 @@ TOWARD_CAMERA = 0.5
 W, H = 30, 34
 ANCHOR = (15, 27)
 
-# Shield shape (world pixels): face toward local +z, bottom held off the ground.
 WIDTH = 14.0
 BOTTOM, TOP = 2.5, 25.0
 THICK = 0.7
-BEND = 34.0            # radius the panel curves round (bulges outward)
-RIM = 1.0              # rubber rim width over the face
+BEND = 34.0
+RIM = 1.0
 RIM_THICK = 1.5
 
 RUBBER = ["#121218", "#1c1c24", "#272731", "#34343f", "#454552", "#5c5c6a"]
-# Panel tint: shadowed -> lit. Clear plastic with a faint blue-grey cast.
 GLASS_DARK = np.array(_hex("#4c6274"), float)
 GLASS_LIT = np.array(_hex("#c8dcea"), float)
 GLASS_SHINE = np.array(_hex("#f4fbff"), float)
@@ -56,7 +41,6 @@ LABEL = np.array(_hex("#f0f0ea"), float)
 
 
 def _bent(p):
-    """Panel space: (arc length across, height, distance out from the curve)."""
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
     zc = z + BEND
     r = np.hypot(x, zc)
@@ -83,7 +67,6 @@ GRIP_Z = -(THICK / 2 + 1.6)
 
 
 def sd_grip(p):
-    """Vertical grip bar on the back, on two stand-offs."""
     bar = sd_capsule(p, (0, GRIP_Y - 3.2, GRIP_Z), (0, GRIP_Y + 3.2, GRIP_Z), 0.75)
     lo = sd_box(p - [0, GRIP_Y - 3.6, GRIP_Z / 2], [0.6, 0.6, abs(GRIP_Z) / 2], 0.2)
     hi = sd_box(p - [0, GRIP_Y + 3.6, GRIP_Z / 2], [0.6, 0.6, abs(GRIP_Z) / 2], 0.2)
@@ -91,7 +74,6 @@ def sd_grip(p):
 
 
 def sd_strap(p):
-    """Arm strap across the back, higher up."""
     q = _bent(p)
     q[:, 1] -= 5.5
     q[:, 2] += THICK / 2 + 0.5
@@ -100,11 +82,9 @@ def sd_strap(p):
 
 def glass_paint(pl, pw, n):
     q = _bent(pl)
-    # Diagonal sheen bands, like light caught in moulded plastic.
     band = np.mod((q[:, 0] * 0.9 + q[:, 1] * 0.55) / 9.0, 1.0)
     mult = 1.0 + 0.35 * np.exp(-((band - 0.3) / 0.07) ** 2) + 0.2 * np.exp(-((band - 0.55) / 0.04) ** 2)
     mult *= 0.95 + 0.1 * fbm(pl * 0.6, 2, seed=9)
-    # A plain white band across the front, near the top.
     m = np.array(["glass"] * len(pl), object)
     band_y = HALF[1] - 4.2
     m[(np.abs(q[:, 1] - band_y) < 1.1) & (q[:, 2] > 0)] = "label"
@@ -132,7 +112,6 @@ def scene(yaw, with_panel=True):
 def render_frame(k):
     ang = 2 * math.pi * k / FRAMES
     fx, fy = math.cos(ang), math.sin(ang)
-    # Screen down is world +z (toward the camera); local +z is the face.
     # Turned partly toward the camera, so side views show some of the face
     # instead of a sliver of edge.
     yaw = math.degrees(math.atan2(fx, fy + TOWARD_CAMERA))
@@ -144,11 +123,10 @@ def render_frame(k):
     img = pixr.to_photo(back_sc, back, exposure=1.55, grade_it=False, seed=31 + k)
     gi = full_sc.names.index("glass")
     glass = full["alpha"] & (full["mat"] == gi)
-    # The band is solid paint on the face: copy it over as it is.
+    # The band is solid paint on the face, not glass.
     label_img = pixr.to_photo(full_sc, full, exposure=1.55, grade_it=False, seed=31 + k)
     li = full_sc.names.index("label")
     lab = full["alpha"] & (full["mat"] == li)
-    # Which way the face looks: lit from the front-left more than the back.
     for y, x in zip(*np.nonzero(glass)):
         light = float(np.clip(full["light"][y, x], 0, 1.6))
         if light > 1.0:
@@ -177,7 +155,6 @@ def main():
     sheet = np.concatenate(frames, axis=1)
     out = os.path.join(EQUIP, "riot_shield.png")
     Image.fromarray(sheet, "RGBA").save(out)
-    # Preview: frames on a mid ground, zoomed.
     os.makedirs(PREV, exist_ok=True)
     pic = Image.fromarray(sheet, "RGBA")
     bg = Image.new("RGBA", (pic.width, pic.height), (96, 104, 78, 255))

@@ -1,13 +1,10 @@
 extends "res://tests/test_case.gd"
-## The Lighthouse's sharks (game/bosses/lighthouse_sharks.gd), against a
-## stand-in Lighthouse at the origin.
 
 const Sharks := preload("res://game/bosses/lighthouse_sharks.gd")
 const BossBody := preload("res://game/bosses/boss_body.gd")
 const DT := 1.0 / 60.0
 
 
-## Just what the sharks ask of a Lighthouse.
 class FakeTower extends Node2D:
 	var elapsed := 0.0
 	var is_authority := true
@@ -58,7 +55,6 @@ class FakeTower extends Node2D:
 	func key_of(p: Node) -> int:
 		return players.find(p)
 
-	## One frame, the host's way: players' positions heard, then the sharks.
 	func step(sharks: RefCounted) -> void:
 		elapsed += DT
 		for p: Node2D in players:
@@ -88,7 +84,6 @@ func _player(t: FakeTower, at: Vector2) -> FakePlayer:
 	return p
 
 
-## Sharks for `t`, then just one, at `at` heading `heading`, ready to go.
 func _one_shark(t: FakeTower, at: Vector2, heading := PI) -> RefCounted:
 	var sharks: RefCounted = Sharks.new()
 	sharks.setup(t)
@@ -115,7 +110,6 @@ func test_always_three() -> void:
 	check_eq(ids.size(), Sharks.COUNT, "each its own id")
 
 
-## Steps `t` until shark `s` is in mode `mode` (or `limit` seconds pass).
 func _until(t: FakeTower, sharks: RefCounted, s: RefCounted, mode: int, limit := 3.0) -> bool:
 	var end := t.elapsed + limit
 	while s.mode != mode and t.elapsed < end:
@@ -141,7 +135,7 @@ func test_only_hit_in_the_air() -> void:
 	check(_until(t, sharks, s, Sharks.Mode.DIVE), "dives")
 	check(s.body.is_dead() and not s.body.is_in_group("enemies"), "nothing to hit once it's back in")
 	check_eq(s.hp, sharks.max_hp - 5, "keeps its wounds")
-	s.body.apply_slow(0.0, 2.0)  # (The Freeze Ray: doesn't reach the Lighthouse.)
+	s.body.apply_slow(0.0, 2.0)  # The Freeze Ray doesn't reach the Lighthouse.
 
 
 func test_killed_one_is_replaced() -> void:
@@ -245,7 +239,6 @@ func test_a_sidestep_after_the_aim_locks_dodges_it() -> void:
 		t.step(sharks)
 		if not moved and s.mode == Sharks.Mode.TELL \
 				and t.elapsed - s.since >= sharks.tell_time() - Sharks.AIM_LOCK + 0.02:
-			# A quick step sideways (about 0.25 s of running).
 			p.position += Vector2(0, 25)
 			moved = true
 	check(moved, "it wound up")

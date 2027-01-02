@@ -1,43 +1,17 @@
 extends Objective
-## Herding Cats: a clowder of cats appears in the corner of our map nearest
-## the middle (bottom right in a local game). Herd them into the pen in the
-## opposite, outer corner (top left in a local game). A cat that reaches the
-## pen settles down and stays there.
-##
-## Cats run from players: away from where you are, and the way you're coming
-## at them (so walk at one from behind to push it where you're heading), with
-## some jitter. Now and then one crouches for a moment (watch for the "!")
-## and then darts off sideways instead (a juke). They sit, wander, get the
-## zoomies, and gunfire close by spooks them. Enemies spook them a little too
-## but never hurt them; shots pass straight through them.
-##
-## Any number of players plays it the same way a lone player does: nobody is
-## tied to anyone, every player scares cats from SCARE_RADIUS, and the cats
-## appear partway to the pen. (There used to be a rope tying a squad
-## together; it made multiplayer far harder than solo, so it's gone.)
-##
-## Time limit: from how far the cats have to go (HERD_SPEED, TIME_BASE). Pen
-## enough cats before it runs out, or the wave is failed.
-##
-## Squads game: every squad herds its own cats on its own map (no one else
-## sees them), but other squads' players who wander onto our map spook ours.
-## Pens are pooled: the wave is won once the squads still up have penned
-## enough between them (each squad adds NEED). The host keeps the tally.
+## Nobody is tied to anyone, so any number of players plays it the same way a
+## lone player does. Every squad herds its own cats on its own map, but the pens
+## are pooled.
 
-## Cats per squad (or local game), and how many must be penned (one spare, so
-## the last one isn't a chase).
+## One spare, so the last one isn't a chase.
 const CATS := 4
 const NEED := 3
 
 const CAT_RADIUS := 7.0
-## Players scare cats within this distance.
 const SCARE_RADIUS := 112.0
-## Cats are shoved out of this distance from a player regardless.
 const PERSONAL_SPACE := 28.0
 const ENEMY_SCARE_RADIUS := 46.0
 const ENEMY_SCARE_WEIGHT := 0.5
-## A shot spooks cats this close to the shooter, each with STARTLE_CHANCE,
-## and then not again for STARTLE_COOLDOWN seconds.
 const STARTLE_RADIUS := 104.0
 const STARTLE_CHANCE := 0.5
 const STARTLE_COOLDOWN := 3.0
@@ -48,28 +22,18 @@ const JUKE_SPEED := 128.0
 const ZOOM_SPEED := 132.0
 const PEN_WALK_SPEED := 22.0
 const ACCEL := 520.0
-## Flee direction: this much of the player's own heading, the rest straight
-## away from them, then turned up to JITTER radians either way.
 const APPROACH_WEIGHT := 0.45
 const JITTER := 0.5
-## Chance a cat that starts fleeing (or changes course while fleeing) jukes.
 const JUKE_CHANCE := 0.2
 const RETARGET_JUKE_CHANCE := 0.08
-## The crouch before a juke: the tell.
 const TELL_TIME := 0.35
 const ZOOMIES_CHANCE := 0.06
 
-## The pen: a quarter circle in the map's outer corner, this share of the
-## map's shorter side in radius.
 const PEN_FRACTION := 0.15
-## Where the cats appear and the players start, as fractions of the way
-## across the map from its outer corner.
 const CATS_AT := 0.5
 const CATS_SPREAD := 52.0
 const PLAYERS_AT := 0.62
-## Time limit: the distance from TIME_FROM (a fraction like CATS_AT, further
-## out than the cats really start, so there's slack) to the pen /
-## HERD_SPEED + TIME_BASE, rounded up to 5 s.
+## Further out than the cats really start, so there's slack.
 const TIME_FROM := 0.78
 const HERD_SPEED := 15.0
 const TIME_BASE := 45.0
@@ -85,29 +49,22 @@ class Cat:
 	var vel := Vector2.ZERO
 	var dir := Vector2.RIGHT
 	var state := CatState.IDLE
-	## Seconds left in this state (or to the next change of course).
 	var timer := 0.0
-	## Seconds without a threat while fleeing; it calms down at calm_after.
 	var calm := 0.0
 	var calm_after := 0.5
 	var startle_cd := 0.0
 	var color := Color.WHITE
 	var face := 1.0
 	var phase := 0.0
-	## Where it curls up in the pen.
 	var spot := Vector2.ZERO
 
 
 var cats: Array[Cat] = []
-## Ours: cats penned, and how many we need.
 var penned := 0
 var need := NEED
-## Pooled across the squads still up (host's tally; ours in a local game).
 var total_penned := 0
 var total_needed := NEED
-## Seconds from the start of the wave.
 var time_limit := 120.0
-## The pen's corner (ours) and radius.
 var pen_corner := Vector2.ZERO
 var pen_radius := 120.0
 
@@ -118,7 +75,6 @@ var _flash_text := ""
 var _flash_left := 0.0
 var _remote_last := {}
 var _shot_hooks := {}
-## Draws the cats over the players and enemies.
 var _top: Node2D
 
 
@@ -167,8 +123,6 @@ func _exit_tree() -> void:
 	_shot_hooks.clear()
 
 
-# --- Cats ------------------------------------------------------------------------------
-
 func tick(delta: float) -> void:
 	_age += delta
 	_flash_left = maxf(_flash_left - delta, 0.0)
@@ -188,14 +142,11 @@ func tick(delta: float) -> void:
 			_pen(cat)
 
 
-## Everything that scares cats: {pos, vel, r (radius), w (weight), push
-## (shoves them out of PERSONAL_SPACE), approach (its heading counts)}.
 func _scarers(delta: float) -> Array:
 	var list := []
 	for player in living_players():
 		list.append({"pos": player.global_position, "vel": player.velocity, "r": SCARE_RADIUS, "w": 1.0,
 			"push": true, "approach": true})
-	# Other squads' players on our map.
 	var seen := {}
 	for remote: Node2D in get_tree().get_nodes_in_group("remote_players"):
 		var id := remote.get_instance_id()
@@ -229,7 +180,6 @@ func _update_cat(cat: Cat, delta: float, scarers: Array) -> void:
 			cat.face = signf(cat.vel.x)
 		return
 
-	# How scared it is, which way is away, and which way they're coming.
 	var away := Vector2.ZERO
 	var approach := Vector2.ZERO
 	var threat := 0.0
@@ -310,7 +260,6 @@ func _start_flee(cat: Cat, away: Vector2, approach: Vector2, juke_chance: float)
 		_set_state(cat, CatState.FLEE)
 
 
-## Sit, wander, or get the zoomies.
 func _pick_calm_state(cat: Cat) -> void:
 	var roll := randf()
 	if roll < ZOOMIES_CHANCE:
@@ -332,7 +281,7 @@ func _set_state(cat: Cat, state: int) -> void:
 		CatState.WANDER:
 			cat.timer = randf_range(0.5, 1.4)
 		CatState.FLEE:
-			cat.timer = randf_range(0.25, 0.45)  # Till it changes course.
+			cat.timer = randf_range(0.25, 0.45)
 		CatState.TELL:
 			cat.timer = TELL_TIME
 		CatState.JUKE:
@@ -388,7 +337,6 @@ func _pen(cat: Cat) -> void:
 	cat.vel = Vector2.ZERO
 	var slot := penned
 	penned += 1
-	# Curl-up spots fanned across the pen, nearer the corner first.
 	var row := floori(slot / 4.0)
 	var col := slot % 4
 	var angle := (col + 0.5 + 0.5 * (row % 2)) / 4.5 * (PI / 2.0)
@@ -415,8 +363,6 @@ func _flash(text: String) -> void:
 	_flash_text = text
 	_flash_left = 2.0
 
-
-# --- Tally ------------------------------------------------------------------------------
 
 func periodic_report() -> Dictionary:
 	return {"p": penned, "n": need, "up": not living_players().is_empty()}
@@ -481,9 +427,6 @@ func markers() -> Array:
 	return list
 
 
-# --- Drawing ------------------------------------------------------------------------------
-
-## The pen, under everything.
 func _draw() -> void:
 	var c: Color = info["color"]
 	var a0 := Vector2(_into_map.x, 0).angle()
@@ -492,7 +435,6 @@ func _draw() -> void:
 	for i in 25:
 		pts.append(pen_corner + Vector2.RIGHT.rotated(a0 + sweep * i / 24.0) * pen_radius)
 	draw_colored_polygon(pts, Color(c, 0.14))
-	# A picket fence round the curve, its mouth open in the middle.
 	for i in 19:
 		var f := i / 18.0
 		if f > 0.3 and f < 0.7:
@@ -505,7 +447,6 @@ func _draw() -> void:
 		var to := a0 + sweep * (f + 0.3)
 		draw_arc(pen_corner, pen_radius, minf(from, to), maxf(from, to), 16,
 			Color(0.55, 0.38, 0.22), 2.0)
-	# Cushions.
 	for i in 8:
 		var row := floori(i / 4.0)
 		var angle := (i % 4 + 0.5 + 0.5 * (row % 2)) / 4.5 * (PI / 2.0)
@@ -521,7 +462,6 @@ func _draw() -> void:
 	draw_string(font, label_at, "PEN", HORIZONTAL_ALIGNMENT_CENTER, 32, UiFonts.WORLD_LARGE, c)
 
 
-## The cats, over the players.
 func _draw_top() -> void:
 	var canvas := _top
 	for cat in cats:
@@ -536,7 +476,6 @@ func _draw_cat(canvas: Node2D, cat: Cat) -> void:
 	canvas.draw_set_transform(Vector2.ZERO)
 	var f := cat.face
 	if cat.state == CatState.PENNED and cat.pos.distance_to(cat.spot) <= 1.6:
-		# Curled up asleep.
 		canvas.draw_circle(at, 7.0, dark)
 		canvas.draw_circle(at, 6.0, cat.color)
 		canvas.draw_arc(at, 4.0, 0.3, 2.6, 12, dark, 1.0)
@@ -554,7 +493,6 @@ func _draw_cat(canvas: Node2D, cat: Cat) -> void:
 		squash = Vector2(1.12, 0.92)
 	var bounce := absf(sin(_age * 18.0 + cat.phase)) * 1.2 if moving else 0.0
 	var body := at + Vector2(0, -bounce)
-	# Tail.
 	var wag := sin(_age * (12.0 if moving else 3.0) + cat.phase)
 	var tail := PackedVector2Array()
 	for i in 7:
@@ -562,7 +500,6 @@ func _draw_cat(canvas: Node2D, cat: Cat) -> void:
 		tail.append(body + Vector2(-f * (5.6 + 6 * t), -2 - 8 * t + wag * 2.8 * t * t))
 	canvas.draw_polyline(tail, dark, 3.0)
 	canvas.draw_polyline(tail, cat.color, 1.0)
-	# Body.
 	canvas.draw_set_transform(body, 0.0, Vector2(1.5, 0.95) * squash)
 	canvas.draw_circle(Vector2.ZERO, 5.0, dark)
 	canvas.draw_circle(Vector2.ZERO, 4.0, cat.color)

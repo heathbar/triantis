@@ -1,21 +1,16 @@
 extends Node2D
-## A spike trap left by a Nailer rivet.
-## (The Class Mod effects node adds it: add_spike().)
 
 const BossBody := preload("res://game/bosses/boss_body.gd")
 const ModArt := preload("res://game/class_mods/mod_art.gd")
 
-## Reach (px, plus the enemy's size) and seconds between hits.
 const RADIUS := 10.0
 const TICK := 0.35
 
 var left := 5.0
 var damage := 1
-## x speed for enemies on it (1 = no slow).
 var slow := 1.0
 var source: Node
-## Another game's trap, shown here (braid_link.gd): it hurts nothing
-## (its own game's does, through our enemies' mirrors there).
+## Its own game's trap does the hurting, through our enemies' mirrors there.
 var cosmetic := false
 var _tick := 0.0
 var _age := 0.0
@@ -49,8 +44,6 @@ func _physics_process(delta: float) -> void:
 
 
 func _draw() -> void:
-	# The nails pop up (frames 1-2) and rest (3); they sink away over
-	# the last 0.4 s. A slowing trap (Nailer III) sits in a tar stain.
 	var f := ModArt.frames("spike_trap")
 	if f.is_empty():
 		return

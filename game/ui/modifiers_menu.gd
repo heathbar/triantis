@@ -1,71 +1,45 @@
 extends Control
-## The Campaign modifiers page (game/braid/braid_modifiers.gd), shown over
-## character select once everyone's ready for a Campaign run, when
-## BraidModifiers.page_unlocked() (the Campaign has been won here). In a
-## Squads game only the host sees it; their picks go to every squad.
-##
-## A grid of toggle tiles, one per modifier, each with its icon. The
-## highlighted tile's description and score bonus show underneath, with the
-## run's total score multiplier. None are on by default; picks are kept for
-## the session (Global.campaign_modifiers).
-##
-## Controls (any player's controller, or the keyboard):
-##   D-pad / stick / arrows - move (down from the bottom row: BEGIN)
-##   A / Enter / Space      - toggle the highlighted modifier (on BEGIN: begin)
-##   Start                  - begin
-##   B / Escape             - back to character select (picks are kept)
-## Mouse: hover highlights, click toggles, click BEGIN / < Back.
-##
-## Built in code, in the title screen's wooden style (game/ui/menu_theme.tres).
 
 const MenuInput := preload("res://game/ui/menu_input.gd")
 const ButtonPrompts := preload("res://game/ui/button_prompts.gd")
 const MenuDecals := preload("res://game/ui/menu_decals.gd")
 const BraidModifiers := preload("res://game/braid/braid_modifiers.gd")
 const MENU_THEME := preload("res://game/ui/menu_theme.tres")
-## BEGIN is a granite slab like the buttons (sunlit + gold rim under the cursor).
 const SlabStyle := preload("res://game/ui/slab_style.gd")
-## Tiles and the description are the theme's stone tablets.
 const StonePanelStyle := preload("res://game/ui/stone_panel_style.gd")
 
-## true = begin the run with Global.campaign_modifiers; false = back.
 signal finished(confirmed: bool)
 
 const COLUMNS := 5
 const TILE_WIDTH := 440.0
 const ICON_SIZE := 160.0
 const GRID_GAP := 28
-## Inner margin of a tile and of the description: clear of the stone
-## tablet's raised border (6 texels = 30 UI units) with room to spare.
+## Clear of the stone tablet's raised border (6 texels = 30 UI units) with room
+## to spare.
 const TILE_MARGIN := 52.0
 const DESC_MARGIN := 60.0
-## A modifier that's off is a darker tablet.
 const OFF_TINT := Color(0.62, 0.62, 0.62)
 const BORDER_ON := Color(1.0, 0.78, 0.3)
 const BORDER_CURSOR := Color.WHITE
 const OUTLINE_COLOR := Color(0.2, 0.11, 0.04)
 const GOLD := Color(1, 0.86, 0.5)
 const SCORE_COLOR := Color(0.55, 1.0, 0.5)
-## A helpful modifier's score cut, and the total when it's below x1.
 const PENALTY_COLOR := Color(1.0, 0.6, 0.5)
 const OFF_ICON := Color(0.42, 0.42, 0.42)
 
-## Modifier ids switched on.
 var selected: Array = []
-## The highlighted tile (LIST index), or LIST.size() for BEGIN (where the
-## page opens, so A straight away starts the run with the kept picks).
+## The page opens on BEGIN (LIST.size()), so A straight away starts the run with
+## the kept picks.
 var cursor := BraidModifiers.LIST.size()
-## The column to return to when moving up off BEGIN.
 var _column := 0
 var _menu_input := MenuInput.new()
-## Per tile: {"style", "icon", "name", "score"}.
 var _tiles: Array[Dictionary] = []
 var _begin_style: SlabStyle
 var _desc_name: Label
 var _desc_blurb: Label
 var _desc_score: Label
 var _total: Label
-var _boards := 0  # tablets made so far, each given its own variation
+var _boards := 0
 
 
 func _ready() -> void:
@@ -85,7 +59,6 @@ func _input(event: InputEvent) -> void:
 	_press(press)
 
 
-## Up / down held: the cursor keeps moving (MenuInput).
 func _process(delta: float) -> void:
 	for press in _menu_input.held_repeats(delta):
 		_press(press)
@@ -144,8 +117,6 @@ func _finish(confirmed: bool) -> void:
 	queue_free()
 
 
-# --- Mouse ---------------------------------------------------------------------
-
 func _on_tile_mouse(event: InputEvent, i: int) -> void:
 	if event is InputEventMouseMotion and cursor != i:
 		cursor = i
@@ -160,11 +131,8 @@ func _on_tile_mouse(event: InputEvent, i: int) -> void:
 		accept_event()
 
 
-# --- UI -------------------------------------------------------------------------
-
 func _build() -> void:
-	# Its own backdrop (character select's grass, darkened), so nothing
-	# underneath shows through.
+	# Its own backdrop, so nothing underneath shows through.
 	var grass := TextureRect.new()
 	grass.texture = Global.MENU_GRASS
 	grass.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -194,7 +162,7 @@ func _build() -> void:
 	heading.add_theme_constant_override("outline_size", 24)
 	var sub := _label(vbox, "Make the Campaign harder for a higher score, or easier for a lower one"
 		+ (" (every squad plays them)" if Squads.is_active() else ""), 40)
-	# Straight on the grass now, so solid and thickly outlined to read.
+	# Straight on the grass, so solid and thickly outlined to read.
 	sub.add_theme_color_override("font_color", Color(0.9, 0.86, 0.78))
 	sub.add_theme_constant_override("outline_size", 14)
 
@@ -207,7 +175,6 @@ func _build() -> void:
 	for i in BraidModifiers.LIST.size():
 		_tiles.append(_build_tile(grid, i))
 
-	# The highlighted modifier's description.
 	var desc := PanelContainer.new()
 	desc.add_theme_stylebox_override("panel", _board_style(DESC_MARGIN))
 	desc.custom_minimum_size.x = COLUMNS * TILE_WIDTH + (COLUMNS - 1) * GRID_GAP
@@ -220,13 +187,12 @@ func _build() -> void:
 	_desc_name.add_theme_color_override("font_color", GOLD)
 	_desc_blurb = _label(desc_box, "", 40)
 	_desc_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc_blurb.custom_minimum_size.y = 110  # two lines, so the page doesn't jump
+	_desc_blurb.custom_minimum_size.y = 110  # Two lines, so the page doesn't jump.
 	_desc_score = _label(desc_box, "", 40)
 
 	_total = _label(vbox, "", 56)
 	_total.add_theme_constant_override("outline_size", 18)
 
-	# BEGIN: one more stop for the cursor, below the grid.
 	var begin_center := CenterContainer.new()
 	vbox.add_child(begin_center)
 	var begin := PanelContainer.new()
@@ -259,7 +225,7 @@ func _build() -> void:
 func _build_tile(parent: Node, i: int) -> Dictionary:
 	var m: Dictionary = BraidModifiers.LIST[i]
 	var style := _board_style(TILE_MARGIN)
-	style.short_grass = true  # tiles packed close: grass only along their fronts
+	style.short_grass = true  # Tiles are packed close: grass only along their fronts.
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(TILE_WIDTH, 0)
 	panel.add_theme_stylebox_override("panel", style)
@@ -279,7 +245,7 @@ func _build_tile(parent: Node, i: int) -> Dictionary:
 	icon.custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST  # pixel art
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon_center.add_child(icon)
 	var name_label := _label(box, m["name"], 44)
@@ -333,12 +299,12 @@ static func _score_color(m: Dictionary) -> Color:
 	return SCORE_COLOR if float(m["score"]) > 0.0 else PENALTY_COLOR
 
 
-## A stone tablet for a tile or panel (its own copy, so its colours can change).
+## Its own copy, so its colours can change.
 func _board_style(margin: float) -> StonePanelStyle:
 	var style := get_theme_stylebox("panel", "PanelContainer").duplicate() as StonePanelStyle
 	style.set_content_margin_all(margin)
 	_boards += 1
-	style.variation = _boards  # each tile its own stone, moss and grass
+	style.variation = _boards
 	return style
 
 

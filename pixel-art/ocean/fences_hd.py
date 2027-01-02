@@ -1,20 +1,4 @@
-"""The ocean's fence between lanes: the piles of a drowned jetty with an old
-fishing net strung between them.
-
-Weathered timber piles, no two the same height, silvered at the top and
-furred with algae and barnacles lower down. Tarred rope is lashed round each
-one and runs to the next, holding up a net on glass floats and corks; the
-current fills the net, a strand of kelp has snagged on it, and seagrass has
-grown up round the piles' feet. (It replaced a row of bright corals that
-looked like stickers.)
-
-Modelled in 3D and drawn from the front and from the side: see
-../fence_common.py. Seen through a little of the ground's water (water.py)
-like the act's props, then graded.
-
-python3 fences_hd.py -> out/environment/fence-1.png, fence-side-1.png,
-                        previews/hd_fence*.png
-"""
+"""python3 fences_hd.py"""
 import math, os, sys
 import numpy as np
 
@@ -34,14 +18,13 @@ from fence_common import Frame, Wire, LENGTH, BAY
 
 ACT = "ocean"
 TE, SA, KE, CO, WO = (RAMPS[k] for k in ("teal", "sand", "kelp", "coral", "wood"))
-WATER = 0.16                    # how much of the ground's water is over it
-PITCH = 7.68                    # px between the net's strands (25 a tile)
-# Each pile: radius, height, lean (px along at its top).
+WATER = 0.16
+PITCH = 7.68
 PILES = [(3.7, 30.5, -0.8), (3.2, 27.5, 1.2), (4.0, 31.0, 0.5), (3.4, 28.5, -1.1)]
-LASH = 23.0                     # the height the rope is lashed at
-FOOT = 1.6                      # the net's foot rope
-SAG = [3.4, 2.2, 3.0, 4.2]      # how far each bay's rope hangs
-BELLY = [0.7, 1.0, 0.55, 0.9]   # how full the current blows each bay's net
+LASH = 23.0
+FOOT = 1.6
+SAG = [3.4, 2.2, 3.0, 4.2]
+BELLY = [0.7, 1.0, 0.55, 0.9]
 
 
 def lin(hexcol):
@@ -63,14 +46,11 @@ def materials():
 
 
 def pile_paint(seed, top, axis):
-    """Split, silvered timber: a long grain, dark checks (drying cracks),
-    pale rings on the sawn top; algae and barnacles toward the foot."""
     def f(pl, pw, n):
         ang = np.arctan2(pw[:, 2] - axis[2], pw[:, 0] - axis[0])
         r = np.hypot(pw[:, 2] - axis[2], pw[:, 0] - axis[0])
         y = pw[:, 1]
         mats = np.full(len(pl), "timber", dtype=object)
-        # Silver-grey where the light bleached it: the upper half, in streaks.
         streak = fbm(np.stack([ang * 2.6, y * 0.07, ang * 0 + seed], -1), 3, seed)
         mats[streak + 0.35 * np.clip(y / top, 0, 1) > 0.72] = "silver"
         grain = noise(np.stack([ang * 7.0, y * 0.16, ang * 0 + seed * 3], -1), seed + 1)
@@ -92,7 +72,6 @@ def pile_paint(seed, top, axis):
 
 
 def rope_paint(twist):
-    """Laid rope: slanting strands."""
     def f(pl, pw, n):
         return None, 0.72 + 0.4 * np.abs(np.sin(twist(pw)))
     return f
@@ -105,23 +84,20 @@ def bay_of(along):
 
 
 def head(along):
-    """The head rope's height: lashed at the piles, sagging between."""
     k, t = bay_of(along)
     return LASH - np.array(SAG)[k] * np.sin(math.pi * t) ** 1.2
 
 
 def belly(along, v, frame):
-    """How far the current pushes the net out, v 0 (head rope) .. 1 (foot)."""
     k, t = bay_of(along)
     full = np.array(BELLY)[k] * np.sin(math.pi * t) ** 1.3
     if frame.side:
-        # The net is a bare line from here: let it stream out to the right.
+        # The net is a bare line from the side: let it stream out to the right.
         return (3.0 + 9.0 * full) * np.sin(math.pi * np.clip(v, 0, 1) * 0.72)
     return 4.5 * full * np.sin(math.pi * np.clip(v, 0, 1)) + 1.5 * full * v
 
 
 def tone(p, dark, light, seed):
-    """A strand's colour along it: bleached, with darker algae patches."""
     g = np.clip((fbm(p * 0.13 + seed, 3, seed) - 0.42) * 4, 0, 1)[:, None]
     return dark * g + light * (1 - g)
 
@@ -137,7 +113,6 @@ def net(frame, face):
             up = head(along) * (1 - v) + FOOT * v
             p = frame.at(along, up, face + belly(along, v, frame))
             home = frame.at(np.mod(along, LENGTH), up)
-            # A knot where two strands cross, every half pitch along.
             knot = np.abs(np.cos(math.pi * v * drop * 0.98 / (PITCH / 2)))
             wires.append(Wire(p, 0.36 if frame.side else 0.42, tone(home, dark, light, 71),
                               light=0.74 + 0.36 * knot ** 6, casts=0.8))
@@ -145,8 +120,6 @@ def net(frame, face):
 
 
 def ropes(frame, face):
-    """The head rope and the foot rope, laid from strands (light and dark by
-    turns along them)."""
     wires = []
     hemp = lin("#b09862")
     along = np.linspace(-26, LENGTH + 26, 1400)
@@ -160,8 +133,6 @@ def ropes(frame, face):
 
 
 def growth(frame, rng):
-    """Seagrass round the piles' feet, thinner between them, and a strand of
-    kelp hung over the rope."""
     wires = []
     blades = [(a + rng.normal(0, 3.4), 1.0) for a in frame.posts for _ in range(20)] + \
         [(rng.uniform(0, LENGTH), 0.6) for _ in range(40)]
@@ -174,7 +145,6 @@ def growth(frame, rng):
             if -12 < a + wrap < LENGTH + 12:
                 p = frame.at(a + wrap + lean * height * t ** 1.7, height * t, out + 0.8 * t)
                 wires.append(Wire(p, 0.46, c, light=0.4 + 0.65 * t, casts=0.4))
-    # The kelp: a few ribbons over the rope, streaming out with the net.
     for a, long_, sway in ((79.0, 15.0, 2.2), (81.5, 19.0, -1.6), (84.0, 12.0, 1.4), (150.0, 11.0, -1.8), (152.0, 15.0, 1.5)):
         t = np.linspace(0, 1, 60)
         along = a + sway * np.sin(t * 5.0) * t + (a - 80 if a < 100 else a - 151) * 0.4 * t
@@ -200,23 +170,20 @@ def model(side):
             q = p - f - h[:, None] * ax
             rough = 0.5 * (noise(np.stack([np.arctan2(q[:, 2], q[:, 0]) * 3.0, p[:, 1] * 0.12, h * 0 + i], -1), 80 + i) - 0.5)
             d = np.hypot(q[:, 0], q[:, 2]) - r * (1.06 - 0.1 * h) + rough
-            cut = ax[1] + f[1] + 0.25 * q[:, 0] * (1 if i % 2 else -1)      # sawn a little off square
+            cut = ax[1] + f[1] + 0.25 * q[:, 0] * (1 if i % 2 else -1)
             return np.maximum(d, p[:, 1] - cut) * 0.85
         sc.add(Shape(pile, "timber", obj=i, paint=pile_paint(80 + i, top, (foot + tip) / 2)))
-        # The lashing: rope wound round it.
         for k in range(3):
             up = LASH - 1.6 + k * 1.55
             at = frame.at(a + lean * up / top, up)
             sc.add(Shape(lambda p, r=r: sd_torus(p, r + 0.25, 0.85), "rope", at=at, R=rot(roll=(-4, 3, -2, 4)[i]), obj=10 + i,
                          paint=rope_paint(lambda w, c=at: np.arctan2(w[:, 2] - c[2], w[:, 0] - c[0]) * 5 + w[:, 1] * 1.5)))
-        # Stones packed round its foot.
         for da, o, rad in ((-4.6, 1.5, 2.3), (4.4, 2.6, 2.7), (0.6, 4.6, 1.9)):
             size = rad * rng.uniform(0.85, 1.15)
             sc.add(Shape(lambda p, s=size, k=i: sd_ellipsoid(p, (s * 1.2, s * 0.8, s)) + 0.5 * (noise(p * 0.9 + k, 90) - 0.5),
                          "rock", at=frame.at(a, 0.4) + np.array([da, 0, o + rng.uniform(-0.6, 0.6)]), obj=20 + i * 3 + int(da > 0) + 2 * int(o > 4),
                          paint=lambda pl, pw, n: (np.where((n[:, 1] > 0.6) & (noise(pw * 0.8, 91) > 0.5), "algae", "rock").astype(object),
                                                   0.8 + 0.4 * noise(pw * 1.4, 92))))
-    # Floats on the head rope: a glass ball or two a bay, corks between.
     for along, kind in ((3.5, "cork"), (12.0, "cork"), (36.0, "cork"), (48.0, "glass"), (60.0, "cork"), (84.0, "cork"), (92.0, "cork"),
                         (103.0, "cork"), (132.0, "cork"), (145.0, "glass"), (157.0, "cork"), (180.0, "cork"), (187.0, "cork")):
         at = frame.at(along, head(along) + (0.6 if kind == "glass" else 0.0), face + 0.4)
@@ -227,7 +194,6 @@ def model(side):
         else:
             sc.add(Shape(lambda p: sd_ellipsoid(p, (1.9, 1.45, 1.45)), "cork", at=at, R=frame.turn(), obj=50 + int(along),
                          paint=lambda pl, pw, n: (None, 0.8 + 0.35 * noise(pw * 1.6, 95))))
-    # A sea star on the tallest pile.
     r, top, lean = PILES[2]
 
     def star(p):

@@ -1,17 +1,10 @@
 extends Deployable
-## Caltrop Trail: for its duration, a patch of spikes drops behind the owner
-## every `spacing` pixels they move. Each patch lasts `linger` seconds; every
-## `tick` it hurts each enemy within `radius` of it for `damage` and slows it
-## to `slow` x its speed. Standing still drops nothing, so it rewards keeping
-## on the move. The item stays until its last patch is gone. Engineering
-## raises the damage and how long patches last (game/equipment/equipment.gd).
 
 const COLOR := Color(0.75, 0.75, 0.8)
 
-## Each patch: [world position, seconds left].
 var _patches := []
-## How long it keeps dropping (its duration; the node outlives it while
-## patches remain, so Deployable's own expiry is switched off).
+## The node outlives its duration while patches remain, so Deployable's own
+## expiry is switched off.
 var _drop_time := 0.0
 var _last_drop := Vector2.INF
 var _tick_left := 0.0
@@ -26,8 +19,6 @@ func _ready() -> void:
 	global_position = Vector2.ZERO
 
 
-## Its ghosts (another squad's) are told where its owner is while it's
-## dropping, and drop their own patches behind that.
 func ghost_position() -> Vector2:
 	if _dropping():
 		return owner_player.global_position
@@ -70,7 +61,6 @@ func _tick(delta: float) -> void:
 	queue_redraw()
 
 
-## Each enemy touching any patch is hurt once and slowed.
 func _hurt() -> void:
 	var radius: float = stats.get("radius", 10.0)
 	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
@@ -91,7 +81,6 @@ func _draw() -> void:
 		var at: Vector2 = patch[0]
 		var c := tint
 		c.a = clampf(patch[1], 0.0, 1.0)
-		# Three little spikes.
 		for i in 3:
 			var d := Vector2.from_angle(i * TAU / 3.0 + at.x) * 3.0
 			draw_line(at + d, at - d * 0.4, Color(0, 0, 0, c.a), 2.0)

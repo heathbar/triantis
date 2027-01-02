@@ -1,26 +1,18 @@
 extends CanvasLayer
-## The how-to shown before every objective wave (unless turned off in the
-## settings: Global.show_objective_tutorials). A looping cartoon of the
-## objective with its rules underneath. A / Enter / Start (or a click) moves
-## on; it also moves on by itself after AUTO_CONTINUE seconds.
-## Runs while the game is paused.
 
 signal finished
 
 const ButtonPrompts := preload("res://game/ui/button_prompts.gd")
 const LOOP := 8.0
 const AUTO_CONTINUE := 16.0
-## Presses are ignored this long at first, so one meant for the screen before
-## doesn't skip it.
+## So a press meant for the screen before doesn't skip it.
 const INPUT_DELAY := 0.6
 const STAGE_SIZE := Vector2(1500, 640)
-## Rule lines wrap at this width (the screen is 2560 wide).
 const RULES_WIDTH := 2000.0
 const PLAYER_COLORS := [Color(0.2, 0.45, 1.0), Color(0.2, 0.8, 0.25), Color(1.0, 0.55, 0.1)]
 const ENEMY_COLOR := Color(0.9, 0.2, 0.2)
 const PANEL_BG := Color(0.06, 0.08, 0.07, 0.96)
 
-## Rules for each objective type (by id): what to do, plus the squads note.
 const RULES := {
 	"territory": [
 		"Stand in your zone to capture it: it only fills while one of you is inside.",
@@ -72,7 +64,6 @@ var _stage: Control
 var _bar: ProgressBar
 
 
-## Shows the tutorial for objective type `type` (an entry in Objective.TYPES).
 func play(type: Dictionary, in_squads_game: bool) -> void:
 	type_id = type["id"]
 	squads_game = in_squads_game
@@ -140,8 +131,7 @@ func _build(type: Dictionary) -> void:
 	vbox.add_child(ButtonPrompts.label("{A} ready", Color(1, 1, 1, 0.75), 50, 8))
 
 
-## A rule line. Long ones wrap at RULES_WIDTH instead of widening the panel
-## off the screen. {A} / {B} / {X} / {Y} in it show as button icons.
+## Long ones wrap at RULES_WIDTH instead of widening the panel off the screen.
 func _rule(text: String, color: Color, size: int) -> Control:
 	var label: Control
 	if "{" in text:
@@ -183,12 +173,9 @@ func _continue() -> void:
 	queue_free()
 
 
-# --- The cartoon ---------------------------------------------------------------------
-
 func _draw_stage() -> void:
 	var s := _stage
 	s.draw_rect(Rect2(Vector2.ZERO, STAGE_SIZE), Color(0.16, 0.26, 0.14))
-	# Faint grass flecks.
 	for i in 40:
 		var p := Vector2(fmod(i * 397.0, STAGE_SIZE.x), fmod(i * 211.0, STAGE_SIZE.y))
 		s.draw_line(p, p + Vector2(6, -14), Color(0.25, 0.4, 0.2), 4.0)
@@ -209,7 +196,6 @@ func _draw_stage() -> void:
 	s.draw_rect(Rect2(Vector2.ZERO, STAGE_SIZE), Color(1, 1, 1, 0.3), false, 4.0)
 
 
-## 0..1: how far `t` is between `a` and `b` (eased).
 static func _phase(t: float, a: float, b: float) -> float:
 	return smoothstep(a, b, t)
 
@@ -229,14 +215,12 @@ func _enemy(at: Vector2, size := 46.0) -> void:
 
 
 func _shot(from: Vector2, to: Vector2, t: float) -> void:
-	# A dash travelling from `from` to `to` as t goes 0..1.
 	var p := from.lerp(to, fmod(t, 1.0))
 	var dir := from.direction_to(to)
 	_stage.draw_line(p - dir * 18.0, p + dir * 18.0, Color.WHITE, 6.0)
 
 
 func _pop(at: Vector2, t: float) -> void:
-	# A burst where something was destroyed (t 0..1).
 	if t <= 0.0 or t >= 1.0:
 		return
 	_stage.draw_circle(at, 30.0 + 60.0 * t, Color(1, 0.7, 0.2, 0.6 * (1.0 - t)))
@@ -250,8 +234,6 @@ func _text(at: Vector2, text: String, color: Color, size := 34) -> void:
 	_stage.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
-## A controller button icon (ButtonPrompts.ICONS) followed by `text`,
-## centred on `at` (the text's baseline, like _text).
 func _button_text(at: Vector2, button: String, text: String, color: Color, size := 34) -> void:
 	var font := ThemeDB.fallback_font
 	var icon_size := size * ButtonPrompts.ICON_SCALE
@@ -293,15 +275,14 @@ func _draw_territory(t: float) -> void:
 	_stage.draw_arc(zone, 190.0, 0.0, TAU, 64, c, 8.0, true)
 	var player := Vector2(220, 380).lerp(zone + Vector2(-40, 30), _phase(t, 0.6, 2.4))
 	_player(player, 0)
-	# The enemy walks in and gets shot.
 	if t > 4.0 and t < 6.4:
 		var enemy := Vector2(1560, 200).lerp(zone + Vector2(110, -60), _phase(t, 4.0, 4.8))
 		_enemy(enemy)
 		if t > 5.4:
 			_shot(player, enemy, (t - 5.4) * 3.0)
 	_pop(zone + Vector2(110, -60), (t - 6.4) * 2.5)
-	# Capture: only fills while someone's inside, half speed when contested.
-	# The clock runs down regardless.
+	# Only fills while someone's inside, half speed when contested. The clock
+	# runs down regardless.
 	var progress := 0.0
 	if t > 2.4:
 		progress = minf(t, 4.6) - 2.4
@@ -321,7 +302,6 @@ func _draw_crystal(t: float) -> void:
 	var crystal := Vector2(750, 330)
 	var gens := [Vector2(220, 150), Vector2(1280, 500)]
 	var gen_broken := t > 5.6
-	# Beams and generators.
 	for i in gens.size():
 		var broken := i == 1 and gen_broken
 		if not broken:
@@ -331,7 +311,6 @@ func _draw_crystal(t: float) -> void:
 			Color(0.3, 0.1, 0.1) if broken else Color(0.15, 0.17, 0.2))
 		_stage.draw_rect(Rect2(g - Vector2(50, 36), Vector2(100, 72)), Color(0.55, 0.9, 1.0), false, 5.0)
 	_pop(gens[1], (t - 5.6) * 2.0)
-	# The crystal and its shield (thinner once a generator's down).
 	var shield := 0.5 if gen_broken else 1.0
 	_stage.draw_circle(crystal, 130.0, Color(0.5, 0.85, 1.0, 0.1 + 0.15 * shield))
 	_stage.draw_arc(crystal, 130.0, 0.0, TAU, 64, Color(0.6, 0.9, 1.0, 0.3 + 0.5 * shield), 6.0, true)
@@ -339,7 +318,6 @@ func _draw_crystal(t: float) -> void:
 	_stage.draw_colored_polygon(PackedVector2Array([crystal + Vector2(0, -95 + bob),
 		crystal + Vector2(50, bob), crystal + Vector2(0, 75 + bob), crystal + Vector2(-50, bob)]),
 		Color(0.45, 0.85, 1.0))
-	# Enemies march on the crystal; the player picks them off.
 	var player := Vector2(560, 470)
 	_player(player, 0)
 	var starts := [Vector2(-40, 80), Vector2(1540, 120), Vector2(-40, 600)]
@@ -352,7 +330,6 @@ func _draw_crystal(t: float) -> void:
 			if t > dies - 0.6:
 				_shot(player, e, (t - dies + 0.6) * 1.7)
 		_pop((starts[i] as Vector2).lerp(crystal, 0.6), (t - dies) * 2.5)
-	# One goes for a generator instead.
 	if t > 3.2 and t < 5.6:
 		_enemy(Vector2(1560, 640).lerp(gens[1], _phase(t, 3.2, 4.6) * 0.8))
 	_text(Vector2(750, 60), "Shields %d/2" % (1 if gen_broken else 2), Color(0.6, 0.9, 1.0), 40)
@@ -367,7 +344,6 @@ func _draw_potato(t: float) -> void:
 	var p1_start := Vector2(120, 520)
 	var handoff := Vector2(650, 330)
 	var p2_wait := Vector2(760, 240)
-	# P1 fetches it and carries it (slowly), heating up, then drops it.
 	var p1 := p1_start.lerp(start, _phase(t, 0.2, 1.2))
 	if t > 1.2:
 		p1 = start.lerp(handoff, _phase(t, 1.2, 3.8))
@@ -388,7 +364,6 @@ func _draw_potato(t: float) -> void:
 		_potato(handoff + Vector2(0, 40), 1.0)
 	if t > 3.4 and t < 4.6:
 		_button_text(handoff + Vector2(0, 130), "B", "drop it", Color.WHITE, 38)
-	# P1's heat bar.
 	var heat := clampf((t - 1.2) / 2.8, 0.0, 1.0) if t < 3.9 else maxf(1.0 - (t - 3.9) / 2.0, 0.0)
 	if heat > 0.0:
 		_stage.draw_rect(Rect2(p1 + Vector2(-50, -122), Vector2(100 * heat, 14)),
@@ -404,7 +379,6 @@ func _draw_potato(t: float) -> void:
 func _draw_vip(t: float) -> void:
 	var path := [Vector2(130, 520), Vector2(480, 180), Vector2(880, 470), Vector2(1330, 200)]
 	if squads_game:
-		# The second half is the next squad's map.
 		_stage.draw_rect(Rect2(Vector2(830, 0), Vector2(670, STAGE_SIZE.y)), Color(0.3, 0.6, 1.0, 0.12))
 		_text(Vector2(1180, 600), "Next squad's map", Color(0.5, 0.75, 1.0), 32)
 	for i in range(1, path.size()):
@@ -413,7 +387,6 @@ func _draw_vip(t: float) -> void:
 	_stage.draw_line(flag, flag + Vector2(0, -90), Color.BLACK, 6.0)
 	_stage.draw_colored_polygon(PackedVector2Array([flag + Vector2(0, -90), flag + Vector2(60, -72),
 		flag + Vector2(0, -54)]), Color(0.4, 1.0, 0.5))
-	# The VIP walks while escorted (it pauses from 3.0 to 4.0: nobody near).
 	var walk := _phase(t, 0.3, 3.0) * 0.45 + _phase(t, 4.0, 7.5) * 0.55
 	var vip := _along(path, walk)
 	_stage.draw_arc(vip, 170.0, 0.0, TAU, 48, Color(1.0, 0.85, 0.3, 0.35), 5.0, true)
@@ -426,7 +399,6 @@ func _draw_vip(t: float) -> void:
 		_text(vip + Vector2(0, -70), "Waiting for an escort...", Color.WHITE, 32)
 	_player(p1, 0)
 	_player(vip + Vector2(100, 90), 1)
-	# An enemy goes for the VIP and is shot down.
 	if t > 4.6 and t < 6.0:
 		var e := Vector2(1300, 640).lerp(vip, _phase(t, 4.6, 6.4) * 0.7)
 		_enemy(e)
@@ -435,7 +407,6 @@ func _draw_vip(t: float) -> void:
 	_pop(Vector2(1300, 640).lerp(_along(path, 0.75), 0.65), (t - 6.0) * 2.5)
 
 
-## The point `frac` of the way along a polyline.
 static func _along(path: Array, frac: float) -> Vector2:
 	var total := 0.0
 	for i in range(1, path.size()):
@@ -456,7 +427,6 @@ func _draw_nests(t: float) -> void:
 	var player := Vector2(560, 330)
 	var shielded := t < 4.9
 	var hive_hp := 1.0 - _phase(t, 5.2, 7.2)
-	# Nests (spitting out little enemies until they break).
 	for i in nests.size():
 		var n: Vector2 = nests[i]
 		if t < breaks[i]:
@@ -469,7 +439,6 @@ func _draw_nests(t: float) -> void:
 		else:
 			_stage.draw_circle(n, 50.0, Color(0.2, 0.1, 0.2))
 		_pop(n, (t - breaks[i]) * 2.5)
-	# The hive.
 	if hive_hp > 0.0:
 		_stage.draw_circle(hive, 110.0, Color(0.85, 0.4, 1.0))
 		_stage.draw_circle(hive, 44.0, Color(0.1, 0.02, 0.1))
@@ -486,21 +455,17 @@ func _draw_nests(t: float) -> void:
 
 
 func _draw_cats(t: float) -> void:
-	# The pen in the top-left corner.
 	var corner := Vector2.ZERO
 	var pen := 300.0
 	var c := Color(1.0, 0.55, 0.75)
 	_stage.draw_circle(corner, pen, Color(c, 0.15))
 	_stage.draw_arc(corner, pen, 0.0, PI / 2.0, 32, Color(0.55, 0.38, 0.22), 8.0, true)
 	_text(Vector2(130, 120), "PEN", c, 44)
-	# Two players sweep from the right towards the pen.
 	var sweep := _phase(t, 0.5, 6.5)
 	var p1 := Vector2(1150, 160).lerp(Vector2(560, 120), sweep)
 	var p2 := Vector2(1350, 470).lerp(Vector2(700, 470), sweep)
 	_player(p1, 0)
 	_player(p2, 1)
-	# Cats run ahead of them into the pen; one tries to slip past and is
-	# headed off.
 	var starts := [Vector2(950, 260), Vector2(1050, 380), Vector2(880, 420)]
 	var ends := [Vector2(150, 110), Vector2(230, 190), Vector2(110, 230)]
 	var colors := [Color(0.98, 0.6, 0.22), Color(0.14, 0.13, 0.14), Color(0.6, 0.6, 0.62)]
@@ -509,7 +474,6 @@ func _draw_cats(t: float) -> void:
 		var jink := sin(t * 5.0 + i * 2.0) * 25.0 * (1.0 - _phase(t, 5.5, 7.0))
 		at += Vector2(0, jink)
 		if i == 1 and t > 2.6 and t < 4.4:
-			# The juke: toward the gap, then back when P2 closes in.
 			at += Vector2(40, 140) * sin(_phase(t, 2.6, 4.4) * PI)
 			if t < 3.0:
 				_text(at + Vector2(0, -50), "!", Color(1, 0.9, 0.3), 48)

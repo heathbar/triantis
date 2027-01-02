@@ -1,22 +1,6 @@
-"""The meadow's boss, the Great Mole (game/bosses/mole.gd): a huge velvety
-mole that tunnels under the meadow and bursts up out of the ground.
+"""All the mole's frames share one canvas, the hole's middle on the same spot.
 
-Out (out/boss/, installed into assets/meadow/boss/ by build.py):
-  mole-rise-1a..e   bursting up out of its hole (a: claw tips, e: up to its
-                    hips with its digging hands thrown up)
-  mole-daze-1a..d   sitting up out of the hole, dazed, swaying (a loop)
-  mole-dead-1a..b   dead: X'd-out eyes, then its mouth drops open
-                    (asked 2026-12-13)
-  mole-hole-1       the hole it leaves (a decal on the ground)
-  mole-mound-1a..c  the mound of earth heaving along over it while it digs
-  mole-clod-1a..b   a lump of earth it throws out when it bursts up
-All the mole's frames share one canvas, the hole's middle on the same spot.
-
-Modelled with pixr (signed-distance shapes, lit from the top left), turned
-into outlined pixel art by ../grenadier_common.py, then given the meadow's
-furry-enemy treatment and grade (as grenadier_hd.py does).
-
-python3 mole_hd.py  -> out/boss/mole-*.png + previews/mole.png
+python3 mole_hd.py
 """
 import math, os, sys
 import numpy as np
@@ -33,8 +17,7 @@ from grenadier_common import ell, cap, blend
 OUT = os.path.join(HERE, "out", "boss")
 PREVIEW = os.path.join(HERE, "previews", "mole.png")
 
-# The mole's canvas, and where the middle of its hole is on it (the game
-# draws every mole frame with this pixel on the hole's centre).
+# The game draws every mole frame with this pixel on the hole's centre.
 W, H = 72, 66
 HOLE_AT = (36, 58)
 FUR = {"spec": 0.0}
@@ -65,13 +48,10 @@ def fur_bump(scale=1.0, amp=0.3, seed=3):
 
 
 def above_ground(fn, ground=0.0):
-    """`fn` cut off at the ground (only what's above y = ground is left)."""
     return lambda p: np.maximum(fn(p), ground - p[:, 1])
 
 
 def rim_shapes(s, radius=18.0, tube=4.6, seed=5, heave=1.0):
-    """The broken earth round the hole: a lumpy ring of soil with a few
-    thrown clods and grass tufts torn up with it."""
     def ring(p):
         q = np.stack([np.sqrt(p[:, 0] ** 2 + (p[:, 2] * 1.0) ** 2) - radius, p[:, 1] - 0.4], -1)
         lump = fbm(p * 0.45, 2, seed) * 2.2
@@ -93,15 +73,11 @@ def rim_shapes(s, radius=18.0, tube=4.6, seed=5, heave=1.0):
 
 
 def pit_shape(s, radius=17.0):
-    """The dark mouth of the tunnel inside the rim."""
     s.add(Shape(lambda p: np.maximum(np.sqrt(p[:, 0] ** 2 + p[:, 2] ** 2) - radius, np.abs(p[:, 1] - 0.2) - 0.2),
                 "pit", obj=PIT_OBJ))
 
 
 def mole(s, pose):
-    """pose: sink (px into the ground), arms ("up", "out", "droop"), sway
-    (deg the body leans side to side), eyes ("open", "shut" or "x": dead),
-    head (deg the head tilts), mouth (True: hanging open)."""
     down = np.array([0.0, -pose["sink"], 0.0])
     sway = pose["sway"]
     R = rot(roll=sway)
@@ -110,11 +86,9 @@ def mole(s, pose):
         return np.asarray(v, float) @ R.T + down
 
     cut = lambda fn: above_ground(fn)
-    # Body: a big velvety pear, widest at the shoulders.
     body = blend([ell(at((0.0, 10.0, 0.0)), (14.5, 14.0, 11.5)),
                   ell(at((0.0, 22.0, 1.0)), (15.5, 9.5, 11.0))], 4.0)
     s.add(Shape(cut(body), "fur", bump=fur_bump(), bump_k=0.7, obj=0))
-    # Head: low and broad, melting into the shoulders, then the long snout.
     tilt = rot(roll=pose["head"])
     hc = at((0.0, 31.0, 3.5))
     head = blend([ell(hc, (10.5, 8.0, 8.5), tilt),
@@ -124,23 +98,19 @@ def mole(s, pose):
     s.add(Shape(cut(ell(tip, (3.4, 2.7, 2.4))), "pink", obj=2))
     for dx in (-1.3, 1.3):
         s.add(Shape(cut(ell(tip + np.array([dx, -0.3, 2.0]), (0.7, 0.8, 0.5))), "eye", obj=3))
-    # Eyes: tiny beads sunk in the fur (or squeezed shut: dark slits).
     for side in (-1, 1):
         ec = hc + np.array([side * 5.2, 2.4, 6.0])
         if pose["eyes"] == "open":
             s.add(Shape(cut(ell(ec, (1.1, 1.1, 0.8))), "eye", obj=EYE if side < 0 else EYE + 1))
         elif pose["eyes"] == "x":
-            # (Marked by a bead; the X is drawn over it as pixels, x_eyes.)
+            # Marked by a bead; the X is drawn over it as pixels (x_eyes).
             s.add(Shape(cut(ell(ec, (1.1, 1.1, 0.8))), "eye", obj=EYE + 4 + (side > 0)))
         else:
             s.add(Shape(cut(ell(ec, (1.4, 0.45, 0.6), rot(roll=-side * 15))), "eye", obj=EYE + 2 + side))
-    # The mouth, hanging open under the nose: dark inside, the pink lower
-    # jaw dropped below it.
     if pose.get("mouth"):
         mc = tip + np.array([0.0, -3.6, -0.8])
         s.add(Shape(cut(ell(mc, (2.3, 2.2, 1.4))), "mouth", obj=MOUTH))
         s.add(Shape(cut(ell(mc + np.array([0.0, -2.4, -0.3]), (2.7, 1.1, 1.5))), "pink", obj=MOUTH + 1))
-    # Arms and the great spade hands, each with five pale digging claws.
     arm = pose["arms"]
     for side in (-1, 1):
         shoulder = at((side * 11.5, 21.0, 4.0))
@@ -203,8 +173,8 @@ X_INK = "#08060a"
 
 
 def x_eyes(img, buf):
-    """A black 3x3 X over each of the dead pose's eye beads (one hidden behind
-    the snout: mirrored across the nose from the other)."""
+    """One eye is hidden behind the snout, so it's mirrored across the nose
+    from the other."""
     spots = {}
     for obj in (EYE + 4, EYE + 5):
         ys, xs = np.nonzero((buf["obj"] == obj) & buf["alpha"])
@@ -244,8 +214,7 @@ def build():
 
 
 def _build():
-    # One view for every mole frame: the full sitting-up pose standing on
-    # the canvas bottom (less a margin), so the hole is in the same place.
+    # One view for every mole frame, so the hole is in the same place.
     full = scene(RISE["e"])
     center, size = pixr.fit_center(full, W, H, margin=2, anchor="bottom")
     center = (center[0] - 0.5, center[1])
@@ -262,8 +231,8 @@ def _build():
         fin["dead" + k] = gc.finish(gc.source_pixels(dead, buf, inner=0.55), FUR)
         x_eyes(fin["dead" + k], buf)
         gc.save(fin["dead" + k], os.path.join(OUT, "mole-dead-1%s.png" % k))
-    # The hole alone, on the same canvas (it's drawn as a decal under the
-    # mole, so the rise frames' own rim covers it while it's there).
+    # Drawn as a decal under the mole, so the rise frames' own rim covers it
+    # while it's there.
     hole = Scene(dict(MATS))
     pit_shape(hole)
     rim_shapes(hole, heave=0.8)

@@ -1,24 +1,10 @@
 extends Enemy
-## Splitter: an ordinary walker that bursts into `split_count` smaller
-## enemies (child_scene, runners by default) when it dies. Elites burst into
-## two more. The pieces are scaled like the rest of the wave and fly apart.
-##
-## child_scene needn't appear in any wave: the squads game finds it here
-## (game/net/squad_link.gd's _add_kind).
-##
-## Drawn as a mole in its mound (the meadow's, the default), popping in and
-## out (splitter-1a..c), or the theme's art (ActTheme, maybe frames): the
-## scene's green ColorRect is swapped for a Sprite2D and the collision
-## rectangle resized to the art. The mole bursts into jackrabbits (runners).
 
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 
-## The pieces fly this far apart (pixels of knockback).
 const SPLIT_KICK := 52.0
-## Pieces appear this far from where it died.
 const SPLIT_SPREAD := 10.0
 
-## The default (meadow) mole's frames, played a, b, c, b..., and seconds each.
 const FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadow/enemies/splitter-1a.png"),
 	preload("res://assets/meadow/enemies/splitter-1b.png"),
@@ -26,7 +12,6 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadow/enemies/splitter-1b.png"),
 ]
 const FRAME_TIME := 0.22
-## Seconds per frame of act-themed frames.
 const THEMED_FRAME_TIME := 0.15
 
 @export var child_scene: PackedScene = preload("res://game/enemies/runner.tscn")
@@ -52,7 +37,7 @@ func _ready() -> void:
 	_sprite.name = "Sprite2D"
 	add_child(_sprite)
 	ActTheme.apply_look(self, _frames[0])
-	if is_elite:  # (made elite before it entered the tree)
+	if is_elite:
 		_sprite.self_modulate = elite_color
 	super()
 	_anim = randf() * _frame_time * _frames.size()
@@ -61,13 +46,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_anim += anim_delta(delta)
 	_sprite.texture = ActTheme.frame_at(_frames, _anim, _frame_time)
-	# The art faces right: mirrored while heading left.
 	var facing := facing_x()
 	if facing != 0.0:
 		_sprite.flip_h = facing < 0.0
 
 
-## Elites with art tint the sprite (the base class recolours the ColorRect).
 ## self_modulate, so it stacks with the Freeze Ray's modulate.
 func make_elite(scaling: PlayerScaling) -> void:
 	super(scaling)
@@ -88,6 +71,5 @@ func _on_death(_killer: Node) -> void:
 		var dir := Vector2.from_angle(start + TAU * i / count)
 		spots.append(global_position + dir * SPLIT_SPREAD)
 		kicks.append(dir * SPLIT_KICK)
-	# Deferred: it may be dying in the middle of a physics query. The pieces
-	# remember it (the Splitsville challenge).
+	# Deferred: it may be dying in the middle of a physics query.
 	game.spawn_pieces.call_deferred(child_scene, spots, kicks, get_instance_id())

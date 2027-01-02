@@ -1,15 +1,12 @@
 extends RefCounted
-# A tower keeps up all day with enemies that come one after another; it's
-# those who arrive together that get past it (asked for 2026-12-30). So Siege
-# has its own schedule instead of WaveDefinition's steady stream.
+# A tower keeps up all day with enemies that come one after another; it's those
+# who arrive together that get past it. So Siege has its own schedule instead of
+# WaveDefinition's steady stream.
 
 const SiegeTuning := preload("res://game/siege/siege_tuning.gd")
 const SiegeTargeting := preload("res://game/siege/siege_targeting.gd")
 
 
-## [{"time": seconds since the wave started, "group": WaveEnemyGroup,
-##   "count": how many come together, "elites": how many of them}, ...]:
-## a pack is one of these for each kind that's in it.
 static func schedule(wave: WaveDefinition, players: int, scaling: PlayerScaling) -> Array[Dictionary]:
 	var window := wave.duration * wave.spawn_window
 	var packs: Array[Array] = []

@@ -1,8 +1,4 @@
 extends Node2D
-## Short-lived effect pictures for Class Mods: a ring (a burst),
-## a line (a chain jump). Each fades out and frees itself. Use the static
-## helpers: ModFxVisuals.ring(parent, at, radius, colour), .line(...), and
-## .blast(...) for a Class Mod burst's explosion.
 
 const Blast := preload("res://game/equipment/blast.gd")
 const LIFE := 0.25
@@ -13,16 +9,9 @@ var to := Vector2.ZERO
 var color := Color.WHITE
 var _t := 0.0
 
-## Campaign Squads: while set, called for every Class Mod effect made, so
-## braid_link.gd can show our players' effects in the other games:
-## ("ring", [at, radius, colour]), ("line", [a, b, colour]), ("blast", [at,
-## radius]), and from class_mod_fx.gd ("spike", [shooter, at, secs, slow,
-## cap]) and ("hazard", [a, b, radius, secs, colour]).
 static var echo := Callable()
 
 
-## A Class Mod burst's explosion at `at` in `world` (Blast: just the
-## picture, and a small one's sound; the damage is dealt separately).
 static func blast(world: Node2D, at: Vector2, r: float) -> void:
 	if echo.is_valid():
 		echo.call("blast", [at, r])
@@ -67,7 +56,6 @@ func _draw() -> void:
 	if kind == "ring":
 		draw_arc(Vector2.ZERO, radius * (0.6 + 0.4 * _t / LIFE), 0.0, TAU, 24, c, 2.0)
 	else:
-		# A jagged bolt.
 		var points := PackedVector2Array([Vector2.ZERO])
 		var n := 4
 		for i in range(1, n):

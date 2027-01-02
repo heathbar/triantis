@@ -1,14 +1,7 @@
-"""What grows along the foot of the ocean's walls and reef
-(game/braid/braid_block.gd), so they stand on the sea floor instead of
-ending in a cut edge.
+"""So the walls and reef stand on the sea floor instead of ending in a cut
+edge. The last two are picked less often by game/braid/braid_block.gd.
 
-  tuft-1.png  160x12: ten pieces side by side, 16x12 each, every one rooted at
-              the middle of its bottom row. The first eight are the common
-              ones: seagrass (seagrass.py), two of them a greener weed. The
-              last two are picked less often: a sprig of red coral, and a
-              pink anemone, each with a blade or two.
-
-python3 tufts_hd.py -> out/environment/tuft-1.png, previews/hd_tufts.png
+python3 tufts_hd.py
 """
 import math, os
 import numpy as np
@@ -23,18 +16,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "environment")
 PREV = os.path.join(HERE, "previews")
 W, H, COUNT = 16, 12, 10
-KELP = (2, 5)              # which of the first eight are the greener weed
+KELP = (2, 5)
 CO, VI, GO = (RAMPS[k] for k in ("coral", "violet", "gold"))
 
 
 def wet(hexcol, light=1.0, water=0.35):
-    """A colour under the act's water and grade."""
     rgb = np.array([hex_rgb(hexcol)], float) * light
     return grade(veil(rgb, water))[0]
 
 
 def weeds(img, rng, k):
-    # Tall and thin, or low and spreading, turn about.
     ramp = sg.KELP if k in KELP else sg.RAMP
     if k % 2 == 0:
         sg.tuft(img, W // 2 - 1, H - 1, rng, blades=(3, 5), tall=(6, 10), spread=1.6, ramp=ramp)
@@ -43,7 +34,6 @@ def weeds(img, rng, k):
 
 
 def coral_sprig(img, rng):
-    """A small branching coral."""
     def branch(x, y, ang, length, left):
         for s in range(length):
             x += math.cos(ang)
@@ -61,7 +51,6 @@ def coral_sprig(img, rng):
 
 
 def anemone(img, rng):
-    """A squat pink anemone, its tentacles spread, their tips pale."""
     x0, y0 = W // 2, H - 1
     for py, half in ((0, 2), (1, 3), (2, 3)):
         for px in range(-half, half + 1):

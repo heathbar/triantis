@@ -1,11 +1,4 @@
 extends CanvasLayer
-## Braid mode's own bits of HUD, on top of the usual one
-## (game/ui/health_hud.gd): a big banner as each segment starts, and the
-## braid bar along the bottom of the screen: the whole act from start to the
-## last checkpoint, with the tide, the checkpoint gates (tall posts), junctions
-## (diamonds), fences (short bars) and vertical slices (a pale stretch with
-## an arrow up or down), our players as dots in their colours
-## and every other squad as one dot in its squad colour (dim while wiped out).
 
 const BAR_SIZE := Vector2(1600, 44)
 const BAR_BOTTOM_MARGIN := 64.0
@@ -21,7 +14,6 @@ const DOT_RADIUS := 12.0
 const SQUAD_DOT_RADIUS := 16.0
 
 
-## The bar: draws itself from what BraidHud.update_bar gives it.
 class ProgressBarView extends Control:
 	var start_x := 0.0
 	var end_x := 1.0
@@ -29,9 +21,7 @@ class ProgressBarView extends Control:
 	var gates: Array[float] = []
 	var junctions: Array[float] = []
 	var fences: Array[Vector2] = []
-	## [Vector3(from, to, 1 up / -1 down)]
 	var slices: Array[Vector3] = []
-	## [{"x": world x, "color": Color, "dead": bool, "squad": bool}]
 	var dots: Array[Dictionary] = []
 
 	func _frac(x: float) -> float:
@@ -80,7 +70,6 @@ class ProgressBarView extends Control:
 			draw_circle(at, radius, c)
 
 
-## How opaque the progress bar is.
 const BAR_OPACITY := 0.6
 
 var _bar: ProgressBarView
@@ -109,8 +98,6 @@ func set_bar_visible(on: bool) -> void:
 	_bar.visible = on
 
 
-## The act: from `start_x` to `end_x`, `level` (BraidLevel) for its gates,
-## junctions and fences.
 func set_act(start_x: float, end_x: float, level: Node) -> void:
 	_bar.start_x = start_x
 	_bar.end_x = end_x
@@ -129,13 +116,11 @@ func set_act(start_x: float, end_x: float, level: Node) -> void:
 		_bar.slices.append(Vector3(sl["from"], sl["to"], 1.0 if sl["up"] else -1.0))
 
 
-## `players`: ours. `squads`: the others, [{"x", "color", "alive"}].
-## `progress` (world position -> place along the lane) if not x.
 func update_bar(tide_x: float, players: Array[Node], squads: Array, progress := Callable()) -> void:
 	_bar.tide_x = tide_x
 	_bar.dots.clear()
 	for s in squads:
-		# ("player": a team-mate from another game, drawn like ours.)
+		# A team-mate from another game is drawn like ours.
 		_bar.dots.append({"x": s["x"], "color": s["color"], "dead": not s["alive"],
 			"squad": not s.get("player", false)})
 	for p: Node2D in players:
@@ -144,8 +129,6 @@ func update_bar(tide_x: float, players: Array[Node], squads: Array, progress := 
 	_bar.queue_redraw()
 
 
-## A big title (then a second heading, if any, and a line under it)
-## mid-screen that fades after a moment.
 func show_banner(title: String, subtitle: String, color := Color(1, 0.85, 0.3), heading := "") -> void:
 	hide_banner()
 	_banner = VBoxContainer.new()
@@ -174,4 +157,5 @@ func hide_banner() -> void:
 
 
 func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
-	return UiFonts.label(text, color, font_size, outline, UiFonts.BOLD)  # reads better over the world
+	# Bold reads better over the world.
+	return UiFonts.label(text, color, font_size, outline, UiFonts.BOLD)

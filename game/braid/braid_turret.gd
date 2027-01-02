@@ -1,22 +1,9 @@
 @tool
 extends Node2D
-## A mounted turret in a gun port: a fence-style slit in the wall between
-## two lanes (game/braid/braid_level.gd builds both). It sits in the wall with
-## its seat in lane `lane` and fires into the neighbouring lane
-## `target_lane`, at whichever squad's enemies are there.
-##
-## A player of ours near the seat sees an X bubble; pressing X (E on the
-## keyboard) puts them on the gun (Player.set_mount): they can't move, and
-## their aim (right stick, or the mouse while firing) swings the gun across
-## the 180 degrees of the other lane. It never runs out or overheats. Press X
-## again, or B (E or Q on the keyboard), to get off; being knocked out, or
-## shoved off the seat (the tide does that), lets go too. The gunner is still open to their own lane's enemies;
-## the other lane's can't reach them through the wall.
-##
-## Shots are ordinary projectiles credited to the gunner, so hits on other
-## squads' enemies go to their games as fence shots do (braid_link.gd), and
-## the kills' drops come out in the gunner's lane. Damage scales with the
-## segment's enemy health (BraidTuning.TURRET_DAMAGE).
+## The gunner is still open to their own lane's enemies; the other lane's can't
+## reach them through the wall. Shots are ordinary projectiles credited to the
+## gunner, so hits on other squads' enemies go to their games as fence shots do
+## (braid_link.gd).
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const BraidPrompt := preload("res://game/braid/braid_prompt.gd")
@@ -24,38 +11,25 @@ const Projectile := preload("res://game/weapons/projectile.gd")
 
 const PlayerGun := preload("res://game/player/player_gun.gd")
 const SOUND_POLYPHONY := 4
-## The gunner stands this far out from the wall's face.
 const SEAT_DEPTH := 14.0
-## Off the seat by more than this (pixels): they've been shoved off.
+## Off the seat by more than this: they've been shoved off.
 const SEAT_SLACK := 4.0
-## The art: a steel deck filling the gun port and a twin heavy machine gun
-## on it, drawn aimed where it's swung (the barrels take turns firing).
 const MountedTurretArt := preload("res://game/braid/mounted_turret_art.gd")
 
-## The lane its seat is in, the lane it fires into, and its progress along
-## the lanes (BraidLevel.progress).
 var lane := 0
 var target_lane := 1
 var s := 0.0
-## Straight across into the target lane (world; Vector2.UP or DOWN).
 var facing := Vector2.DOWN
-## The game (game/braid/braid_game.gd), set when the level is built: for
-## sending shots to the other squads and knowing when play is on.
 var game: Node = null
-## Who's on it (null if no one).
 var gunner: Node2D = null
 
-## The barrel's angle (world).
 var _angle := 0.0
 var _cooldown := 0.0
 var _flash := 0.0
-## The barrel that fired last (-1 or 1).
 var _side := 1
-## Per player: X held last frame (a press is held now, not then), and X or
-## B held last frame (to get off).
+## Kept because a press is held now, not last frame.
 var _was_held := {}
 var _was_leaving := {}
-## The player shown the bubble (nearest to the seat, nobody on the gun).
 var _near: Node2D = null
 var _sound: AudioStreamPlayer
 
@@ -68,7 +42,6 @@ func _ready() -> void:
 		return
 	add_to_group("braid_turrets")
 	_sound = AudioStreamPlayer.new()
-	# It fires like a minigun, and sounds like one.
 	_sound.stream = PlayerGun.shot_sound("minigun")
 	_sound.bus = Global.SFX_BUS
 	_sound.volume_linear = PlayerGun.shot_volume("minigun")
@@ -80,7 +53,6 @@ func _exit_tree() -> void:
 	_release()
 
 
-## Where the gunner stands (world).
 func seat() -> Vector2:
 	return global_position - facing * (BraidTuning.SEPARATOR / 2.0 + SEAT_DEPTH)
 
@@ -99,7 +71,7 @@ func _physics_process(delta: float) -> void:
 		var held: bool = p.interact_held()
 		var pressed: bool = held and not _was_held.get(p, false)
 		_was_held[p] = held
-		# (Kept for everyone: the X that got them on isn't a press to get off.)
+		# Kept for everyone: the X that got them on isn't a press to get off.
 		var leaving: bool = held or p.drop_held()
 		var leave_pressed: bool = leaving and not _was_leaving.get(p, false)
 		_was_leaving[p] = leaving
@@ -151,8 +123,6 @@ func _release() -> void:
 	queue_redraw()
 
 
-## The gunner's aim this frame (Player calls it while they're on the gun):
-## swing the barrel there (kept to the other lane's half) and fire.
 func mounted_aim(player: Node2D, aim: Vector2, delta: float) -> void:
 	if player != gunner:
 		return
@@ -168,8 +138,6 @@ func mounted_aim(player: Node2D, aim: Vector2, delta: float) -> void:
 		_shoot(aim)
 
 
-## `aim` turned to the nearest direction within the turret's half circle
-## (into the target lane, TURRET_EDGE_MARGIN short of the wall each side).
 func clamp_aim(aim: Vector2) -> Vector2:
 	var limit := PI / 2.0 - BraidTuning.TURRET_EDGE_MARGIN
 	var off := clampf(facing.angle_to(aim), -limit, limit)
@@ -179,8 +147,8 @@ func clamp_aim(aim: Vector2) -> Vector2:
 func _shoot(aim: Vector2) -> void:
 	var along_wall := Vector2(-facing.y, facing.x)
 	var half := BraidTuning.SEPARATOR / 2.0 + 2.0
-	# Out through the slit: from the far face of the wall, where the aim
-	# crosses it (kept inside the slit).
+	# From the far face of the wall, where the aim crosses it, kept inside the
+	# slit.
 	var slide := aim.dot(along_wall) / maxf(aim.dot(facing), 0.05) * half
 	var reach := BraidTuning.TURRET_PORT / 2.0 - 3.0
 	var start := global_position + facing * half + along_wall * clampf(slide, -reach, reach)
@@ -193,8 +161,8 @@ func _shoot(aim: Vector2) -> void:
 	shot.size = BraidTuning.TURRET_SHOT_SIZE
 	shot.knockback = BraidTuning.TURRET_KNOCKBACK
 	shot.shooter = gunner
-	shot.source_kind = "gun_port"  # equipment, not the gunner's gun, on the DAMAGE page
-	shot.position = start  # before add_child
+	shot.source_kind = "gun_port"  # Equipment, not the gunner's gun, on the DAMAGE page.
+	shot.position = start  # Before add_child.
 	gunner.get_parent().add_child(shot)
 	var link: Variant = game.get("link") if game else null
 	if link != null and is_instance_valid(link):

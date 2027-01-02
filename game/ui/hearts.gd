@@ -1,13 +1,8 @@
 extends Control
-## Draws a row of hearts from `health` and `max_health`, both in half hearts:
-## filled halves first, then grey "lost" ones (a heart can be half filled).
-## With `max_width` set, the hearts shrink so the row never gets wider.
-## While `healing`, the first lost half (the one coming back) flashes.
 
 const HEART_COLOR := Color(1.0, 0.2, 0.3)
 const LOST_HEART_COLOR := Color(0.25, 0.25, 0.25)
 const HEALING_HEART_COLOR := Color(0.45, 1.0, 0.55)
-## Flashes per second while healing.
 const HEAL_FLASH_RATE := 2.5
 
 const HALVES := 2
@@ -26,7 +21,6 @@ var heart_size := 44.0:
 		heart_size = value
 		_update_size()
 		queue_redraw()
-## 0 = no limit.
 var max_width := 0.0:
 	set(value):
 		max_width = value
@@ -40,9 +34,8 @@ var healing := false:
 		queue_redraw()
 
 var _flash_time := 0.0
-## A heart's polygons at (0, 0), whole and left half, for size _shapes_size
-## (see _shapes_for). Worked out once per size: while healing, the row is
-## redrawn every frame, and clipping the halves is costly.
+## Worked out once per size: while healing, the row is redrawn every frame, and
+## clipping the halves is costly.
 var _shapes_size := -1.0
 var _whole_shapes: Array[PackedVector2Array] = []
 var _left_shapes: Array[PackedVector2Array] = []
@@ -55,9 +48,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	# Only while healing (the flash). Not in _init: a node with _process is
-	# switched to processing when it's ready, so every row used to redraw
-	# every frame.
+	# Only while healing, for the flash. Not in _init: a node with _process is
+	# switched to processing when it's ready, and every row would redraw every
+	# frame.
 	set_process(healing)
 
 
@@ -66,7 +59,6 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Heart size and gap actually used, after shrinking to fit max_width.
 func _metrics() -> Vector2:
 	var s := heart_size
 	var gap := s * 0.23
@@ -89,7 +81,6 @@ func _draw() -> void:
 	var top := (heart_size - m.x) / 2.0
 	for i in _heart_count():
 		var origin := Vector2(i * (m.x + m.y), top)
-		# The whole heart in its right half's colour, then the left half over it.
 		_draw_heart(origin, m.x, _half_color(i * HALVES + 1))
 		_draw_heart(origin, m.x, _half_color(i * HALVES), true)
 
@@ -98,7 +89,6 @@ func _heart_count() -> int:
 	return ceili(max_health / float(HALVES))
 
 
-## Colour of half heart number `half` (0 = left half of the first heart).
 func _half_color(half: int) -> Color:
 	if half < health:
 		return HEART_COLOR
@@ -108,8 +98,6 @@ func _half_color(half: int) -> Color:
 	return LOST_HEART_COLOR
 
 
-## Two circles for the lobes plus a triangle for the point. With `left_only`,
-## just the part left of the middle.
 func _draw_heart(origin: Vector2, s: float, color: Color, left_only := false) -> void:
 	_shapes_for(s)
 	draw_set_transform(origin)
@@ -118,8 +106,6 @@ func _draw_heart(origin: Vector2, s: float, color: Color, left_only := false) ->
 	draw_set_transform(Vector2.ZERO)
 
 
-## Works out the heart's polygons at size `s` (unless they're already that
-## size): _whole_shapes, and _left_shapes clipped to the left half.
 func _shapes_for(s: float) -> void:
 	if s == _shapes_size:
 		return

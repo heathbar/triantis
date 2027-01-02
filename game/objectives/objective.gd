@@ -1,27 +1,12 @@
 class_name Objective
 extends Node2D
-## Base for an objective wave's objective (every Global.objective_every()th wave).
-## arena_game.gd makes one at the start of every wave in that mode
-## (type_for_wave picks which), adds it to the world and hands it to the wave
-## director, which asks it when the wave ends (outcome) and what the wave
-## clock shows (display_time). It's freed when the wave ends.
-##
-## Squads game: the host's copy decides. Every squad's copy reports what
-## happens on its own map to the host (report -> host_receive), and the host
-## sends everyone its state of the objective every STATE_INTERVAL
-## (host_state -> apply_state). In a local game there's only the one copy,
-## which is both. Positions shared between squads (the crystal, the hive,
-## the VIP's route) are worked out from the map layout, so every squad puts
-## them in the same place without being told.
-##
-## Subclasses override begin, tick, outcome, host_receive, host_state,
-## apply_state, status_text, display_time, spawn_point and markers.
+## In a Squads game the host's copy decides; the others report what happens on
+## their own map. Positions shared between squads (the crystal, the hive, the
+## VIP's route) are worked out from the map layout, so every squad puts them in
+## the same place without being told.
 
 enum Outcome { RUNNING, SUCCESS, FAILED }
 
-## Every objective type. "summary" is the one-line version shown in the wave
-## banner; the tutorial (game/objectives/objective_tutorial.gd) explains
-## the rest.
 const TYPES := [
 	{"id": "territory", "name": "Territory Capture", "color": Color(0.35, 0.95, 0.45),
 		"script": "res://game/objectives/territory.gd",
@@ -45,49 +30,35 @@ const TYPES := [
 
 const Structure := preload("res://game/objectives/structure.gd")
 const MarkerOverlay := preload("res://game/objectives/marker_overlay.gd")
-## Seconds between the host's state updates, and between a squad's routine
-## reports (subclasses send events straight away with report()).
 const STATE_INTERVAL := 0.2
 const REPORT_INTERVAL := 0.2
-## Placements stay this far inside the map edges.
 const EDGE_INSET := 70.0
 
-## The game scene (game/arena/arena_game.gd).
 var game: Node2D
 var wave_index := 0
 var wave: WaveDefinition
-## This objective's entry in TYPES.
 var info: Dictionary = {}
 var squads_game := false
 var my_squad := 0
-## True for the copy that decides (the host's, or the only one).
 var is_authority := true
-## Why it failed, for the game over screen (set alongside Outcome.FAILED).
 var fail_reason := ""
-## Squads that have failed the objective: squad -> why (the host's list,
-## sent to everyone with its state). A squad that fails it is knocked out for
-## the rest of the wave, just as if it had been wiped out; the run is only
-## over if every squad is out. (Failing a shared objective, like the crystal,
-## fails the whole wave: outcome() returns FAILED.) In a local game the one
-## squad failing is the wave failing, so subclasses fail it in outcome().
+## A squad that fails is out for the rest of the wave, as if wiped out. Failing a
+## shared objective, like the crystal, fails the whole wave through outcome()
+## instead; in a local game the one squad failing is the wave failing, so that
+## goes through outcome() too.
 var failed_squads := {}
-## Seconds since the wave started, by the wave clock (the wave director
-## keeps it up to date; the host's in a squads game).
 var elapsed := 0.0
 
 var _state_timer := 0.0
 var _report_timer := 0.0
 var _overlay: MarkerOverlay
-## Squad -> seconds since its last report (host only), to notice squads
-## that have gone quiet.
+## To notice squads that have gone quiet.
 var _heard := {}
 var _knocked_out := false
 
 
-## Which objective wave `index` is in a run started with `seed`, drawn from
-## the types with ids in `allowed` (all of them if it's empty). Never the
-## same type twice in a row if there's a choice; every squad gets the same
-## answer.
+## Never the same type twice in a row if there's a choice; every squad gets the
+## same answer.
 static func type_for_wave(wave_seed: int, index: int, allowed: Array = []) -> Dictionary:
 	var pool: Array = TYPES.filter(func(t: Dictionary) -> bool:
 		return allowed.is_empty() or allowed.has(t["id"]))
@@ -113,14 +84,12 @@ static func type_by_id(id: String) -> Dictionary:
 	return TYPES[0]
 
 
-## A new objective of `type` (an entry in TYPES), ready for setup().
 static func create(type: Dictionary) -> Node2D:
 	var objective: Node2D = load(type["script"]).new()
 	objective.info = type
 	return objective
 
 
-## Call before adding to the tree.
 func setup(game_node: Node2D, index: int, wave_def: WaveDefinition) -> void:
 	game = game_node
 	wave_index = index
@@ -131,7 +100,7 @@ func setup(game_node: Node2D, index: int, wave_def: WaveDefinition) -> void:
 
 
 func _ready() -> void:
-	z_index = -10  # Under the players and enemies, over the ground.
+	z_index = -10
 	if squads_game:
 		Squads.objective_report.connect(_on_report)
 		Squads.objective_state.connect(_on_state)
@@ -164,93 +133,66 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
-# --- For subclasses ---------------------------------------------------------------
-
-## Set up the objective (it's in the tree; the wave has just started).
 func begin() -> void:
 	pass
 
 
-## Every physics frame of the wave, on every squad's copy.
 func tick(_delta: float) -> void:
 	pass
 
 
-## Host (or local game): has the objective been done, or failed? Set
-## fail_reason when returning FAILED.
 func outcome() -> int:
 	return Outcome.RUNNING
 
 
-## True if the wave ends when its time runs out, as a standard wave does
-## (outcome can still fail it early). False: the clock is the objective's
-## (display_time) and the wave lasts until outcome() says otherwise.
 func uses_wave_clock() -> bool:
 	return false
 
 
-## What the wave timer shows, in seconds.
 func display_time(time: float) -> float:
 	return maxf(wave.duration - time, 0.0)
 
 
-## True if display_time counts up (no time limit) rather than down.
 func clock_counts_up() -> bool:
 	return false
 
 
-## A short line under the timer saying how it's going.
 func status_text() -> String:
 	return ""
 
 
-## Host: a squad's report arrived (our own too).
 func host_receive(_squad: int, _data: Dictionary) -> void:
 	pass
 
 
-## Host: the objective's state, for the other squads' apply_state.
 func host_state() -> Dictionary:
 	return {}
 
 
-## Not the host: the host's state arrived.
 func apply_state(_state: Dictionary) -> void:
 	pass
 
 
-## What to report to the host every REPORT_INTERVAL ({} = nothing).
 func periodic_report() -> Dictionary:
 	return {}
 
 
-## Where the next of our enemies should appear, or Vector2.INF for the usual
-## spot just off screen.
 func spawn_point() -> Vector2:
 	return Vector2.INF
 
 
-## Whether the usual spawning may put one of our enemies at `at` (the Great
-## Mole's fire says no to burnt ground).
 func spawn_ok(_at: Vector2) -> bool:
 	return true
 
 
-## Where to put an enemy instead when no spot tried was spawn_ok (`at`, the
-## last one tried).
 func spawn_fallback(at: Vector2) -> Vector2:
 	return at
 
 
-## Things to point at from the screen edge while they're off screen:
-## [[position (ours), colour], ...].
 func markers() -> Array:
 	return []
 
 
-# --- Messages -----------------------------------------------------------------------
-
-## Tell the host something (straight to host_receive in a local game).
 func report(data: Dictionary) -> void:
 	if not squads_game:
 		host_receive(0, data)
@@ -271,14 +213,12 @@ func _on_state(index: int, data: Dictionary) -> void:
 		apply_state(data)
 
 
-## Host (or local game): `squad` has failed the objective.
 func fail_squad(squad: int, reason: String) -> void:
 	if not failed_squads.has(squad):
 		failed_squads[squad] = reason
 		_check_our_failure()
 
 
-## Squads in the game that haven't failed the objective.
 func squads_still_in() -> Array:
 	return present_squads().filter(func(s: int) -> bool: return not failed_squads.has(s))
 
@@ -289,9 +229,6 @@ func _check_our_failure() -> void:
 		game.squad_failed_objective(failed_squads[my_squad])
 
 
-# --- Squads and the map ---------------------------------------------------------------
-
-## Squads in the game, in squad order ([0] in a local game).
 func present_squads() -> Array:
 	if not squads_game:
 		return [0]
@@ -304,13 +241,10 @@ func map_rect() -> Rect2:
 	return game.grass_bounds
 
 
-## Size of one step across the squads' 2x2 grid of maps.
 func _stride() -> Vector2:
 	return map_rect().size * (1.0 - Squads.MAP_OVERLAP)
 
 
-## A shared-coordinates position on our map, and back. (The same in a local
-## game: there's only our map.)
 func to_local_pos(shared_pos: Vector2) -> Vector2:
 	return game.link.shared_to_local(shared_pos) if game.link else shared_pos
 
@@ -319,8 +253,6 @@ func to_shared_pos(local_pos: Vector2) -> Vector2:
 	return game.link.local_to_shared(local_pos) if game.link else local_pos
 
 
-## The middle of the area every squad's map shares (the middle of the map in
-## a local game), in our coordinates.
 func shared_centre() -> Vector2:
 	var bounds := map_rect()
 	if not squads_game:
@@ -329,14 +261,11 @@ func shared_centre() -> Vector2:
 	return to_local_pos(bounds.position + (_stride() + bounds.size) / 2.0)
 
 
-## `squad`'s map in shared coordinates.
 func squad_map_shared(squad: int) -> Rect2:
 	var bounds := map_rect()
 	return Rect2(bounds.position + Vector2(Squads.SQUAD_GRID[squad]) * _stride(), bounds.size)
 
 
-## A point on `squad`'s map (shared coordinates), `u` of the way in from its
-## outer corner (the one furthest from the other maps) on each axis.
 func outer_point(squad: int, u: Vector2) -> Vector2:
 	var rect := squad_map_shared(squad)
 	var grid := Vector2(Squads.SQUAD_GRID[squad])
@@ -345,8 +274,6 @@ func outer_point(squad: int, u: Vector2) -> Vector2:
 		u.y if grid.y == 0 else 1.0 - u.y)
 
 
-## The part of our map no other squad's map can overlap (all of it in a
-## local game), inset from the edges.
 func own_area() -> Rect2:
 	var bounds := map_rect()
 	if not squads_game:
@@ -358,8 +285,6 @@ func own_area() -> Rect2:
 	return Rect2(lo, hi - lo).grow(-EDGE_INSET)
 
 
-## A random point in `area` at least `min_dist` from every point in `avoid`
-## (the furthest-away of several tries if none is).
 func random_point(area: Rect2, avoid: Array, min_dist: float) -> Vector2:
 	var best := area.get_center()
 	var best_score := -INF
@@ -377,7 +302,6 @@ func random_point(area: Rect2, avoid: Array, min_dist: float) -> Vector2:
 	return best
 
 
-## Our players who are up.
 func living_players() -> Array:
 	return game.all_players.filter(func(p: Node) -> bool: return not p.is_dead())
 
@@ -386,7 +310,6 @@ func player_positions() -> Array:
 	return game.all_players.map(func(p: Node2D) -> Vector2: return p.global_position)
 
 
-## A structure (game/objectives/structure.gd) at `at`, added to the world.
 func add_structure(kind: String, at: Vector2, max_hp: int, radius: float) -> Structure:
 	var thing := Structure.new()
 	thing.kind = kind
@@ -394,14 +317,11 @@ func add_structure(kind: String, at: Vector2, max_hp: int, radius: float) -> Str
 	thing.hp = max_hp
 	thing.radius = radius
 	thing.color = info.get("color", Color.WHITE)
-	thing.position = at  # before add_child, so it never appears at the origin
+	thing.position = at  # Before add_child, so it never appears at the origin.
 	add_child(thing)
 	return thing
 
 
-# --- Drawing helpers ---------------------------------------------------------------
-
-## A thin ring, `fraction` of it filled clockwise from the top.
 func draw_progress_ring(center: Vector2, radius: float, fraction: float, color: Color,
 		width := 3.0) -> void:
 	var back := color

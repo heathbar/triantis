@@ -1,24 +1,11 @@
-"""The hermit crab's (act 2 brute) walk frames, cut from the user's drawing.
+"""Cut from src/brute-1.png. A pixel the art had that a frame leaves empty is
+filled with a shadowed copy of itself so nothing tears, unless it's in the
+bottom two rows of its column (a lifted foot or a spreading tip shows the
+ground under it) or outside the frame's silhouette. Legs step on a 4-frame
+cycle and the fingers wave on an 8-frame one, so the whole loop is 8
+frames. Run it before harmonize.py.
 
-src/brute-1.png is the user's original 40x27 crab. This writes eight 40x28
-frames (one spare row on top for the bob) to orig/enemies/brute-1a..h.png,
-which harmonize.py then grades like every other ocean enemy.
-
-  - legs: the back leg (A) and the middle legs' foot (BC) lift a pixel in
-    turn; the shell rises a pixel while a leg is up, and the planted leg
-    stretches to keep it joined (the body's old bottom row is drawn under it)
-  - fingers: the five tentacle fingers at the front sway left and right on a
-    travelling wave, the tip first and the bend climbing higher at the ends
-    of the swing, and each tip curls up a pixel at the front of its swing
-  - nothing tears: a pixel the art had that a frame leaves empty is filled
-    with a shadowed copy of itself, unless it's in the bottom two rows of its
-    column (a lifted foot or a spreading tip shows the ground under it) or
-    outside the frame's silhouette (a finger swaying in from the edge)
-
-Legs step on a 4-frame cycle and the fingers wave on an 8-frame one, so the
-whole loop is 8 frames (brute.gd plays act art at 0.15 s a frame).
-
-python3 brute_frames.py   (build.py runs it before harmonize.py)
+python3 brute_frames.py
 """
 import math, os
 import numpy as np
@@ -28,15 +15,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "src", "brute-1.png")
 DST = os.path.join(HERE, "orig", "enemies")
 FRAMES = 8
-PAD = 1  # the spare row on top, so the shell can rise
+PAD = 1  # So the shell can rise.
 
-# Moving parts, in frame coordinates (the drawing sits PAD rows down):
-# (name, x0, x1, top row, bottom row), inclusive.
 LEGS = [
-    ("A", 8, 12, 24, 26),    # back leg's foot
-    ("BC", 15, 21, 24, 27),  # the middle legs' shared foot
+    ("A", 8, 12, 24, 26),
+    ("BC", 15, 21, 24, 27),
 ]
-# Fingers: (name, x0, x1, top row of the moving part). They run to row 27.
 FINGERS = [
     ("D", 24, 27, 22),
     ("E", 28, 31, 22),
@@ -44,9 +28,8 @@ FINGERS = [
     ("F2", 35, 36, 20),
     ("F3", 37, 39, 20),
 ]
-# Which leg is up on each step of the 4-frame cycle (None: both planted).
 STEP_UP = ["A", None, "BC", None]
-SHADOW = 0.35  # a torn-open pixel keeps this much of its own colour
+SHADOW = 0.35
 
 
 def load_base():
@@ -58,16 +41,14 @@ def load_base():
 
 
 def finger_offsets(i, frame):
-    """Per-row (dx, dy) for finger i: a sway that starts at the tip."""
     s = math.sin(2 * math.pi * frame / FRAMES - i * math.pi / 3)
     tip = 1 if s > 0.38 else (-1 if s < -0.38 else 0)
-    full = abs(s) > 0.9  # the ends of the swing bend it higher up
+    full = abs(s) > 0.9
     curl = -1 if s > 0.9 else 0
     return tip, full, curl
 
 
 def paste(canvas, layer, dx, dy):
-    """Draws `layer`'s opaque pixels onto canvas, moved by (dx, dy)."""
     h, w = layer.shape[:2]
     moved = np.zeros_like(layer)
     ys0, ys1 = max(0, -dy), min(h, h - dy)
@@ -80,7 +61,6 @@ def paste(canvas, layer, dx, dy):
 def make_frame(base, frame):
     h, w = base.shape[:2]
     solid = base[..., 3] > 0
-    # Every moving part's own layer, cut out of the body.
     parts = {}
     body = base.copy()
     for name, x0, x1, y0, y1 in LEGS:
@@ -97,19 +77,17 @@ def make_frame(base, frame):
     up = STEP_UP[frame % len(STEP_UP)]
     bob = -1 if up else 0
     out = np.zeros_like(base)
-    paste(out, body, 0, 0)    # the old bottom row, so a planted leg stretches
-    paste(out, body, 0, bob)  # the body, risen while a leg is up
+    paste(out, body, 0, 0)  # So a planted leg stretches.
+    paste(out, body, 0, bob)
     for name, *_ in LEGS:
         paste(out, parts[name], 0, -1 if name == up else 0)
-    # Fingers hang from the claw, so they bob with the body. Still ones
-    # first, so the moving ones draw on top of their neighbours.
+    # Fingers hang from the claw, so they bob with the body. Still ones first,
+    # so the moving ones draw on top of their neighbours.
     order = sorted(range(len(FINGERS)), key=lambda i: finger_offsets(i, frame)[0] != 0)
     for i in order:
         name, x0, x1, y0 = FINGERS[i]
         tip, full, curl = finger_offsets(i, frame)
         layer = parts[name]
-        # Rows: the first two stay put (the knuckle); below them the tip's
-        # sway (or, at the ends of the swing, from the knuckle down).
         bend_from = y0 + (1 if full else 2)
         upper = layer.copy()
         upper[bend_from:] = 0
@@ -117,7 +95,6 @@ def make_frame(base, frame):
         lower[:bend_from] = 0
         paste(out, upper, 0, bob)
         if curl:
-            # The last two rows curl up under the finger.
             end = np.nonzero(layer[..., 3].any(axis=1))[0].max()
             tipl = lower.copy()
             tipl[:end - 1] = 0
@@ -127,8 +104,8 @@ def make_frame(base, frame):
         else:
             paste(out, lower, tip, bob)
 
-    # Mend tears: art the frame left empty is shadowed, except in the bottom
-    # two rows of its column (a lifted foot or a spread tip).
+    # The bottom two rows of a column may show the ground: a lifted foot or a
+    # spread tip.
     torn = solid & (out[..., 3] == 0)
     bottom = np.array([np.nonzero(solid[:, x])[0].max() if solid[:, x].any() else -1 for x in range(w)])
     rows = np.arange(h)[:, None]
@@ -146,7 +123,6 @@ def make_frame(base, frame):
 
 
 def holes(img):
-    """Transparent pixels with no way out to the frame's edge."""
     from scipy import ndimage
     clear = img[..., 3] == 0
     lab, n = ndimage.label(clear)

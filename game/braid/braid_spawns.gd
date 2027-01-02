@@ -1,19 +1,12 @@
 extends RefCounted
-## Where the Campaign's enemies come from (game/braid/braid_game.gd hands
-## each scheduled group to spawn_group): behind the squad, through a door in
-## the lane's wall (after it flashes), from a spawn vent ahead, out of the
-## tide, or (boss fights) somewhere in the room, by BraidTuning's spawn
-## shares; and how a group spreads out where it comes out.
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const BraidModifiers := preload("res://game/braid/braid_modifiers.gd")
 const BraidGame := preload("res://game/braid/braid_game.gd")
 
-## Up to this far (px) off its spot, so no two enemies spawn exactly stacked.
+## So no two enemies spawn exactly stacked.
 const SPAWN_JITTER := 4.0
-## A group comes out spread this far apart (px, roughly; see _group_spots).
 const SPAWN_SPACING := 24.0
-## The tide spawns enemies this far in front of itself.
 const TIDE_SPAWN_AHEAD := 20.0
 
 var game: BraidGame
@@ -23,9 +16,6 @@ func _init(game_node: BraidGame) -> void:
 	game = game_node
 
 
-## Where the group comes from: behind the squad, through a door in the
-## lane's wall (after it flashes), or ahead / out of the tide (_spawn_point),
-## by BraidTuning's spawn shares.
 func spawn_group(group: WaveEnemyGroup, elite: bool, count: int) -> void:
 	if not game.is_boss_round():
 		var roll := randf()
@@ -53,8 +43,8 @@ func spawn_group(group: WaveEnemyGroup, elite: bool, count: int) -> void:
 				for row in rows:
 					var n := mini(BraidTuning.DOOR_ROW, count - row * BraidTuning.DOOR_ROW)
 					var delay := game._door_warning() + row * BraidTuning.DOOR_ROW_TIME
-					# (Checking the game's still there: this lambda is ours, not
-					# the game's, so leaving the game doesn't cut it off.)
+					# This lambda is ours, not the game's, so leaving the game
+					# doesn't cut it off.
 					game.get_tree().create_timer(delay, false).timeout.connect(func() -> void:
 						if is_instance_valid(game) and game.is_wave_running() and not game.squad_out \
 								and game.round_index() == seg:
@@ -63,14 +53,11 @@ func spawn_group(group: WaveEnemyGroup, elite: bool, count: int) -> void:
 	_emit_group(group, elite, count, _spawn_point())
 
 
-## A group comes out at `at`, spread round it (_group_spots).
 func _emit_group(group: WaveEnemyGroup, elite: bool, count: int, at: Vector2) -> void:
 	for p in _group_spots(at, count):
 		_add_group_enemy(group, elite, p)
 
 
-## One row of a group coming through a door: side by side right in front of
-## the doorway (`exit`, `across` it), fading up out of the dark.
 func _emit_from_door(group: WaveEnemyGroup, elite: bool, count: int, exit: Vector2,
 		across: Vector2) -> void:
 	var gap := BraidTuning.DOOR_WIDTH / (count + 1)
@@ -86,8 +73,8 @@ func _add_group_enemy(group: WaveEnemyGroup, elite: bool, at: Vector2) -> Node2D
 		game.segment_wave.enemy_speed_multiplier * group.speed_multiplier, elite)
 
 
-## Fades `enemy` up from black (its alpha kept: Braid fades enemies). A
-## slow tint it picks up in those few frames is lost.
+## Its alpha is kept: Braid fades enemies. A slow tint it picks up in those few
+## frames is lost.
 func _emerge(enemy: Node2D) -> void:
 	var tween := enemy.create_tween()
 	tween.tween_method(func(v: float) -> void:
@@ -95,13 +82,9 @@ func _emerge(enemy: Node2D) -> void:
 		0.0, 1.0, BraidTuning.DOOR_EMERGE_TIME)
 
 
-## Where a group of `count` coming out at `at` stands: spread round it about
-## SPAWN_SPACING apart (a sunflower pattern), on open floor in the same lane,
-## clear of walls where there's room. Bodies that start piled on each other
-## are pushed apart by the physics hard enough to fly off across the screen,
-## or (beside a vent or door) right through the lane's wall. Each spot is
-## jittered a little: never two enemies exactly stacked (another group may
-## come out of this vent too).
+## Bodies that start piled on each other are pushed apart by the physics hard
+## enough to fly off across the screen, or (beside a vent or door) right through
+## the lane's wall. Jittered because another group may come out of this vent too.
 func _group_spots(at: Vector2, count: int) -> Array[Vector2]:
 	var grid := game.level.grid
 	var step := SPAWN_SPACING / sqrt(PI)
@@ -125,16 +108,12 @@ func _group_spots(at: Vector2, count: int) -> Array[Vector2]:
 	return spots
 
 
-## A spawn vent serving our lane ahead of the squad, just off screen (most of
-## the time), or the tide's front in our lane.
 func _spawn_point() -> Vector2:
 	if game.is_boss_round():
 		return _room_spawn_point()
 	var lane := game.my_lane()
-	# The tide only spits enemies out while it's off screen behind us (never
-	# on top of the squad, as at a segment's start).
-	# (Nor while it's still behind the segment's start: that's the last
-	# checkpoint's shop.)
+	# Never on top of the squad, as at a segment's start, nor while the tide is
+	# still behind it: that's the last checkpoint's shop.
 	var tide_hidden := not _tide_on_screen() and _tide_spawn_x() >= game.level.segment_start(game.segment)
 	if tide_hidden and randf() < BraidTuning.TIDE_SPAWN_SHARE:
 		return _tide_spawn_point()
@@ -147,8 +126,7 @@ func _spawn_point() -> Vector2:
 		return vents.pick_random()
 	if tide_hidden:
 		return _tide_spawn_point()
-	# No vent in reach: just off screen ahead, in our lane there (not past
-	# the checkpoint).
+	# No vent in reach.
 	for i in 12:
 		var at_x := ahead + i * BraidTuning.FLOW_CELL
 		if at_x > limit:
@@ -156,14 +134,12 @@ func _spawn_point() -> Vector2:
 		var p := game.level.random_open_point_at(game.level.lane_at(game.act_lane(), at_x), at_x)
 		if p != Vector2.INF and not seen.has_point(p):
 			return p
-	# The checkpoint's on screen (we're nearly there): from behind instead,
-	# not popping up in front of its shop.
+	# The checkpoint's on screen: from behind instead, not popping up in front
+	# of its shop.
 	var behind := _behind_spawn_point()
 	return behind if behind != Vector2.INF else _tide_spawn_point()
 
 
-## True if any of the tide's front (or just ahead of it, where it spits
-## enemies out) is on screen (or nearly).
 func _tide_on_screen() -> bool:
 	var seen := game.view_rect().grow(BraidTuning.SPAWN_SCREEN_MARGIN)
 	var wall := BraidTuning.OUTER_WALL
@@ -175,9 +151,6 @@ func _tide_on_screen() -> bool:
 	return false
 
 
-## Just off the screen behind the squad in our lane, between the tide and the
-## squad (Vector2.INF if there's no room: the tide is too close, or the
-## segment's start is on screen).
 func _behind_spawn_point() -> Vector2:
 	var hi := game._view_edge(-1) - BraidTuning.SPAWN_SCREEN_MARGIN
 	var lo := maxf(game.tide.front + TIDE_SPAWN_AHEAD + BraidTuning.FLOW_CELL * 2.0,
@@ -189,16 +162,14 @@ func _behind_spawn_point() -> Vector2:
 	for i in 8:
 		var at_x := randf_range(lo, hi)
 		var p := game.level.random_open_point_at(game.level.lane_at(game.act_lane(), at_x), at_x)
-		# (Round a corner an earlier stretch can be on screen.)
+		# Round a corner an earlier stretch can be on screen.
 		if p != Vector2.INF and not seen.has_point(p):
 			return p
 	return Vector2.INF
 
 
-## A door into our lane that's on screen or just ahead, not too close to any
-## of our lane squad's players, and not already opening (null if none).
 func _pick_door() -> Node:
-	# (Counting how far the tide comes on while the door flashes.)
+	# Counting how far the tide comes on while the door flashes.
 	var from_x := maxf(game._view_edge(-1), game.tide.front + BraidTuning.DOOR_TIDE_MARGIN
 		+ game.level.tide_speed_at(game.tide.front) * game._door_warning())
 	var to_x := minf(game._view_edge(1) + BraidTuning.DOOR_AHEAD,
@@ -225,8 +196,6 @@ func _pick_door() -> Node:
 	return choices.pick_random() if not choices.is_empty() else null
 
 
-## Boss fights: somewhere in the room past the mouths that's off screen
-## (anywhere in it, if it's all on screen).
 func _room_spawn_point() -> Vector2:
 	var area: Rect2 = game.level.arena.grow(-BraidTuning.FLOW_CELL * 2.0)
 	var view := game.view_rect().grow(BraidTuning.SPAWN_SCREEN_MARGIN)
@@ -235,7 +204,7 @@ func _room_spawn_point() -> Vector2:
 	for i in 32:
 		p = game.level.nearest_open(Vector2(randf_range(area.position.x, area.end.x),
 			randf_range(area.position.y, area.end.y)))
-		# (Somewhere the boss allows: not in the Great Mole's fire.)
+		# The Great Mole's fire, say, isn't allowed.
 		if is_instance_valid(game.boss) and not game.boss.spawn_ok(p):
 			continue
 		if not view.has_point(p):
@@ -246,8 +215,7 @@ func _room_spawn_point() -> Vector2:
 	return game.boss.spawn_fallback(p) if is_instance_valid(game.boss) else p
 
 
-## Just ahead of the tide, in whichever lane our squad was in there (before a
-## junction it may not be the one we're in now).
+## Before a junction our squad's lane may not be the one we're in now.
 func _tide_spawn_point() -> Vector2:
 	var x := maxf(_tide_spawn_x(), game.level.segment_start(game.segment) + BraidTuning.FLOW_CELL)
 	for i in 12:
@@ -258,6 +226,5 @@ func _tide_spawn_point() -> Vector2:
 	return game.level.lane_point(game.level.lane_at(game.act_lane(), x), x)
 
 
-## Progress just ahead of the tide, where it spits enemies out.
 func _tide_spawn_x() -> float:
 	return maxf(game.tide.front + TIDE_SPAWN_AHEAD, 8.0)

@@ -1,56 +1,22 @@
 extends Node
-## An NPC teammate, for testing how a full squad plays (a 4-player lane, say)
-## alone. Added from character select's "+ NPC player" button, which only
-## shows while Global.sandbox_enabled() (run from the editor, or
-## TRIANTIS_SANDBOX=1). game_base.gd gives a player whose Global.players entry
-## has "bot" one of these as a child and sets player.bot to it; the player
-## then reads its stick, trigger and X button from here instead of a
-## controller (player.gd: _read_direction, _read_aim, _melee_held,
-## interact_held).
-##
-## What it does, re-thought a few times a second:
-##   - follows the nearest living human player (the leader), keeping a spot
-##     beside them; with no human standing it holds its ground,
-##   - backs away from enemies that get too close,
-##   - shoots the nearest enemy it can see (walls block the view;
-##     fences don't), and swings its melee at anything in its face,
-##   - uses its equipment when crowded,
-##   - goes and revives a downed teammate when it's quiet enough,
-##   - jumps back to the leader if it falls far behind or gets stuck on a
-##     wall (it doesn't path-find).
-## In the shop it buys one gun Upgrade Kit (or promotion) a visit when it can
-## afford it, and nothing else (game/ui/shop.gd, open()); the shop readies
-## up a player with no controller, so it never holds the shop up.
 
-## The device id of slot `slot`'s NPC: no real controller gets one this high
-## (the dummy squad's is 90).
+## No real controller gets one this high (the dummy squad's is 90).
 const DEVICE_BASE := 100
-## Seconds between re-picking a target (rays aren't free with a crowd).
+## Rays aren't free with a crowd.
 const THINK_EVERY := 0.15
-## Only shoots at enemies this close (px; the view is 640 x 360), or as far
-## as its gun reaches if that's less (a Flamethrower).
 const SHOOT_RANGE := 240.0
-## Swings at enemies this close.
 const MELEE_RANGE := 22.0
-## Backs off from enemies this close...
 const KEEP_AWAY := 40.0
-## ...and only walks back to its spot beside the leader once it's this far
-## from it, so it doesn't shadow every step.
+## So it doesn't shadow the leader's every step.
 const FOLLOW_SLACK := 32.0
-## Spots around the leader by slot (px): a loose ring, not a huddle.
 const FORMATION := [Vector2(-44, -36), Vector2(-44, 36), Vector2(-70, 0), Vector2(10, -50)]
-## Farther than this from the leader (or stuck this long) and it hops back.
 const LEASH := 200.0
 const STUCK_TIME := 1.2
-## Uses its equipment with this many enemies within CROWD_RADIUS.
 const CROWD_COUNT := 2
 const CROWD_RADIUS := 80.0
-## Goes to revive a downed teammate this close, with no enemy within
-## REVIVE_SAFE of them.
 const REVIVE_RANGE := 160.0
 const REVIVE_SAFE := 50.0
 
-## What the player reads (player.gd).
 var move := Vector2.ZERO
 var aim := Vector2.ZERO
 var melee := false
@@ -93,7 +59,6 @@ func _physics_process(delta: float) -> void:
 	var here := player.global_position
 	var leader := _leader()
 
-	# Aim and swing.
 	aim = Vector2.ZERO
 	melee = false
 	if is_instance_valid(_target) and _target.is_in_group("enemies"):
@@ -101,7 +66,6 @@ func _physics_process(delta: float) -> void:
 		aim = to.normalized() if to.length() > 0.5 else Vector2.RIGHT
 		melee = to.length() <= MELEE_RANGE + _half_size(_target)
 
-	# Where to stand: beside the leader, or over a downed teammate.
 	var downed := _downed_to_revive()
 	var goal := here
 	if downed:
@@ -113,7 +77,6 @@ func _physics_process(delta: float) -> void:
 	if from_goal.length() > (4.0 if downed else FOLLOW_SLACK):
 		want = from_goal.normalized()
 	interact = downed != null and from_goal.length() < 16.0
-	# Back away from anything too close (not while reviving).
 	if not interact:
 		var away := Vector2.ZERO
 		for e: Node2D in get_tree().get_nodes_in_group("enemies"):
@@ -130,7 +93,6 @@ func _physics_process(delta: float) -> void:
 	_unstick(delta, leader, here)
 
 
-## The nearest living human (non-NPC) player of ours, or null.
 func _leader() -> Player:
 	var best: Player = null
 	var best_d := INF
@@ -144,7 +106,6 @@ func _leader() -> Player:
 	return best
 
 
-## The nearest enemy in range with no wall between, or null.
 func _pick_target() -> Node2D:
 	var here := player.global_position
 	var space := player.get_world_2d().direct_space_state
@@ -155,7 +116,7 @@ func _pick_target() -> Node2D:
 		if d <= reach * reach:
 			candidates.append([d, e])
 	candidates.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	# Ray-check the nearest few only.
+	# Rays aren't free, so only the nearest few.
 	for k in mini(candidates.size(), 6):
 		var e: Node2D = candidates[k][1]
 		var ray := PhysicsRayQueryParameters2D.create(here, e.global_position, PhysicsLayers.WALLS)
@@ -164,7 +125,6 @@ func _pick_target() -> Node2D:
 	return null
 
 
-## A downed teammate worth going to revive right now, or null.
 func _downed_to_revive() -> Player:
 	if not player.game.is_wave_running():
 		return null
@@ -200,8 +160,7 @@ func _use_equipment_if_crowded(here: Vector2) -> void:
 		player.use_equipment()
 
 
-## Hops to the leader when far behind or stuck against something while
-## trying to walk (no path-finding).
+## It doesn't path-find.
 func _unstick(delta: float, leader: Player, here: Vector2) -> void:
 	if leader == null or player.is_mounted() or player.is_tossed():
 		_stuck = 0.0

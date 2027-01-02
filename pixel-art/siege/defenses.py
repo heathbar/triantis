@@ -1,12 +1,4 @@
-"""Draws Siege's defenses (game/siege/siege_defense.gd) into assets/siege/.
-
-    python3 pixel-art/siege/defenses.py [name ...] [--sheet out.png]
-
-Each is a scene in defense_walls.py, defense_towers.py, defense_posts.py or
-defense_ground.py; defense_common.py says how the sheets are laid out. --sheet also draws the
-named ones (or all) on a build plate, enlarged, to look at. Needs numpy,
-Pillow and scipy.
-"""
+"""python3 pixel-art/siege/defenses.py [name ...] [--sheet out.png]"""
 import sys
 from multiprocessing import Pool
 
@@ -17,6 +9,10 @@ import defense_walls  # noqa: F401
 import defense_towers  # noqa: F401
 import defense_posts  # noqa: F401
 import defense_ground  # noqa: F401
+import defense_guns  # noqa: F401
+import defense_machines  # noqa: F401
+import defense_supports  # noqa: F401
+import defense_traps  # noqa: F401
 
 
 def _one(job):

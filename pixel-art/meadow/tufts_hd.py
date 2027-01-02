@@ -1,16 +1,8 @@
-"""Loose grass tufts the game grows along the foot of the meadow's walls,
-hedges and fences (game/braid/braid_block.gd), so they stand in the grass
-instead of ending in a cut edge.
+"""So the walls stand in the grass instead of ending in a cut edge. The last
+two carry a flower and are picked less often by game/braid/braid_block.gd.
+Colours are sampled from the ground, so they need no grade of their own.
 
-  tuft-1.png  160x12: ten tufts side by side, 16x12 each, every one rooted at
-              the middle of its bottom row. The first eight are plain; the
-              last two carry a flower and are picked less often.
-
-Blades are 1 px lines, dark at the root and light at the tip, in colours
-sampled from the ground (grass_tufts.py, which also grows the grass that's
-part of the props' own pictures), so they need no grade of their own.
-
-python3 tufts_hd.py -> out/environment/tuft-1.png, previews/hd_tufts.png
+python3 tufts_hd.py
 """
 import os
 import numpy as np
@@ -29,18 +21,15 @@ def tuft(k):
     rng = np.random.default_rng(900 + k)
     img = np.zeros((H, W, 4), np.uint8)
     x, y = W // 2, H - 1
-    # Low and spreading, or taller and thinner, turn about.
     tall = k % 3 == 0
     gt._clump(img, x, y, rng, -0.04)
     tips = []
     n = int(rng.integers(4, 7)) if tall else int(rng.integers(6, 9))
     for b in range(n):
         h = int(rng.integers(5, 10)) if tall else int(rng.integers(3, 7))
-        # Fanned out from the root: outer blades lean outward.
         side = (b / max(n - 1, 1) - 0.5) * 2
         root = x + int(round(side * (2.2 if tall else 3.4)))
         lean = side * (0.35 if tall else 0.6) + rng.uniform(-0.2, 0.2)
-        # The side toward the sun (left) a little lighter.
         tip = gt._blade(img, root, y - int(rng.integers(0, 2)), h, lean, -0.06 * side + rng.uniform(-0.1, 0.1), rng)
         if tip:
             tips.append(tip)

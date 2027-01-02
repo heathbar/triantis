@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Tank's Chain Hook (game/equipment/chain_hook.gd, 2026-12-19), which
-## replaced the Barricade.
 
 const Equipment := preload("res://game/equipment/equipment.gd")
 const CharacterClasses := preload("res://game/player/character_classes.gd")
@@ -28,14 +26,15 @@ func test_yanks_the_first_enemy_to_just_short_of_its_owner() -> void:
 	var hook := await _throw(world, owner)
 	check_eq(first.taken, 12, "the first one on the line is bitten")
 	check_eq(behind.taken, 0, "the one behind it isn't")
-	# (The fake owner has no hurtbox: player.tscn's size. The target's a 6 px circle.)
+	# The fake owner has no hurtbox: player.tscn's size. The target's a 6 px
+	# circle.
 	var land := ChainHook.OWNER_HURT_HALF.x + 6.0 + ChainHook.LAND_GAP
 	check(first.shoves.size() == 1, "one hard yank")
 	if first.shoves.size() == 1:
 		var shove: Vector2 = first.shoves[0]
 		check(shove.x < 0.0 and absf(shove.y) < 0.01, "towards its owner")
 		var step := Enemy.KNOCKBACK_DECAY / Engine.physics_ticks_per_second
-		var carry := step / (1.0 - exp(-step))  # (how far past N a shove of N goes)
+		var carry := step / (1.0 - exp(-step))  # How far past N a shove of N goes.
 		check_near(shove.length() * carry, (100.0 - land) * 2.0, "enough to land it (x its mass)", 1.5)
 	check(first.slows.size() == 1 and first.slows[0][0] < 0.05, "stunned")
 	if first.slows.size() == 1:
@@ -48,7 +47,7 @@ func test_a_real_enemy_lands_in_front_of_the_tank() -> void:
 	var world := _world()
 	var owner := _owner(world, 0.0)
 	var runner: Node2D = load(RUNNER_SCENE).instantiate()
-	runner.max_health = 200  # (a runner's 5 wouldn't survive the bite)
+	runner.max_health = 200  # A runner's 5 wouldn't survive the bite.
 	runner.position = Vector2(120, 0)
 	world.add_child(runner)
 	await get_tree().physics_frame
@@ -61,8 +60,6 @@ func test_a_real_enemy_lands_in_front_of_the_tank() -> void:
 		return
 	var gap: float = runner.global_position.distance_to(owner.global_position)
 	check(gap > 34.0 and gap < 70.0, "landed in front of it, not on top of it (%.0f px away)" % gap)
-	# Edge to edge: LAND_GAP short of the hurtbox, not past it (the shove
-	# doesn't overshoot).
 	var runner_half: float = ChainHook.reach_along(runner.get_node("CollisionShape2D"), Vector2.LEFT, Vector2.ZERO)
 	var edge_gap: float = gap - runner_half - ChainHook.OWNER_HURT_HALF.x
 	check(edge_gap > ChainHook.LAND_GAP - 2.0 and edge_gap < ChainHook.LAND_GAP + 2.0,
@@ -73,16 +70,15 @@ func test_a_real_enemy_lands_in_front_of_the_tank() -> void:
 func test_a_block_catches_it_and_pulls_its_owner_up() -> void:
 	var world := _world()
 	var owner := _owner(world, 0.0)
-	_wall(world, Vector2(60, 0))  # (its face is at x 56)
+	_wall(world, Vector2(60, 0))  # Its face is at x 56.
 	var beyond := _target(world, Vector2(100, 0))
-	var hook := await _throw(world, owner, 7)  # (it bites on the 5th frame)
+	var hook := await _throw(world, owner, 7)  # It bites on the 5th frame.
 	check_eq(beyond.taken, 0, "nothing caught through a block")
 	check(owner.dashes.size() == 1, "its owner is pulled")
 	if owner.dashes.size() == 1:
 		var v: Vector2 = owner.dashes[0][0]
 		check(v.x > 0.0 and absf(v.y) < 0.01, "towards the block")
 		check_near(v.length(), ChainHook.PULL_SPEED, "at the pull speed")
-		# Up to the block: its face, less the owner's half (no body: player.tscn's).
 		var go := 56.0 - ChainHook.PULL_GAP - ChainHook.OWNER_BODY_HALF.x
 		check_near(float(owner.dashes[0][1]) * ChainHook.PULL_SPEED, go, "up to its face", 1.5)
 	check(is_instance_valid(hook) and hook.phase == ChainHook.Phase.PULL, "the hook holds on meanwhile")
@@ -99,7 +95,7 @@ func test_a_block_catches_it_and_pulls_its_owner_up() -> void:
 func test_a_block_right_in_front_doesnt_pull() -> void:
 	var world := _world()
 	var owner := _owner(world, 0.0)
-	_wall(world, Vector2(18, 0))  # (its face is at x 14: already against it)
+	_wall(world, Vector2(18, 0))  # Its face is at x 14: already against it.
 	var hook := await _throw(world, owner)
 	check(owner.dashes.is_empty(), "no pull")
 	check(not is_instance_valid(hook), "it came back")
@@ -146,9 +142,9 @@ func test_a_barrier_turns_it_back() -> void:
 
 func test_misses_come_back() -> void:
 	var world := _world()
-	var owner := _owner(world, PI / 2.0)  # facing down
+	var owner := _owner(world, PI / 2.0)
 	var off_line := _target(world, Vector2(100, 0))
-	var far := _target(world, Vector2(0, 220))  # past its 160 px reach
+	var far := _target(world, Vector2(0, 220))  # Past its 160 px reach.
 	var hook := await _throw(world, owner)
 	check_eq(off_line.taken + far.taken, 0, "nothing off its line or out of reach")
 	check(not is_instance_valid(hook), "back and gone")
@@ -157,10 +153,10 @@ func test_misses_come_back() -> void:
 
 func test_auto_aims_at_the_closest_enemy_near_its_aim() -> void:
 	var world := _world()
-	var owner := _owner(world, 0.0)  # aiming right
-	var near := _target(world, Vector2(60, 25))  # ~23 degrees off: the closest
-	var other := _target(world, Vector2(110, -40))  # ~20 degrees off, further
-	var wide := _target(world, Vector2(30, 40))  # ~53 degrees off: closer, but too wide
+	var owner := _owner(world, 0.0)
+	var near := _target(world, Vector2(60, 25))  # About 23 degrees off: the closest.
+	var other := _target(world, Vector2(110, -40))  # About 20 degrees off, further.
+	var wide := _target(world, Vector2(30, 40))  # About 53 degrees off: closer, but too wide.
 	await _throw(world, owner)
 	check_eq(near.taken, 12, "thrown at the closest enemy within 30 degrees")
 	check_eq(other.taken + wide.taken, 0, "not the further one, nor one outside the arc")
@@ -173,8 +169,9 @@ func test_auto_aims_at_the_closest_enemy_near_its_aim() -> void:
 func test_no_auto_aim_through_a_block() -> void:
 	var world := _world()
 	var owner := _owner(world, 0.0)
-	_wall(world, Vector2(40, 58))  # (y 18 to 98: across the way to the target, not the straight throw)
-	var hidden := _target(world, Vector2(60, 30))  # ~27 degrees off, behind it
+	# y 18 to 98: across the way to the target, not the straight throw.
+	_wall(world, Vector2(40, 58))
+	var hidden := _target(world, Vector2(60, 30))  # About 27 degrees off, behind it.
 	var hook := await _throw(world, owner)
 	check_eq(hidden.taken, 0, "not thrown at an enemy behind a block")
 	check(owner.dashes.is_empty(), "thrown straight, so no block bitten either")
@@ -185,7 +182,7 @@ func test_no_auto_aim_through_a_block() -> void:
 func test_a_close_enemy_is_shoved_out_to_the_gap() -> void:
 	var world := _world()
 	var owner := _owner(world, 0.0)
-	var close := _target(world, Vector2(30, 0))  # well inside the landing gap
+	var close := _target(world, Vector2(30, 0))  # Well inside the landing gap.
 	await _throw(world, owner)
 	check_eq(close.taken, 12, "bitten")
 	check(close.shoves.size() == 1 and close.shoves[0].x > 0.0, "shoved away from its owner, out to the gap")
@@ -196,8 +193,8 @@ func test_pierces_what_it_kills_and_yanks_the_next() -> void:
 	var world := _world()
 	var owner := _owner(world, 0.0)
 	var weak := _target(world, Vector2(50, 0))
-	weak.health = 5  # (dies to the bite)
-	var weak2 := _target(world, Vector2(54, 4))  # (right behind it)
+	weak.health = 5  # Dies to the bite.
+	var weak2 := _target(world, Vector2(54, 4))
 	weak2.health = 5
 	var tough := _target(world, Vector2(120, 0))
 	var behind := _target(world, Vector2(140, 0))
@@ -216,7 +213,7 @@ func test_pierces_to_the_end_of_its_reach() -> void:
 	var owner := _owner(world, 0.0)
 	var weak := _target(world, Vector2(60, 0))
 	weak.health = 5
-	var hook := await _throw(world, owner, 8)  # (~83 px out: past it, still flying)
+	var hook := await _throw(world, owner, 8)  # About 83 px out: past it, still flying.
 	check_eq(weak.taken, 12, "bitten and killed")
 	check(is_instance_valid(hook) and hook.phase == ChainHook.Phase.OUT, "still flying out past it")
 	for i in 30:
@@ -228,8 +225,6 @@ func test_pierces_to_the_end_of_its_reach() -> void:
 		check(hook.global_position.x > 150.0, "having gone the full length (%.0f px)" % hook.global_position.x)
 	world.free()
 
-
-# --- Helpers ------------------------------------------------------------------------
 
 func _world() -> Node2D:
 	var world := Node2D.new()
@@ -244,7 +239,6 @@ func _owner(world: Node2D, facing: float) -> Node2D:
 	return owner
 
 
-## A block (Braid wall): 8 px wide, 80 tall, centred on `at`.
 func _wall(world: Node2D, at: Vector2) -> StaticBody2D:
 	var wall := StaticBody2D.new()
 	wall.collision_layer = PhysicsLayers.WALLS
@@ -265,7 +259,6 @@ func _target(world: Node2D, at: Vector2) -> Node2D:
 	return t
 
 
-## Throws the hook from `owner` and waits until it's gone (or `frames` pass).
 func _throw(world: Node2D, owner: Node2D, frames := 90) -> Node2D:
 	await get_tree().physics_frame
 	var item := Equipment.find("chain_hook")
@@ -303,7 +296,6 @@ class _Owner:
 		_dash_left = seconds
 
 
-## An enemy the hook can catch: on the enemy layer, counts what it gets.
 class _Target:
 	extends StaticBody2D
 	var taken := 0
@@ -316,7 +308,7 @@ class _Target:
 		collision_layer = PhysicsLayers.ENEMIES
 		collision_mask = 0
 		var shape := CollisionShape2D.new()
-		shape.name = "CollisionShape2D"  # (as the enemy scenes name it)
+		shape.name = "CollisionShape2D"  # As the enemy scenes name it.
 		var circle := CircleShape2D.new()
 		circle.radius = 6.0
 		shape.shape = circle

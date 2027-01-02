@@ -1,15 +1,8 @@
-"""What has gathered along the foot of the junkyard's walls
-(game/braid/braid_block.gd), so they stand on the ground instead of ending
-in a cut edge: weeds nobody pulls, and rubble nobody clears.
+"""So the walls stand on the ground instead of ending in a cut edge. Two of
+the common pieces are empty: it's a yard, not a garden. The last two are
+picked less often by game/braid/braid_block.gd.
 
-  tuft-1.png  192x12: twelve pieces side by side, 16x12 each, every one rooted
-              at the middle of its bottom row. The first ten are the common
-              ones: dry grass, green weeds, fallen bricks, lumps of concrete,
-              banked-up dirt, and two with nothing at all (it's a yard, not a
-              garden). The last two are picked less often: dandelions, and a
-              thistle.
-
-python3 tufts_hd.py -> out/environment/tuft-1.png, previews/hd_tufts.png
+python3 tufts_hd.py
 """
 import os, sys
 import numpy as np
@@ -29,9 +22,6 @@ CLAY = (["#3c1c16", "#6c3424", "#8e4a2e", "#b8764e"], ["#34201c", "#5e3828", "#7
 
 
 def clump(img, blades, ramp, rng, x=W / 2):
-    """Grass, its blades one by one: (root, height, how far its tip leans),
-    from `x`. Dark where they come out of the ground together, light at their
-    tips; a height with half a px (7.5) has a seed head."""
     for root, tall, lean in blades:
         tint = 1 + 0.12 * rng.standard_normal()
         for s in range(int(tall)):
@@ -43,12 +33,11 @@ def clump(img, blades, ramp, rng, x=W / 2):
 
 
 def brick(img, x0, foot, w, ramp, rng, top=2, front=2):
-    """A fallen brick: its sunlit top, its shaded front."""
     for x in range(w):
         for y in range(top + front):
             on_top = y >= front
             light = (0.78 if on_top else 0.34) - 0.16 * x / w + 0.07 * rng.standard_normal()
-            shift = (1 if on_top and y == front + top - 1 else 0)      # (its top leans away)
+            shift = (1 if on_top and y == front + top - 1 else 0)
             put(img, x0 + x + shift, foot - y, mix(ramp, np.clip(light, 0, 1)))
     for k in range(2):
         put_shade(img, x0 + w + k, foot, 0.42 - 0.16 * k)
@@ -57,7 +46,7 @@ def brick(img, x0, foot, w, ramp, rng, top=2, front=2):
 def thistle(img, x, tall):
     for s in range(tall):
         put(img, x, H - 1 - s, mix(GREEN, 0.3 + 0.4 * s / tall))
-        if s in (2, 5):                           # (its spiny leaves)
+        if s in (2, 5):
             for d in (-2, -1, 1, 2):
                 put(img, x + d, H - s - abs(d), mix(GREEN, 0.75 if d < 0 else 0.45))
     for dx, dy, c in ((0, 1, O[2]), (-1, 1, O[2]), (1, 1, O[1]), (0, 0, P[1]), (-1, 0, P[1]), (1, 0, P[0]),
@@ -88,7 +77,7 @@ def piece(k):
     elif k == 2:
         clump(img, [(-4, 6.5, -2), (4, 7, 2)], STRAW, rng)
         clump(img, WEED, GREEN, rng)
-    elif k == 3:                                  # dirt banked up against it
+    elif k == 3:
         lump(img, 8, 13, 4, DIRT, rng, 0.2)
         lump(img, 5.5, 3, 2, CONCRETE, rng)
         clump(img, [(3, 4, 1), (4, 5.5, 2)], STRAW, rng)
@@ -112,7 +101,7 @@ def piece(k):
     elif k == 11:
         clump(img, CREEPING[1:6], GREEN, rng)
         thistle(img, 8, 8)
-    return img                                    # (8 and 9: nothing there)
+    return img  # 8 and 9: nothing there.
 
 
 def main():

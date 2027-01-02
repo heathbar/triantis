@@ -1,3 +1,2 @@
 #!/bin/sh
-# Keeps game/core/build_info.gd (the game's version number) up to date.
 exec "$(dirname "$0")/write-build-info"

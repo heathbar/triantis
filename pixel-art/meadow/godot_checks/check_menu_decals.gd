@@ -1,7 +1,5 @@
 extends SceneTree
-## Scratch check (not part of the project): the title screen, character
-## select and the modifiers page each get a Decals layer over their grass,
-## sized to it, with the meadow's decal art, about 8 decals a screen.
+## Scratch check, not part of the project.
 
 var _frames := 0
 var _menus: Array = []

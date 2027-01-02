@@ -1,27 +1,11 @@
 extends Node
-## Keeps every player on the map, whatever moves them.
-##
-## Walking is physics, so walls stop it. But some things move a player by
-## setting their position (a boss shoves whoever it runs over, or bursts up
-## under, out past its side), and a wall is only 16 px thick: a shove next to
-## one could put them clean through it, out in the void with no way back. (The
-## Crusher did it to about 1 in 10 players it hit against a wall, and the Great
-## Mole did it too: 2026-12-27.) And the ground itself can go: Siege's lanes
-## change shape when they grow.
-##
-## So, last thing every physics frame (players move at priority 0, bosses at
-## 10), before anything is drawn:
-##   - whoever went through a wall or off the map makes that move again as a
-##     push, which walls stop, so they end up against the wall;
-##   - if the ground they were on is gone too, they go to the nearest open
-##     floor.
-## Players who are down as well: nobody could revive one out there.
-##
-## Each mode says what its map is (GameBase.on_map, nearest_on_map). Putting a
-## player somewhere on purpose, walls or no walls, is Player.place_at.
-## GameBase adds one of these (_spawn_players).
+## Some things move a player by setting their position (a boss shoves whoever it
+## runs over), and a wall is only 16 px thick: a shove next to one could put them
+## clean through it, out in the void with no way back. The ground itself can go
+## too: Siege's lanes change shape when they grow. Runs last every physics frame
+## (players move at priority 0, bosses at 10), before anything is drawn. Players
+## who are down count as well: nobody could revive one out there.
 
-## What stops a player's body (the arena game has none of either).
 const WALLS := PhysicsLayers.WALLS | PhysicsLayers.FENCES
 ## Nothing shoves a player this far (px): a longer jump onto open floor is
 ## someone being put there.
@@ -39,11 +23,9 @@ func _physics_process(_delta: float) -> void:
 		keep(player)
 
 
-## Puts `player` back if they're off the map or went through a wall since last
-## time.
 func keep(player: Player) -> void:
-	# (A dummy squad's players walk through walls on purpose. One in the air is
-	# over whatever's there: they're checked when they land.)
+	# A dummy squad's players walk through walls on purpose. One in the air is
+	# over whatever's there: they're checked when they land.
 	if player.dummy or player.is_tossed():
 		return
 	player.stay_in_bounds()
@@ -56,11 +38,10 @@ func keep(player: Player) -> void:
 			at = game.nearest_on_map(at)
 		player.place_at(at)
 	elif player.is_dead() and at != from:
-		player.place_at(at)  # (shoved by what knocked them out: the X goes too)
+		player.place_at(at)
 	player.map_spot = at
 
 
-## Whether `player` may be at `at`, having been at `from` last time.
 func _is_fine(player: Player, from: Vector2, at: Vector2) -> bool:
 	# The arena game has no walls to go through, only an edge (stay_in_bounds).
 	if not player.collision_mask & WALLS:
@@ -69,8 +50,6 @@ func _is_fine(player: Player, from: Vector2, at: Vector2) -> bool:
 		or not wall_between(player.get_world_2d(), from, at))
 
 
-## Moves `player` from `from` towards `to` as a push: up to the first wall and
-## along it. Returns where that leaves them.
 func _push(player: Player, from: Vector2, to: Vector2) -> Vector2:
 	player.global_position = from
 	var left := to - from
@@ -82,7 +61,6 @@ func _push(player: Player, from: Vector2, to: Vector2) -> Vector2:
 	return player.global_position
 
 
-## Whether the straight line `from` -> `to` touches a wall or fence.
 static func wall_between(world: World2D, from: Vector2, to: Vector2) -> bool:
 	if from.is_equal_approx(to):
 		return false

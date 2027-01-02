@@ -1,50 +1,25 @@
-"""Helpers shared by the acts' fences (pixel-art/<act>/fences_hd.py).
-
-A fence is modelled once in 3D and drawn from two sides:
-  fence-1.png       192x32  running left to right (tiles every 192 px, the
-                            length of a pane: BraidTuning.FENCE_PANE)
-  fence-side-1.png  32x192  running up and down, for the panes of vertical
-                            slices and for seals (tiles every 192 px too)
-Both are seen by the act's usual camera (pixr.py: from the front and above),
-so posts stand up in both. Posts are BAY px apart, half a bay in from the
+"""A fence is modelled once in 3D and drawn from two sides, both by the act's
+usual camera, so posts stand up in both. Posts are half a bay in from the
 tile's ends, so a pane ends in half a bay against its wall and the tiles
-carry on seamlessly along a longer one.
-
-Two kinds of parts:
-  solids  pixr.py shapes (posts, rails, floats): crisp pixels, no outline,
-          soft dark edges, like the act's props (pixr.to_photo)
-  wires   thin round strands along 3D curves (chain-link, netting, rope):
-          drawn at K x K samples a pixel, so a strand thinner than a pixel
-          comes out see-through instead of broken up
-Everything casts its shadow on the ground, down and to the right (pixr's
-SHADOW_LIGHT), baked in as see-through INK.
-
-A model is written once, along the fence: `Frame` turns (along, height, out)
-into the world for the view being drawn.
-
-The act's modules (palette, grade, pixr) are imported by name, so they
-resolve to the calling act's copies (as in props_common.py).
-"""
+carry on seamlessly along a longer one. Wires are drawn at K x K samples a
+pixel, so a strand thinner than a pixel comes out see-through instead of
+broken up. The act's modules (palette, grade, pixr) are imported by name,
+so they resolve to the calling act's copies."""
 import math, multiprocessing, os
 import numpy as np
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LENGTH = 192          # px a tile covers along the fence
-BAY = 48              # px between posts
-THICK = 32            # px across the tile
-K = 5                 # samples a pixel, each way
-FOOT_FRONT = 27.0     # fence-1: the row the fence stands on
-LINE_SIDE = 11.0      # fence-side-1: the column the fence stands on (its shadow falls to the right)
-FOOT_SIDE = 36.0      # fence-side-1: the row the first post stands on
+LENGTH = 192  # The length of a pane: BraidTuning.FENCE_PANE.
+BAY = 48
+THICK = 32
+K = 5
+FOOT_FRONT = 27.0
+LINE_SIDE = 11.0  # Left of the middle: its shadow falls to the right.
+FOOT_SIDE = 36.0
 
 
 class Frame:
-    """Places the fence for one view. `along` is px along the fence on the
-    screen (0 .. LENGTH), `up` the height and `out` the distance in front of
-    the fence (toward the viewer from the front, to the right from the
-    side), both in world units."""
-
     def __init__(self, side):
         import pixr
         self.side = side
@@ -53,30 +28,23 @@ class Frame:
         self.posts = [BAY * (k + 0.5) for k in range(LENGTH // BAY)]
 
     def at(self, along, up=0.0, out=0.0):
-        """World point (or points) of a place on the fence."""
         along, up, out = np.broadcast_arrays(*(np.asarray(v, float) for v in (along, up, out)))
         if self.side:
-            # Posts' feet: FOOT_SIDE for the first post (along = BAY / 2).
             row = along - BAY / 2 + FOOT_SIDE
             return np.stack([LINE_SIDE - self.w / 2 + out, up, (row - self.h / 2) / self.sin], -1)
         return np.stack([along - self.w / 2, up, (FOOT_FRONT - self.h / 2) / self.sin + out], -1)
 
     def turn(self):
-        """Rotation for a shape modelled along local x. (From the side its
-        front, local z, turns to the left.)"""
+        """From the side its front, local z, turns to the left."""
         import pixr
         return pixr.rot(yaw=-90) if self.side else np.eye(3)
 
     def screen(self, p):
-        """Canvas px (x, y) and depth (nearer is smaller) of world points."""
         import pixr
         return p[..., 0] + self.w / 2, self.h / 2 - (p @ pixr.UP), p @ pixr.FWD + 300.0
 
 
 class Wire:
-    """A round strand through `points` (n, 3), radius `r` px. `color`: linear
-    RGB, one or one per point. `shine`: how bright its highlight is."""
-
     def __init__(self, points, r, color, shine=0.0, light=1.0, casts=1.0):
         self.points = np.asarray(points, float)
         self.r, self.shine, self.casts = r, shine, casts
@@ -84,8 +52,6 @@ class Wire:
         self.light = np.broadcast_to(np.asarray(light, float), self.points.shape[:1]).copy()
 
     def dense(self, step):
-        """Points every `step` px along it, with their colour, light and
-        direction: the ones above the ground."""
         seg = np.diff(self.points, axis=0)
         s = np.r_[0.0, np.cumsum(np.linalg.norm(seg, axis=1))]
         at = np.linspace(0.0, s[-1], max(2, int(s[-1] / step) + 1))
@@ -98,7 +64,6 @@ class Wire:
 
 
 def _strand_light(t, shine):
-    """Light on a round strand running along `t`: brightest across the sun."""
     import pixr
     diff = np.sqrt(np.clip(1 - (t @ pixr.LIGHT) ** 2, 0, 1))
     spec = np.sqrt(np.clip(1 - (t @ pixr.HALF) ** 2, 0, 1)) ** 24 * shine
@@ -106,8 +71,6 @@ def _strand_light(t, shine):
 
 
 def _stamp(shape, x, y, r):
-    """(rows, cols, which point, height 0-1 on the round) of the samples each
-    disc covers."""
     reach = int(math.ceil(r))
     out = []
     for dy in range(-reach, reach + 1):
@@ -120,13 +83,10 @@ def _stamp(shape, x, y, r):
     return [np.concatenate(v) for v in zip(*out)]
 
 
-_job = {}   # what _slice works on: inherited by the forked workers, as a scene can't be pickled
+_job = {}  # Inherited by the forked workers, as a scene can't be pickled.
 
 
 def _slice(at):
-    """Samples `at` (x0, x1, y0, y1) of the solids: whether there's one above
-    the ground, its colour (linear), its depth, and how dark its shadow and
-    the crevice at its foot make the ground there."""
     import pixr
     frame, scene, base, exposure, contrast, reach = (_job[k] for k in
                                                      ("frame", "scene", "base", "exposure", "contrast", "reach"))
@@ -141,8 +101,8 @@ def _slice(at):
     col = np.zeros((H, W, 3))
     col[solid] = base[buf["mat"][solid]] * (np.clip(buf["light"][solid], 0, None) ** contrast * exposure)[:, None]
     depth = np.where(solid, buf["depth"], np.inf)
-    # The ground between: how far up the caster of its shadow is goes by how
-    # far off it is (the shadow runs `tilt` px a unit of height).
+    # How far up the caster of its shadow is goes by how far off it is (the
+    # shadow runs `tilt` px a unit of height).
     dark = np.zeros((H, W))
     pg = np.stack([U, np.full_like(U, 0.12), -V / frame.sin], -1)[~solid]
     if len(pg):
@@ -157,10 +117,6 @@ def _slice(at):
 
 def draw(frame, scene, wires, grade_fn, exposure=1.55, contrast=2.0, edge=0.66, inner=0.72, wire_gain=1.35,
          shadow=0.62, reach=30.0, cast_gain=1.7, ink=None, grain=0.05, seed=0):
-    """Renders the model to an RGBA picture. `grade_fn`: linear RGB (n, 3) ->
-    the act's sRGB 0-255. `reach`: the height whose shadow has nearly faded;
-    `cast_gain`: how dark the wires' shadows are; `ink`: the shadows' colour
-    (hex; the act's INK)."""
     import pixr
     from palette import INK, hex_rgb
     from grade import to_oklab, from_oklab, srgb_to_linear
@@ -168,7 +124,7 @@ def draw(frame, scene, wires, grade_fn, exposure=1.55, contrast=2.0, edge=0.66, 
     W, H = w * K, h * K
     rng = np.random.default_rng(seed)
 
-    # Solids, one sample per fine pixel, a slice of the fence to each core.
+    # A slice of the fence to each core.
     base = np.zeros((len(scene.names), 3))
     for i, name in enumerate(scene.names):
         m = scene.materials[name]
@@ -183,7 +139,6 @@ def draw(frame, scene, wires, grade_fn, exposure=1.55, contrast=2.0, edge=0.66, 
     solid, col, solid_depth, dark = (np.concatenate(p, 0 if frame.side else 1) for p in zip(*parts))
     depth = solid_depth.copy()
 
-    # Wires in front of them.
     is_wire = np.zeros((H, W), bool)
     cast = np.zeros((H, W))
     for wire in wires:
@@ -202,7 +157,6 @@ def draw(frame, scene, wires, grade_fn, exposure=1.55, contrast=2.0, edge=0.66, 
         new[rows, cols] = lit
         front = got < depth
         col[front], depth[front], is_wire[front] = new[front], got[front], True
-        # Its shadow on the ground.
         if wire.casts:
             L = pixr.SHADOW_LIGHT
             g = p - L * (np.maximum(p[:, 1], 0) / L[1])[:, None]
@@ -212,15 +166,13 @@ def draw(frame, scene, wires, grade_fn, exposure=1.55, contrast=2.0, edge=0.66, 
 
     dark = np.maximum(dark, np.clip(ndimage.gaussian_filter(cast, K * 0.25) * cast_gain, 0, 0.9))
 
-    # Down to pixels.
     def down(a):
         return a.reshape(h, K, w, K, *a.shape[2:]).mean((1, 3))
 
     s_cov, w_cov = down((solid & ~is_wire).astype(float)), down(is_wire.astype(float))
     s_col = down(col * (solid & ~is_wire)[..., None]) / np.maximum(s_cov, 1e-9)[..., None]
     w_col = down(col * is_wire[..., None]) / np.maximum(w_cov, 1e-9)[..., None]
-    body = down(solid.astype(float)) >= 0.5         # pixels of a solid, wire over it or not
-    # Dark edges: the silhouette, and just behind a nearer solid.
+    body = down(solid.astype(float)) >= 0.5
     pad = np.pad(body, 1)
     rim = body & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
     d_low = np.where(solid, solid_depth, 1e9).reshape(h, K, w, K).transpose(0, 2, 1, 3).reshape(h, w, -1)
@@ -237,7 +189,6 @@ def draw(frame, scene, wires, grade_fn, exposure=1.55, contrast=2.0, edge=0.66, 
     rgb = np.zeros((h, w, 3))
     on = alpha > 0
     rgb[on] = grade_fn(rgb_lin[on])
-    # Over its shadow.
     s = np.clip(down(dark) * shadow, 0, 0.85)
     s[s < 0.03] = 0.0
     out_a = alpha + s * (1 - alpha)
@@ -251,8 +202,6 @@ def draw(frame, scene, wires, grade_fn, exposure=1.55, contrast=2.0, edge=0.66, 
 
 
 def save(img, act, name):
-    """Saves it as pixel-art/<act>/out/environment/<name>.png, with a 6x
-    preview on the act's ground."""
     from PIL import Image
     import pixr, props_common
     out = os.path.join(HERE, act, "out", "environment")

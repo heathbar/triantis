@@ -1,17 +1,5 @@
-"""The shadows an act's pictures cast on the ground, worked out from their
-shape: shared by pixel-art/<act>/cast_shadows.py. Import it with the pixel-art
-folder on the path:
-    sys.path.insert(0, os.path.join(HERE, ".."))
-
-The sun is at the top left, as in all the art. A picture stands on the ground
-along its foot (the lowest opaque pixel of each column, as long as that's near
-the bottom: a branch in the air has no foot), and every pixel h px above its
-foot throws its shadow SLANT * h px right and down from there: the same slant
-as the shadows of the players and enemies (game/visuals/sun_shadows.gd). The shadow
-is darkest and sharpest at the foot, and softer and paler with height.
-
-The act's palette is imported by name, so INK is the calling act's own.
-"""
+"""Import it with the pixel-art folder on the path. The act's palette is
+imported by name, so INK is the calling act's own."""
 import os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -19,26 +7,24 @@ from scipy import ndimage
 
 from palette import INK, hex_rgb
 
-SLANT = (0.55, 0.34)       # px right and down for each px of height
-NEAR, FAR = 0.6, 0.38      # alpha at the foot and at the top of a tall picture
+# The same slant as the shadows of the players and enemies
+# (game/visuals/sun_shadows.gd).
+SLANT = (0.55, 0.34)
+NEAR, FAR = 0.6, 0.38
 TALL = 64.0
-FINE = 4                   # worked out this many times finer, for soft edges
-# A wall's shadow in the game (SunShadows.WALL_LAYERS): the alpha of the rim,
-# RIM px wide, and of what it has on top further in and, FOOT px long, right
-# at its foot.
+FINE = 4  # Finer than a pixel, for soft edges.
+# The same as the game's (SunShadows.WALL_LAYERS).
 RIM, RIM_ALPHA, CORE_ALPHA = 2, 0.22, 0.36
 FOOT, FOOT_ALPHA = 3, 0.2
 
 
 def opaque(path):
-    """The picture at `path` (RGBA array) and which of its pixels are solid."""
     art = np.array(Image.open(path).convert("RGBA"))
     return art, art[..., 3] == 255
 
 
 def foot_line(body, rise=0.2):
-    """Where each column of `body` stands on the ground: its lowest opaque
-    pixel's bottom edge, but at most `rise` of the height above the lowest."""
+    """Only near the bottom: a branch in the air has no foot."""
     h, w = body.shape
     rows = np.nonzero(body.any(1))[0]
     bottom, top = rows.max() + 1, rows.min()
@@ -48,8 +34,6 @@ def foot_line(body, rise=0.2):
 
 
 def cast(body, pad, near=NEAR, far=FAR, rise=0.2):
-    """The shadow of the opaque pixels `body` as alpha (0..1), on a canvas
-    `pad` (right, down) px bigger."""
     h, w = body.shape
     foot = foot_line(body, rise)
     H, W = h + pad[1], w + pad[0]
@@ -76,20 +60,17 @@ def cast(body, pad, near=NEAR, far=FAR, rise=0.2):
 
 
 def cast_apart(body, pad, **settings):
-    """cast() for a picture of several things, each standing on the ground by
-    itself (its parts that don't touch), not all on the lowest one's foot."""
+    """For a picture of several things, each standing on the ground by itself,
+    not all on the lowest one's foot."""
     parts, count = ndimage.label(body, np.ones((3, 3)))
     return np.max([cast(parts == k, pad, **settings) for k in range(1, count + 1)], axis=0)
 
 
 def cast_slices(slices, size, near=NEAR, far=FAR):
-    """The shadow (alpha, on a canvas of `size`) of something solid whose shape
-    is known, not just how it looks from the front: `slices` of it, lying flat,
-    each [how high it is, its outline as it'd be drawn on the ground]."""
     w, h = size
     high = Image.new("F", (w * FINE, h * FINE), -1.0)
     pen = ImageDraw.Draw(high)
-    for up, outline in sorted(slices, key=lambda s: -s[0]):       # the lowest one shades it most
+    for up, outline in sorted(slices, key=lambda s: -s[0]):  # The lowest one shades it most.
         pen.polygon([((x + up * SLANT[0]) * FINE, (y + up * SLANT[1]) * FINE) for x, y in outline], fill=float(up))
     high = np.array(high)
     covered = high >= 0
@@ -99,7 +80,6 @@ def cast_slices(slices, size, near=NEAR, far=FAR):
         return a.reshape(h, FINE, w, FINE).mean((1, 3))
     sharp = ndimage.gaussian_filter(small(alpha), 0.6, mode="constant")
     soft = ndimage.gaussian_filter(small(alpha), 1.7, mode="constant")
-    # How high what shades it is, for each pixel in the shadow or just out of it.
     seen = ndimage.gaussian_filter(small(covered), 1.5, mode="constant")
     t = ndimage.gaussian_filter(small(np.where(covered, high, 0.0)), 1.5, mode="constant") / np.maximum(seen, 1e-6)
     t = np.clip(t / TALL, 0, 1)
@@ -107,9 +87,7 @@ def cast_slices(slices, size, near=NEAR, far=FAR):
 
 
 def cast_low(ground, reach):
-    """The shadow (alpha) of something low and square that stands on the mask
-    `ground` (on a canvas with room for it): just what the game draws for a
-    wall, `reach` px down and right."""
+    """Just what the game draws for a wall."""
     def slid(far, inset=0):
         covered = np.zeros_like(ground)
         for t in range(far + 1):
@@ -119,13 +97,10 @@ def cast_low(ground, reach):
 
 
 def room(tall):
-    """How much bigger (right, down) a canvas has to be for the shadow of
-    something `tall` px high."""
     return int(tall * SLANT[0]) + 5, int(tall * SLANT[1]) + 5
 
 
 def shade(alpha, colour=INK):
-    """`alpha` (0..1) as a picture, all `colour`."""
     img = np.zeros(alpha.shape + (4,), np.uint8)
     img[..., :3] = hex_rgb(colour)
     img[..., 3] = np.clip(np.round(alpha * 255), 0, 255)
@@ -134,10 +109,9 @@ def shade(alpha, colour=INK):
 
 
 def clumpy_edge(width=64, depth=6, seed=5):
-    """The far edge of a hedge's or a reef's shadow (alpha), tiling: rounded
-    clumps. The shadow itself is plain rectangles, all the walls' at once
-    (game/visuals/sun_shadows.gd); this goes along its edge, the first RIM rows
-    over its paler rim, the rest past it."""
+    """The shadow itself is plain rectangles, all the walls' at once
+    (game/visuals/sun_shadows.gd); this goes along its edge, the first RIM
+    rows over its paler rim, the rest past it."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:depth, 0:width] + 0.5
     rim = np.zeros((depth, width), bool)
@@ -157,8 +131,6 @@ def clumpy_edge(width=64, depth=6, seed=5):
 
 
 def preview(pairs, ground, path, cell=112, tall=100, cols=6, scale=3):
-    """`pairs` of (art, shadow) on a piece of the act's ground, as the game
-    shows them."""
     rows = -(-len(pairs) // cols)
     back = Image.open(ground).convert("RGBA").crop((700, 300, 700 + cell * cols, 300 + tall * rows))
     for i, (art, img) in enumerate(pairs):

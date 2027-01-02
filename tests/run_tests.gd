@@ -1,19 +1,13 @@
 extends SceneTree
-## Runs every test in tests/ headless and exits non-zero if any fail:
-##   godot --headless --path . -s res://tests/run_tests.gd
-## Or only some files:  ... -s res://tests/run_tests.gd -- test_waves test_data
-##
-## A test file is tests/test_*.gd extending tests/test_case.gd; each of its
-## methods named test_* is one test. No addon needed.
-##
-## An error logged while a test runs (a SCRIPT ERROR, push_error, an engine
-## error) fails it, unless the test said to expect it (TestCase.expect_error):
-## a test that breaks partway otherwise just stops, with no failures to show.
-##
-## This script names no project classes itself: it's compiled before the
-## autoloads (Global, Squads) exist, so it loads the tests once they do.
+## godot --headless --path . -s res://tests/run_tests.gd [-- test_waves
+## test_data]. Add --fixed-fps 60 before -s and it doesn't wait for the clock:
+## minutes become seconds. An error logged while a test runs fails it, because a
+## test that breaks partway otherwise just stops, with no failures to show. This
+## script names no project classes itself: it's compiled before the autoloads
+## (Global, Squads) exist, so it loads the tests once they do.
 
 const TEST_DIR := "res://tests/"
+const TEST_SCORES := "user://test_high_scores.cfg"
 
 var _ran := false
 var _errors := _ErrorCatcher.new()
@@ -30,6 +24,10 @@ func _process(_delta: float) -> bool:
 
 func _run_all() -> void:
 	OS.add_logger(_errors)
+	# Runs that tests play to the end mustn't end up in the player's table.
+	var high_scores: GDScript = load("res://game/core/high_scores.gd")
+	high_scores.save_path = TEST_SCORES
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SCORES))
 	var only := OS.get_cmdline_user_args()
 	var failed := 0
 	var passed := 0
@@ -42,7 +40,7 @@ func _run_all() -> void:
 		var script: GDScript = load(TEST_DIR + file)
 		var load_errors := _errors.take()
 		if script == null or not script.can_instantiate() or not load_errors.is_empty():
-			# (A script with a parse error still loads, with no methods.)
+			# A script with a parse error still loads, with no methods.
 			print("FAIL %s: doesn't compile" % file)
 			for line in load_errors:
 				print("         ", line)
@@ -53,7 +51,7 @@ func _run_all() -> void:
 			if not name.begins_with("test_"):
 				continue
 			var test: Node = script.new()
-			_errors.take()  # (anything from before: the last test's leftovers)
+			_errors.take()  # Anything from before: the last test's leftovers.
 			root.add_child(test)
 			await test.call(name)
 			for error in _errors.take():
@@ -68,12 +66,14 @@ func _run_all() -> void:
 				for line in test.failures:
 					print("         ", line)
 			test.queue_free()
+			# Or its clean-up would run in the middle of the next test.
+			await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SCORES))
 	print("%d passed, %d failed" % [passed, failed])
 	OS.remove_logger(_errors)
 	quit(1 if failed > 0 else 0)
 
 
-## Keeps every error (not warning) the engine logs, from any thread.
 class _ErrorCatcher extends Logger:
 	var _errors := PackedStringArray()
 	var _lock := Mutex.new()
@@ -86,7 +86,6 @@ class _ErrorCatcher extends Logger:
 		_errors.append("%s (%s:%d, %s)" % [rationale if rationale != "" else code, file, line, function])
 		_lock.unlock()
 
-	## The errors since the last take().
 	func take() -> PackedStringArray:
 		_lock.lock()
 		var out := _errors

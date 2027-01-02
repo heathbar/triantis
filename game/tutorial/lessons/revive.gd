@@ -1,15 +1,10 @@
 extends "res://game/tutorial/lesson.gd"
-## Reviving: a practice teammate each lies knocked out ahead. Up again they
-## hop for joy, and fall over again until everyone has brought one back.
 
-## Where they lie: along the lane (progress), and across it.
 const ALONG: Array[float] = [2850.0, 2960.0, 3070.0, 3180.0]
 const ROWS: Array[float] = [250.0, 110.0, 250.0, 110.0]
-## Seconds one stays up before falling again.
 const UP_TIME := 2.2
 
 var _mates: Array[Player] = []
-## Teammate -> seconds they've been up.
 var _up := {}
 
 
@@ -52,7 +47,7 @@ func _physics_process(delta: float) -> void:
 				_knock_out(mate)
 
 
-## (Anyone counts: a real one too, if they need it.)
+## Anyone counts: a real one too, if they need it.
 func player_revived(player: Player, reviver: Node) -> void:
 	if player in _mates:
 		player.toss(player.global_position, 0.4, 12.0, 0.0)
@@ -67,6 +62,6 @@ func end() -> void:
 
 func draw_over(canvas: CanvasItem) -> void:
 	for mate in _mates:
-		# (With someone over them, the X bubble shows there instead.)
+		# With someone over them, the X bubble shows there instead.
 		if mate.is_dead() and not anyone_near(mate.global_position, 24.0):
 			draw_pointer(canvas, mate.global_position - Vector2(0, 14))

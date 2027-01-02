@@ -21,7 +21,7 @@ and press F5.
 
 - **Modes:** `arena/`, `braid/` (called "Campaign" on screen), `siege/`, `tutorial/`
 - **Who's in it:** `player/`, `enemies/`, `bosses/`
-- **What players use:** `weapons/`, `equipment/`, `items/` (the shop's stock and the resources that buy it), `class_mods/`
+- **What players use:** `weapons/`, `equipment/`, `items/` (the shop's stock and the resources that buy it), `class_mods/`, `kits/` (alternate starting kits and what unlocks them)
 - **What a run is made of:** `waves/` (how waves work; the waves themselves are in `balance/waves/`), `objectives/`
 - **Around the game:** `ui/`, `profiles/`, `challenges/`, `net/` (Squads multiplayer)
 - **Shared:** `core/` (globals, the base every mode extends, saving, version), `visuals/` (act themes, shadows, explosions, target markers)

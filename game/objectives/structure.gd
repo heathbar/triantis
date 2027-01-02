@@ -1,47 +1,27 @@
 extends StaticBody2D
-## Something an objective puts in the world (game/objectives/objective.gd):
-## the crystal, a shield generator, a nest, the hive, the VIP. It has health
-## (an hp bar shows under it once hurt) and draws itself by `kind`.
-##
-## Touching enemies (our own, not mirrors of other squads') wear it down by
-## their contact_damage x contact_multiplier every CONTACT_TICK. A `shootable`
-## one is also hurt by players' shots, swings and equipment like an enemy
-## is (it's in the "enemies" group; players don't take contact damage from
-## it). Either way it emits `damaged`; unless `networked`, it also loses the
-## health itself (otherwise the objective sets hp from the host's state).
-##
-## Enemies walk around it (it's on the barricade layer; a shootable one on
-## the enemy layer). It's in the "objective_targets" group: with `lure` set
-## (enemy -> bool), enemies it lures come for it
-## (game/enemies/enemy_base.gd).
+## Mirrors of other squads' enemies don't wear it down: their own games do.
+## Unless `networked`, it loses the health itself; otherwise the objective sets
+## hp from the host's state.
 
 signal damaged(amount: int)
 
 const CONTACT_TICK := 0.5
 const HIT_FLASH := 0.15
 
-## "crystal", "generator", "nest", "hive" or "vip".
 var kind := ""
 var max_hp := 100
 var hp := 100
 var radius := 16.0
 var color := Color.WHITE
-## (Both of these can be set after the structure is added.)
 var shootable := false:
 	set(value):
 		shootable = value
 		_apply_collision()
 var networked := false
-## Damage from each touching enemy per tick is its contact_damage x this.
 var contact_multiplier := 1.0
-## Immune to everything while true (drawn with a bubble).
 var invulnerable := false
-## 0..1: how strong the shield shown around it is (just for show).
 var shield := 0.0
-## enemy -> bool. When set, enemies it returns true for come for it (it can
-## be set after the structure is added).
 var lure := Callable()
-## Off: no collision with anything (it just shows).
 var solid := true:
 	set(value):
 		solid = value
@@ -55,7 +35,6 @@ var _age := 0.0
 
 func _ready() -> void:
 	add_to_group("objective_structures")
-	# (lures() is false while `lure` isn't set.)
 	add_to_group("objective_targets")
 	collision_mask = 0
 	_apply_collision()
@@ -78,8 +57,7 @@ func _ready() -> void:
 	add_child(_hurtbox)
 
 
-## Puts it on the right physics layer, and in "enemies" if players' shots
-## and swings should hit it (projectile.gd only hits the enemy layer).
+## projectile.gd only hits the enemy layer.
 func _apply_collision() -> void:
 	if is_dead():
 		return  # Wrecked: set_hp took it off every layer and group.
@@ -119,7 +97,6 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
-## Players' shots and swings, and equipment (shootable ones only).
 func take_damage(amount: int, _source: Node = null, _knockback := Vector2.ZERO) -> void:
 	if not shootable:
 		return
@@ -138,9 +115,7 @@ func _hurt(amount: int) -> void:
 		set_hp(hp - amount)
 
 
-## Sets its health; at 0 it's wrecked: it stays where it is (drawn dark) but
-## stops blocking, luring and soaking up shots. Above 0 again (rebuilt), it's
-## back to normal.
+## Wrecked, it stays where it is but stops blocking, luring and soaking up shots.
 func set_hp(value: int) -> void:
 	var was_dead := is_dead()
 	hp = clampi(value, 0, max_hp)
@@ -248,7 +223,6 @@ func _draw_vip(c: Color) -> void:
 	var r := radius
 	draw_circle(Vector2.ZERO, r, Color.BLACK)
 	draw_circle(Vector2.ZERO, r - 2.0, c)
-	# A crown.
 	var crown := PackedVector2Array([
 		Vector2(-r * 0.55, -r * 0.05), Vector2(-r * 0.55, -r * 0.6), Vector2(-r * 0.27, -r * 0.3),
 		Vector2(0, -r * 0.75), Vector2(r * 0.27, -r * 0.3), Vector2(r * 0.55, -r * 0.6),

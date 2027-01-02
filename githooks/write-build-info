@@ -1,12 +1,5 @@
 #!/bin/sh
-# Writes game/core/build_info.gd (not in git) with the commit that's checked
-# out, for the game's version number (game/core/version.gd): "a3f9c2e", or
-# "a3f9c2e-dirty" when files git tracks have uncommitted changes, and that
-# commit's date as YYMMDD.
-#
-# Run by the other hooks here after every commit, checkout, merge and rebase.
-# Turn them on once per clone with:
-#   git config core.hooksPath githooks
+# Turn the hooks on once per clone with: git config core.hooksPath githooks.
 # Safe to run by hand too.
 
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
@@ -26,7 +19,7 @@ const COMMIT := "$commit"
 const DATE := "$date"
 GD
 )
-# Leave the file alone when nothing changed, so the editor doesn't reload it.
+# So the editor doesn't reload it when nothing changed.
 if [ -f "$file" ] && [ "$(cat "$file")" = "$new" ]; then
 	exit 0
 fi

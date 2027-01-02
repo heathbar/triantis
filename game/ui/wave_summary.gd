@@ -1,31 +1,4 @@
 extends CanvasLayer
-## End-of-wave (or chapter) summary: what each player did during the wave, and
-## on a second tab the challenges they earned in it, with what each was for
-## (show_summary).
-## Also the end-of-run screen, victory or game over (show_final), flipped with
-## Left / Right or LB / RB between a scoreboard page (one row per player, their
-## unspent resources counting down into their score), a player stats page, a
-## damage page (what each player's damage came from: DamageStats) and the
-## challenges each player earned in the whole run, the latest first.
-## In a squads game every squad gets all four pages, ours first. Runs while
-## the game is paused.
-##
-## Emits `continued` when any player presses A / Enter / Space / Start or
-## B / Escape (only B / Escape if `back_only`), after a short delay so nobody
-## skips it by accident, then removes itself.
-##
-## The prompt shows controller buttons as icons ({A} / {B}, see
-## game/ui/button_prompts.gd).
-##
-## Mouse: click the prompt to continue (only the prompt, so a held fire button
-## can't skip the screen); click a tab to flip pages.
-##
-## End of the run with `high_scores` given: continuing opens the high score
-## screen (high_score_screen.gd) first, and `continued` waits for that. Its B
-## comes back here (so its A goes on: a {B} in the run's prompt shows as {A}).
-##
-## show_replay: character select's {VIEW} shows the last run's end-of-run
-## screen again (Global.last_run), counted out already, until B / View.
 
 signal continued
 
@@ -37,17 +10,15 @@ const CharacterClasses := preload("res://game/player/character_classes.gd")
 const HighScoreScreen := preload("res://game/ui/high_score_screen.gd")
 const ChallengeService := preload("res://game/challenges/challenge_service.gd")
 const ChallengeList := preload("res://game/challenges/challenge_list.gd")
+const Unlocks := preload("res://game/kits/unlocks.gd")
 const SiegeProgressPage := preload("res://game/siege/siege_progress_page.gd")
 
-## Seconds before input is accepted.
+## So nobody skips it by accident.
 const INPUT_DELAY := 1.0
-## Shorter, when the screen opens on purpose: show_replay, or back from the
-## high scores.
+## Shorter when the screen opens on purpose: show_replay, or back from the high
+## scores.
 const REPLAY_INPUT_DELAY := 0.3
-## Room between the prompt and the replay's "{B} back".
 const PROMPT_GAP := 96
-## Resource cash-in animation (end of the run): pause before it starts, and
-## seconds per resource counted, capped at CASH_IN_MAX_TIME.
 const CASH_IN_PAUSE := 0.6
 const CASH_IN_TIME_PER_RESOURCE := 0.04
 const CASH_IN_MAX_TIME := 2.5
@@ -60,37 +31,27 @@ const TEXT_COLOR := Color(0.85, 0.85, 0.85)
 const DEATHS_COLOR := Color(1.0, 0.55, 0.5)
 const COLUMNS := ["", "Kills", "Deaths", "Points", "Resources", "Hearts"]
 const FINAL_COLUMNS := ["Player", "Kills", "Deaths", "Resources", "Score"]
-## Fixed column widths on the end-of-run table, so the numbers don't shift
-## while they count and every squad's page lines up.
-## The Player column fits a full-length name (ProfileService.MAX_NAME_LENGTH).
+## Fixed, so the numbers don't shift while they count and every squad's page
+## lines up. The Player column fits a full-length name
+## (ProfileService.MAX_NAME_LENGTH).
 const FINAL_COLUMN_WIDTHS := [640, 220, 220, 320, 320]
-## End-of-run page area height (fits the stats cards), so flipping between
-## pages never moves the title.
-## Room between the stone box's edge and the screen inside it.
+## Fits the stats cards, so flipping between pages never moves the title.
 const BOX_MARGIN := 64
 const FINAL_PAGE_HEIGHT := 1000
-## Tab bar: the open tab on its colour (the squad's, else the title's), the
-## rest dim.
 const TAB_BG := Color(0.12, 0.15, 0.12)
 const TAB_MUTED := Color(0.55, 0.55, 0.55)
 const TAB_FONT_SIZE := 48
 const TAB_NAMES := {Page.SCOREBOARD: "SCOREBOARD", Page.STATS: "STATS", Page.DAMAGE: "DAMAGE",
 	Page.CHALLENGES: "CHALLENGES", Page.DEFENSES: "DEFENSES"}
-## Instead, when a squads game has so many that they don't fit even at
+## For when a squads game has so many that they don't fit even at
 ## TAB_MIN_FONT_SIZE.
 const TAB_SHORT_NAMES := {Page.SCOREBOARD: "SCORE"}
-## Widest the tab bar may get (inside the box on the narrowest screen, 2880
-## wide): past it (a squads game of three or four squads, four tabs each)
-## the tabs' text shrinks, down to TAB_MIN_FONT_SIZE.
+## Inside the box on the narrowest screen, 2880 wide.
 const TAB_BAR_MAX_WIDTH := 2600.0
 const TAB_MIN_FONT_SIZE := 28
-## Room left and right of a tab's name, as a share of its font size.
 const TAB_MARGIN := 0.66
-## Between tabs, and between one squad's tabs and the next squad's.
 const TAB_SEPARATION := 12
 const TAB_SQUAD_GAP := 28
-## The DAMAGE page: each kind's colour (its column heading's, and its part of
-## each player's bar), the column widths, and the bars' height.
 const DAMAGE_COLORS := {
 	DamageStats.GUN: Color(1.0, 0.75, 0.35),
 	DamageStats.MELEE: Color(0.6, 0.85, 1.0),
@@ -103,75 +64,43 @@ const DAMAGE_COLUMN_GAP := 40
 const DAMAGE_BAR_HEIGHT := 14
 const DAMAGE_BAR_TRACK := Color(0, 0, 0, 0.35)
 const ZERO_COLOR := Color(0.5, 0.5, 0.5)
-## The CHALLENGES tab: how many columns of challenges a player gets, by the
-## number of players side by side, and a column's width. More than
-## CHALLENGE_ROWS in a column and the text is smaller; more than
-## CHALLENGE_ROWS_SMALL and the last says how many more there are.
 const CHALLENGE_COLUMNS := [3, 2, 1, 1]
 const CHALLENGE_WIDTH := 600.0
 const CHALLENGE_ROWS := 4
 const CHALLENGE_ROWS_SMALL := 6
-## With more players than that: the most names on a player's line.
 const CHALLENGE_NAMES := 4
 
-## True: only B / Escape continues. Set before show_summary() / show_final().
 var back_only := false
-## Player -> the challenges (ChallengeList entries) they earned since the last
-## summary (ChallengeTracker.take_earned). Set before show_summary().
 var earned := {}
-## An icon to go before show_summary's subtitle (Siege's build points), or
-## null. Set it first.
 var subtitle_icon: Control
-## Siege: heads a column with each row's "bp". Set it first.
 var bp_icon: Control
-## Siege: what the DEFENSES tab shows (SiegeProgress.row), one per player.
-## None: no tab. Set it first (at the end of the run it's in the results).
 var defenses: Array = []
 
 var _prompt: HBoxContainer
 var _accepting := false
-## show_replay: the last run's screen seen again from character select.
 var _replay := false
 
-# Pages: the end-of-run screen's (show_final), and show_summary's.
 enum Page { SCOREBOARD, STATS, DAMAGE, CHALLENGES, DEFENSES }
-## One per squad (just one outside a squads game), ours first:
-## {"squad": int, "name": String, "color": Color, "results": Dictionary}.
-## `results` is {} until that squad's arrive (see arena_game.gd _cash_in_resources).
-## A Campaign squad (team) of several games is one page: "squads" lists its
-## games and "have" those whose results are in (merged into `results`, each
-## game's slots moved up by its squad number times Global.MAX_PLAYERS so
-## they stay apart: see merge_results).
+## A Campaign squad of several games is one page: "have" lists those whose
+## results are in. `results` is {} until they arrive.
 var _squads: Array[Dictionary] = []
-## Every page in order: [squad index into _squads, Page].
 var _pages: Array = []
-## The tabs have their TAB_SHORT_NAMES (see _tab_font_size).
 var _short_tabs := false
-## show_summary's pages, in tab order.
 var _summary_pages: Array[Control] = []
-## Whether each has something new in it, so its tab is never dim.
 var _new_in_tab: Array[bool] = []
-## The page showing: an index into _pages or _summary_pages.
 var _page := 0
-## Index into _squads -> how far its scoreboard's cash-in count got (0..1).
 var _progress := {}
 var _points_per_resource := 0.0
 var _bonus := 0
-## Squads game: whose pages are showing (the squad's name, in its colour).
 var _page_header: Label
-## One per page, in _pages (or _summary_pages) order.
 var _tabs: Array[PanelContainer] = []
-## The open tab's colour outside a squads game (the title's).
 var _tab_color := Color.WHITE
 var _table_holder: VBoxContainer
 var _tween: Tween
 var _menu := MenuInput.new()
-## False for the first INPUT_DELAY: movement still held from the game (stick,
-## D-pad, keys) mustn't flip it off page 1.
+## Movement still held from the game (stick, D-pad, keys) mustn't flip it off
+## page 1.
 var _can_flip := false
-## End of the run: the high score screen to show on continuing, as
-## {"subtitle", "table", "new_ids"} (see HighScoreScreen.show_table), and
-## the prompt it shows (the one the run passed in). Empty: none.
 var _high_scores := {}
 var _high_score_prompt := ""
 
@@ -181,10 +110,6 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## Between waves. `rows`: one per player, {"player": Node, "kills": int,
-## "deaths": int (knock-outs this wave), "points": int, "resources": int,
-## "health": int (half hearts)}. `bonus` resources were given to everyone on
-## top, and `bonus_hearts` extra max hearts.
 func show_summary(title: String, title_color: Color, subtitle: String,
 		rows: Array[Dictionary], bonus: int, prompt: String, bonus_hearts := 0) -> void:
 	var frame := _build_frame(title, title_color, subtitle, 40)
@@ -193,7 +118,7 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 	for entries: Array in earned.values():
 		count += entries.size()
 	var tab_bar := _build_tab_bar(frame)
-	# How many new ones each has, in gold: seen from the other tabs.
+	# So they're seen from the other tabs.
 	var tabs := [["SUMMARY", 0], ["CHALLENGES", count]]
 	if not defenses.is_empty():
 		tabs.insert(1, ["DEFENSES", SiegeProgressPage.new_count(defenses)])
@@ -203,8 +128,8 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 		_add_tab(tab_bar, "%s (%d)" % tabs[i] if new > 0 else tabs[i][0],
 			_show_summary_page.bind(i), TAB_FONT_SIZE, POINTS_COLOR if new > 0 else Color.WHITE)
 	_end_tab_bar(tab_bar)
-	# Every page in the same place, so the box fits any and flipping never
-	# moves anything (_show_summary_page).
+	# Every page in the same place, so the box fits any and flipping never moves
+	# anything.
 	var holder := MarginContainer.new()
 	frame.add_child(holder)
 	var vbox := VBoxContainer.new()
@@ -231,7 +156,6 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 	if bp_icon:
 		bp_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		grid.add_child(bp_icon)
-	# Most points this wave first (then most points overall, then slot).
 	var sorted_rows := rows.duplicate()
 	sorted_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["points"] != b["points"]:
@@ -272,9 +196,7 @@ func show_summary(title: String, title_color: Color, subtitle: String,
 		_continue()
 
 
-## What the CHALLENGES tab shows of one player, as plain data (it's sent to
-## the other squads at the end of the run): who, and the ids of `entries`
-## (ChallengeList entries), in the order to list them.
+## Plain data, because it's sent to the other squads at the end of the run.
 static func challenge_row(player: Node, entries: Array) -> Dictionary:
 	return {
 		"label": player.display_name(),
@@ -285,9 +207,6 @@ static func challenge_row(player: Node, entries: Array) -> Dictionary:
 	}
 
 
-## The CHALLENGES tab: the players of `rows` (challenge_row) side by side,
-## with the challenges they earned and what each was for. `none`: what it says
-## if nobody earned any. `ours`: guests are told how to keep theirs.
 func _build_challenges(rows: Array, none: String, ours := true) -> Control:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 40)
@@ -314,7 +233,6 @@ func _build_challenges(rows: Array, none: String, ours := true) -> Control:
 	return page
 
 
-## Up to four players side by side, their challenges in full.
 func _build_challenge_columns(rows: Array, most: int) -> Control:
 	var line := HBoxContainer.new()
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -346,8 +264,6 @@ func _build_challenge_columns(rows: Array, most: int) -> Control:
 	return line
 
 
-## More players than that (a Campaign squad of several games): a line each,
-## with just the challenges' names.
 func _build_challenge_names(rows: Array) -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -369,15 +285,14 @@ func _build_challenge_names(rows: Array) -> Control:
 	return grid
 
 
-## The ChallengeList entries of a challenge_row (without any this build
-## doesn't know, in a squads game).
+## Another squad's build may know some we don't.
 func _challenges_in(row: Dictionary) -> Array:
 	return (row.get("challenges", []) as Array).map(func(id: Variant) -> Dictionary:
-		return ChallengeList.find(str(id))).filter(func(entry: Dictionary) -> bool:
+		var entry := ChallengeList.find(str(id))
+		return entry if not entry.is_empty() else Unlocks.find_notice(str(id))).filter(func(entry: Dictionary) -> bool:
 			return not entry.is_empty())
 
 
-## The most challenges any one player of `rows` earned.
 func _most_challenges(rows: Array) -> int:
 	var most := 0
 	for row: Dictionary in rows:
@@ -385,7 +300,6 @@ func _most_challenges(rows: Array) -> int:
 	return most
 
 
-## One challenge on the CHALLENGES tab: its name, and what it was for.
 func _challenge_cell(entry: Dictionary, small: bool) -> Control:
 	var cell := VBoxContainer.new()
 	cell.add_theme_constant_override("separation", 2)
@@ -394,17 +308,15 @@ func _challenge_cell(entry: Dictionary, small: bool) -> Control:
 	return cell
 
 
-## A centred label CHALLENGE_WIDTH wide that wraps its text.
 func _wrapped(text: String, color: Color, font_size: int) -> Label:
 	var label := _label(text, color, font_size, 10 if font_size > 40 else 8)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = CHALLENGE_WIDTH
-	label.size.x = CHALLENGE_WIDTH  # now, so it knows how tall it is at once
+	label.size.x = CHALLENGE_WIDTH  # Now, so it knows how tall it is at once.
 	return label
 
 
-## Shows tab `index` of show_summary's. The other stays in place unseen (it
-## still counts for the box's size).
+## The other stays in place unseen, as it still counts for the box's size.
 func _show_summary_page(index: int) -> void:
 	_page = index
 	for i in _summary_pages.size():
@@ -414,13 +326,7 @@ func _show_summary_page(index: int) -> void:
 			_tabs[i].modulate.a = 1.0
 
 
-## End of the run (won or lost). `squads`: one per squad, ours first, as
-## described at _squads (one with squad -1 outside a squads game). Each
-## player's unspent resources count down to 0 while their score counts up by
-## `points_per_resource` each. Other squads' results can arrive later
-## (add_results); their pages say they're waiting until then.
-## `high_scores` (optional, see _high_scores): continuing shows that table
-## next, with `prompt`; this screen's prompt then just leads to it.
+## Other squads' results can arrive later (add_results).
 func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 		prompt: String, points_per_resource: float, squads: Array[Dictionary],
 		high_scores := {}) -> void:
@@ -445,12 +351,11 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 		if not _squads[i]["results"].get("defenses", []).is_empty():
 			_pages.append([i, Page.DEFENSES])
 		if _replay:
-			_progress[i] = 1.0  # every count already finished
+			_progress[i] = 1.0
 	_bonus = bonus
 	_tab_color = title_color
 	var vbox := _build_frame(title, title_color, subtitle, 24)
 
-	# A squads game has a set of tabs per squad, each set a little apart.
 	var tab_bar := _build_tab_bar(vbox)
 	var tab_font := _tab_font_size()
 	for i in _pages.size():
@@ -464,7 +369,7 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 	_page_header.visible = _squads.size() > 1 or _squads[0]["squad"] >= 0
 	vbox.add_child(_page_header)
 
-	# Top-aligned (not centred) so short pages sit just under the header.
+	# Top-aligned, so short pages sit just under the header.
 	_table_holder = VBoxContainer.new()
 	_table_holder.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_table_holder.custom_minimum_size.y = FINAL_PAGE_HEIGHT
@@ -485,10 +390,6 @@ func show_final(title: String, title_color: Color, subtitle: String, bonus: int,
 	_accept_input()
 
 
-## Character select's {VIEW}: `run` (Global.last_run, see
-## GameBase._show_final_summary) shown again, every count finished.
-## B / Escape / View closes it (`continued`); A / Start opens the run's high
-## scores, if it had them (their B comes back here).
 func show_replay(run: Dictionary) -> void:
 	_replay = true
 	var squads: Array[Dictionary] = []
@@ -498,8 +399,6 @@ func show_replay(run: Dictionary) -> void:
 		float(run.get("points_per_resource", 0.0)), squads, run.get("high_scores", {}))
 
 
-## Squads game: `squad`'s end-of-run results arrived (its team's page gets
-## them, with any of its team mates' already in).
 func add_results(squad: int, results: Dictionary) -> void:
 	var i := add_results_to(_squads, squad, results)
 	if i < 0:
@@ -509,9 +408,6 @@ func add_results(squad: int, results: Dictionary) -> void:
 		_show_page(_page)
 
 
-## Puts game `squad`'s `results` on its team's page in `pages` (show_final's
-## `squads`), unless that has them already. Returns the page's index, or -1
-## if nothing changed.
 static func add_results_to(pages: Array, squad: int, results: Dictionary) -> int:
 	for i in pages.size():
 		var page: Dictionary = pages[i]
@@ -529,9 +425,8 @@ static func add_results_to(pages: Array, squad: int, results: Dictionary) -> int
 	return -1
 
 
-## `into` (one team's results so far, {} for none) with game `squad`'s
-## `results` added: their rows, stats cards, damage and challenge rows, slots moved up by
-## squad * Global.MAX_PLAYERS (a slot only orders rows and cards here).
+## Slots are moved up by squad * Global.MAX_PLAYERS so the games' players stay
+## apart; a slot only orders rows and cards here.
 static func merge_results(into: Dictionary, results: Dictionary, squad: int) -> Dictionary:
 	var out := into.duplicate(true)
 	for key in ["players", "stats", "damage", "challenges"]:
@@ -573,9 +468,6 @@ func _input(event: InputEvent) -> void:
 	_continue()
 
 
-## On from this screen: to the high scores if there are any (staying here if
-## their B comes back), then `continued`. The replay only opens its high
-## scores (_close closes it).
 func _continue() -> void:
 	if not _accepting:
 		return
@@ -592,7 +484,6 @@ func _continue() -> void:
 	queue_free()
 
 
-## The replay's B: closed, back to character select.
 func _close() -> void:
 	if not _accepting:
 		return
@@ -601,8 +492,6 @@ func _close() -> void:
 	queue_free()
 
 
-## Swaps this screen for the high score table until that's left. True if its
-## B came back here (this screen shows again), false if it went on.
 func _show_high_scores() -> bool:
 	_accepting = false
 	visible = false
@@ -620,7 +509,7 @@ func _show_high_scores() -> bool:
 		return false
 	visible = true
 	set_process_input(true)
-	_show_page(_page)  # a count the high scores cut short picks up again
+	_show_page(_page)  # A count the high scores cut short picks up again.
 	get_tree().create_timer(REPLAY_INPUT_DELAY, true).timeout.connect(_accept_input)
 	return true
 
@@ -637,8 +526,6 @@ func _flip(step: int) -> void:
 		_show_summary_page(index)
 
 
-## LB  [SCOREBOARD]  [STATS]  [DAMAGE]  [CHALLENGES]  RB, like the shop's tab bar: this,
-## then _add_tab for each, then _end_tab_bar.
 func _build_tab_bar(parent: Node) -> HBoxContainer:
 	var tab_bar := HBoxContainer.new()
 	tab_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -652,7 +539,6 @@ func _end_tab_bar(tab_bar: HBoxContainer) -> void:
 	tab_bar.add_child(ButtonPrompts.label("{RB}", TAB_MUTED, 52))
 
 
-## Adds a tab (to `_tabs` too); clicking it calls `on_click`.
 func _add_tab(tab_bar: HBoxContainer, text: String, on_click: Callable, font_size := TAB_FONT_SIZE,
 		color := Color.WHITE) -> void:
 	var style := StyleBoxFlat.new()
@@ -668,14 +554,12 @@ func _add_tab(tab_bar: HBoxContainer, text: String, on_click: Callable, font_siz
 	_tabs.append(tab)
 
 
-## Colours tab `index`: `color` if it's the open one, else dim on `idle`.
 func _color_tab(index: int, color: Color, active: bool, idle: Color) -> void:
 	var style := _tabs[index].get_theme_stylebox("panel") as StyleBoxFlat
 	style.bg_color = color.darkened(0.45) if active else idle
 	_tabs[index].modulate = Color.WHITE if active else Color(1, 1, 1, 0.55)
 
 
-## Makes `label` respond to a left click by calling `on_click`.
 func _clickable(label: Control, on_click: Callable):
 	label.mouse_filter = Control.MOUSE_FILTER_STOP
 	label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -687,7 +571,6 @@ func _clickable(label: Control, on_click: Callable):
 	return label
 
 
-## Dim backdrop and a centred column holding the title and subtitle.
 func _build_frame(title: String, title_color: Color, subtitle: String, separation: int) -> VBoxContainer:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.75)
@@ -698,7 +581,6 @@ func _build_frame(title: String, title_color: Color, subtitle: String, separatio
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# The whole screen sits in a dark stone box (the menus' board).
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", StonePanelStyle.floating(BOX_MARGIN))
 	center.add_child(box)
@@ -723,8 +605,6 @@ func _build_frame(title: String, title_color: Color, subtitle: String, separatio
 
 
 ## Reserve the prompt's space now so the layout doesn't jump when it appears.
-## `back_prompt` (the replay's "{B} back") goes after it; clicking either
-## does what its button does.
 func _add_prompt(parent: Node, prompt: String, back_prompt := "") -> void:
 	_prompt = HBoxContainer.new()
 	_prompt.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -740,15 +620,13 @@ func _add_prompt(parent: Node, prompt: String, back_prompt := "") -> void:
 
 
 func _accept_input() -> void:
-	# (Hidden: the high scores are up, and coming back from them waits anew.)
+	# Hidden: the high scores are up, and coming back from them waits anew.
 	if not is_inside_tree() or not visible:
 		return
 	_accepting = true
 	create_tween().tween_property(_prompt, "modulate:a", 1.0, 0.3)
 
 
-## Shows page `index` of the end-of-run screen. A scoreboard picks up its
-## cash-in count where it left off (or starts it the first time it's seen).
 func _show_page(index: int) -> void:
 	_page = index
 	if _tween:
@@ -767,11 +645,8 @@ func _show_page(index: int) -> void:
 	for t in _tabs.size():
 		var tab_squad: Dictionary = _squads[_pages[t][0]]
 		var color: Color = tab_squad["color"] if tab_squad["squad"] >= 0 else _tab_color
-		# Squads: every tab keeps a dark shade of its squad's colour, so the
-		# pairs tell apart; otherwise the shop's dark row colour.
+		# A dark shade of its squad's colour, so the pairs tell apart.
 		_color_tab(t, color, t == index, color.darkened(0.8) if tab_squad["squad"] >= 0 else TAB_BG)
-		# Gold with something in it, and ours is never dim (as on the summary
-		# between rounds).
 		if _pages[t][1] == Page.CHALLENGES \
 				and _most_challenges(tab_squad["results"].get("challenges", [])) > 0:
 			(_tabs[t].get_child(0) as Label).add_theme_color_override("font_color", POINTS_COLOR)
@@ -797,7 +672,7 @@ func _show_page(index: int) -> void:
 		return
 	if kind == Page.CHALLENGES:
 		var none := "No challenges earned this run" if results.has("challenges") \
-			else "No challenges from this game"  # (an older build, in a squads game)
+			else "No challenges from this game"  # An older build, in a squads game.
 		_table_holder.add_child(_build_challenges(results.get("challenges", []), none, squad_i == 0))
 		return
 
@@ -819,7 +694,6 @@ func _show_page(index: int) -> void:
 	_tween.tween_callback(_pop_scores.bind(views))
 
 
-## One PlayerStats card per player, side by side.
 func _build_stats_cards(results: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 40)
@@ -831,16 +705,10 @@ func _build_stats_cards(results: Dictionary) -> void:
 		card.show_stats(data)
 
 
-## The DAMAGE page: what each player's damage came from (DamageStats), most
-## damage first, each with a bar in the kinds' colours, as long as their
-## share of the most anyone dealt:
-##   Player   Gun      Melee   Equipment   Class Mods   Total
-##   Heath    12,345   1,234   2,345       3,456        19,380
-##   [=======gun=======|mel|=equip=|==mods==]
 func _build_damage_table(results: Dictionary) -> void:
 	var rows: Array = results.get("damage", []).duplicate()
 	if rows.is_empty():
-		# (Results from an older build, in a squads game.)
+		# Results from an older build, in a squads game.
 		_table_holder.add_child(_label("No damage stats from this game", TEXT_COLOR, 56, 12))
 		return
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -888,7 +756,6 @@ func _damage_line() -> HBoxContainer:
 	return line
 
 
-## One DAMAGE page cell: `width` wide, numbers lined up on the right.
 func _damage_cell(text: String, color: Color, font_size: int, width := DAMAGE_COLUMN_WIDTH,
 		align := HORIZONTAL_ALIGNMENT_RIGHT) -> Label:
 	var cell := _label(text, color, font_size, 10 if font_size < 60 else 14)
@@ -897,8 +764,6 @@ func _damage_cell(text: String, color: Color, font_size: int, width := DAMAGE_CO
 	return cell
 
 
-## `row`'s damage as a bar across the table: a part per kind in its colour,
-## the whole as long as its total's share of `top` (on a dark track).
 func _damage_bar(row: Dictionary, top: int) -> Control:
 	var track := PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -926,8 +791,7 @@ func _damage_bar(row: Dictionary, top: int) -> Control:
 	return track
 
 
-## A damage figure with thousands separators ("12,345"), or in millions past
-## a million ("1.23M"), so every column stays narrow.
+## In millions past a million, so every column stays narrow.
 static func damage_text(amount: int) -> String:
 	if amount >= 1000000:
 		return "%.2fM" % (amount / 1000000.0)
@@ -939,8 +803,6 @@ static func damage_text(amount: int) -> String:
 	return digits + out
 
 
-## The biggest tab text size (from TAB_FONT_SIZE down) that keeps the tab bar
-## within TAB_BAR_MAX_WIDTH, with the short names if the full ones never do.
 func _tab_font_size() -> int:
 	_short_tabs = false
 	_short_tabs = _tab_bar_width(TAB_MIN_FONT_SIZE) > TAB_BAR_MAX_WIDTH
@@ -954,8 +816,7 @@ func _tab_name(page: Page) -> String:
 	return TAB_SHORT_NAMES.get(page, TAB_NAMES[page]) if _short_tabs else TAB_NAMES[page]
 
 
-## About how wide the tab bar is with tab text `font_size` (the LB / RB
-## icons counted as 80 each).
+## The LB / RB icons count as 80 each.
 func _tab_bar_width(font_size: int) -> float:
 	var width := 2.0 * (80.0 + TAB_SEPARATION)
 	for page: Array in _pages:
@@ -964,11 +825,6 @@ func _tab_bar_width(font_size: int) -> float:
 	return width + (_squads.size() - 1) * (TAB_SQUAD_GAP + TAB_SEPARATION)
 
 
-## The end-of-run table:
-##   Player   Kills   Deaths   Resources   Score
-##   Heath    42      3        12          620
-## (rows sorted by final score, see _sort_results)
-## Returns one view per player: {"row" (the results row), "resources", "score" (Labels)}.
 func _build_final_table(results: Dictionary) -> Array:
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 24)
@@ -1004,8 +860,6 @@ func _build_final_table(results: Dictionary) -> Array:
 	return views
 
 
-## Orders `results`' scoreboard rows by final score, highest first (ties by
-## slot), and its stats cards to match. In place.
 func _sort_results(results: Dictionary) -> void:
 	var players: Array = results.get("players", [])
 	if players.is_empty():
@@ -1016,8 +870,7 @@ func _sort_results(results: Dictionary) -> void:
 		if sa != sb:
 			return sa > sb
 		return a.get("slot", 0) < b.get("slot", 0))
-	# Stats cards follow the scoreboard order (results from an older build
-	# without slots keep their own order).
+	# Results from an older build have no slots and keep their own order.
 	var stats: Array = results.get("stats", [])
 	if stats.is_empty() or not players[0].has("slot") or not stats[0].has("slot"):
 		return
@@ -1028,12 +881,10 @@ func _sort_results(results: Dictionary) -> void:
 		return order.get(a["slot"], 99) < order.get(b["slot"], 99))
 
 
-## A scoreboard row's score once its resources are cashed in.
 func _final_score(row: Dictionary) -> int:
 	return row["points_before"] + roundi(row["resources"] * _points_per_resource)
 
 
-## Seconds the cash-in count takes for these results (0 if nothing to count).
 func _cash_in_duration(results: Dictionary) -> float:
 	return minf(_most_resources(results) * CASH_IN_TIME_PER_RESOURCE, CASH_IN_MAX_TIME)
 
@@ -1045,8 +896,7 @@ func _most_resources(results: Dictionary) -> int:
 	return most
 
 
-## Shows the count `t` (0..1) of the way through: everyone counts at the same
-## speed, so smaller piles just finish sooner.
+## Everyone counts at the same speed, so smaller piles just finish sooner.
 func _apply_cash_in(views: Array, results: Dictionary, t: float) -> void:
 	var most := _most_resources(results)
 	for v in views:
@@ -1067,4 +917,5 @@ func _pop_scores(views: Array) -> void:
 
 
 func _label(text: String, color: Color, font_size: int, outline: int) -> Label:
-	return UiFonts.label(text, color, font_size, outline, UiFonts.BOLD)  # bold reads better, like the shop
+	# Bold reads better, like the shop.
+	return UiFonts.label(text, color, font_size, outline, UiFonts.BOLD)

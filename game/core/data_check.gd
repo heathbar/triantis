@@ -1,14 +1,6 @@
 extends RefCounted
-## Checks the game's hand-written data tables (guns, melee weapons, equipment,
-## shop items, classes, characters, bosses, objectives, the standard run,
-## Class Mod trees, challenges, Campaign modifiers and BraidTuning's tables)
-## for the mistakes a typo makes: a missing or misspelled key, an id that
-## names nothing, a script path that doesn't exist. They're plain
-## Dictionaries, so nothing else catches those until the game trips over
-## them mid-run.
-##
-## Global runs this at startup when playing from the editor and reports each
-## problem with push_error; tests/test_data.gd runs it too.
+## The data tables are plain Dictionaries, so nothing else catches a typo in them
+## until the game trips over it mid-run.
 
 const Guns := preload("res://game/weapons/guns.gd")
 const Melee := preload("res://game/weapons/melee.gd")
@@ -22,8 +14,6 @@ const BraidModifiers := preload("res://game/braid/braid_modifiers.gd")
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 const STANDARD_RUN := "res://balance/waves/standard_run.tres"
 
-## Keys every entry of each table must have, and the type of their values
-## (TYPE_FLOAT also accepts ints).
 const GUN_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "type": TYPE_STRING,
 	"cost": TYPE_FLOAT, "damage": TYPE_FLOAT, "interval": TYPE_FLOAT, "range": TYPE_FLOAT}
 const MELEE_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "type": TYPE_STRING,
@@ -47,7 +37,6 @@ const MODIFIER_KEYS := {"id": TYPE_STRING, "name": TYPE_STRING, "score": TYPE_FL
 	"blurb": TYPE_STRING}
 
 
-## Every problem found, as readable lines ([] if the data is fine).
 static func problems() -> PackedStringArray:
 	var out := PackedStringArray()
 	var attribute_ids := {}
@@ -138,9 +127,6 @@ static func problems() -> PackedStringArray:
 	return out
 
 
-## Each class's tree: a real class, a "main" slot it has, and every branch
-## with an id (unique across all classes), a name, a mechanic and one stage
-## per STAGE_SUFFIX, each with its card text.
 static func _check_class_mods(out: PackedStringArray) -> void:
 	var seen := {}
 	for class_id: String in ClassMod.TREES:
@@ -173,8 +159,6 @@ static func _check_class_mods(out: PackedStringArray) -> void:
 						out.append("Class Mod %s: stage %d has no text" % [id, i + 1])
 
 
-## Every challenge has its keys, a section from SECTIONS and a unique id;
-## the diplomas' classes exist.
 static func _check_challenges(out: PackedStringArray) -> void:
 	_check_table(out, "Challenge", ChallengeList.all(), CHALLENGE_KEYS)
 	_check_positive(out, "Challenge", ChallengeList.all(), ["goal", "per"])
@@ -187,9 +171,6 @@ static func _check_challenges(out: PackedStringArray) -> void:
 			out.append("Challenge diplomas: no class \"%s\"" % class_id)
 
 
-## The Campaign borrows standard-run waves: BOSS_WAVES (one per act) must be
-## boss waves and SEGMENT_WAVES (one per segment) mustn't; its Braid bosses
-## must be real bosses with scripts.
 static func _check_braid_tuning(out: PackedStringArray, run: WaveSet) -> void:
 	if BraidTuning.BOSS_WAVES.size() != BraidTuning.ACTS:
 		out.append("BraidTuning.BOSS_WAVES: %d, one per act (%d)" % [
@@ -222,7 +203,6 @@ static func _check_braid_tuning(out: PackedStringArray, run: WaveSet) -> void:
 			out.append("BraidTuning door spot %s: not a fraction of the slot (0-1)" % spot)
 
 
-## Every entry has `keys` (of the right types) and ids are unique.
 static func _check_table(out: PackedStringArray, table: String, entries: Array,
 		keys: Dictionary) -> void:
 	var seen := {}

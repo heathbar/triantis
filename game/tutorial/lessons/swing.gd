@@ -1,5 +1,4 @@
 extends "res://game/tutorial/lessons/shoot.gd"
-## Melee weapons: everyone knocks out a couple of enemies with theirs.
 
 
 func _init() -> void:

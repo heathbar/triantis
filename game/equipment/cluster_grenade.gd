@@ -1,22 +1,10 @@
 extends Deployable
-## Cluster Grenade: thrown `throw` pixels the way the player faces. Where it
-## lands it explodes (`radius`, `damage`), scattering `bomblets` that each go
-## off a moment later in smaller blasts nearby (half the radius and damage).
-## Engineering raises the radius and damage (game/equipment/equipment.gd).
 
-## Seconds in the air.
 const FLIGHT_TIME := 0.45
-## How high it arcs (drawn only).
 const ARC_HEIGHT := 28.0
-## Bomblets land up to this x radius from where the grenade burst.
 const SCATTER := 1.4
-## Seconds after the burst before the bomblets go off (each picks a time in
-## this range).
 const BOMBLET_DELAY := Vector2(0.3, 0.6)
 const BOMBLET_SCALE := 0.5
-## The grenade in flight: frames of it turning a full circle, side by side
-## (pixel-art/equipment/cluster_grenade.py), and how many turns it makes
-## on the way.
 const TEXTURE := preload("res://assets/weapons/equipment/cluster_grenade.png")
 const FRAMES := 8
 const TUMBLE_TURNS := 1.5
@@ -25,13 +13,12 @@ var _from := Vector2.ZERO
 var _to := Vector2.ZERO
 var _flight := 0.0
 var _landed := false
-## Each bomblet still to go off: [world position, seconds left].
 var _bomblets := []
 
 
 func _ready() -> void:
 	super()
-	z_index = 15  # Over everything while it flies.
+	z_index = 15
 	_from = global_position
 	var facing := Vector2.RIGHT
 	var bounds := Rect2()
@@ -43,8 +30,7 @@ func _ready() -> void:
 		_to = _to.clamp(bounds.position, bounds.end)
 
 
-## Ghosts (another squad's) fly the same way, and stop drawing once it's
-## landed: the blasts come from the real one (EquipmentShare).
+## The blasts come from the real one (EquipmentShare).
 func ghost_setup() -> Dictionary:
 	return {"to": _to}
 
@@ -98,17 +84,16 @@ func _draw() -> void:
 	if not _landed:
 		var t := minf(_flight / FLIGHT_TIME, 1.0)
 		var lift := ARC_HEIGHT * 4.0 * t * (1.0 - t)
-		draw_circle(Vector2.ZERO, 4.0, Color(0, 0, 0, 0.3))  # shadow
+		draw_circle(Vector2.ZERO, 4.0, Color(0, 0, 0, 0.3))
 		var size := float(TEXTURE.get_height())
 		var turn := t * TUMBLE_TURNS
 		if _from.x > _to.x:
-			turn = -turn  # thrown left: tumbles the other way
+			turn = -turn
 		var index := posmod(roundi(turn * FRAMES), FRAMES)
 		var at := (Vector2(0, -lift) - Vector2(size, size) / 2.0).floor()
 		draw_texture_rect_region(TEXTURE, Rect2(at, Vector2(size, size)),
 			Rect2(index * size, 0.0, size, size))
 		return
-	# Bomblets waiting to go off, blinking.
 	for b in _bomblets:
 		var at: Vector2 = to_local(b[0])
 		var lit := fmod(b[1], 0.15) < 0.075

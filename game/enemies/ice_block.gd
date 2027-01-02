@@ -1,30 +1,21 @@
 extends Node2D
-## The ice cube a frozen enemy sits in (the Freeze Ray: ChasesPlayer adds it
-## while the enemy is slowed to 0, and frees it when the freeze wears off).
-## Drawn over the enemy's art, centred on it: SMALL for small enemies, BIG
-## for any whose art is over BIG_FROM pixels on its longer side. It needn't
-## fit exactly; the art is see-through, so the enemy shows inside.
-##
-## A child of the enemy, so it scales with it (elites are scaled up) and
-## fades with it. A plain Node2D, not a Sprite2D, so enemy code that looks
-## through its sprites (hit flash, tints) leaves it alone.
+## A child of the enemy, so it scales and fades with it. A plain Node2D, not a
+## Sprite2D, so enemy code that looks through its sprites (hit flash, tints)
+## leaves it alone.
 
 const EliteCrown := preload("res://game/enemies/elite_crown.gd")
 const SMALL := preload("res://assets/misc/ice-cube-24.png")
 const BIG := preload("res://assets/misc/ice-cube-48.png")
-## Art longer than this (screen pixels, on its longer side) gets BIG.
 const BIG_FROM := 30.0
 
-## Texture -> the rectangle of its opaque pixels (measured once each).
 static var _used := {}
 
 var _texture: Texture2D
-## Centre of the enemy's art, in the enemy's own (unscaled) coordinates.
 var _centre := Vector2.ZERO
 
 
 func _ready() -> void:
-	z_index = 1  # (over the enemy's own sprites)
+	z_index = 1
 	var enemy := get_parent() as Node2D
 	var art := _art_rect(enemy) if enemy else Rect2()
 	if not art.has_area():
@@ -39,10 +30,8 @@ func _draw() -> void:
 	draw_texture(_texture, (_centre - _texture.get_size() / 2.0).round())
 
 
-## The box round the opaque pixels of all of the enemy's visible sprites
-## (and its colour rectangles), in its own coordinates (empty if it has
-## none). Sprites drawn from part of their texture (the sprayer's stream)
-## are effects, not the enemy, and don't count.
+## Sprites drawn from part of their texture (the sprayer's stream) are effects,
+## not the enemy, and don't count.
 static func _art_rect(enemy: Node2D) -> Rect2:
 	var to_enemy := enemy.get_global_transform().affine_inverse()
 	var box := Rect2()
@@ -60,7 +49,6 @@ static func _art_rect(enemy: Node2D) -> Rect2:
 	return box
 
 
-## `sprite`'s rectangle shrunk to its texture's opaque pixels.
 static func _opaque_rect(sprite: Sprite2D) -> Rect2:
 	var rect := sprite.get_rect()
 	var tex := sprite.texture

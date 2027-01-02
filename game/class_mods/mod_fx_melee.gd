@@ -1,25 +1,15 @@
 extends "res://game/class_mods/mod_fx_guns.gd"
-## Melee Class Mods (part of the Class Mod effects node: class_mod_fx.gd).
-## Each melee swing (a MeleeSwing child added to the player) is widened
-## (spin), carries the player forward (lunge), fixes it to the gun (bayonet),
-## throws shots (wave), sends a ring (ring) or shoves (shove), hits harder as
-## it ratchets up (Ratchet), and its hits feed Bulwark, put enemies to sleep
-## (Anesthesia), reload the gun (Stock Bash), recharge equipment (Overclock)
-## and jump to more enemies (Linker).
-
-
-# --- Swings -------------------------------------------------------------------
 
 
 func _on_child(node: Node, player: Node) -> void:
-	if node.get_script() != MeleeSwing:
+	if node.get_script() != MeleeSwing or node.cosmetic:
 		return
 	var ev := ClassMod.mechanics(player)
 	if ev.is_empty():
 		return
 	var s: PlayerState = _st[player]
 	if ev.has("ratchet"):
-		_ratchet_wind_down(s, ev["ratchet"])
+		s.ratchet = _ratchet_next(s, ev["ratchet"])
 	s.swing_at = _time
 	s.swings += 1
 	s.landed = false
@@ -40,11 +30,12 @@ func _on_child(node: Node, player: Node) -> void:
 	var facing := Vector2.from_angle(player.body.rotation)
 	if ev.has("spin"):
 		var st: Dictionary = ev["spin"]
-		node.arc = TAU
+		node.arc = deg_to_rad(st.get("arc", 360.0))
 		node.reach *= st["reach"]
 		if st.get("twice", false):
 			var timer := get_tree().create_timer(0.15, false, true)
-			timer.timeout.connect(_second_spin.bind(player, node.reach))
+			timer.timeout.connect(_second_spin.bind(player, node.reach, node.rotation, node.arc,
+				node.inner, not node.clockwise))
 	if ev.has("lunge"):
 		_lunge(player, ev["lunge"], facing)
 	if ev.has("bayonet"):
@@ -69,8 +60,6 @@ func _on_child(node: Node, player: Node) -> void:
 			s2.shooter = player
 			s2.fx = self
 			s2.tint = TINTS["wave"]
-			# Only the Duelist's Wind Cutter has a wave now (blades of wind).
-			# ModArt's dust "shockwave" art is still there for another.
 			s2.wave_art = "wind_blade"
 			s2.set_meta("melee", true)
 			s2.position = player.global_position + facing * 14.0
@@ -87,8 +76,6 @@ func _on_child(node: Node, player: Node) -> void:
 			Visuals.ring(game, at, node.inner + st["radius"], TINTS["ring"])
 
 
-## A melee hit by `player` (a swing, or one of its waves, rings or slams:
-## `swing` is null then).
 func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 	if not is_instance_valid(player) or not _st.has(player):
 		return
@@ -100,7 +87,7 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 	if swing != null and ev.has("shove"):
 		var st: Dictionary = ev["shove"]
 		if st.get("reload", false):
-			player.shorten_fire_cooldown(INF)
+			player.shorten_fire_cooldown(player.fire_interval * st.get("reload_share", INF))
 		if st.has("next_shot"):
 			_st[player].shot_bonus = st["next_shot"]
 	if swing != null and not swing.get_meta("landed", false):
@@ -136,9 +123,6 @@ func _on_melee_hit(enemy: Node, player: Node, swing: Node) -> void:
 			mark(enemy, st["mark"], st["mark_secs"], 0.0, 0, player)
 
 
-## The first hit of one of `player`'s swings: Overclock takes time off the
-## equipment's cooldown, and Ratchet winds up a step (at stage III, the
-## step that reaches the top lets out a ring and drops it back).
 func _swing_landed(player: Node, ev: Dictionary) -> void:
 	var s: PlayerState = _st[player]
 	s.landed = true
@@ -161,13 +145,10 @@ func _swing_landed(player: Node, ev: Dictionary) -> void:
 		Visuals.ring(game, at, 14.0, TINTS["ratchet"])
 
 
-## Ratchet, as a new swing starts: the last swing missed (it takes "miss"
-## steps off), or there's been no swing for RATCHET_IDLE (all of them).
-func _ratchet_wind_down(s: PlayerState, st: Dictionary) -> void:
+func _ratchet_next(s: PlayerState, st: Dictionary) -> int:
 	if _time - s.swing_at > RATCHET_IDLE:
-		s.ratchet = 0
-	elif not s.landed:
-		s.ratchet = maxi(s.ratchet - int(st["miss"]), 0)
+		return 0
+	return s.ratchet if s.landed else maxi(s.ratchet - int(st["miss"]), 0)
 
 
 func _on_melee_kill(enemy: Node, player: Node, ev: Dictionary) -> void:
@@ -181,11 +162,6 @@ func _on_melee_kill(enemy: Node, player: Node, ev: Dictionary) -> void:
 		game._drop_resources(enemy.global_position, int(ev["spin"]["kill_drop"]))
 
 
-# --- What swings do -----------------------------------------------------------
-
-
-## Searing III: a melee hit on burning `enemy` blows its `fire` out: a hit
-## and SEAR_STACKS stacks of that fire on everything within `radius` but it.
 func _sear_spread(enemy: Node, fire: Node, radius: float, amount: int, player: Node) -> void:
 	var at: Vector2 = enemy.global_position
 	var per: float = fire.per_stack
@@ -204,8 +180,6 @@ func _sear_spread(enemy: Node, fire: Node, radius: float, amount: int, player: N
 	Visuals.blast(game, at, radius)
 
 
-## Moves `player` `st.dist` along `facing`, through enemies (walls still
-## stop them), and does whatever this lunge does to what it passes.
 func _lunge(player: Node, st: Dictionary, facing: Vector2) -> void:
 	var from: Vector2 = player.global_position
 	var mask: int = player.collision_mask
@@ -229,8 +203,6 @@ func _lunge(player: Node, st: Dictionary, facing: Vector2) -> void:
 				mark(e, st["mark"], st["mark_secs"], 0.0, 0, player)
 
 
-## Anesthesia: puts `enemy` to sleep (and, at stage III, every enemy within
-## `spread` of it). Bosses never sleep.
 func _anesthesia(enemy: Node, st: Dictionary) -> void:
 	if enemy.has_method("apply_sleep"):
 		enemy.apply_sleep(st["secs"])
@@ -246,7 +218,6 @@ func _anesthesia(enemy: Node, st: Dictionary) -> void:
 			e.apply_sleep(st["secs"])
 
 
-## Dead-Eye III: a melee hit on a marked enemy does double and uses the mark up.
 func _dead_eye(enemy: Node, amount: int) -> int:
 	var id := enemy.get_instance_id()
 	if not _marks.has(id):
@@ -256,19 +227,29 @@ func _dead_eye(enemy: Node, amount: int) -> int:
 	return amount * 2
 
 
-## Whirlwind III: the spin hits again (the katana's own hit: melee damage).
-func _second_spin(player: Node, reach: float) -> void:
+func _second_spin(player: Node, reach: float, facing := 0.0, arc := TAU, inner := 0.0,
+		clockwise := true) -> void:
 	if not is_instance_valid(player) or player.is_dead() or not game.is_wave_running():
 		return
-	_area(player.global_position, reach, player.melee_damage, player, 0.0, true, DamageStats.MELEE)
-	Visuals.ring(game, player.global_position, reach, TINTS["wave"])
+	_area(player.global_position, reach, player.melee_damage, player, 0.0, true, DamageStats.MELEE,
+		facing, arc)
+	if arc >= TAU:
+		Visuals.ring(game, player.global_position, reach, TINTS["wave"])
+		return
+	# A ring would claim it hit all the way round.
+	var back := MeleeSwing.new()
+	back.cosmetic = true
+	back.attacker = player
+	back.weapon_type = player.melee.get("type", "")
+	back.reach = reach
+	back.inner = inner
+	back.arc = arc
+	back.interval = player.melee_interval
+	back.clockwise = clockwise
+	back.rotation = facing
+	player.add_child(back)
 
 
-## Linker (the Engineer's wrench): lightning from `first` (just hit) to up
-## to `jumps` more enemies within CHAIN_REACH, `amount` damage each, then
-## (with `gadgets`, Linker III) through up to 2 of `source`'s equipment near
-## `first`, each zapping an enemy too. Enemies in `done` (ids: the swing's
-## hits and zaps so far) are skipped, and the ones zapped are added to it.
 func _chain(first: Node, amount: int, jumps: int, done: Dictionary, source: Node, gadgets: bool) -> void:
 	DamageStats.push(DamageStats.CLASS_MOD)
 	_chain_zaps(first, amount, jumps, done, source, gadgets)
@@ -290,18 +271,20 @@ func _chain_zaps(first: Node, amount: int, jumps: int, done: Dictionary, source:
 		return
 	var used := 0
 	for d: Node2D in get_tree().get_nodes_in_group("deployables"):
-		if used >= 2 or d.get("owner_player") != source or d.global_position.distance_to(origin) > CHAIN_REACH:
+		if not d is Deployable or d.owner_player != source:
 			continue
-		used += 1
-		Visuals.line(game, origin, d.global_position, TINTS["chain"])
-		var target := _nearest_enemy(d.global_position, CHAIN_REACH, done)
-		if target:
-			done[target.get_instance_id()] = true
-			Visuals.line(game, d.global_position, target.global_position, TINTS["chain"])
-			BossBody.deal(target, amount, source, Vector2.ZERO, target.global_position)
+		for point: Vector2 in d.link_points():
+			if used >= 2 or point.distance_to(origin) > CHAIN_REACH:
+				continue
+			used += 1
+			Visuals.line(game, origin, point, TINTS["chain"])
+			var target := _nearest_enemy(point, CHAIN_REACH, done)
+			if target:
+				done[target.get_instance_id()] = true
+				Visuals.line(game, point, target.global_position, TINTS["chain"])
+				BossBody.deal(target, amount, source, Vector2.ZERO, target.global_position)
 
 
-## Bulwark III: every enemy touching `p` takes melee damage x `share`.
 func _thorns(p: Node, share: float) -> void:
 	var amount := maxi(roundi(p.melee_damage * share), 1)
 	DamageStats.push(DamageStats.CLASS_MOD)
@@ -314,23 +297,15 @@ func _thorns(p: Node, share: float) -> void:
 	DamageStats.pop()
 
 
-# --- Equipment and pickups ----------------------------------------------------
-
-
-## `player` used their equipment (any piece: Player.equipment_used):
-## Overclock III charges up their next swings.
-func _on_equipment_used(_deployed: Node, player: Node) -> void:
-	if not _st.has(player):
-		return
+func _on_equipment_used(deployed: Node, player: Node) -> void:
+	if not _st.has(player) or (deployed and deployed.has_method("is_waiting") and deployed.is_waiting()):
+		return  # A Live Wire's first post is only half a use.
 	var st: Dictionary = ClassMod.mechanics(player).get("overclock", {})
 	if st.has("charged"):
 		_st[player].charged = int(st["charged"])
 		Visuals.ring(game, player.global_position, 16.0, TINTS["overclock"])
 
 
-## GameBase: `collector` (one of our players) picked up a resource
-## themselves (not a squad copy). Torque III takes time off their
-## equipment's cooldown.
 func on_resource_collected(collector: Node) -> void:
 	if not _st.has(collector):
 		return

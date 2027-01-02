@@ -1,7 +1,5 @@
 extends SceneTree
-## Scratch check (adapted from the meadow's): meadow, ocean and junkyard enemies get a
-## ContactShadow (in the act's ink), robot ones don't, and
-## the hitbox matches the sprite's opaque pixels either way.
+## Scratch check, not part of the project.
 
 var _ran := false
 
@@ -35,7 +33,7 @@ func _process(_delta: float) -> bool:
 				var u: Rect2i = ActTheme.used_rect(sprite.texture)
 				if not shape.shape.size.is_equal_approx(Vector2(u.size)):
 					print("    note: hitbox differs from opaque rect")
-			# Every kind gets one in a photo-real act (the sprayer adds its own: its sprite is under Visual/).
+			# The sprayer adds its own: its sprite is under Visual/.
 			if (shadow != null) != (act in [0, 1, 2]):
 				fails += 1
 				print("    FAIL: shadow")

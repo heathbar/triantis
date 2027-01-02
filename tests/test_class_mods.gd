@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Class Mods shared by the arena and the Campaign (game/class_mods/).
 
 const ClassMod := preload("res://game/class_mods/class_mod.gd")
 const ModShot := preload("res://game/class_mods/mod_shot.gd")
@@ -19,8 +18,6 @@ func test_every_tree_deals_three_cards() -> void:
 		player.free()
 
 
-## The picker's chalk boxes: a full one round the card the cursor's on, a
-## fainter one round the selected card once it's moved off, none elsewhere.
 func test_picker_boxes_the_cursor_and_the_selected_card() -> void:
 	var player: Node = load("res://game/player/player.tscn").instantiate()
 	player.class_id = "tank"
@@ -60,7 +57,7 @@ func test_ricochet_bounces_off_the_arena_edge() -> void:
 	shot.lifetime = 10.0
 	shot.position = Vector2(95, 50)
 	add_child(shot)
-	shot._physics_process(0.1)  # would end at x 105, past the edge
+	shot._physics_process(0.1)  # Would end at x 105, past the edge.
 	check(shot.direction.x < 0.0, "turned back from the right edge")
 	check_eq(shot.bounces_left, 0, "used its bounce")
 	check(shot.global_position.x <= 100.0, "kept inside the field")
@@ -167,7 +164,7 @@ func test_small_blasts_use_the_small_explosion() -> void:
 	var world := Node2D.new()
 	add_child(world)
 	var shot := ModShot.new()
-	shot.fx = Node.new()  # (only checked for null: no spikes, lines or bomblets)
+	shot.fx = Node.new()  # Only checked for null: no spikes, lines or bomblets.
 	shot.burst_radius = 24.0
 	shot.position = Vector2(40, 30)
 	world.add_child(shot)
@@ -223,7 +220,7 @@ func test_point_blank_only_close_up() -> void:
 	var shooter := Node2D.new()
 	add_child(shooter)
 	var near := _FakeEnemy.new()
-	near.position = Vector2(50, 0)  # near edge 42 px away (8 px half extent)
+	near.position = Vector2(50, 0)  # Near edge 42 px away (8 px half extent).
 	add_child(near)
 	var far := _FakeEnemy.new()
 	far.position = Vector2(70, 0)
@@ -275,13 +272,11 @@ func test_pump_action_cuts_the_wait_once_per_volley() -> void:
 	for i in 4:
 		fx._volley_hit(_pellet(1, 1), dead, player, ev)
 	check_eq(player.cuts, [0.45] as Array[float], "a kill and 4 pellets in one volley cut once (50% of 0.9 s)")
-	# Volley 2 lands 4 pellets on something it doesn't kill (a boss, say).
 	for i in 3:
 		fx._volley_hit(_pellet(2, 1), alive, player, ev)
 	check_eq(player.cuts, [0.45] as Array[float], "3 pellets on a live enemy don't cut")
 	fx._volley_hit(_pellet(2, 1), alive, player, ev)
 	check_eq(player.cuts, [0.45, 0.45] as Array[float], "the 4th pellet landed cuts 50%, not the whole wait")
-	# Stage 2: kills only.
 	player.class_mod_picks = {"pump": 2}
 	ev = ClassMod.mechanics(player)
 	for i in 5:
@@ -311,7 +306,7 @@ func test_overclock_counts_once_per_swing() -> void:
 	player.equipment_cooldown = 5.0
 	fx._st[player] = fx._new_state(player)
 	var swing := Node.new()
-	for i in 3:  # one swing hitting three enemies
+	for i in 3:
 		fx._on_melee_hit(null, player, swing)
 	check_near(player.equipment_cooldown, 4.5, "0.5 s off for the swing, not per enemy")
 	swing.free()
@@ -346,11 +341,11 @@ func test_ratchet_winds_up_and_down() -> void:
 	check_eq(s.ratchet, 6, "stops at +60%")
 	s.landed = false
 	s.swing_at = fx._time
-	fx._ratchet_wind_down(s, st)
+	s.ratchet = fx._ratchet_next(s, st)
 	check_eq(s.ratchet, 5, "a miss takes one step off at stage II")
 	s.swing_at = fx._time - 10.0
 	s.landed = true
-	fx._ratchet_wind_down(s, st)
+	s.ratchet = fx._ratchet_next(s, st)
 	check_eq(s.ratchet, 0, "idle winds it all the way down")
 	player.free()
 	fx.game.free()
@@ -412,7 +407,7 @@ func test_torque_three_pickups_cut_the_cooldown() -> void:
 func test_modded_shots_are_built_as_mod_shots_and_slugs_fold_the_volley() -> void:
 	var fx := _fx_with_game()
 	add_child(fx)
-	fx.set_physics_process(false)  # (the fake game has no waves to tick in)
+	fx.set_physics_process(false)  # The fake game has no waves to tick in.
 	var player: Node = load("res://game/player/player.tscn").instantiate()
 	player.class_id = "brawler"
 	fx.game.add_child(player)
@@ -428,7 +423,7 @@ func test_modded_shots_are_built_as_mod_shots_and_slugs_fold_the_volley() -> voi
 	fired.clear()
 	player.class_mod_picks = {"choke": 3}
 	for volley in 4:
-		await get_tree().physics_frame  # (one volley a physics frame)
+		await get_tree().physics_frame  # One volley a physics frame.
 		player._shoot(Vector2.RIGHT)
 	check_eq(fired.size(), pellets * 3 + 1, "three volleys of pellets, then one slug")
 	check(fired.all(func(s: Node) -> bool: return s.get_script() == ModShot and s.fx == fx),
@@ -458,11 +453,11 @@ func _pellet(volley: int, weight: int) -> Node:
 	return shot
 
 
-## Just enough of a Player for Choke, Point Blank and Pump Action.
 class _FakeShooter:
 	extends Node2D
 	var class_id := ""
 	var class_mod_picks := {}
+	var kit := ""
 	var body := Node2D.new()
 	var shot_pellets := 5
 	var fire_interval := 0.9
@@ -491,11 +486,11 @@ class _FakeEnemy:
 		slows += 1
 
 
-## Just enough of a Player for ClassMod.offer and the Salvage tide hook.
 class _FakePlayer:
 	extends Node
 	var class_id := ""
 	var class_mod_picks := {}
+	var kit := ""
 	var harvested := 0
 	var global_position := Vector2.ZERO
 
@@ -503,16 +498,15 @@ class _FakePlayer:
 		harvested += amount
 
 
-## Just enough of a Player for the Engineer's wrench mods.
 class _FakeMelee:
 	extends Node2D
 	var class_id := "engineer"
 	var class_mod_picks := {}
+	var kit := ""
 	var equipment_cooldown := 0.0
 	var melee_damage := 10
 
 
-## An enemy that counts the damage it takes (Linker).
 class _ZapTarget:
 	extends Node2D
 	var taken := 0

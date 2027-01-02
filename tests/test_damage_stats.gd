@@ -1,8 +1,4 @@
 extends "res://tests/test_case.gd"
-## The end-of-run DAMAGE page's numbers (game/core/damage_stats.gd): what each
-## hit counts as (gun, melee, equipment, Class Mods), marks' and shred's extra
-## for whoever's mod it is, bomber blasts for the weapon that set them off,
-## and the page itself (game/ui/wave_summary.gd).
 
 const PLAYER_SCENE := "res://game/player/player.tscn"
 const ENEMY_SCENE := "res://game/enemies/enemy.tscn"
@@ -68,7 +64,7 @@ func test_mark_and_shred_share_the_extra() -> void:
 	var shredder := _player(fx.game, Vector2(-500, 0))
 	var enemy := _enemy(fx.game, Vector2.ZERO, 1000)
 	fx.mark(enemy, 1.5, 5.0, 0.0, 0, marker)
-	fx._shred_hit(enemy, {"per": 0.1, "max": 5}, shredder, 10)  # x1.1
+	fx._shred_hit(enemy, {"per": 0.1, "max": 5}, shredder, 10)
 	DamageStats.push(DamageStats.MELEE)
 	enemy.take_damage(20, shredder)  # 20 x 1.65 = 33
 	DamageStats.pop()
@@ -88,7 +84,7 @@ func test_another_squads_mark_credits_nobody_extra() -> void:
 	var fx := _fx()
 	var hitter := _player(fx.game, Vector2(500, 0))
 	var enemy := _enemy(fx.game, Vector2.ZERO, 100)
-	fx.mark(enemy, 1.5, 5.0)  # (as a mark sent over from another squad arrives)
+	fx.mark(enemy, 1.5, 5.0)  # As a mark sent over from another squad arrives.
 	DamageStats.push(DamageStats.GUN)
 	enemy.take_damage(10, hitter)
 	DamageStats.pop()
@@ -144,7 +140,7 @@ func test_a_marks_extra_earns_the_marker_points() -> void:
 
 func test_a_bombers_blast_counts_as_the_weapon_that_killed_it() -> void:
 	var world := _world()
-	var player := _player(world, Vector2(800, 0))  # out of the blast
+	var player := _player(world, Vector2(800, 0))  # Out of the blast.
 	var bomber: Enemy = load(BOMBER_SCENE).instantiate()
 	world.add_child(bomber)
 	var near := _enemy(world, Vector2(20, 0), 10000)
@@ -165,16 +161,16 @@ func test_poison_remembers_what_made_it() -> void:
 	var player := _player(fx.game, Vector2(500, 0))
 	var poisoned := _enemy(fx.game, Vector2.ZERO, 1000)
 	var burning := _enemy(fx.game, Vector2(0, 100), 1000)
-	DamageStats.push(DamageStats.CLASS_MOD)  # (as Toxin's hit does)
+	DamageStats.push(DamageStats.CLASS_MOD)  # As Toxin's hit does.
 	fx.poison(poisoned, 4.0, 3.0, 0.0, player)
 	DamageStats.pop()
-	DamageStats.push(DamageStats.GUN)  # (the Flamethrower's own fire)
+	DamageStats.push(DamageStats.GUN)  # The Flamethrower's own fire.
 	fx.poison(burning, 4.0, 3.0, 0.0, player, false, "burn")
 	DamageStats.pop()
 	for enemy: Enemy in [poisoned, burning]:
 		for child in enemy.get_children():
 			if child is ClassModFx.Dot:
-				child._physics_process(0.6)  # one tick, outside any hit
+				child._physics_process(0.6)  # One tick, outside any hit.
 	check_eq(player.damage_by_kind.get(DamageStats.CLASS_MOD, 0.0), 2.0, "Toxin's ticks are the mod's")
 	check_eq(player.damage_by_kind.get(DamageStats.GUN, 0.0), 2.0, "the Flamethrower's fire is the gun's")
 	_free_fx(fx)
@@ -193,7 +189,7 @@ func test_grenade_bursts_are_the_mods_and_orb_pops_the_guns() -> void:
 		"an Underbarrel burst is the mod's, the gun's own pop is the gun's")
 	check_eq(enemy.health, 980, "both hit")
 	var focus := _burst_shot(world, player)
-	focus._pop(null, true)  # Focus III's extra pop
+	focus._pop(null, true)
 	check_eq(player.damage_by_kind.get(DamageStats.CLASS_MOD), 20.0, "a pop a mod set off is the mod's")
 	await _clear(world)
 
@@ -291,7 +287,6 @@ func _world() -> Node2D:
 	return world
 
 
-## Lets deferred blast clouds land, then removes everything.
 func _clear(world: Node2D) -> void:
 	await get_tree().process_frame
 	world.free()
@@ -324,7 +319,6 @@ func _enemy(world: Node2D, at: Vector2, health: int) -> Enemy:
 	return enemy
 
 
-## A shot that bursts for its full damage (10) within 30 px, fired by `player`.
 func _burst_shot(world: Node2D, player: Player) -> Node:
 	var shot := ModShot.new()
 	shot.shooter = player
@@ -332,5 +326,5 @@ func _burst_shot(world: Node2D, player: Player) -> Node:
 	shot.burst_radius = 30.0
 	shot.burst_mult = 1.0
 	world.add_child(shot)
-	shot.set_physics_process(false)  # (it stays put: only _pop hits anything)
+	shot.set_physics_process(false)  # It stays put: only _pop hits anything.
 	return shot

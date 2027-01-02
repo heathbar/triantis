@@ -1,29 +1,11 @@
 extends Objective
-## Purge the Nests: enemies pour out of nests. Each squad has a nest on its
-## own map (a local game has NESTS_SOLO), and a big hive sits in the middle,
-## shielded until every nest is destroyed. Destroy the hive to win the wave.
-## No clock: the timer counts up.
-##
-## While a squad has a nest standing, its enemies come out of its nests;
-## once the hive's shield is down they come out of the hive too. Each
-## standing nest also spawns an extra enemy every NEST_SPAWN_INTERVAL.
-##
-## Time limit: destroy the hive before the clock runs out, or the wave is
-## failed (so there's no leaving the hive up to farm the nests). It's worked
-## out from the squads' firepower at the start of the wave (damage a second,
-## _firepower()): the time to shoot down a squad's nests (the slowest
-## squad's) plus the hive (everyone together), x TIME_SLACK, plus TIME_BASE
-## for getting about and fighting.
-##
-## Squads game: each squad's nest is its own; the host owns the hive's
-## health and shield. Every squad reports how many nests it has left and
-## the damage its players do to its copy of the hive.
+## The time limit is worked out from the squads' firepower, so there's no leaving
+## the hive up to farm the nests.
 
 const NEST_RADIUS := 19.0
 const HIVE_RADIUS := 34.0
 const NESTS_SOLO := 3
 const NEST_HP := 110
-## Nest health grows this much (x) per wave on top of the wave's enemy health.
 const HP_GROWTH_PER_WAVE := 0.08
 const HIVE_HP_PER_NEST := 2.0
 const NEST_SPAWN_INTERVAL := 7.0
@@ -36,22 +18,17 @@ const TIME_MIN := 60.0
 var hive: Structure
 var hive_hp := 1
 var hive_max := 1
-## Nests still standing across every squad (host's count).
 var nests_left := 1
 var nests_total := 1
 var _nests: Array[Structure] = []
 var _pending_damage := 0
-## Squad -> [standing, total] (host only).
 var _nest_reports := {}
 var _spawn_timers := {}
 var _hive_timer := HIVE_SPAWN_INTERVAL
 var _time := 0.0
-## Seconds the squads have, from the start of the wave (the host's).
 var time_limit := 120.0
-## Health of one of a squad's nests, and how many it has.
 var _nest_hp := 1
 var _nests_each := 1
-## Squad -> its firepower (host only), and ours.
 var _firepower := {}
 var _my_firepower := 1.0
 
@@ -89,7 +66,6 @@ func begin() -> void:
 	_update_time_limit()
 
 
-## Our players' damage a second, with whichever of gun or melee hits harder.
 func _firepower_now() -> float:
 	var total := 0.0
 	for p in game.all_players:
@@ -99,8 +75,7 @@ func _firepower_now() -> float:
 	return maxf(total, 1.0)
 
 
-## Host: the time limit from what each squad can dish out (a squad we haven't
-## heard from yet counts as having our firepower).
+## A squad we haven't heard from yet counts as having our firepower.
 func _update_time_limit() -> void:
 	var nest_phase := 0.0
 	var everyone := 0.0
@@ -129,7 +104,6 @@ func tick(delta: float) -> void:
 		_nest_reports[0] = [_my_nests_left(), _nests.size()]
 		_count_nests()
 
-	# Standing nests (and the hive once it's open) keep spitting enemies out.
 	for nest in _nests:
 		if nest.is_dead():
 			continue
@@ -207,8 +181,8 @@ func _count_nests() -> void:
 func outcome() -> int:
 	if hive_hp <= 0:
 		return Outcome.SUCCESS
-	# (Another squad's copy only asks once the host has said it failed; its
-	# clock may be a touch behind the host's.)
+	# Another squad's copy only asks once the host has said it failed; its clock
+	# may be a touch behind the host's.
 	if elapsed >= time_limit or not is_authority:
 		fail_reason = "Time ran out before the hive was destroyed"
 		return Outcome.FAILED

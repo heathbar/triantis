@@ -1,6 +1,4 @@
 extends HBoxContainer
-## The summaries' DEFENSES tab: each player's Siege rank with their class, and
-## what they can build and when the rest comes. `rows`: SiegeProgress.row.
 
 const SiegeProgress := preload("res://game/siege/siege_progress.gd")
 const SiegeProgressCard := preload("res://game/siege/siege_progress_card.gd")

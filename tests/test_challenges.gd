@@ -1,8 +1,4 @@
 extends "res://tests/test_case.gd"
-## Challenges (game/challenges/): the list, what each profile keeps, guests
-## keeping nothing, counters, Full Roster, HitContext nesting and the
-## tracker's one-shot / one-swing / chain counting. Each test works on its own
-## profiles file and puts the real one back afterwards.
 
 const ChallengeList := preload("res://game/challenges/challenge_list.gd")
 const ChallengeService := preload("res://game/challenges/challenge_service.gd")
@@ -14,15 +10,12 @@ const RUNNER_SCENE := "res://game/enemies/runner.tscn"
 const BOMBER_SCENE := "res://game/enemies/bomber.tscn"
 
 
-## Stands in for a game: the tracker only needs its players and whether the
-## run counts.
 class FakeGame extends Node2D:
 	var all_players: Array = []
 	func _records_high_scores() -> bool:
 		return true
 
 
-## Stands in for a projectile (HitContext's `by` for a shot).
 class FakeShot extends RefCounted:
 	var from_equipment := false
 	var trigger_pull := -1
@@ -103,7 +96,7 @@ func test_popup_is_one_short_line() -> void:
 	var toast: CanvasLayer = Global.challenges.toast
 	var entry := ChallengeList.find("untouchable")
 	while toast.is_busy():
-		await get_tree().process_frame  # (the earlier tests' popups)
+		await get_tree().process_frame  # The earlier tests' popups.
 	toast.show_challenge("Sam", Color.RED, entry)
 	var texts := _texts(toast)
 	check_eq(" ".join(texts), "Sam earned Untouchable", "who and what, not what it was for")
@@ -111,8 +104,6 @@ func test_popup_is_one_short_line() -> void:
 	check(toast.RISE_TIME + toast.SHOW_TIME + toast.FADE_TIME < 2.5, "gone in a couple of seconds")
 
 
-## The CHALLENGES tab of the summary before the shop: what each player earned
-## since the last one, in full.
 func test_summary_lists_what_each_player_earned() -> void:
 	var setup := _game(["soldier", "tank"])
 	var players: Array = setup[0].all_players
@@ -120,7 +111,7 @@ func test_summary_lists_what_each_player_earned() -> void:
 	tracker.award(players[0], "shish_kebab")
 	tracker.award(players[1], "zoomies")
 	tracker.award(players[1], "regicide")
-	tracker.award(players[1], "regicide")  # (already earned)
+	tracker.award(players[1], "regicide")
 	var earned := tracker.take_earned()
 	var ids := func(player: Node) -> Array: return earned[player].map(func(e: Dictionary) -> String: return e["id"])
 	check_eq(ids.call(players[0]), ["shish_kebab"], "the first player's")
@@ -142,7 +133,7 @@ func test_summary_lists_what_each_player_earned() -> void:
 		check(ChallengeList.find(id)["text"] in texts, "%s: with what it was for" % id)
 	check("sign in with a profile" in ", ".join(texts), "guests are told how to keep them")
 	check_eq(pages.map(func(p: Control) -> float: return p.modulate.a), [1.0, 0.0], "the summary is first")
-	summary._can_flip = true  # (skip the wait)
+	summary._can_flip = true  # Skips the wait.
 	for want: Array in [[0.0, 1.0], [1.0, 0.0]]:
 		var press := InputEventJoypadButton.new()
 		press.device = 3
@@ -155,7 +146,6 @@ func test_summary_lists_what_each_player_earned() -> void:
 		summary._input(press)
 	summary.free()
 
-	# As much as anyone could earn still fits on the screen.
 	summary = WaveSummary.new()
 	for player: Node in players:
 		summary.earned[player] = ChallengeList.all()
@@ -166,14 +156,12 @@ func test_summary_lists_what_each_player_earned() -> void:
 	summary.free()
 
 
-## The end-of-run screen's CHALLENGES tab: the whole run's, the latest first,
-## for every squad, and again from character select.
 func test_final_screen_lists_the_whole_runs_challenges() -> void:
 	var setup := _game(["soldier", "tank"])
 	var players: Array = setup[0].all_players
 	var tracker: ChallengeTracker = setup[1]
 	tracker.award(players[0], "shish_kebab")
-	tracker.take_earned()  # (a summary between rounds showed that one)
+	tracker.take_earned()  # A summary between rounds showed that one.
 	tracker.award(players[0], "zoomies")
 	var ids := func(player: Node) -> Array:
 		return tracker.earned_this_run(player).map(func(e: Dictionary) -> String: return e["id"])
@@ -210,8 +198,6 @@ func test_final_screen_lists_the_whole_runs_challenges() -> void:
 	check("No challenges earned this run" in _texts(summary._table_holder), "a squad without any")
 	summary.free()
 
-	# A Campaign squad of several games: its games' lists together, each player
-	# on a line.
 	var merged := {}
 	for squad in 4:
 		merged = WaveSummary.merge_results(merged, results, squad)
@@ -227,7 +213,6 @@ func test_final_screen_lists_the_whole_runs_challenges() -> void:
 	summary.free()
 
 
-## Every Label's text under `node`, top to bottom (those showing).
 func _texts(node: Node) -> PackedStringArray:
 	var out := PackedStringArray()
 	for label: Label in node.find_children("*", "Label", true, false):
@@ -273,7 +258,6 @@ func test_one_shot_and_one_swing_kills() -> void:
 	var tracker: ChallengeTracker = setup[1]
 	var player: Node = game.all_players[0]
 	var who := ChallengeService.who_for_player(player)
-	# Four kills by one trigger pull (separate pellets count together).
 	for i in 4:
 		var pellet := FakeShot.new()
 		pellet.trigger_pull = 7
@@ -281,7 +265,6 @@ func test_one_shot_and_one_swing_kills() -> void:
 		if i == 2:
 			check(not Global.challenges.has_earned(who, "shish_kebab"), "not at three")
 	check(Global.challenges.has_earned(who, "shish_kebab"), "four with one shot")
-	# Four kills by four different swings don't count; one swing does.
 	for i in 4:
 		_kill(tracker, player, &"swing", Node.new(), _enemy(game, RUNNER_SCENE), true)
 	check(not Global.challenges.has_earned(who, "lawnmower"), "separate swings don't count")
@@ -330,7 +313,6 @@ func test_minigun_air_mail_and_tide() -> void:
 	var player: Node = game.all_players[0]
 	var who := ChallengeService.who_for_player(player)
 	player.equip_gun("scrap_minigun")
-	# 59 frames of shots, then a gap: no; then 60 in a row: yes.
 	for i in 59:
 		_fire(tracker, player)
 	tracker._clock += 0.5
@@ -366,7 +348,7 @@ func test_flashover_counts_a_vents_catch() -> void:
 		_kill(tracker, tank, &"", null, caught[i])
 	_kill(tracker, tank, &"swing", RefCounted.new(), stranger, true)
 	_kill(tracker, soldier, &"shot", FakeShot.new(), caught[6])
-	_kill(tracker, tank, &"", null, caught[0])  # (counted once)
+	_kill(tracker, tank, &"", null, caught[0])  # Counted once.
 	check(not Global.challenges.has_earned(who, "flashover"),
 		"6 of the catch, one it didn't catch, one a team-mate killed: not yet")
 	tracker._clock += 2.0
@@ -461,11 +443,10 @@ func test_challenges_page_lists_everything() -> void:
 	check(page._sub.text.begins_with("0 of "), "Kim's page: %s" % page._sub.text)
 	page._press("back")
 	check(closed[0], "back closes the page")
-	page.queue_free()  # (the title screen frees it once it's panned away)
+	page.queue_free()  # The title screen frees it once it's panned away.
 	await get_tree().process_frame
 
 
-## A fake game with players of `classes` and a tracker watching them.
 func _game(classes: Array) -> Array:
 	var game := FakeGame.new()
 	add_child(game)
@@ -489,7 +470,6 @@ func _enemy(game: Node, scene: String) -> Node:
 	return enemy
 
 
-## Tells the tracker `player` killed `enemy` with a hit of `kind` by `dealer`.
 func _kill(tracker: Node, player: Node, kind: StringName, dealer: Object, enemy: Node,
 		melee := false) -> void:
 	var outer: Node = Enemy.melee_striker

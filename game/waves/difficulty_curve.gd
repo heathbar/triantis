@@ -1,52 +1,24 @@
 extends RefCounted
-## The run's difficulty curve, shared by the arena and the Campaign: how much
-## enemy health per second each standard-run wave throws at you. Arena wave n
-## and the Campaign's round n (act a's chapters 1-4 are waves 5a+1 .. 5a+4,
-## its boss fight wave 5a+5) read the same entry, so both modes get harder
-## at the same pace.
-##
 ## Each wave's enemy_health_multiplier is worked out from this table and the
-## wave's own enemy mix (apply()), so a wave's mix can be edited without
-## bending the curve: more enemies in a wave means less health each. The
-## multiplier written in the wave's .tres file is replaced at run start.
-##
-## The shape (a sawtooth per act of 4 chapters and a boss):
-##   - Inside an act each chapter is about 5% harder than the shop makes you
-##     stronger, so the act climbs toward its boss.
-##   - After a boss (the Class Mod pick, the prize and two shops) the next
-##     act starts about 10% easier, relative to you, than the last chapter
-##     before the boss, then climbs again. Each act ends a little harder
-##     than the one before.
-## "Stronger" is a modeled typical player (unplaytested, 2026-11-26):
-## balanced shop spending, +20% from each Class Mod pick (the same in both
-## modes: everyone keeps their starting weapons and picks mods after bosses).
+## wave's own enemy mix, so a mix can be edited without bending the curve. The
+## shape is a sawtooth per act: each chapter is about 5% harder than the shop
+## makes you stronger, and after a boss (the Class Mod pick and two shops) the
+## next act starts about 10% easier than the last chapter before it. "Stronger"
+## is a modeled typical player: balanced shop spending and +20% from each Class
+## Mod pick.
 
-## Enemy health per second for standard-run waves 1..20, in units of wave 1's
-## enemy mix at a health multiplier of 1 (so wave 1's entry is its health
-## multiplier). Boss waves' entries set their trickle of adds (see apply()).
-## Scaling the whole table scales every enemy's health in both modes.
-## 2026-11-27: whole table x1.1 after playtesting (it felt slightly easy).
 const TARGETS: Array[float] = [
-	# Act 1 (chapters 1-4, boss)
 	1.10, 1.49, 2.00, 2.70, 2.84,
-	# Act 2
 	4.21, 5.38, 6.88, 8.78, 9.22,
-	# Act 3
 	12.04, 14.32, 17.02, 20.23, 21.24,
-	# Act 4
 	25.98, 30.04, 34.73, 40.15, 42.16,
 ]
 
-## Base health of each enemy scene (with what it splits into), by path.
 static var _health_cache := {}
 
 
-## Sets every wave's enemy_health_multiplier in `wave_set` (the standard run)
-## from TARGETS. Safe to call again: it only ever writes the same numbers.
-##
-## A normal wave's multiplier makes its mix's health per second hit its
-## target. A boss wave's adds are a trickle, not a wave, so its multiplier is
-## the wave before's, times the step between their two targets.
+## A boss wave's adds are a trickle, not a wave, so its multiplier is the wave
+## before's, times the step between their two targets.
 static func apply(wave_set: WaveSet) -> void:
 	if wave_set == null or wave_set.waves.size() != TARGETS.size():
 		return
@@ -70,9 +42,6 @@ static func apply(wave_set: WaveSet) -> void:
 		previous = mult
 
 
-## Enemy health per second `wave` spawns for one player at a health
-## multiplier of 1: every group's enemies (elites at the wave's own elite
-## chance, splitters with their pieces) over the wave's duration.
 static func mix_health_per_second(wave: WaveDefinition, scaling: PlayerScaling) -> float:
 	var total := 0.0
 	for group in wave.enemy_groups:
@@ -87,8 +56,6 @@ static func mix_health_per_second(wave: WaveDefinition, scaling: PlayerScaling) 
 	return total / maxf(wave.duration, 1.0)
 
 
-## {"health", "pieces", "piece_health"} of an enemy scene (pieces: what a
-## splitter bursts into).
 static func _scene_health(scene: PackedScene) -> Dictionary:
 	if _health_cache.has(scene.resource_path):
 		return _health_cache[scene.resource_path]

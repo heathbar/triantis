@@ -1,44 +1,7 @@
 extends CanvasLayer
-## Between-wave shop. Every player gets their own column and browses it with
-## their own controller (or the keyboard) at the same time, spending resources
-## on this wave's random items (game/items/items.gd). Runs while the game is paused.
-## Guns, melee weapons and equipment are sold among the items; buying one
-## replaces the one the player holds. Under the items, two UPGRADE KIT rows always
-## offer the player's gun (Items.tune_offer) and melee weapon
-## (Items.melee_tune_offer) their next upgrade level, or a promotion to the
-## next tier once fully tuned.
-##
-## Each column has two tabs: SHOP (the items for sale) and STATS (the player's
-## attributes and current stats), plus a third, MODS (the Class Mods
-## they've picked, game/class_mods/class_mod.gd), once they have one.
-##
-## Controls (per player):
-##   LB / RB, Q / E     - switch between the SHOP, STATS (and MODS) tabs
-##   Up / Down          - choose a row (D-pad, left stick, arrows / WS)
-##   A / Enter / Space  - buy it (or an Upgrade Kit); on "READY" (or Start), ready up
-##   Y / R              - re-roll: swap every unbanked item for new random
-##                        ones (costs double each time this wave)
-##   X                  - bank / un-bank the selected item (keeps it for next wave)
-##   B / Escape         - un-ready
-##
-## The mouse drives the keyboard player's column: hover a row to select it,
-## click to buy (or ready up / un-ready on the READY row), right-click to bank,
-## click a tab to switch to it, click the re-roll line to re-roll.
-##
-## READY UP sits under the tabs, so it's there on every tab: on SHOP it's the
-## last row; on STATS and MODS it's the only one, so A readies up.
-##
-## The shop closes after SHOP_TIME seconds even if not everyone is ready
-## (a countdown in the top-right corner), so nobody holds the squad up.
-##
-## Emits `all_ready` once every player is ready (or time runs out), then
-## removes itself.
-##
-## Looks like a market chalkboard (game/ui/chalk_style.gd): each column a
-## slate board in a pine frame, chalk rules under the rows, a chalk box round
-## the chosen row, prices written like a menu board's (chalk dot leaders to
-## a resource icon and the number). Text is Pixel Operator Bold
-## (FONT), which reads better at these sizes than the regular cut.
+## READY UP sits under the tabs, so it's there on every tab. The shop closes
+## after SHOP_TIME seconds even if not everyone is ready, so nobody holds the
+## squad up.
 
 signal all_ready
 
@@ -56,63 +19,43 @@ const ActFloor := preload("res://game/ui/act_floor.gd")
 const FitToScreen := preload("res://game/ui/fit_to_screen.gd")
 const ChalkStyle := preload("res://game/ui/chalk_style.gd")
 const ChalkLeader := preload("res://game/ui/chalk_leader.gd")
-## Every bit of the shop's text (the SHOP title is bold anyway).
+## Reads better at these sizes than the regular cut.
 const FONT := UiFonts.BOLD
 
-## Resource numbers on the board (the header's count, the re-roll cost):
-## lighter than the resource icon's deep blue (ResourceIcon.COLOR), which
-## hardly showed on the dark slate.
+## Lighter than the resource icon's deep blue (ResourceIcon.COLOR), which hardly
+## showed on the dark slate.
 const RESOURCE_COLOR := Color(0.45, 0.68, 1.0)
-## The SHOP title, on its plank sign: chalk white.
 const TITLE_COLOR := Color(0.96, 0.95, 0.88)
 const TITLE_OUTLINE := Color(0.1, 0.13, 0.12)
-## A board's rim until its player's ready: this, leaning to their colour.
 const BORDER_IDLE := Color(0.35, 0.4, 0.35)
 const MUTED := Color(0.75, 0.75, 0.75)
-## A row's name text (and READY UP's).
 const ROW_FONT_SIZE := 44
 const ROW_OUTLINE := 6
 const TOO_EXPENSIVE := Color(1.0, 0.4, 0.4)
-## Prices: written on the slate beside a resource icon, in the colour the
-## player's own resources are (so they read as costs), red when they can't
-## afford it; SOLD and MAX muted.
+## The colour the player's own resources are, so they read as costs.
 const PRICE_COLOR := RESOURCE_COLOR
 const PRICE_TOO_EXPENSIVE := TOO_EXPENSIVE
 const PRICE_MUTED := MUTED
 const PRICE_FONT_SIZE := 48
-## Tab names: the active one white and underlined in the player's chalk, the
-## rest dimmer.
 const TAB_FONT_SIZE := 48
 const TAB_IDLE_COLOR := Color(0.6, 0.62, 0.6)
 const BANK_COLOR := Color(1.0, 0.8, 0.25)
-## Coloured chalk is paler than paint: the chosen row's chalk box is the
-## player's colour this far towards white (chalk_tint).
+## Coloured chalk is paler than paint.
 const CHALK_LIGHTEN := 0.3
-## A banked row's chalk box: gold chalk, fainter than the chosen row's.
 const BANKED_RIM := Color(1.0, 0.86, 0.48, 0.75)
-## A row with no chalk box round it.
 const NO_RIM := Color(1, 1, 1, 0)
-## A Gift from another player shows in the column's header this long
-## (seconds), then fades over GIFT_FADE.
 const GIFT_SHOW := 4.0
 const GIFT_FADE := 0.6
 const TUNE_COLOR := Color(0.55, 0.85, 1.0)
-## Guns.LEVEL_BONUSES stat ids as shown in the Upgrade Kit description.
 const UPGRADE_STAT_NAMES := {"fire_rate": "fire rate", "damage": "damage", "range": "range"}
-## The same for Melee.LEVEL_BONUSES.
 const MELEE_UPGRADE_STAT_NAMES := {"fire_rate": "swing speed", "damage": "damage", "range": "reach"}
 const BUFF_COLOR := AttributeBar.POSITIVE_COLOR
 const DEBUFF_COLOR := AttributeBar.NEGATIVE_COLOR
-# Controller icons only: no keyboard text.
 const HINT := "{LB}{RB} switch tab     {UP}{DOWN} choose     {A} buy" \
 	+ "     {X} bank item     {B} un-ready"
 
-## Seconds before the shop closes on its own. With SHOP_WARN left the screen
-## flashes, and from then on the countdown is red and pops every second.
 const SHOP_TIME := 60.0
 const SHOP_WARN := 10.0
-## The SHOP_WARN flash: a full-screen wash of this colour, fading out over
-## WARN_FLASH_TIME, WARN_FLASHES times.
 const WARN_FLASH_COLOR := Color(1.0, 0.25, 0.15, 0.45)
 const WARN_FLASH_TIME := 0.35
 const WARN_FLASHES := 2
@@ -121,52 +64,35 @@ const TIMER_WARN_COLOR := Color(1.0, 0.4, 0.3)
 
 enum Tab { SHOP, STATS, MODS }
 const TAB_NAMES := ["SHOP", "STATS", "MODS"]
-## Every tab page is at least this tall (taller if any page needs it), and
-## they all share one size (see _refresh_seat), so switching never resizes
-## the column.
+## They all share one size, so switching never resizes the column.
 const PAGE_HEIGHT := 870
 
-## One per player (see Seat).
 var _seats: Array[Seat] = []
 var _menu_input := MenuInput.new()
 var _hint: RichTextLabel
-## Holds the shop's contents; scaled down to fit the screen (FitToScreen).
 var _center: CenterContainer
 var _timer_label: Label
-## "Next: Wave 5 / 20", under the title.
 var _next_label: Label
 var _time_left := SHOP_TIME
 var _done := false
-## Waves played before this shop (1 for the first shop); sets item prices
-## (Items.price). A banked item keeps the price from the shop it was banked
-## in instead (Seat.price_waves).
 var _waves_done := 1
-## The same for the last shop of the game, the priciest.
 var _last_waves_done := 1
-## Item details heights _tallest_description has measured, kept from shop to
-## shop: Vector2(width, font size) -> {text: height}.
+## Kept from shop to shop: measuring is slow (_tallest_description).
 static var _measured_heights := {}
 
 
-## One player's column of the shop.
 class Seat:
 	var player: Node
-	var tab := 0  # a Tab; SHOP
-	## Cursor rows on the SHOP tab: the offered items, the gun's and the melee
-	## weapon's UPGRADE KIT, then READY.
+	var tab := 0
 	var cursor := 0
 	var ready := false
-	## The offered item ids, whether each slot is sold or banked, and the
-	## waves-done each slot is priced at (see _waves_done).
 	var offer: Array[String] = []
 	var sold: Array[bool] = []
 	var banked: Array[bool] = []
 	var price_waves: Array[int] = []
-	## Re-rolls bought this visit.
 	var rerolls := 0
 	var gift_tween: Tween
-	# The column's nodes (_build_column, _build_mods_page).
-	var style: StyleBox  # a ChalkStyle
+	var style: StyleBox
 	var resources: Label
 	var gift: Label
 	var tab_labels: Array[PanelContainer] = []
@@ -180,10 +106,10 @@ class Seat:
 	var description: RichTextLabel
 	var reroll: HBoxContainer
 	var reroll_cost: Label
-	var stats: PanelContainer  # a PlayerStats
+	var stats: PanelContainer
 	var mod_kinds := []
 	var mod_texts := []
-	# Sizes kept so the column never shrinks (_refresh_seat, _align_prices).
+	# So the column never shrinks.
 	var price_width := 0.0
 	var page_width := 0.0
 	var page_height := 0.0
@@ -196,14 +122,13 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## `price_waves`: waves done for pricing, if not next_wave_index (Boss Rush
-## prices as if the skipped waves had been played). `next_label`: what's
-## next, if not just the wave number (a boss). `next_heading`: replaces the
-## whole "Next: Wave N / M" line if set.
+## Boss Rush prices as if the skipped waves had been played.
 func open(players: Array[Node], next_wave_index: int, total_waves: int, price_waves := -1,
 		next_label := "", next_heading := "") -> void:
 	_waves_done = price_waves if price_waves >= 1 else next_wave_index
 	_last_waves_done = maxi(total_waves - 1, _waves_done)
+	for player in players:
+		player.shop_price_waves = _waves_done
 	add_child(ActFloor.new())
 
 	var center := CenterContainer.new()
@@ -216,7 +141,6 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 	vbox.add_theme_constant_override("separation", 20)
 	center.add_child(vbox)
 
-	# The title on a plank sign.
 	var sign_board := PanelContainer.new()
 	sign_board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	sign_board.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.PLAQUE, 80, 18))
@@ -232,7 +156,7 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		next = "%s  -  %s" % [next, next_label]
 	_next_label = _label(next, Color(0.85, 0.85, 0.85), 60, 10)
 	vbox.add_child(_next_label)
-	# The countdown sits in the top-right corner, off the columns.
+	# Off the columns.
 	_timer_label = _label("", TIMER_COLOR, 60, 10)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_timer_label)
@@ -265,14 +189,12 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 		seat.sold = sold
 		seat.banked = banked
 		seat.price_waves = slot_waves
-		# An NPC teammate (game/player/player_bot.gd) buys one gun Upgrade
-		# Kit or promotion a visit, when it can afford it.
 		if player.bot != null:
 			Items.buy_tune(player, _waves_done)
 		_build_column(seat, columns)
 		_seats.append(seat)
-		# New kit changes the item details (and how tall they can get), so
-		# they're measured again (before the refresh these signals also cause).
+		# New kit changes the item details and how tall they can get, so they're
+		# measured again, before the refresh these signals also cause.
 		for kit_changed: Signal in [player.gun_changed, player.melee_changed,
 				player.equipment_changed, player.attributes_changed]:
 			kit_changed.connect(func(_x) -> void: seat.measured_width = -1.0)
@@ -292,17 +214,14 @@ func open(players: Array[Node], next_wave_index: int, total_waves: int, price_wa
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_ready_up_disconnected()
 	_refresh()
-	# A dummy squad (game/net/dummy_squad.gd) is done at once (deferred:
-	# whoever opened the shop is about to wait for all_ready).
+	# Deferred: whoever opened the shop is about to wait for all_ready.
 	if Global.dummy_squad:
 		_check_all_ready.call_deferred()
 
 
-## The countdown: when it runs out, everyone is readied up and the shop closes.
 func _process(delta: float) -> void:
 	if _done:
 		return
-	# Up / down held: the cursor keeps moving (MenuInput).
 	for press in _menu_input.held_repeats(delta):
 		var seat := _seat_for(press["device"])
 		if seat != null:
@@ -320,7 +239,6 @@ func _process(delta: float) -> void:
 		_check_all_ready()
 
 
-## The SHOP_WARN warning: the screen flashes WARN_FLASH_COLOR.
 func _warn_flash() -> void:
 	var wash := ColorRect.new()
 	wash.color = WARN_FLASH_COLOR
@@ -334,7 +252,6 @@ func _warn_flash() -> void:
 	tween.tween_callback(wash.queue_free)
 
 
-## The countdown swells to `peak` times its size and settles back.
 func _pop_timer(peak: float) -> void:
 	_timer_label.pivot_offset = _timer_label.size * Vector2(1.0, 0.0)
 	var tween := _timer_label.create_tween()
@@ -374,7 +291,6 @@ func _handle(seat: Seat, intent: String) -> void:
 		"up", "down":
 			if on_shop:
 				var step := -1 if intent == "up" else 1
-				# Stops at the top and bottom (no wrapping round).
 				seat.cursor = clampi(cursor + step, 0, _row_count(seat) - 1)
 		"accept":
 			if seat.ready:
@@ -402,7 +318,6 @@ func _handle(seat: Seat, intent: String) -> void:
 	_check_all_ready()
 
 
-## SHOP tab rows: one per offered item, the two UPGRADE KITs, then READY.
 func _row_count(seat: Seat) -> int:
 	return seat.offer.size() + 3
 
@@ -437,13 +352,10 @@ func _buy_item(seat: Seat, slot: int) -> void:
 		_flash(row, Color(1.0, 0.4, 0.4))
 		return
 	seat.sold[slot] = true
-	seat.banked[slot] = false  # bought, so no longer held for later
+	seat.banked[slot] = false  # Bought, so no longer held for later.
 	_flash(row, Color(0.5, 1.0, 0.5))
 
 
-## Replaces every unbanked item (bought ones too) with a new random one, not
-## one already on offer. Fails, at no cost, if everything is banked or the
-## player can't afford it.
 func _reroll(seat: Seat) -> void:
 	var player: Node = seat.player
 	var row: Control = seat.reroll
@@ -479,8 +391,6 @@ func _toggle_bank(seat: Seat, slot: int) -> void:
 	_flash(seat.rows[slot], BANK_COLOR)
 
 
-## Remembers each player's banked (unsold) items for the next shop, each
-## with the price it's locked at.
 func _save_banks() -> void:
 	for seat in _seats:
 		var kept: Array[String] = []
@@ -533,8 +443,6 @@ func _on_player_changed() -> void:
 		_refresh()
 
 
-## Another player bought a Gift: "+16 from Sam" in this player's header for
-## a moment (the resources are already theirs).
 func _show_gift(amount: int, from: String, seat: Seat) -> void:
 	if _done:
 		return
@@ -551,8 +459,6 @@ func _show_gift(amount: int, from: String, seat: Seat) -> void:
 	_flash(seat.resources, Color(0.6, 1.0, 0.6))
 
 
-# --- Mouse (keyboard player's column only) ----------------------------------
-
 func _on_row_mouse(event: InputEvent, seat: Seat, slot: int) -> void:
 	if _done:
 		return
@@ -566,7 +472,6 @@ func _on_row_mouse(event: InputEvent, seat: Seat, slot: int) -> void:
 	match event.button_index:
 		MOUSE_BUTTON_LEFT:
 			if seat.ready:
-				# Clicking READY! again un-readies.
 				if slot == _ready_row(seat):
 					_handle(seat, "back")
 			else:
@@ -598,7 +503,7 @@ func _on_tab_mouse(event: InputEvent, seat: Seat, tab: int) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## Clicks anywhere on `control` land on it, not its children.
+## So they land on it, not its children.
 func _make_clickable(control: Control) -> void:
 	control.mouse_filter = Control.MOUSE_FILTER_STOP
 	control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -606,14 +511,11 @@ func _make_clickable(control: Control) -> void:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-# --- UI ---------------------------------------------------------------------
-
 func _build_column(seat: Seat, parent: Node) -> void:
 	var player: Node = seat.player
 
-	# The player's board: slate in a pine frame, rimmed in their colour.
 	var style := ChalkStyle.make(ChalkStyle.Piece.PANEL, 56, 52)
-	style.content_margin_bottom = 64  # clear of the eraser on the tray
+	style.content_margin_bottom = 64  # Clear of the eraser on the tray.
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(640, 0)
@@ -629,7 +531,6 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	var tag := _label("P%d" % (player.player_index + 1), player.color, 80, 12)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	header.add_child(tag)
-	# A Gift from another player, for a moment (_show_gift).
 	var gift := _label("", RESOURCE_COLOR, 40, 8)
 	gift.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gift.clip_text = true
@@ -642,18 +543,16 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	var resources := _label("", RESOURCE_COLOR, 64, 10)
 	resource_box.add_child(resources)
 
-	# Tab bar: LB  [SHOP]  [STATS]  RB
 	var tab_bar := HBoxContainer.new()
 	tab_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	tab_bar.add_theme_constant_override("separation", 12)
 	vbox.add_child(tab_bar)
 	tab_bar.add_child(ButtonPrompts.label("{LB}", MUTED, 34))
 	var tab_labels: Array[PanelContainer] = []
-	# MODS only once the player has a Class Mod (picks never change in the shop).
+	# Picks never change in the shop.
 	var tab_count := TAB_NAMES.size() if not ClassMod.picks(player).is_empty() \
 		else Tab.MODS
 	for tab_name in TAB_NAMES.slice(0, tab_count):
-		# The active one underlined in chalk (_refresh_seat).
 		var tab_style := ChalkStyle.make(ChalkStyle.Piece.TAB, 14, 0)
 		var tab_panel := PanelContainer.new()
 		tab_panel.add_theme_stylebox_override("panel", tab_style)
@@ -676,7 +575,6 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	vbox.add_child(mods_page)
 	_build_mods_page(seat, mods_page)
 
-	# --- SHOP page: items, their details, READY.
 	var rows: Array[PanelContainer] = []
 	var names: Array[Label] = []
 	var tags: Array[Label] = []
@@ -691,7 +589,6 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	names[-1].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tags[-1].hide()
 	costs[-1].get_parent().hide()
-	# Under the items: what a re-roll costs (Y, or click it).
 	var reroll := HBoxContainer.new()
 	reroll.alignment = BoxContainer.ALIGNMENT_END
 	reroll.add_theme_constant_override("separation", 10)
@@ -707,8 +604,8 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	shop_page.move_child(reroll, rows[_tune_row(seat)].get_index())
 	var description := RichTextLabel.new()
 	description.bbcode_enabled = true
-	# Not fit_content: its height is set (_refresh_seat) to fit the tallest
-	# details, and a wrapping label measured while hidden would be far too tall.
+	# Not fit_content: a wrapping label measured while hidden would be far too
+	# tall, so _refresh_seat sets its height.
 	description.fit_content = false
 	description.scroll_active = false
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -716,11 +613,10 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	description.add_theme_font_override("normal_font", FONT)
 	description.add_theme_color_override("default_color", MUTED)
 	shop_page.add_child(description)
-	# READY sits under the pages, so every tab has it.
+	# So every tab has it.
 	shop_page.remove_child(rows[-1])
 	vbox.add_child(rows[-1])
 
-	# --- STATS page: attribute bars, then the stats they produce.
 	var stats := PlayerStats.new()
 	stats.framed = false
 	stats.show_header = false
@@ -754,13 +650,11 @@ func _build_column(seat: Seat, parent: Node) -> void:
 	seat.stats = stats
 
 
-## Inner margin of a MODS page card.
 const MOD_CARD_MARGIN := 18
 
 
-## MODS page: one card per Class Mod `player` has, at the stage they've
-## reached. Their texts wrap, so _refresh_seat sets their heights (a
-## wrapping label measured while its page is hidden would be far too tall).
+## A wrapping label measured while its page is hidden would be far too tall, so
+## _refresh_seat sets their heights.
 func _build_mods_page(seat: Seat, page: VBoxContainer) -> void:
 	var player: Node = seat.player
 	seat.mod_kinds = []
@@ -793,7 +687,7 @@ func _build_mods_page(seat: Seat, page: VBoxContainer) -> void:
 		seat.mod_texts.append(text)
 
 
-## The MODS page's weapon names (they change if the player buys a weapon).
+## They change if the player buys a weapon.
 func _refresh_mods_page(seat: Seat) -> void:
 	var player: Node = seat.player
 	for k in seat.mod_kinds:
@@ -801,8 +695,6 @@ func _refresh_mods_page(seat: Seat) -> void:
 		k[0].text = "%s: %s" % ["GUN" if k[1] else "MELEE", str(weapon.get("name", "")).to_upper()]
 
 
-## Gives each MODS card text the height its wrapped text needs at page
-## width `width`.
 func _size_mod_texts(seat: Seat, width: float) -> void:
 	var text_width := width - 2 * MOD_CARD_MARGIN
 	for text: RichTextLabel in seat.mod_texts:
@@ -814,8 +706,6 @@ func _size_mod_texts(seat: Seat, width: float) -> void:
 		measure.queue_free()
 
 
-## A READY UP button like the shop's, for other screens (the Class Mod
-## picker): returns [row, label]. Restyle it with style_ready_row().
 static func make_ready_row() -> Array:
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ITEM, 20, 8))
@@ -825,8 +715,6 @@ static func make_ready_row() -> Array:
 	return [row, label]
 
 
-## Styles a READY UP row: a chalk box round it while the cursor's on it,
-## "READY!" in the player's colour once ready.
 static func style_ready_row(row: PanelContainer, label: Label, selected: bool, is_ready: bool,
 		color: Color) -> void:
 	label.text = "READY!" if is_ready else "READY UP"
@@ -834,9 +722,6 @@ static func style_ready_row(row: PanelContainer, label: Label, selected: bool, i
 	row.get_theme_stylebox("panel").rim_color = chalk_tint(color) if selected else NO_RIM
 
 
-## A row: its name, chalk dot leaders, a tag (BANKED, LV), a resource icon
-## and the price (no rule under it: the leaders already run across). Returns
-## [panel, name_label, tag_label, cost_label]; set prices with _set_price.
 func _build_row(parent: Node) -> Array:
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", ChalkStyle.make(ChalkStyle.Piece.ITEM, 20, 8))
@@ -854,7 +739,6 @@ func _build_row(parent: Node) -> Array:
 	hbox.add_child(name_label)
 	var tag_label := _label("", BANK_COLOR, 28, 4)
 	hbox.add_child(tag_label)
-	# The icon hugs the number; the pair hides as one (the READY row).
 	var price := HBoxContainer.new()
 	price.add_theme_constant_override("separation", 8)
 	hbox.add_child(price)
@@ -866,9 +750,8 @@ func _build_row(parent: Node) -> Array:
 
 
 ## The resource icons stand in for a currency sign, so they line up in one
-## column: every price gets the width of the board's longest (the numbers
-## right-aligned in it, digits under digits). Never narrower than before,
-## so buying something never shifts the column.
+## column. Never narrower than before, so buying something never shifts the
+## column.
 func _align_prices(seat: Seat) -> void:
 	var costs: Array = seat.costs
 	var font := (costs[0] as Label).get_theme_font("font")
@@ -882,13 +765,10 @@ func _align_prices(seat: Seat) -> void:
 		cost_label.custom_minimum_size.x = ceilf(width)
 
 
-## `color` as coloured chalk: paler, like the chosen row's chalk box.
 static func chalk_tint(color: Color) -> Color:
 	return color.lerp(Color.WHITE, CHALK_LIGHTEN)
 
 
-## Writes a row's price: a number gets the resource icon, words (SOLD, MAX)
-## don't (_align_prices keeps the icons in line).
 func _set_price(cost_label: Label, text: String, color: Color) -> void:
 	cost_label.text = text
 	_set_label_color(cost_label, color)
@@ -934,17 +814,16 @@ func _refresh_seat(seat: Seat) -> void:
 	_refresh_shop_page(seat)
 	_refresh_stats_page(seat)
 	_refresh_mods_page(seat)
-	# Every page shares one size, big enough for any of them, and it never
-	# shrinks, so switching tabs (or buying) never resizes the column.
+	# It never shrinks either, so switching tabs or buying never resizes the
+	# column.
 	var stats_size: Vector2 = seat.stats.get_combined_minimum_size()
 	var width := maxf(stats_size.x, _widest_row(seat))
 	for page: Control in [seat.shop_page, seat.mods_page]:
 		for child: Control in page.get_children():
 			width = maxf(width, child.get_combined_minimum_size().x)
 	width = maxf(width, seat.page_width)
-	# The item details box is always as tall as the tallest details any row
-	# could show (any item in the game, either Upgrade Kit), so moving the
-	# cursor, buying or re-rolling never changes the shop's height.
+	# As tall as the tallest details any row could show, so moving the cursor,
+	# buying or re-rolling never changes the shop's height.
 	if seat.measured_width != width:
 		seat.measured_width = width
 		seat.description_height = maxf(seat.description_height,
@@ -963,9 +842,6 @@ func _refresh_seat(seat: Seat) -> void:
 	seat.mods_page.custom_minimum_size = page_size
 
 
-## Height of the tallest item details the SHOP page could show `seat`'s
-## player at this width: every item in the game (bought or not), and both
-## Upgrade Kits as they stand. Measured on a hidden copy of the details box.
 func _tallest_description(seat: Seat, width: float) -> float:
 	var player: Node = seat.player
 	var description: RichTextLabel = seat.description
@@ -974,9 +850,9 @@ func _tallest_description(seat: Seat, width: float) -> float:
 	for item in Items.all():
 		texts.append(_describe_item(player, item, false))
 		texts.append(_describe_item(player, item, true))
-	# Laying out over a hundred texts per player is what made opening the
-	# shop hitch (~50 ms on a fast PC), and most read the same as last
-	# shop's: only new ones are measured.
+	# Laying out over a hundred texts per player makes opening the shop hitch
+	# (about 50 ms on a fast PC), and most read the same as last shop's, so only
+	# new ones are measured.
 	var key := Vector2(width, description.get_theme_font_size(&"normal_font_size"))
 	var known: Dictionary = _measured_heights.get(key, {})
 	_measured_heights[key] = known
@@ -1001,11 +877,9 @@ func _tallest_description(seat: Seat, width: float) -> float:
 	return ceilf(tallest)
 
 
-## How wide an item row must be to show the longest item name in the game
-## (e.g. "Legendary Sledgehammer") untrimmed next to the highest price
-## anything reaches (in the last shop). The column is
-## at least this wide, so it doesn't change width from wave to wave. (A
-## BANKED tag can still trim a long name.)
+## The longest item name beside the highest price anything reaches, so the column
+## doesn't change width from wave to wave. A BANKED tag can still trim a long
+## name.
 func _widest_row(seat: Seat) -> float:
 	var name_label: Label = seat.names[0]
 	var font := name_label.get_theme_font("font")
@@ -1019,9 +893,7 @@ func _widest_row(seat: Seat) -> float:
 			-1, font_size).x)
 		priciest = maxf(priciest, FONT.get_string_size(str(Items.price(item, _last_waves_done, seat.player)),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, PRICE_FONT_SIZE).x)
-	# Everything in the row besides the name and price: margins, border,
-	# separations, the (empty) tag. The name label itself only asks for an
-	# ellipsis' width.
+	# The name label itself only asks for an ellipsis' width.
 	var rest: float = seat.rows[0].get_combined_minimum_size().x \
 		- name_label.get_combined_minimum_size().x - cost.get_combined_minimum_size().x
 	return ceilf(longest + priciest + rest)
@@ -1083,7 +955,6 @@ func _refresh_shop_page(seat: Seat) -> void:
 		description.text = "Done shopping"
 
 
-## The gun's UPGRADE KIT row.
 func _refresh_tune_row(seat: Seat) -> void:
 	var player: Node = seat.player
 	var offer := Items.tune_offer(player, _waves_done)
@@ -1091,7 +962,6 @@ func _refresh_tune_row(seat: Seat) -> void:
 		player.gun_level, Guns.MAX_LEVEL)
 
 
-## The melee weapon's UPGRADE KIT row.
 func _refresh_melee_tune_row(seat: Seat) -> void:
 	var player: Node = seat.player
 	var offer := Items.melee_tune_offer(player, _waves_done)
@@ -1099,10 +969,6 @@ func _refresh_melee_tune_row(seat: Seat) -> void:
 		player.melee_level, Melee.MAX_LEVEL)
 
 
-## An UPGRADE KIT row: "<what> Upgrade Kit" (with the current level),
-## "<what> tier upgrade" (a promotion, in the new tier's colour), or
-## "<what> Maxed". `next_tier` is the
-## rarity tier of the weapon after buying.
 func _show_tune_row(seat: Seat, slot: int, what: String, offer: Dictionary,
 		next_tier: Dictionary, level: int, max_level: int) -> void:
 	var player: Node = seat.player
@@ -1119,8 +985,8 @@ func _show_tune_row(seat: Seat, slot: int, what: String, offer: Dictionary,
 		_:
 			name_label.text = "%s Maxed" % what
 			name_label.add_theme_color_override("font_color", MUTED)
-	# A promotion is a one-step tier upgrade, so it reads 0/1 rather than a
-	# full "4/4" that looked like there was nothing left to buy.
+	# A promotion is one step, so it reads 0/1: a full "4/4" looks like there's
+	# nothing left to buy.
 	if offer["kind"] == "promote":
 		tag_label.text = "LV 0/1"
 	else:
@@ -1133,8 +999,6 @@ func _show_tune_row(seat: Seat, slot: int, what: String, offer: Dictionary,
 			PRICE_COLOR if player.resources >= offer["cost"] else PRICE_TOO_EXPENSIVE)
 
 
-## What the UPGRADE KIT row would do to the player's gun, stats beside the
-## current ones.
 func _tune_description(player: Node) -> String:
 	var offer := Items.tune_offer(player, _waves_done)
 	var muted := MUTED.to_html(false)
@@ -1169,8 +1033,6 @@ func _tune_description(player: Node) -> String:
 	return "\n".join(lines)
 
 
-## What the melee UPGRADE KIT row would do to the player's melee weapon,
-## stats beside the current ones.
 func _melee_tune_description(player: Node) -> String:
 	var offer := Items.melee_tune_offer(player, _waves_done)
 	var muted := MUTED.to_html(false)
@@ -1205,23 +1067,19 @@ func _melee_tune_description(player: Node) -> String:
 	return "\n".join(lines)
 
 
-## The first line of a tier upgrade's description: which tier the weapon
-## goes up to (in that tier's colour) and what it becomes.
 func _promote_line(now_name: String, new_name: String, tier: Dictionary) -> String:
 	var muted := MUTED.to_html(false)
 	return "[color=#%s]Upgrades your %s to [/color][color=#%s]%s[/color][color=#%s] tier: it becomes a %s[/color]" % [
 		muted, now_name, tier["color"].to_html(false), tier["name"], muted, new_name]
 
 
-## The item's effects, one per line: buffs in green, then debuffs in red.
 func _item_description(seat: Seat, slot: int) -> String:
 	var item := Items.find(seat.offer[slot])
 	return _describe_item(seat.player, item, seat.sold[slot],
 		Items.price(item, seat.price_waves[slot], seat.player))
 
 
-## `paid`: what it costs in this slot (a Gift says what everyone gets); -1
-## for the priciest it can be (when measuring).
+## -1 for the priciest it can be, when measuring.
 func _describe_item(player: Node, item: Dictionary, sold: bool, paid := -1) -> String:
 	var buff := BUFF_COLOR.to_html(false)
 	var lines: PackedStringArray = []
@@ -1239,8 +1097,7 @@ func _describe_item(player: Node, item: Dictionary, sold: bool, paid := -1) -> S
 		lines.append("[color=#%s]%s[/color]" % [buff, item["blurb"]])
 	for effect in Items.effects_in_order(item):
 		var delta: int = effect[1]
-		# What it would really add, past the -100 / +100 caps (once bought,
-		# what it said).
+		# Past the -100 / +100 caps an item adds less than it says.
 		if not sold:
 			delta = Items.effective_delta(player, effect[0]["id"], delta)
 		var color := BUFF_COLOR if delta > 0 else (DEBUFF_COLOR if delta < 0 else MUTED)
@@ -1248,7 +1105,6 @@ func _describe_item(player: Node, item: Dictionary, sold: bool, paid := -1) -> S
 	return "\n".join(lines)
 
 
-## Damage, fire rate, range and knockback of gun stats `new` beside `now`.
 func _gun_lines(new: Dictionary, now: Dictionary, sold: bool) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	lines.append(_compare("Damage", _damage_text(new), _damage_text(now),
@@ -1271,7 +1127,6 @@ func _gun_lines(new: Dictionary, now: Dictionary, sold: bool) -> PackedStringArr
 	return lines
 
 
-## Damage, reach, arc and knockback of melee stats `new` beside `now`.
 func _melee_lines(new: Dictionary, now: Dictionary, sold: bool) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	lines.append(_compare("Melee dmg", str(new["damage"]), str(now["damage"]),
@@ -1285,8 +1140,7 @@ func _melee_lines(new: Dictionary, now: Dictionary, sold: bool) -> PackedStringA
 	return lines
 
 
-## What a piece of equipment does, then its numbers in the player's hands
-## (engineering changes them).
+## Engineering changes them.
 func _equipment_description(player: Node, item: Dictionary, sold: bool) -> PackedStringArray:
 	var equipment := Equipment.find(item["equipment"])
 	var muted := MUTED.to_html(false)
@@ -1299,12 +1153,11 @@ func _equipment_description(player: Node, item: Dictionary, sold: bool) -> Packe
 	lines.append("[color=#%s]%s[/color]" % [muted, header])
 	lines.append(equipment["blurb"])
 	lines.append_array(Equipment.describe(equipment, player.get_attribute("engineering"),
-		player.wave_enemy_health, player.equipment_tuning))
+		player.wave_enemy_health, Equipment.tuning_of(player)))
 	return lines
 
 
-## "Name  new  (now old)", coloured by whether new beats old. Just "Name  new"
-## once bought (it's the held gun then).
+## Just "Name new" once bought: it's the held gun then.
 func _compare(stat: String, new_text: String, old_text: String,
 		new_value: float, old_value: float, sold: bool) -> String:
 	if sold:
@@ -1318,7 +1171,6 @@ func _compare(stat: String, new_text: String, old_text: String,
 		color.to_html(false), stat, new_text, MUTED.to_html(false), old_text]
 
 
-## Damage per projectile, with the count if the gun fires several.
 func _damage_text(stats: Dictionary) -> String:
 	return PlayerStats.damage_text(stats["damage"], stats["pellets"])
 

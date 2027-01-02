@@ -1,26 +1,10 @@
-"""Photo-real wall stones for the meadow act: block-1a..f, 24x24, tiling.
+"""Every tile has the same joints, so any tile sits next to any other on the
+24px world grid. No outline: the game gives each wall a lit side, a shaded
+front, a shadow and grass at its foot (braid_block.gd). The granite is the
+warm grey of the ground's pebbles and the joints are packed with earth and
+moss, or the walls read as a dark grid drawn over the grass.
 
-Keeps the user's layout (their grey stone tiles): 1px mortar joints on the
-tile's top row and left column, one tall stone (7x15) on the left, two
-squares (7x7) beside it over one long stone (15x7), and three squares along
-the bottom. Every tile has the same joints, so any tile sits next to any
-other on the 24px world grid.
-
-Built like the ground (ground.py): a height field (dressed stones with
-bevelled edges standing proud of the joints, granite grain, pits, chipped
-arrises) and a colour map (granite with feldspar and mica flecks, darker damp
-toward the bottom of each stone), lit from the top left with shadows cast
-into the joints and ambient occlusion, all wrapping at the tile's edges, then
-put through the act's grade. Meadow wear on top: moss in the joints, lichen
-rosettes, damp stains, a crack, ivy. No outline: the game gives each wall a
-lit side, a shaded front, a shadow and grass at its foot (braid_block.gd).
-
-Composition pass (2026-12-26): the granite is the warm grey of the pebbles
-lying in the ground (it was a cool blue-grey that nothing else in the meadow
-has), and the joints are packed with earth and moss instead of near-black, so
-the walls no longer read as a dark grid drawn over the grass.
-
-python3 bricks_hd.py -> out/environment/block-1?.png, previews/hd_bricks.png
+python3 bricks_hd.py
 """
 import math, os
 import numpy as np
@@ -38,13 +22,9 @@ T = 24
 LIGHT = np.array([-0.55, -0.6, 0.58])
 LIGHT /= np.linalg.norm(LIGHT)
 
-# Granite: (colour, weight). Warm greys, like the ground's own pebbles, with
-# a few greyer and darker stones among them.
 GRANITE = [("#8f897c", 5), ("#837e73", 5), ("#97937f", 3), ("#7c7a75", 3), ("#a19b8a", 2), ("#8a7f6d", 2),
            ("#7b7c76", 2)]
-# Earth packed into the joints.
 MORTAR = "#6d5f45"
-# The user's layout: (x0, y0, w, h) of each stone, inside 1px joints.
 STONES = [(1, 1, 7, 15), (9, 1, 7, 7), (17, 1, 7, 7), (9, 9, 15, 7), (1, 17, 7, 7), (9, 17, 7, 7), (17, 17, 7, 7)]
 
 
@@ -58,8 +38,6 @@ def wrap_noise(rng, sigma):
 
 
 def layout():
-    """stone id per pixel (-1 = joint) and each pixel's distance in from its
-    stone's nearest edge (0 = edge pixel)."""
     ident = np.full((T, T), -1)
     inset = np.zeros((T, T))
     for k, (x0, y0, w, h) in enumerate(STONES):
@@ -77,9 +55,7 @@ def tile(letter, seed, feature=None):
     weights = np.array([w for _, w in GRANITE], float)
     granite = [GRANITE[i][0] for i in rng.choice(len(GRANITE), len(STONES), p=weights / weights.sum())]
 
-    # --- height: dressed stones, a rounded bevel, grain, pits, chipped arrises.
     height = np.where(is_stone, 1.3 - 0.6 * (inset == 0) - 0.15 * (inset == 1), -0.1)
-    # Each stone bulges a little (hand-dressed, not sawn).
     for k, (x0, y0, w, h) in enumerate(STONES):
         sel = ident == k
         yy, xx = np.nonzero(sel)
@@ -97,7 +73,6 @@ def tile(letter, seed, feature=None):
                 chips[min(cy + dy, T - 1), min(cx + dx, T - 1)] = True
     height[chips & is_stone] = 0.0
 
-    # --- colour: each stone its own granite, grained and flecked.
     albedo = np.zeros((T, T, 3))
     mottle = wrap_noise(rng, 1.3)
     fine = rng.standard_normal((T, T))
@@ -105,15 +80,14 @@ def tile(letter, seed, feature=None):
         albedo[ident == k] = lin(granite[k]) * (0.85 + 0.3 * rng.random())
     albedo *= (1 + 0.12 * mottle + 0.06 * fine)[..., None]
     feldspar = (rng.random((T, T)) < 0.03) & is_stone
-    albedo[feldspar] = albedo[feldspar] * 0.7 + lin("#b5a596") * 0.3     # pinkish feldspar grains
+    albedo[feldspar] = albedo[feldspar] * 0.7 + lin("#b5a596") * 0.3
     dark_grain = (rng.random((T, T)) < 0.06) & is_stone
-    albedo[dark_grain] *= 0.75                                           # biotite specks
+    albedo[dark_grain] *= 0.75
     mica = (rng.random((T, T)) < 0.006) & is_stone
     albedo[mica] = albedo[mica] * 0.5 + lin(ST[4]) * 0.4
     mortar = lin(MORTAR) * (0.7 + 0.45 * rng.random((T, T)))[..., None]
     albedo = np.where(is_stone[..., None], albedo, mortar)
-    albedo[chips & is_stone] = lin("#a4a49c") * 0.85                     # fresh stone in a chip
-    # Damp creeping up from the joint below each stone.
+    albedo[chips & is_stone] = lin("#a4a49c") * 0.85
     damp = np.zeros((T, T))
     for k, (x0, y0, w, h) in enumerate(STONES):
         for dy in range(h):
@@ -121,7 +95,6 @@ def tile(letter, seed, feature=None):
     albedo *= (1 - 0.16 * damp)[..., None]
     moss_in_joints = (~is_stone) & (wrap_noise(rng, 1.2) > 0.35)
 
-    # --- tile features (meadow wear).
     def moss(mask, amount=1.0):
         col = (lin(G[1]) * 0.55 + lin(SG[1]) * 0.45) * (0.75 + 0.5 * rng.random((mask.sum(), 1)))
         albedo[mask] = albedo[mask] * (1 - amount) + col * amount
@@ -141,9 +114,8 @@ def tile(letter, seed, feature=None):
             m = (d < r + 0.6 * wrap_noise(rng, 0.8)) & is_stone
             col = lin("#98a07a") if rng.random() < 0.6 else lin("#b0a070")
             albedo[m] = albedo[m] * 0.45 + col * 0.55 * (0.85 + 0.3 * rng.random((m.sum(), 1)))
-            albedo[m & (d > r - 0.8)] *= 1.12                            # lichen rims a little paler
+            albedo[m & (d > r - 0.8)] *= 1.12
     elif feature == "damp":
-        # A dark damp stain spreading from one corner (the user's tiles had these).
         stain = np.clip(1.25 - np.hypot(np.arange(T)[:, None] - 16, np.arange(T)[None, :] - 6) / 9.0
                         + 0.3 * wrap_noise(rng, 2.0), 0, 1)
         albedo *= (1 - 0.55 * stain)[..., None]
@@ -155,7 +127,6 @@ def tile(letter, seed, feature=None):
             albedo[y, x] *= 0.3
         moss(moss_in_joints, 0.6)
     elif feature == "ivy":
-        # A sprig of ivy creeping out of a joint: small dark glossy leaves.
         leaves = [(8, 3), (8, 5), (7, 6), (9, 6), (8, 8), (10, 8), (11, 7), (6, 7), (8, 10), (7, 11)]
         for x, y in leaves:
             for dx, dy in ((0, 0), (1, 0), (0, 1)):
@@ -163,12 +134,11 @@ def tile(letter, seed, feature=None):
                 albedo[yy, xx] = lin(G[1]) * (0.8 + 0.45 * rng.random()) * (1.25 if (dx, dy) == (0, 0) else 1.0)
                 height[yy, xx] = 1.7 + 0.3 * rng.random()
         for x, y in [(8, 4), (8, 7), (8, 9)]:
-            albedo[y, x] = lin(E[1])                                     # the stem
+            albedo[y, x] = lin(E[1])
             height[y, x] = 1.5
     else:
         moss(moss_in_joints & (rng.random((T, T)) < 0.5), 0.6)
 
-    # --- light: normals, cast shadows into the joints, occlusion.
     gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 2
     gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 2
     n = np.stack([-gx * 3.0, -gy * 3.0, np.ones_like(gx)], -1)

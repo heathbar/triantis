@@ -1,6 +1,4 @@
 extends "res://game/tutorial/lesson.gd"
-## Bosses and Class Mods: into the second chapter's shop, where everyone
-## picks a Class Mod, to keep for the last chapter.
 
 
 func _init() -> void:

@@ -196,6 +196,10 @@ box. Claude's calls (unplaytested):
   because there are no short normal strips: segments come out as 3 strips
   (3.5 with a start/rest opener). Raise SEGMENT_LENGTHS or add one-screen
   strips?
+- **No chapter has less than 2560 px of ground to fight through**
+  (`SEGMENT_MIN_GROUND`, 2027-01-01), not counting its start or rest strip.
+  Before, half of all first chapters, and about 1 in 20 later ones, came out
+  with a single real strip, as the opener or a slow strip used up the tide time.
 - **Maze strip slows the tide to 40 px/s** (its path is much longer than the
   strip). With several lanes, a slot's tide speed is the slowest of its
   strips.

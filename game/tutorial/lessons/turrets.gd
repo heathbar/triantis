@@ -1,5 +1,4 @@
 extends "res://game/tutorial/lessons/next_door.gd"
-## Gun ports: a turret each, looking into the lane next door.
 
 
 func _init() -> void:

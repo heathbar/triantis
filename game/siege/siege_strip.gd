@@ -1,20 +1,9 @@
 @tool
 extends Node2D
-## One piece of a Siege lane. Every scene in levels/siege/strips/ joins the
-## mix by being there. A lane is a few of them in a row, one more each act,
-## and never the same one twice running.
-##
-## To make one, duplicate a strip (or put this script on a new scene's root)
-## and add:
-##   siege_floor.gd nodes: ground, top-left at the node, `size` in the
-##     inspector; everywhere without any is wall
-##   braid_block.gd nodes: walls standing on it, placed the same way
-##   siege_plate_spot.gd nodes: build plates, by their middle
-## The crystal is to the left, enemies come from the right, and y = 0 is the
-## middle of the lane. Half the time a strip is turned upside down.
-##
-## The green lines are where it meets the next strips. The scene dock warns
-## about anything that would break a lane.
+## Every scene in levels/siege/strips/ joins the mix by being there. To make one,
+## duplicate a strip: the crystal is to the left, enemies come from the right, y
+## = 0 is the middle of the lane, and half the time a strip is turned upside
+## down. The scene dock warns about anything that would break a lane.
 
 const BraidBlock := preload("res://game/braid/braid_block.gd")
 const SiegeFloor := preload("res://game/siege/siege_floor.gd")
@@ -32,7 +21,7 @@ const DOOR := Color(0.3, 1.0, 0.4, 0.9)
 		length = value
 		_changed()
 ## How far down (or up, if negative) the lane's middle has moved by the right
-## end. 0 for a strip that goes straight on.
+## end.
 @export var exit := 0.0:
 	set(value):
 		exit = value

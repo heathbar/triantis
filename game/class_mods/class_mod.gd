@@ -1,27 +1,8 @@
 extends RefCounted
-## Class Mods (arena and Campaign): the trees, the cards a player is
-## offered, and what each player has picked. (What the picks do in play is
-## game/class_mods/class_mod_fx.gd.)
-##
-## Every class leans on one weapon: gun classes mod their gun, melee
-## classes their melee weapon. Each class has five branches (TREES): four
-## for that main weapon and one for its other weapon (the Tank: three and
-## two, its Flamethrower getting Afterburner). Every branch is three stages
-## deep.
-##
-## After every boss fight each player is offered cards (offer) and picks
-## one (pick). The next stage of every branch they've started is always
-## offered; the rest (up to OFFER_COUNT cards) are stage 1 of branches they
-## haven't, so a player can spread their picks over several branches or push
-## one to stage 3. Classes not
-## in TREES get no cards.
-##
-## Every branch changes how its weapon behaves through one "mechanic"
-## (class_mod_fx.gd), with that stage's numbers. A mechanic appears at
-## most once per class, so the effects code can look picks up by mechanic
-## (mechanics()). Each stage's dict holds all of its numbers, not just what
-## changed. Picks are kept on the player (Player.class_mod_picks) for the
-## rest of the run.
+## A mechanic appears at most once per class, so the effects code can look picks
+## up by mechanic (mechanics()).
+
+const Kits := preload("res://game/kits/kits.gd")
 
 const OFFER_COUNT := 3
 const STAGE_SUFFIX := ["", " II", " III"]
@@ -29,12 +10,9 @@ const STAGE_SUFFIX := ["", " II", " III"]
 const GUN_COLOR := Color(1.0, 0.75, 0.35)
 const MELEE_COLOR := Color(0.6, 0.85, 1.0)
 
-## mechanics() results by player instance id: [class id, picks' hash, result].
-## Cleared when it holds this many.
 const MECHANICS_CACHE_SIZE := 32
 static var _mechanics_cache := {}
 
-## Shared stage lists (several classes use the same mechanic and numbers).
 const _FULL_SPIN := [
 	{"text": "Swings go all the way round.", "reach": 1.0},
 	{"text": "Swings go all the way round and reach 40% further.", "reach": 1.4},
@@ -377,26 +355,46 @@ const TREES := {
 }
 
 
-## True if `class_id` has Class Mod trees.
 static func has_trees(class_id: String) -> bool:
 	return TREES.has(class_id)
 
 
-## "gun" or "melee": the weapon `class_id` leans on ("" without trees).
 static func main_slot(class_id: String) -> String:
 	return TREES.get(class_id, {}).get("main", "")
 
 
-## What `player` has picked: {branch id: stage reached (1..3)}.
 static func picks(player: Node) -> Dictionary:
 	return player.class_mod_picks
 
 
-## Every branch `player` has started: [{"slot", "branch", "level", "stage"}].
+static func _tree(player: Node) -> Dictionary:
+	var tree: Dictionary = TREES.get(player.class_id, {})
+	var changes := Kits.mod_changes(player)
+	if changes.is_empty():
+		return tree
+	var out := tree.duplicate()
+	for slot in ["gun", "melee"]:
+		out[slot] = tree.get(slot, []).map(func(branch: Dictionary) -> Dictionary:
+			return _changed_branch(branch, changes.get(branch["id"], [])))
+	return out
+
+
+static func _changed_branch(branch: Dictionary, changes: Array) -> Dictionary:
+	if changes.is_empty():
+		return branch
+	var out := branch.duplicate()
+	out["stages"] = []
+	for i in branch["stages"].size():
+		var stage: Dictionary = branch["stages"][i].duplicate()
+		stage.merge(changes[i], true)
+		out["stages"].append(stage)
+	return out
+
+
 static func actives(player: Node) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var mine := picks(player)
-	var tree: Dictionary = TREES.get(player.class_id, {})
+	var tree := _tree(player)
 	for slot in ["gun", "melee"]:
 		for branch in tree.get(slot, []):
 			var level := int(mine.get(branch["id"], 0))
@@ -406,16 +404,16 @@ static func actives(player: Node) -> Array[Dictionary]:
 	return out
 
 
-## `player`'s current stage numbers by mechanic: {mechanic: stage dict}.
-## A stage dict also carries "level" (1..3) and "slot". It's asked for on
-## every frame, shot, hit and kill, so it's kept until the player's class or
-## picks change: don't change what it returns.
+## Asked for on every frame, shot, hit and kill, so it's kept until the player's
+## class or picks change: don't change what it returns.
 static func mechanics(player: Node) -> Dictionary:
 	var id := player.get_instance_id()
 	var class_id: String = player.class_id
 	var picks_hash: int = picks(player).hash()
+	var changes := Kits.mod_changes(player)
 	var cached: Variant = _mechanics_cache.get(id)
-	if cached != null and cached[0] == class_id and cached[1] == picks_hash:
+	if cached != null and cached[0] == class_id and cached[1] == picks_hash \
+			and is_same(cached[3], changes):
 		return cached[2]
 	var out := {}
 	for a in actives(player):
@@ -424,12 +422,11 @@ static func mechanics(player: Node) -> Dictionary:
 		stage["slot"] = a["slot"]
 		out[a["branch"]["mechanic"]] = stage
 	if _mechanics_cache.size() >= MECHANICS_CACHE_SIZE:
-		_mechanics_cache.clear()  # (players come and go: start over)
-	_mechanics_cache[id] = [class_id, picks_hash, out]
+		_mechanics_cache.clear()  # Players come and go.
+	_mechanics_cache[id] = [class_id, picks_hash, out, changes]
 	return out
 
 
-## True if `player` has started any branch for `slot`.
 static func has_slot(player: Node, slot: String) -> bool:
 	for a in actives(player):
 		if a["slot"] == slot:
@@ -437,13 +434,10 @@ static func has_slot(player: Node, slot: String) -> bool:
 	return false
 
 
-## Every card `player` could be offered now: [{"slot", "branch", "level"}]:
-## stage 1 of each branch not started, and the next stage of each started
-## branch that isn't at stage 3 yet.
 static func pool(player: Node) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var mine := picks(player)
-	var tree: Dictionary = TREES.get(player.class_id, {})
+	var tree := _tree(player)
 	for slot in ["gun", "melee"]:
 		for branch in tree.get(slot, []):
 			var level := int(mine.get(branch["id"], 0))
@@ -452,10 +446,7 @@ static func pool(player: Node) -> Array[Dictionary]:
 	return out
 
 
-## The cards for `player`: the next stage of every class mod they've
-## started (always offered, so a mod can always be pushed further), then
-## stage 1 of mods they haven't, drawn at random with `rng`, up to
-## OFFER_COUNT cards in all (more if they have more mods to upgrade).
+## Started mods are always offered, so a mod can always be pushed further.
 static func offer(player: Node, rng: RandomNumberGenerator) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var fresh: Array[Dictionary] = []
@@ -471,14 +462,12 @@ static func offer(player: Node, rng: RandomNumberGenerator) -> Array[Dictionary]
 	return out
 
 
-## `player` takes `card` (one of their offer).
 static func pick(player: Node, card: Dictionary) -> void:
 	var mine: Dictionary = picks(player).duplicate()
 	mine[card["branch"]["id"]] = int(card["level"])
 	player.class_mod_picks = mine
 
 
-## A card's title, e.g. "Rail II".
 static func card_title(card: Dictionary) -> String:
 	return card["branch"]["name"] + STAGE_SUFFIX[clampi(int(card["level"]) - 1, 0, 2)]
 

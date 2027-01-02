@@ -1,9 +1,4 @@
 extends Control
-## The title screen. Each menu is a screen-sized page laid out on a strip of
-## grass, side by side: opening a menu pans the "camera" (the strip slides
-## left) to the next screen to the right; going back pans back to the left.
-## The menus currently open run left to right from the main menu (_stack);
-## the deepest is on screen.
 
 @onready var strip: Control = %Strip
 @onready var grass: TextureRect = %Grass
@@ -34,28 +29,23 @@ extends Control
 @onready var mode_back_button: Button = %ModeBackButton
 @onready var custom_button: Button = %CustomButton
 @onready var boss_rush_button: Button = %BossRushButton
-## Campaign or Arena, after Local (or Squads > Host a Game).
 @onready var play_menu: Control = %PlayMenu
 @onready var play_heading: Label = %PlayHeading
 @onready var campaign_button: Button = %CampaignButton
 @onready var arena_button: Button = %ArenaButton
 @onready var play_back_button: Button = %PlayBackButton
-## Siege, made in code (_add_siege_button).
 var siege_button: Button
 var siege_info: Label
 
 const STANDARD_RUN := "res://balance/waves/standard_run.tres"
-## Seconds the camera takes to pan from one menu to the next.
 const PAN_TIME := 0.55
-## How many screens of grass run right of the main menu: more than the
-## deepest menu (Squads > Play > Arena > Custom is 4 screens in).
+## More than the deepest menu is screens in.
 const GRASS_SCREENS := 8
-## Heading colour on the sign boards (the .tscn headings match it).
+## The .tscn headings match it.
 const ACCENT := Color(1, 0.86, 0.5)
 const CustomGameMenu := preload("res://game/ui/custom_game_menu.gd")
 const MenuDecals := preload("res://game/ui/menu_decals.gd")
 const BossTestMenu := preload("res://game/ui/boss_test_menu.gd")
-## Custom game setup (number of waves, enemies, objectives), built in code.
 var custom_menu: CustomGameMenu
 const Version := preload("res://game/core/version.gd")
 const PlayerBar := preload("res://game/profiles/player_bar.gd")
@@ -64,60 +54,35 @@ const ChallengesMenu := preload("res://game/ui/challenges_menu.gd")
 const ButtonPrompts := preload("res://game/ui/button_prompts.gd")
 const StonePanelStyle := preload("res://game/ui/stone_panel_style.gd")
 const SlabStyle := preload("res://game/ui/slab_style.gd")
-## Who's signed in, across the top (game/profiles/player_bar.gd). Only
-## player 1 drives these menus; the bar takes everyone else's input.
+## Only player 1 drives these menus; the bar takes everyone else's input.
 var player_bar: PlayerBar
-## "Press A to start", in place of the main menu's buttons while nobody's
-## signed in.
 var start_prompt: RichTextLabel
-## The main menu's buttons, and whether each is shown once someone's signed
-## in (some never are: Exit on the web...).
+## Some never are: Exit on the web.
 var _menu_buttons := {}
-## Settings > Profiles: rename and delete local profiles.
 var profiles_button: Button
-## Starts the tutorial (game/tutorial/tutorial_game.gd) with everyone
-## signed in; a copy of Settings (_add_tutorial_button).
 var tutorial_button: Button
-## Under the main menu's buttons: "{MENU} Settings  {VIEW} Challenges" (the
-## controller's Menu / View buttons open them; Esc or P / Tab on the
-## keyboard; each half can be clicked). See _add_menu_hints().
 var menu_hints: HBoxContainer
 
-## Session id of the host we're connecting to, or "" while just browsing.
-## ADDRESS_JOIN while connecting to (or looking up) a typed address.
 var _connecting_to := ""
-## Bumped whenever the join menu opens or closes, so a hostname lookup that
-## finishes after the player left the menu is ignored.
+## So a hostname lookup that finishes after the player left the menu is ignored.
 var _join_attempt := 0
-## Why we're back on the join menu (a game ended, hosting failed...): shown
-## in place of "Searching the LAN..." until the player does something else.
 var _join_notice := ""
-## The Challenges page while it's open (made fresh each time, freed once the
-## camera has panned away from it).
 var challenges_page: ChallengesMenu
 
 const ADDRESS_JOIN := "<address>"
 
-## Every menu page on the strip.
 var _pages: Array[Control] = []
-## The menus open, main menu first; page i sits i screens right of the main
-## menu, and the last one is on screen. Pages not in it are hidden (once the
-## camera has panned away from them).
 var _stack: Array[Control] = []
 var _pan_tween: Tween
-## How far right the camera is, in UI units (0 = the main menu).
 var _camera_x := 0.0
 
-## What the play / arena menus are choosing for: a local game, or a squads
-## game we're about to host.
 enum ModeFor { LOCAL, HOST }
 var _mode_for := ModeFor.LOCAL
 
 
 func _ready() -> void:
-	# Stone panels sit in the meadow here (grass round their feet).
 	add_to_group(StonePanelStyle.MEADOW_MENUS)
-	MenuDecals.attach(grass, 0)  # flowers, rocks... over the grass strip
+	MenuDecals.attach(grass, 0)
 	new_local_game_button.pressed.connect(_on_new_local_game_pressed)
 	new_squads_game_button.pressed.connect(_open_join_menu)
 	settings_button.pressed.connect(_open_settings)
@@ -161,8 +126,6 @@ func _ready() -> void:
 		# Placed by _layout(), not stretched over the screen.
 		page.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		page.hide()
-		# Each slab button its own weathering; the main menu's stand in the
-		# grass.
 		var buttons := page.find_children("*", "Button", true, false).filter(
 			func(b: Node) -> bool: return b.get_class() == "Button")
 		SlabStyle.vary(buttons, page == main_menu)
@@ -176,13 +139,12 @@ func _ready() -> void:
 	Squads.joined.connect(_on_joined)
 	Squads.session_ended.connect(_on_session_ended)
 
-	# Quit isn't meaningful in a web export, and Squads needs ENet (UDP),
-	# which browsers don't allow (see Squads.is_supported()).
+	# Quit isn't meaningful in a web export, and Squads needs ENet (UDP), which
+	# browsers don't allow.
 	quit_button.visible = not OS.has_feature("web")
 	new_squads_game_button.visible = Squads.is_supported()
 	_add_player_bar()
 
-	# Back from a squads game that ended (host left, etc.): say why.
 	if not Squads.notice.is_empty() and not player_bar.waiting_to_start():
 		var notice := Squads.notice
 		Squads.notice = ""
@@ -202,7 +164,6 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Escape / B (controller) backs out of whichever sub-menu is open.
 	if event.is_action_pressed("escape") and _current() != main_menu:
 		var current := _current()
 		if current == settings_menu:
@@ -220,8 +181,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	# Menu (Start) opens Settings from the main menu, and closes it again;
-	# View (Back / Select) opens Challenges. Esc or P / Tab on the keyboard.
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if _current() == settings_menu:
 			_close_settings()
@@ -236,8 +195,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
-	# If focus was lost (e.g. mouse clicked the background), let a controller or
-	# keyboard press re-focus the menu so A / Enter keeps working.
+	# Focus can be lost when the mouse clicks the background, so a controller or
+	# keyboard press re-focuses the menu and A / Enter keeps working.
 	if get_viewport().gui_get_focus_owner() == null and _default_focus() != null:
 		for action in ["ui_accept", "ui_up", "ui_down", "ui_left", "ui_right"]:
 			if event.is_action_pressed(action):
@@ -246,8 +205,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 
 
-## The main menu is on screen, someone's signed in to drive it, and no page
-## (profiles, Boss Test) is open over it.
 func _on_main_menu() -> bool:
 	if _menus_locked() or _current() != main_menu or _stack.size() > 1:
 		return false
@@ -257,8 +214,7 @@ func _on_main_menu() -> bool:
 	return true
 
 
-## Hovering a button / slider moves the keyboard-controller focus to it, so
-## only one thing ever looks selected.
+## So only one thing ever looks selected.
 func _focus_on_hover(control: Control) -> void:
 	control.mouse_entered.connect(func() -> void:
 		if control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE \
@@ -291,14 +247,10 @@ func _default_focus() -> Control:
 	return new_local_game_button
 
 
-# --- Menu pages and the camera ------------------------------------------------
-
-## The menu on screen (or being panned to).
 func _current() -> Control:
 	return _stack.back() if not _stack.is_empty() else main_menu
 
 
-## Open `page` one screen right of the current menu and pan over to it.
 func _push(page: Control) -> void:
 	_stack.append(page)
 	# A menu still sliding away after going back may sit in that spot.
@@ -308,14 +260,12 @@ func _push(page: Control) -> void:
 	_pan()
 
 
-## Pan back to the menu left of the current one.
 func _pop() -> void:
 	if _stack.size() > 1:
 		_stack.pop_back()
 		_pan()
 
 
-## Jump straight (no pan) to `pages` open, the last one on screen.
 func _reset_to(pages: Array) -> void:
 	_stack.assign(pages)
 	_hide_offstage()
@@ -323,8 +273,8 @@ func _reset_to(pages: Array) -> void:
 	_pan(true)
 
 
-## Move the camera to the current menu, and let only that menu take focus
-## and clicks (so arrow keys can't reach a menu off-screen).
+## Only the current menu takes focus and clicks, so arrow keys can't reach a menu
+## off-screen.
 func _pan(instant := false) -> void:
 	var current := _current()
 	for page in _pages:
@@ -361,16 +311,12 @@ func _hide_offstage() -> void:
 	for page in _pages.duplicate():
 		if page not in _stack:
 			page.hide()
-			# Pages made fresh each time they open (Challenges) go once
-			# they're off screen.
 			if page == challenges_page:
 				_pages.erase(page)
 				page.queue_free()
 				challenges_page = null
 
 
-## Size the pages and grass to the screen (which, in UI units, is wider on
-## wide windows) and put the camera back on the current menu.
 func _layout() -> void:
 	for i in _stack.size():
 		_layout_page(_stack[i], i)
@@ -391,9 +337,6 @@ func _on_new_local_game_pressed() -> void:
 	_open_play_menu(ModeFor.LOCAL)
 
 
-# --- Game mode ----------------------------------------------------------------
-
-## Campaign or Arena: for a local game, or (Squads > Host) a hosted one.
 func _open_play_menu(mode_for: ModeFor) -> void:
 	_mode_for = mode_for
 	play_heading.text = "Host a Game" if mode_for == ModeFor.HOST else "Local Game"
@@ -403,9 +346,7 @@ func _open_play_menu(mode_for: ModeFor) -> void:
 	_default_focus().grab_focus()
 
 
-## Siege (game/siege/), under Arena on the play menu: a copy of the
-## Arena button and its line, made here so the scene file stays as it is.
-## Local games only for now (hidden when hosting).
+## Made here so the scene file stays as it is. Local games only.
 func _add_siege_button() -> void:
 	var arena_info := arena_button.get_parent().get_node("ArenaInfo") as Label
 	siege_button = arena_button.duplicate(Node.DUPLICATE_GROUPS) as Button
@@ -433,7 +374,6 @@ func _close_play_menu() -> void:
 		new_local_game_button.grab_focus()
 
 
-## The Arena menu: Standard, Custom, Boss Rush.
 func _open_mode_menu() -> void:
 	_push(mode_menu)
 	_default_focus().grab_focus()
@@ -452,8 +392,6 @@ func _choose_mode(mode: String) -> void:
 		_to_character_select()
 
 
-## Off to character select, remembering which menu to come back to if player
-## 1 backs out of it (Squads games come back to the join menu).
 func _to_character_select() -> void:
 	var pages: Array[String] = []
 	for page in ([main_menu, join_menu] if Squads.is_active() else _stack):
@@ -462,14 +400,13 @@ func _to_character_select() -> void:
 	Global.go_to_character_select()
 
 
-## Character select's Back: open the menus it was opened from again.
 func _return_from_character_select() -> void:
 	var pages: Array = [main_menu]
 	for page_name in Global.title_back_pages:
 		for page in _pages:
 			if page.name == page_name and page != main_menu:
 				pages.append(page)
-	_mode_for = ModeFor.LOCAL  # (Squads games come back to the join menu)
+	_mode_for = ModeFor.LOCAL  # Squads games come back to the join menu.
 	play_heading.text = "Local Game"
 	siege_button.visible = true
 	siege_info.visible = true
@@ -483,8 +420,6 @@ func _return_from_character_select() -> void:
 	if focus:
 		focus.grab_focus()
 
-
-# --- Custom game ----------------------------------------------------------------
 
 func _open_custom_menu() -> void:
 	_push(custom_menu)
@@ -500,9 +435,7 @@ func _on_custom_confirmed() -> void:
 	_choose_mode(Global.MODE_CUSTOM)
 
 
-## The Boss Test setup, over the custom game screen. Start goes to character
-## select with the test armed (the mode doesn't matter: the run is just the
-## boss); Cancel comes back here.
+## The mode doesn't matter: the run is just the boss.
 func _open_boss_test_menu() -> void:
 	var menu := BossTestMenu.new()
 	menu.finished.connect(func(confirmed: bool) -> void:
@@ -514,10 +447,6 @@ func _open_boss_test_menu() -> void:
 	_add_page(menu)
 
 
-# --- Squads -----------------------------------------------------------------
-
-## "New Squads Game": straight to the list of games on the LAN to join, with
-## a "Host a Game" button for starting one instead.
 func _open_join_menu() -> void:
 	_join_notice = ""
 	address_edit.text = Global.squads_last_address
@@ -526,7 +455,6 @@ func _open_join_menu() -> void:
 	_default_focus().grab_focus()
 
 
-## Back to the join menu (from wherever past it), saying why.
 func _return_to_join_menu(message: String) -> void:
 	var at := _stack.find(join_menu)
 	if at == -1:
@@ -539,8 +467,6 @@ func _return_to_join_menu(message: String) -> void:
 	host_button.grab_focus()
 
 
-## Look for games on the LAN and list them (the join menu is on screen, or
-## being panned back to).
 func _start_join_browsing() -> void:
 	_join_attempt += 1
 	_connecting_to = ""
@@ -549,8 +475,6 @@ func _start_join_browsing() -> void:
 	_rebuild_host_list()
 
 
-## Host a Game: Campaign or Arena next (_choose_mode then hosts). No more
-## looking for other games meanwhile; Back there starts again.
 func _host_from_join_menu() -> void:
 	if not _connecting_to.is_empty():
 		return
@@ -560,7 +484,6 @@ func _host_from_join_menu() -> void:
 	_open_play_menu(ModeFor.HOST)
 
 
-## Host straight away. Joiners see the game as "{player 1's profile}'s Game".
 func _start_hosting() -> void:
 	var custom := Global.custom_settings if Global.game_mode == Global.MODE_CUSTOM else {}
 	var err := Squads.host(Global.game_mode, custom)
@@ -690,7 +613,6 @@ func _on_joined() -> void:
 func _on_session_ended(reason: String) -> void:
 	Squads.notice = ""
 	if _current() == join_menu:
-		# Failed to join: show why and keep browsing.
 		var by_address := _connecting_to == ADDRESS_JOIN
 		_connecting_to = ""
 		_join_notice = reason
@@ -702,10 +624,7 @@ func _on_session_ended(reason: String) -> void:
 		_return_to_join_menu(reason)
 
 
-# --- Players and profiles -----------------------------------------------------
-
-## The player bar over the menus (it stays put while they pan), taking every
-## input event first so only player 1 drives the menus.
+## It takes every input event first, so only player 1 drives the menus.
 func _add_player_bar() -> void:
 	player_bar = PlayerBar.new()
 	player_bar.name = "PlayerBar"
@@ -713,7 +632,6 @@ func _add_player_bar() -> void:
 	player_bar.player_one_changed.connect(_on_player_one_changed)
 	Global.profiles.player_one_menus = true
 	Global.profiles.menu_gate = player_bar.gate
-	# "Press A to start", where the buttons go.
 	var box := new_local_game_button.get_parent()
 	for child in box.get_children():
 		if child is Button:
@@ -721,19 +639,15 @@ func _add_player_bar() -> void:
 	start_prompt = ButtonPrompts.label("Press {A} to start", Color(1, 0.94, 0.8), 72, 10)
 	start_prompt.add_theme_font_override("normal_font", UiFonts.BOLD)
 	StonePanelStyle.back_hint(start_prompt, 60, 24)
-	ButtonPrompts.keep_icon_height(start_prompt)  # or "Choose a profile"
+	ButtonPrompts.keep_icon_height(start_prompt)  # Or "Choose a profile".
 	box.add_child(start_prompt)
 	box.move_child(start_prompt, new_local_game_button.get_index())
 
 
-## True until player 1 has signed in: no menus to drive yet.
 func _menus_locked() -> bool:
 	return player_bar.waiting_to_start() or Global.profiles.player_one() == -1
 
 
-## Nobody's signed in: the main menu just asks someone to press A (and the
-## player bar waits for it; then for them to choose a profile). Otherwise its
-## buttons are back, focused.
 func _apply_start_prompt() -> void:
 	var waiting := _menus_locked()
 	start_prompt.visible = waiting
@@ -753,7 +667,6 @@ func _apply_start_prompt() -> void:
 
 func _on_player_one_changed() -> void:
 	if _menus_locked():
-		# Everyone signed out: back to the start.
 		if join_menu in _stack:
 			_join_attempt += 1
 			Squads.leave()
@@ -766,8 +679,7 @@ func _on_player_one_changed() -> void:
 	_apply_start_prompt()
 
 
-## "Profiles" on the settings page, above Back: a copy of the Back button,
-## made here so the scene file stays as it is.
+## Made here so the scene file stays as it is.
 func _add_profiles_button() -> void:
 	profiles_button = back_button.duplicate(Node.DUPLICATE_GROUPS) as Button
 	profiles_button.unique_name_in_owner = false
@@ -779,7 +691,6 @@ func _add_profiles_button() -> void:
 	profiles_button.pressed.connect(_open_profile_manager)
 
 
-## Rename and delete local profiles, over the settings page.
 func _open_profile_manager() -> void:
 	var manager := ProfileManager.new()
 	manager.closed.connect(func() -> void:
@@ -788,18 +699,13 @@ func _open_profile_manager() -> void:
 	_add_page(manager)
 
 
-# --- Tutorial ---------------------------------------------------------------
-
-## The game's version (game/core/version.gd) in the bottom-right corner, over
-## the strip so it stays put while the menus pan.
 func _add_version_label() -> void:
 	var label := Version.make_label()
 	add_child(label)
 	Version.place_label(label)
 
 
-## "Tutorial" on the main menu, just above Settings: a copy of the Settings
-## button, made here so the scene file stays as it is.
+## Made here so the scene file stays as it is.
 func _add_tutorial_button() -> void:
 	tutorial_button = settings_button.duplicate(Node.DUPLICATE_GROUPS) as Button
 	tutorial_button.unique_name_in_owner = false
@@ -811,10 +717,7 @@ func _add_tutorial_button() -> void:
 	tutorial_button.pressed.connect(Global.start_tutorial)
 
 
-## The Settings button's place on the main menu goes to a hint row under
-## the buttons, "{MENU} Settings     {VIEW} Challenges": those controller
-## buttons open them (_unhandled_input), and each half can be clicked. The
-## Settings button stays in the scene file, hidden.
+## The Settings button stays in the scene file, hidden.
 func _add_menu_hints() -> void:
 	settings_button.hide()
 	settings_button.focus_mode = Control.FOCUS_NONE
@@ -827,7 +730,6 @@ func _add_menu_hints() -> void:
 	settings_button.get_parent().add_child(menu_hints)
 
 
-## One clickable half of the hint row: `text` on a dark stone tablet.
 func _menu_hint(text: String, action: Callable) -> RichTextLabel:
 	var hint := ButtonPrompts.label(text, Color(1, 0.94, 0.8), 56, 8)
 	hint.add_theme_font_override("normal_font", UiFonts.BOLD)
@@ -842,9 +744,6 @@ func _menu_hint(text: String, action: Callable) -> RichTextLabel:
 	return hint
 
 
-## Every challenge, and which each signed-in player has earned: a page on
-## the strip like the other menus (the camera pans over to it), made fresh
-## each time and freed once it's panned away from (_hide_offstage).
 func _open_challenges() -> void:
 	if challenges_page:
 		return
@@ -863,15 +762,12 @@ func _close_challenges() -> void:
 		_default_focus().grab_focus()
 
 
-## Adds a page over the menus, under the player bar (so a player's sign-in
-## menu drops down in front of it).
+## Under the player bar, so a player's sign-in menu drops down in front of it.
 func _add_page(page: Control) -> void:
 	add_child(page)
 	if player_bar:
 		move_child(player_bar, -1)
 
-
-# --- Settings ---------------------------------------------------------------
 
 func _open_settings() -> void:
 	volume_slider.set_value_no_signal(Global.master_volume * 100.0)

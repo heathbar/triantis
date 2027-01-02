@@ -1,26 +1,10 @@
-"""Photo-real wall cobbles for the ocean act: block-1a..f, 24x24, tiling.
+"""The layout is one wrapping set of cobbles shared by every letter, so any
+tile sits next to any other on the 24px world grid. No outline: the walls
+cast a soft shadow on the floor (braid_block.gd). They stand on a strongly
+blue sea floor, so they need the water's blue in them and joints full of
+sand, not black ones: dark grey, they look cut out of another picture.
 
-Keeps the user's design (their four block-1 tiles): loose, rounded
-blue-grey cobbles packed close, every tile the same layout with
-its own tones. Here the layout is one wrapping set of 13 cobbles (shared by
-every letter, so any tile sits next to any other on the 24px world grid);
-each letter differs in its stones' tones and its sea wear.
-
-Built like the ground (ground.py): a height field (rounded, water-worn
-cobbles standing proud of deep joints, pitted, grained) and a colour map
-(wet basalt and blue-grey granite, darker toward each stone's foot), lit
-from the top left with shadows cast into the joints, ambient occlusion and
-a wet specular sheen, all wrapping at the tile's edges, then put under the
-water's veil (water.py) and through the act's grade. Ocean wear on top:
-green algae film, barnacles, pink coralline crust, a tube worm, a
-periwinkle, silt in the joints. No outline: in a photo-real act the walls
-cast a soft shadow on the floor (braid_block.gd).
-
-The walls stand on a strongly blue sea floor, a little lighter than it, so
-they need the water's blue in them and joints full of sand, not black ones
-(2026-12-26: dark grey, they looked cut out of another picture).
-
-python3 bricks_hd.py -> out/environment/block-1?.png, previews/hd_bricks.png
+python3 bricks_hd.py
 """
 import math, os
 import numpy as np
@@ -39,11 +23,9 @@ T = 24
 LIGHT = np.array([-0.55, -0.6, 0.58])
 LIGHT /= np.linalg.norm(LIGHT)
 
-# Wet stone: (colour, weight). Blue-grey basalt and granite, the odd
-# darker or lilac-tinted cobble (the user's tiles mix these).
 STONE = [("#4e5868", 5), ("#5a6474", 4), ("#444c5a", 4), ("#66707e", 2), ("#55546a", 2), ("#3c4452", 2)]
-JOINT = "#5c5a50"          # sand, washed in between them
-VEIL = 0.35                # how much water is over them (the ground: 1)
+JOINT = "#5c5a50"
+VEIL = 0.35
 EXPOSURE = 2.1
 N_COBBLES = 13
 LAYOUT_SEED = 7
@@ -59,12 +41,10 @@ def wrap_noise(rng, sigma):
 
 
 def layout():
-    """Cobble id per pixel (-1 = joint) and a 0..1 dome (1 at the middle of
-    a cobble, 0 at its edge), from 13 relaxed points on the wrapping tile."""
     rng = np.random.default_rng(LAYOUT_SEED)
     pts = rng.random((N_COBBLES, 2)) * T
     yy, xx = np.mgrid[0:T, 0:T] + 0.5
-    for _ in range(6):                      # Lloyd relaxation: even, cobble-like cells
+    for _ in range(6):
         d = np.stack([np.hypot((xx - px + T / 2) % T - T / 2, (yy - py + T / 2) % T - T / 2) for px, py in pts])
         own = d.argmin(0)
         for k in range(N_COBBLES):
@@ -72,15 +52,14 @@ def layout():
             ang_x = np.angle(np.exp(2j * np.pi * xx[sel] / T).mean()) / (2 * np.pi) * T % T
             ang_y = np.angle(np.exp(2j * np.pi * yy[sel] / T).mean()) / (2 * np.pi) * T % T
             pts[k] = (ang_x, ang_y)
-    # Stretch each cell a little (cobbles are oval, not round).
+    # Cobbles are oval, not round.
     stretch = rng.uniform(0.8, 1.25, N_COBBLES)
     d = np.stack([np.hypot(((xx - px + T / 2) % T - T / 2) * s, (yy - py + T / 2) % T - T / 2)
                   for (px, py), s in zip(pts, stretch)])
     order = np.sort(d, 0)
     own = d.argmin(0)
-    gap = order[1] - order[0]               # 0 on the border between two cobbles
+    gap = order[1] - order[0]
     ident = np.where(gap > 1.1, own, -1)
-    # Dome: distance in from the joint, smoothed, normalised per cobble.
     inside = ndimage.distance_transform_edt(np.tile(ident >= 0, (3, 3)))[T:2 * T, T:2 * T]
     dome = np.zeros((T, T))
     for k in range(N_COBBLES):
@@ -97,14 +76,12 @@ def tile(letter, seed, feature=None):
     weights = np.array([w for _, w in STONE], float)
     tones = [STONE[i][0] for i in rng.choice(len(STONE), N_COBBLES, p=weights / weights.sum())]
 
-    # --- height: water-worn domes, grain, pits.
     rounded = np.sqrt(np.clip(dome, 0, 1))
     height = np.where(is_stone, 0.4 + 1.5 * rounded, -0.6)
     height += 0.12 * wrap_noise(rng, 0.7) * is_stone + 0.06 * wrap_noise(rng, 2.0)
     pits = (rng.random((T, T)) < 0.05) & is_stone & (dome > 0.3)
     height[pits] -= 0.3
 
-    # --- colour: each cobble its own stone, mottled and flecked.
     albedo = np.zeros((T, T, 3))
     mottle = wrap_noise(rng, 1.2)
     fine = rng.standard_normal((T, T))
@@ -112,14 +89,13 @@ def tile(letter, seed, feature=None):
         albedo[ident == k] = lin(tones[k]) * (0.85 + 0.3 * rng.random())
     albedo *= (1 + 0.14 * mottle + 0.07 * fine)[..., None]
     pale = (rng.random((T, T)) < 0.012) & is_stone
-    albedo[pale] = albedo[pale] * 0.7 + lin(ST[2]) * 0.3                   # quartz flecks
+    albedo[pale] = albedo[pale] * 0.7 + lin(ST[2]) * 0.3
     dark = (rng.random((T, T)) < 0.07) & is_stone
     albedo[dark] *= 0.72
     joint = lin(JOINT) * (0.7 + 0.5 * rng.random((T, T)))[..., None]
     silt = (~is_stone) & (wrap_noise(rng, 1.0) > 0.6)
-    joint[silt] = lin(SA[0]) * 0.55 * (0.8 + 0.4 * rng.random((silt.sum(), 1)))   # silt settled in the joints
+    joint[silt] = lin(SA[0]) * 0.55 * (0.8 + 0.4 * rng.random((silt.sum(), 1)))
     albedo = np.where(is_stone[..., None], albedo, joint)
-    # Each cobble darker at its foot (wet, shaded).
     yy = np.mgrid[0:T, 0:T][0]
     foot = np.zeros((T, T))
     for k in range(N_COBBLES):
@@ -130,7 +106,6 @@ def tile(letter, seed, feature=None):
     albedo *= (1 - 0.2 * foot)[..., None]
     shine = np.where(is_stone, 0.8, 0.2)
 
-    # --- ocean wear.
     def film(mask, col, amount, lift=0.15):
         n = mask.sum()
         c = col * (0.75 + 0.5 * rng.random((n, 1)))
@@ -157,7 +132,6 @@ def tile(letter, seed, feature=None):
         shine[top] = 0.4
     elif feature == "barnacles":
         film(algae_joint, lin(KE[0]), 0.6, 0.4)
-        # Barnacles: grey-white cones (3x3, the middle a dark opening).
         cand = np.argwhere(is_stone & (dome > 0.35))
         for i in rng.choice(len(cand), 4, replace=False):
             cy, cx = cand[i]
@@ -177,7 +151,6 @@ def tile(letter, seed, feature=None):
         film(algae_joint, lin(KE[0]), 0.6, 0.4)
         shine[crust] = 0.15
     elif feature == "worm":
-        # A tube worm's pale, coiled tube across two cobbles.
         path = [(5, 9), (6, 9), (7, 10), (8, 10), (9, 11), (10, 11), (11, 11), (12, 12), (12, 13), (11, 14)]
         for x, y in path:
             albedo[y, x] = lin(SA[1]) * (0.5 + 0.15 * rng.random())
@@ -185,7 +158,6 @@ def tile(letter, seed, feature=None):
             shine[y, x] = 0.5
         film(algae_joint, lin(KE[0]), 0.5, 0.3)
     elif feature == "snail":
-        # A periwinkle in a joint, and silt along the bottom of the stones.
         for (dy, dx), c in {(0, 0): "#5c4a3e", (0, 1): "#7a6250", (1, 0): "#4a3a30", (1, 1): "#6a5444",
                             (-1, 1): "#3a2e28"}.items():
             y, x = (14 + dy) % T, (16 + dx) % T
@@ -196,7 +168,6 @@ def tile(letter, seed, feature=None):
     else:
         film(algae_joint & (rng.random((T, T)) < 0.6), lin(KE[0]), 0.6, 0.3)
 
-    # --- light: normals, cast shadows into the joints, occlusion, wet sheen.
     gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 2
     gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 2
     n = np.stack([-gx * 2.2, -gy * 2.2, np.ones_like(gx)], -1)

@@ -1,103 +1,64 @@
 extends Node2D
-## The Great Mole's grass fire (game/bosses/mole.gd): its second stage.
-## Once the Mole is down to half health the meadow catches fire round the
-## edge of the arena, and the fire creeps inwards as the Mole gets weaker:
-## how much of the arena has burnt goes with its health, not time
-## (START_COVER as stage two starts, HALF_COVER at a quarter health,
-## END_COVER as it dies; between those in step with the damage done; the
-## fire catches up at no more than LEVEL_RATE a second). So a strong team
-## and a weak one fight over the same shrinking ground, however long it
-## takes them (asked 2026-12-13; it was timed, over 90 s, before).
-##
-## Its shape is lopsided (asked 2026-12-13): the last grass left is round a
-## core well off the middle (up to CORE_SHIFT of the way to an edge), the
-## grass round it is stretched one way (STRETCH_MIN..MAX), ARMS fingers of
-## grass reach out from it (fire crosses them slowly), and the ground's
-## noise makes it run fast through some places and crawl through others.
-## The edge nearest the core is the last to catch. The grass left is all in
-## one piece (the fire only ever spreads from cells already burning).
-##
-## Standing in it costs DAMAGE (the player's hit cooldown sets the pace).
-## Earth puts it out: the Mole bursting up smothers DOUSE_RADIUS round its
-## hole, and each clod it throws a little round where it lands, for
-## DOUSE_TIME (the middle of a smothered patch stays out longest, so it
-## creeps back in from the edges). Burnt ground that's been put out shows
-## as scorched, and is safe until it relights. The squirrels' pinecones
-## (grenadiers) light a small patch for SPOT_TIME where they land.
-##
-## The arena is a grid of CELL-pixel cells. The order they catch in is
-## worked out once, from the run's seed, so every squad's copy burns the same
-## cells, with nothing sent but the start time and the Mole's health. Smothering comes from the Mole's eruptions and clods, which every
-## copy plays out; pinecone fires are each squad's own (so are its enemies).
-##
-## Floor beyond the grid (in Campaign, the room's lane mouths and the lanes
-## behind them) is ash from the moment the fire starts, as if the fire came
-## in from there, and burns like caught ground (asked 2026-12-13: green
-## meadow showed past the ash). It's drawn at OUTSIDE_Z, over the floor and
-## its decals but under walls, their shadows and the shop.
-##
-## Drawn from the meadow's wildfire art (assets/meadow/environment/tide-*,
-## the Campaign tide's fire, game/braid/tide_looks/fire_look.gd): burnt
-## ground with glowing embers, a heat glow on the grass ahead of every edge
-## and flames standing along it.
+## How much has burnt goes with the Mole's health, not time, so a strong team and
+## a weak one fight over the same shrinking ground, however long it takes them.
+## The order cells catch in comes from the run's seed, so every squad's copy
+## burns the same cells with nothing sent but the start time and the Mole's
+## health; pinecone fires are each squad's own, as its enemies are. The fire only
+## spreads from cells already burning, so the grass left is all in one piece.
+## Floor beyond the grid catches as stage two starts, or green meadow would show
+## past the ash.
+## A cell warms up before it burns, and only next to one that's warm. The fire's
+## edge is drawn, and hurts, where the heat between cells' middles passes HOT, so
+## it slides over the grass and never jumps a cell.
 
 const ActTheme := preload("res://game/visuals/act_theme.gd")
 const FireLook := preload("res://game/braid/tide_looks/fire_look.gd")
 
 const CELL := 16.0
-## A diagonal step across the grid.
 const DIAGONAL := 1.4142136
-## How much of the arena has burnt (0..1): as stage two starts, at a
-## quarter of the Mole's health left, and as it dies; and how fast the fire
-## catches up with that (share of the arena a second).
 const START_COVER := 0.08
 const HALF_COVER := 0.5
 const END_COVER := 0.8
 const LEVEL_RATE := 0.04
-## The ground: the fire crosses a cell FAST..SLOW times as quick as average
-## (a smooth noise, a lattice every NOISE_CELLS cells), and each cell a little
-## more on its own (CELL_VARY either way).
+## From a cell's first warmth until all of it burns.
+const CATCH_TIME := 3.5
+const CATCH_EVERY := 0.1
+const HOT := 0.5
+## How hot a cell gets before its neighbours start to warm. Any later and the
+## fire can't keep up with the Mole's health in the Campaign's big room.
+const SPREADS_AT := 0.3
+## How much hotter it is past the grid's edge than in the cell beside it, so the
+## fire comes in from there.
+const BORDER_HEAT := 4.0
 const FAST := 0.25
 const SLOW := 3.0
 const NOISE_CELLS := 5
 const CELL_VARY := 0.25
-## The core the last grass is round: up to this share of the way from the
-## middle to each edge (across, down).
 const CORE_SHIFT := Vector2(0.45, 0.35)
-## The grass round it is stretched this much along a random line.
 const STRETCH_MIN := 1.2
 const STRETCH_MAX := 1.9
-## Fingers of grass from the core (as many as ARMS, ARM_WIDTH radians either
-## side of a random way out, the fire crossing them ARM_EASE as fast at their
-## middle; none within ARM_FROM cells of the core).
 const ARMS := 2
 const ARM_WIDTH := 0.4
 const ARM_EASE := 0.4
 const ARM_FROM := 2.0
-## The Mole keeps this far (px) from anywhere that's caught.
 const CLEAR_RADIUS := 24.0
-## Half hearts for standing in it.
 const DAMAGE := 1
-## Smothered ground stays out this long (DOUSE_EDGE_LAG longer in the middle
-## of the patch than at its edge).
+## Longer in the middle of the patch than at its edge, so the fire creeps back in
+## from the edges.
 const DOUSE_TIME := 12.0
 const DOUSE_EDGE_LAG := 5.0
-## A pinecone fire: this far round where it lands, this long.
 const SPOT_RADIUS := 18.0
 const SPOT_TIME := 6.0
-## How far each grid corner is nudged, so the fire's edge isn't square.
+## So the fire's edge isn't square.
 const JITTER := 5.0
-## How often the drawn shape is brought up to date (seconds).
 const REBUILD_EVERY := 0.12
-## The fire dies down over this long once the Mole is dead.
 const DIE_TIME := 1.5
-## The ash beyond the grid: its z (over BraidDecal.FLOOR_Z, under
-## BraidBlock.SHADOW_Z), and the tiles it's drawn in (px: short spans keep
-## its texture coordinates small).
+## Over BraidDecal.FLOOR_Z, under BraidBlock.SHADOW_Z. In tiles: short spans keep
+## the texture coordinates small, and far-out ones smear on some renderers.
 const OUTSIDE_Z := -1108
 const OUTSIDE_TILE := 256.0
 
-## The look's art and numbers (as fire_look.gd's).
+## The same as fire_look.gd's; keep them in step.
 const FLAME_FRAMES := 8
 const FLAME_FPS := 12.0
 const FLAME_GAP := 9.0
@@ -107,35 +68,40 @@ const SMOULDER_GLOW := Color(1.0, 0.36, 0.08, 0.45)
 const SMOULDER_DEPTH := 16.0
 const EMBER_PULSE := 2.3
 const SCORCHED := Color(1, 1, 1, 0.55)
+const ASH := Color(1, 1, 1, 0.94)
+const CHAR := Color(0.09, 0.05, 0.03, 0.75)
 const SMOKE_LIFE := 2.8
 const SMOKE_RISE := 16.0
 const SMOKE_ALPHA := 0.55
 const SPARK_HOT := Color(1.0, 0.78, 0.3)
 const SPARK_DIM := Color(0.6, 0.14, 0.05)
 
-## The grid: its top-left corner (our coordinates), and its size in cells.
 var origin := Vector2.ZERO
 var cols := 0
 var rows := 0
-## Wave seconds it started (-1: not yet), and when it began dying down
-## (-1: it hasn't).
 var started_at := -1.0
 var out_at := -1.0
-## How much of the arena has caught (0..1, it only grows).
 var level := 0.0
-## Per cell: its place in the order they catch (the share of the arena that
-## has caught before it); the least of that within CLEAR_RADIUS; the wave
-## second it's smothered until; the wave second a pinecone fire burns until.
 var _order := PackedFloat32Array()
 var _clear := PackedFloat32Array()
 var _douse := PackedFloat32Array()
 var _spot := PackedFloat32Array()
-## Wave seconds now (the Mole keeps it up to date).
+var _heat := PackedFloat32Array()
+var _hot := PackedByteArray()
+## The hottest each cell has been: what's smothered stays black.
+var _burnt := PackedFloat32Array()
+var _catch_in := 0.0
+# Only these are gone through as it spreads: a boss room has thousands of cells.
+var _by_order := PackedInt32Array()
+var _caught := 0
+var _waiting := PackedInt32Array()
+var _warming := PackedInt32Array()
+var _spots := {}
+var _scorched := {}
 var now := 0.0
 
-## The look (for its drawing helpers: smoke) and its art. The flame sheets
-## are packed into one texture (_flame_atlas, each sheet's top row in
-## _flame_rows) so all the flames are drawn in one batch.
+## The flame sheets are packed into one texture so all the flames are drawn in
+## one batch.
 var _look: FireLook
 var _ash: Texture2D
 var _flames: Array[Texture2D] = []
@@ -143,28 +109,23 @@ var _flame_atlas: Texture2D
 var _flame_rows := PackedFloat32Array()
 var _smoke: Array[Texture2D] = []
 var _embers: Array[Texture2D] = []
-## The nudged grid corners ((cols + 1) x (rows + 1), row by row; _corner).
-var _corners := PackedVector2Array()
 
-## What's drawn. It's worked out again every REBUILD_EVERY, and only if a
-## cell has changed since (_state): burning and scorched ground (one mesh
-## each), the glow bands along the fronts (one mesh), the flames
-## (Vector4(y, x, sheet, frame offset), back to front), and the spots
-## sparks and smoke rise from ([spot, forward, hash]).
-var _state := PackedByteArray()
+## Cells' middles, with a ring of points round them on the grid's edge.
+var _points := PackedVector2Array()
+var _beyond := PackedByteArray()
+var _field := PackedFloat32Array()
+var _fronts: Array[Array] = []
 var _burning_mesh := _Mesh.new()
 var _scorched_mesh := _Mesh.new()
+var _char_mesh := _Mesh.new()
 var _band_mesh := _Mesh.new()
 var _flame_list: Array[Vector4] = []
 var _spark_spots: Array = []
 var _smoke_spots: Array = []
 var _rebuild_in := 0.0
 var _fronts_due := false
-## The layers, bottom to top: ground (ash and scorched), one per ember
-## texture (pulsed by fading the node, never redrawn for it), the glow
-## bands, the flames (redrawn FLAME_FPS times a second), and the sparks and
-## smoke (every frame). Only what has changed is redrawn (the fade and
-## flame frame each was last drawn at).
+## Separate layers so that only what has changed is redrawn: embers pulse by
+## fading their node, and only the sparks and smoke are drawn every frame.
 var _ground_layer: Node2D
 var _ember_layers: Array[Node2D] = []
 var _band_layer: Node2D
@@ -172,9 +133,6 @@ var _flame_layer: Node2D
 var _fx_layer: Node2D
 var _drawn_fade := -1.0
 var _drawn_tick := -1
-## Floor beyond the grid that's ash once the fire starts (our coordinates),
-## the same cut into OUTSIDE_TILE tiles (one mesh), and what draws it (its
-## ash, with a child per ember texture).
 var outside: Array[Rect2] = []
 var _outside_mesh := _Mesh.new()
 var _outer: Node2D
@@ -182,8 +140,6 @@ var _outer_embers: Array[Node2D] = []
 var _outer_fade := -1.0
 
 
-## Lays the grid over `rect` (our coordinates) and works out the order the
-## cells catch in from `seed` (the same on every copy).
 func setup(rect: Rect2, seed: int) -> void:
 	origin = rect.position
 	cols = maxi(ceili(rect.size.x / CELL), 1)
@@ -193,8 +149,14 @@ func setup(rect: Rect2, seed: int) -> void:
 	_douse.fill(-1.0)
 	_spot.resize(n)
 	_spot.fill(-1.0)
+	_heat.resize(n)
+	_hot.resize(n)
+	_burnt.resize(n)
 	_order = burn_order(cols, rows, seed)
 	_clear = _order.duplicate()
+	_by_order.resize(n)
+	for i in n:
+		_by_order[roundi(_order[i] * n)] = i
 	var reach := int(CLEAR_RADIUS / CELL)
 	for y in rows:
 		for x in cols:
@@ -207,15 +169,15 @@ func setup(rect: Rect2, seed: int) -> void:
 							and Vector2(dx, dy).length() * CELL <= CLEAR_RADIUS:
 						least = minf(least, _order[ny * cols + nx])
 			_clear[y * cols + x] = least
-	_corners.resize((cols + 1) * (rows + 1))
-	for y in rows + 1:
-		for x in cols + 1:
-			_corners[y * (cols + 1) + x] = _nudged_corner(x, y)
+	var around := (cols + 2) * (rows + 2)
+	_points.resize(around)
+	_beyond.resize(around)
+	for y in rows + 2:
+		for x in cols + 2:
+			_points[y * (cols + 2) + x] = _nudged_point(x - 1, y - 1)
 	_load_art()
 
 
-## The floor round the grid (our coordinates; any overlap with the grid is
-## cut away): ash once the fire starts.
 func set_outside(floor_rects: Array[Rect2]) -> void:
 	outside.clear()
 	_outside_mesh = _Mesh.new()
@@ -234,6 +196,11 @@ func set_outside(floor_rects: Array[Rect2]) -> void:
 						PackedVector2Array([Vector2(tile.position.x, tile.end.y), tile.end]))
 					y += OUTSIDE_TILE
 				x += OUTSIDE_TILE
+	for y in rows + 2:
+		for x in cols + 2:
+			# Two cells out: there's floor under a wall, but only void past it.
+			var out := Vector2(int(x > cols) - int(x == 0), int(y > rows) - int(y == 0))
+			_beyond[y * (cols + 2) + x] = int(_outside_at(origin + (Vector2(x - 0.5, y - 0.5) + out) * CELL))
 	if _outer == null and not outside.is_empty():
 		_outer = Node2D.new()
 		_outer.name = "Outside"
@@ -251,7 +218,6 @@ func set_outside(floor_rects: Array[Rect2]) -> void:
 	_outer_fade = -1.0
 
 
-## The parts of `r` outside `hole` (up to four rects).
 static func _cut(r: Rect2, hole: Rect2) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if not r.intersects(hole):
@@ -269,7 +235,6 @@ static func _cut(r: Rect2, hole: Rect2) -> Array[Rect2]:
 	return out
 
 
-## Whether `pos` is on the floor beyond the grid.
 func _outside_at(pos: Vector2) -> bool:
 	for r in outside:
 		if r.has_point(pos):
@@ -277,13 +242,10 @@ func _outside_at(pos: Vector2) -> bool:
 	return false
 
 
-## The order the cells of a cols x rows grid catch in, from `seed` (row by
-## row): for each, the share of the grid that has caught before it.
 static func burn_order(c: int, r: int, seed: int) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var n := c * r
-	# The ground: a smooth noise from a coarse lattice, plus a little per cell.
 	var lc := int(c / float(NOISE_CELLS)) + 2
 	var lr := int(r / float(NOISE_CELLS)) + 2
 	var lattice := PackedFloat32Array()
@@ -296,7 +258,6 @@ static func burn_order(c: int, r: int, seed: int) -> PackedFloat32Array:
 		for x in c:
 			var g := _smooth_noise(lattice, lc, float(x) / NOISE_CELLS, float(y) / NOISE_CELLS)
 			cost[y * c + x] = lerpf(FAST, SLOW, g * g) * (1.0 + rng.randf_range(-CELL_VARY, CELL_VARY))
-	# The core, the stretch and the arms.
 	var mid := Vector2(c, r) / 2.0
 	var core := mid + Vector2(rng.randf_range(-1.0, 1.0) * CORE_SHIFT.x,
 		rng.randf_range(-1.0, 1.0) * CORE_SHIFT.y) * mid
@@ -315,8 +276,6 @@ static func burn_order(c: int, r: int, seed: int) -> PackedFloat32Array:
 				var gap := absf(angle_difference(off.angle(), a))
 				if gap < ARM_WIDTH:
 					cost[y * c + x] *= lerpf(ARM_EASE, 1.0, gap / ARM_WIDTH)
-	# How far (in fire-crossing time) every cell is from the core: a step
-	# along the stretch costs less.
 	var steps := []
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 			Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
@@ -351,9 +310,7 @@ static func burn_order(c: int, r: int, seed: int) -> PackedFloat32Array:
 			if d2 < dist[other]:
 				dist[other] = d2
 				heap.push(d2, other)
-	# The fire comes in from the edge, always catching next the cell farthest
-	# from the core of those beside what's burning (so the grass left stays
-	# in one piece and is round the core at the last).
+	# Always next to what's burning, so the grass left stays in one piece.
 	var order := PackedFloat32Array()
 	order.resize(n)
 	var queued := PackedByteArray()
@@ -384,8 +341,6 @@ static func burn_order(c: int, r: int, seed: int) -> PackedFloat32Array:
 	return order
 
 
-## The share of the arena burnt with `progress` (0..1) of stage two's damage
-## done.
 static func cover_for(progress: float) -> float:
 	var p := clampf(progress, 0.0, 1.0)
 	if p < 0.5:
@@ -405,7 +360,6 @@ static func _smooth_noise(lattice: PackedFloat32Array, width: int, x: float, y: 
 	return lerpf(a, b, ty)
 
 
-## A min-heap of [time, cell].
 class _Heap:
 	var items: Array = []
 
@@ -448,25 +402,68 @@ class _Heap:
 		return top
 
 
-# --- State --------------------------------------------------------------------------
-
 func start(at: float) -> void:
 	if started_at < 0.0:
 		started_at = at
 		_rebuild_in = 0.0
 
 
-## Creeps on towards `target` (share of the arena burnt; never back).
 func advance(target: float, delta: float) -> void:
-	if is_started() and out_at < 0.0 and target > level:
+	if not is_started() or out_at >= 0.0:
+		return
+	if target > level:
 		level = minf(target, level + LEVEL_RATE * delta)
+	_catch_in += delta
+	while _catch_in >= CATCH_EVERY:
+		_catch_in -= CATCH_EVERY
+		_warm_up(CATCH_EVERY / CATCH_TIME)
+
+
+func _warm_up(by: float) -> void:
+	while _caught < _by_order.size() and _order[_by_order[_caught]] < level:
+		_waiting.append(_by_order[_caught])
+		_caught += 1
+	var warming := PackedInt32Array()
+	for i in _warming:
+		if _heat[i] > 0.0:  # Or it was smothered.
+			_warm(i, by, warming)
+	var waiting := PackedInt32Array()
+	for i in _waiting:
+		if now >= _douse[i] and _fire_beside(i):
+			_warm(i, by, warming)
+		else:
+			waiting.append(i)
+	_warming = warming
+	_waiting = waiting
+
+
+func _warm(i: int, by: float, warming: PackedInt32Array) -> void:
+	_heat[i] = minf(_heat[i] + by, 1.0)
+	_hot[i] = int(_heat[i] >= HOT)
+	if _heat[i] >= _burnt[i]:
+		_burnt[i] = _heat[i]
+		_scorched.erase(i)
+	if _heat[i] < 1.0:
+		warming.append(i)
+
+
+func _fire_beside(i: int) -> bool:
+	var x := i % cols
+	@warning_ignore("integer_division")
+	var y := i / cols
+	if x == 0 or y == 0 or x == cols - 1 or y == rows - 1:
+		return true
+	for other: int in [i - 1, i + 1, i - cols, i + cols,
+			i - cols - 1, i - cols + 1, i + cols - 1, i + cols + 1]:
+		if _heat[other] >= SPREADS_AT:
+			return true
+	return false
 
 
 func is_started() -> bool:
 	return started_at >= 0.0
 
 
-## Dies down (the Mole is dead).
 func put_out(at: float) -> void:
 	if out_at < 0.0:
 		out_at = at
@@ -479,45 +476,66 @@ func _cell_at(pos: Vector2) -> int:
 	return int(g.y) * cols + int(g.x)
 
 
-## Whether cell `i` has caught by now (whether or not it's smothered).
-func _caught(i: int) -> bool:
-	return is_started() and _order[i] < level
-
-
-func _burning(i: int) -> bool:
+func _heat_now(i: int) -> float:
 	if not is_started() or out_at >= 0.0 or now < _douse[i]:
-		return false
-	return _order[i] < level or now < _spot[i]
+		return 0.0
+	return 1.0 if now < _spot[i] else _heat[i]
 
 
-## Whether the ground at `pos` (our coordinates) is on fire (the floor
-## beyond the grid is, while the fire burns).
+## `x` and `y` can be one past the grid on any side.
+func _heat_about(x: int, y: int) -> float:
+	var cx := clampi(x, 0, cols - 1)
+	var cy := clampi(y, 0, rows - 1)
+	var h := _heat_now(cy * cols + cx)
+	if cx == x and cy == y:
+		return h
+	h = minf(h * BORDER_HEAT, 1.0)
+	return maxf(h, _outside_heat()) if _beyond[(y + 1) * (cols + 2) + x + 1] == 1 else h
+
+
+## It's all alight at once, so it only burns once it has visibly caught.
+func _outside_heat() -> float:
+	if not is_started() or out_at >= 0.0:
+		return 0.0
+	return clampf((now - started_at) / CATCH_TIME * HOT, 0.0, 1.0)
+
+
 func burning_at(pos: Vector2) -> bool:
-	var i := _cell_at(pos)
-	if i < 0:
-		return is_started() and out_at < 0.0 and _outside_at(pos)
-	return _burning(i)
+	if _cell_at(pos) < 0:
+		return _outside_heat() >= HOT and _outside_at(pos)
+	var g := (pos - origin) / CELL - Vector2(0.5, 0.5)
+	var x := floori(g.x)
+	var y := floori(g.y)
+	var above := lerpf(_heat_about(x, y), _heat_about(x + 1, y), g.x - x)
+	var below := lerpf(_heat_about(x, y + 1), _heat_about(x + 1, y + 1), g.x - x)
+	return lerpf(above, below, g.y - y) >= HOT
 
 
-## Earth smothers the fire `radius` round `at` (our coordinates).
 func douse(at: Vector2, radius: float) -> void:
 	_each_cell_near(at, radius, func(i: int, k: float) -> void:
 		_douse[i] = maxf(_douse[i], now + DOUSE_TIME + (1.0 - k) * DOUSE_EDGE_LAG)
-		_spot[i] = -1.0)
+		_spot[i] = -1.0
+		if _heat[i] > 0.0:
+			_heat[i] = 0.0
+			_hot[i] = 0
+			_waiting.append(i)
+		if _burnt[i] > 0.0:
+			_scorched[i] = true)
 	_rebuild_in = 0.0
 
 
-## A pinecone lands burning at `at` (our coordinates).
 func light_spot(at: Vector2) -> void:
 	if not is_started() or out_at >= 0.0:
 		return
 	_each_cell_near(at, SPOT_RADIUS, func(i: int, _k: float) -> void:
-		_spot[i] = maxf(_spot[i], now + SPOT_TIME))
+		_spot[i] = maxf(_spot[i], now + SPOT_TIME)
+		if now >= _douse[i]:
+			_spots[i] = true
+			_burnt[i] = 1.0
+			_scorched[i] = true)
 	_rebuild_in = 0.0
 
 
-## Calls `f(cell, how far out from `at`, 0..1)` for each cell whose middle is
-## within `radius` of `at`.
 func _each_cell_near(at: Vector2, radius: float, f: Callable) -> void:
 	var lo := ((at - Vector2.ONE * radius - origin) / CELL).floor()
 	var hi := ((at + Vector2.ONE * radius - origin) / CELL).floor()
@@ -529,25 +547,20 @@ func _each_cell_near(at: Vector2, radius: float, f: Callable) -> void:
 				f.call(y * cols + x, d / radius)
 
 
-## The share of the grid burning now (for tests and tuning).
 func burning_share() -> float:
 	var count := 0
 	for i in cols * rows:
-		if _burning(i):
+		if _heat_now(i) >= HOT:
 			count += 1
 	return float(count) / maxf(cols * rows, 1)
 
 
-## Whether the Mole may be at `pos` (our coordinates): on the grid, and
-## nothing within CLEAR_RADIUS has caught (smothered or not).
+## Smothered ground counts as burnt: the fire comes back to it.
 func clear_at(pos: Vector2) -> bool:
 	var i := _cell_at(pos)
 	return i >= 0 and (not is_started() or _clear[i] >= level)
 
 
-## A way from `from` to `to` (our coordinates) through ground the Mole may
-## be on: points to head for in turn, ending at `to` (or, if it can't get
-## there, the nearest it can). Short cuts are taken where the line is clear.
 func path_clear(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var start := _cell_at(from)
 	var end := _cell_at(to)
@@ -591,7 +604,6 @@ func path_clear(from: Vector2, to: Vector2) -> PackedVector2Array:
 		at = back[at]
 	if best == end:
 		cells.append(to)
-	# Short cuts.
 	var out := PackedVector2Array()
 	var here := from
 	var i := 0
@@ -622,8 +634,6 @@ func _line_clear(a: Vector2, b: Vector2) -> bool:
 	return true
 
 
-## The nearest place to `pos` inside `within` (our coordinates) the Mole may
-## be (`pos` itself if there's nowhere).
 func nearest_clear(pos: Vector2, within: Rect2) -> Vector2:
 	var best := pos
 	var best_d := INF
@@ -642,23 +652,16 @@ func nearest_clear(pos: Vector2, within: Rect2) -> Vector2:
 	return best
 
 
-# --- Drawing ------------------------------------------------------------------------
-#
-# Kept cheap for the web build (it fell to 30 fps once the fire came): each
-# layer is one triangle mesh drawn in one call, built only when the cells
-# change, and the per-frame work is just fading layers, the flames' frames
-# (FLAME_FPS) and the sparks and smoke.
+# Kept cheap for the web build, which fell to 30 fps once the fire came: each
+# layer is one mesh drawn in one call, built only when the cells change.
 
-## Triangles to draw in one call: strips of quads, each strip its own run
-## (textures are laid on world-aligned from the run's first point, kept near
-## 0 as TideLook.world_uvs does: far-out UVs smear on the mobile renderer).
+## Textures are laid on world-aligned from each run's first point, kept near 0 as
+## TideLook.world_uvs does: far-out UVs smear on the mobile renderer.
 class _Mesh:
 	var points := PackedVector2Array()
-	## Per-point colours (only kept if `coloured`; draw_coloured).
 	var coloured := false
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	## Where each run starts in `points`.
 	var runs := PackedInt32Array()
 	var _uvs := {}
 	var _white := PackedColorArray()
@@ -666,9 +669,6 @@ class _Mesh:
 	func is_empty() -> bool:
 		return indices.is_empty()
 
-	## Adds the strip between polylines `top` and `bottom` (as many points
-	## each), coloured `top_color` along the top and `bottom_color` along the
-	## bottom.
 	func strip(top: PackedVector2Array, bottom: PackedVector2Array,
 			top_color := Color.WHITE, bottom_color := Color.WHITE) -> void:
 		var base := points.size()
@@ -688,8 +688,8 @@ class _Mesh:
 		for k in m - 1:
 			var t := base + k
 			var b := base + m + k
-			# Split each quad along whichever diagonal keeps both halves
-			# inside it (corners are nudged, so a quad can be a little bent).
+			# Along whichever diagonal keeps both halves inside it: corners are
+			# nudged, so a quad can be a little bent.
 			var c := top[k]
 			var d := bottom[k + 1] - c
 			var tb := d.cross(top[k + 1] - c) * d.cross(bottom[k] - c) < 0.0
@@ -701,7 +701,14 @@ class _Mesh:
 			indices[at + 5] = b
 			at += 6
 
-	## UVs laying a texture of `size` on world-aligned.
+	func fan(around: PackedVector2Array, tints := PackedColorArray()) -> void:
+		var base := points.size()
+		runs.append(base)
+		points.append_array(around)
+		colors.append_array(tints)
+		for k in range(1, around.size() - 1):
+			indices.append_array([base, base + k, base + k + 1])
+
 	func uvs(size: Vector2) -> PackedVector2Array:
 		if _uvs.has(size):
 			return _uvs[size]
@@ -716,7 +723,6 @@ class _Mesh:
 		_uvs[size] = out
 		return out
 
-	## Draws it on `item` in one call, `texture` tinted `color`.
 	func draw(item: CanvasItem, texture: Texture2D, color: Color) -> void:
 		if indices.is_empty():
 			return
@@ -727,7 +733,6 @@ class _Mesh:
 			_white, uvs(texture.get_size()), PackedInt32Array(), PackedFloat32Array(),
 			texture.get_rid())
 
-	## Draws it on `item` in one call, untextured, in its own colours.
 	func draw_coloured(item: CanvasItem) -> void:
 		if not indices.is_empty():
 			RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), indices,
@@ -735,7 +740,7 @@ class _Mesh:
 
 
 func _load_art() -> void:
-	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED  # (the ash tiles; long runs smeared without)
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED  # Long runs smear without it.
 	var body := ActTheme.theme_environment_options("meadow", "tide-body")
 	_ash = body[0] if not body.is_empty() else null
 	for v in [1, 2]:
@@ -764,7 +769,7 @@ func _layer(layer_name: String, draw_with: Callable) -> Node2D:
 	return layer
 
 
-## Packs the flame sheets one above the other (2 px apart) in one texture.
+## 2 px apart, so they don't bleed into each other.
 func _pack_flames() -> void:
 	if _flames.is_empty():
 		return
@@ -792,7 +797,7 @@ func _pack_flames() -> void:
 func _process(delta: float) -> void:
 	if not is_started():
 		return
-	# The ground one frame, the fronts the next (halves the longest frame).
+	# On different frames: it halves the longest frame.
 	_rebuild_in -= delta
 	var ground_changed := false
 	var fronts_changed := false
@@ -832,210 +837,249 @@ func _process(delta: float) -> void:
 		_look.begin(time, 0.0)
 		_fx_layer.queue_redraw()
 	if _outer:
-		if fade != _outer_fade:
-			_outer_fade = fade
+		var outer_fade := fade * minf(time / CATCH_TIME, 1.0)
+		if outer_fade != _outer_fade:
+			_outer_fade = outer_fade
 			_outer.queue_redraw()
 			for layer in _outer_embers:
 				layer.queue_redraw()
 		for i in _outer_embers.size():
 			_outer_embers[i].visible = live
-			_outer_embers[i].self_modulate.a = _ember_glow(i, time) * fade
+			_outer_embers[i].self_modulate.a = _ember_glow(i, time) * outer_fade
 
 
-## A grid corner, nudged (the same on every copy; corners on the grid's
-## outside edge stay on it).
-func _corner(x: int, y: int) -> Vector2:
-	return _corners[y * (cols + 1) + x]
-
-
-func _nudged_corner(x: int, y: int) -> Vector2:
+## The same on every copy.
+func _nudged_point(x: int, y: int) -> Vector2:
 	var h := FireLook.hash_of(x * 7919 + y * 104729 + 17)
-	var j := Vector2(float(h % 1000) / 500.0 - 1.0, float((h >> 10) % 1000) / 500.0 - 1.0) * JITTER
-	if x == 0 or x == cols:
-		j.x = -JITTER if x == 0 else JITTER
-	if y == 0 or y == rows:
-		j.y = -JITTER if y == 0 else JITTER
-	return origin + Vector2(x, y) * CELL + j
+	var at := (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL \
+		+ Vector2(float(h % 1000) / 500.0 - 1.0, float((h >> 10) % 1000) / 500.0 - 1.0) * JITTER
+	if x < 0 or x == cols:
+		at.x = -JITTER if x < 0 else cols * CELL + JITTER
+	if y < 0 or y == rows:
+		at.y = -JITTER if y < 0 else rows * CELL + JITTER
+	return origin + at
 
 
-## Works out the ground again, if any cell has changed (true if so; the
-## fronts are then due).
 func _rebuild_ground() -> bool:
-	var n := cols * rows
-	var state := PackedByteArray()  # 0 grass, 1 burning, 2 scorched
-	state.resize(n)
-	var lit := out_at < 0.0
-	for i in n:
-		var caught := _order[i] < level
-		var spot := _spot[i]
-		if lit and now >= _douse[i] and (caught or now < spot):
-			state[i] = 1
-		elif caught or (spot > 0.0 and now >= spot):
-			state[i] = 2
-	if state == _state:
+	var heat := PackedFloat32Array()
+	var hot := PackedByteArray()
+	if out_at < 0.0:
+		heat = _heat.duplicate()
+		hot = _hot.duplicate()
+		for i: int in _spots.keys():
+			if now < _spot[i] and now >= _douse[i]:
+				heat[i] = 1.0
+				hot[i] = 1
+			else:
+				_spots.erase(i)
+	else:
+		heat.resize(_heat.size())
+		hot.resize(_heat.size())
+	var around := _with_ring(heat, hot, _outside_heat())
+	if around[0] == _field:
 		return false
-	_state = state
-	_burning_mesh = _Mesh.new()
-	_scorched_mesh = _Mesh.new()
-	var stride := cols + 1
-	for y in rows:
-		var x := 0
-		while x < cols:
-			var s := state[y * cols + x]
-			if s == 0:
-				x += 1
-				continue
-			var x1 := x
-			while x1 + 1 < cols and state[y * cols + x1 + 1] == s:
-				x1 += 1
-			(_burning_mesh if s == 1 else _scorched_mesh).strip(
-				_corners.slice(y * stride + x, y * stride + x1 + 2),
-				_corners.slice((y + 1) * stride + x, (y + 1) * stride + x1 + 2))
-			x = x1 + 1
+	_field = around[0]
+	_fronts = []
+	var edges := {}
+	_burning_mesh = _contour(_field, around[1], _fronts, edges)
+	_char_mesh = _charred(edges)
+	_scorched_mesh = _scorch()
 	return true
 
 
-## Works out the fronts again from the cells (_state): the glow bands,
-## flames, sparks and smoke.
+func _with_ring(heat: PackedFloat32Array, hot: PackedByteArray, beyond: float) -> Array:
+	var wide := cols + 2
+	var field := PackedFloat32Array()
+	var field_hot := PackedByteArray()
+	for y in range(-1, rows + 1):
+		var from := clampi(y, 0, rows - 1) * cols
+		if y >= 0 and y < rows:
+			field.append(heat[from])
+			field.append_array(heat.slice(from, from + cols))
+			field.append(heat[from + cols - 1])
+			field_hot.append(0)
+			field_hot.append_array(hot.slice(from, from + cols))
+			field_hot.append(0)
+			for k: int in [(y + 1) * wide, (y + 2) * wide - 1]:
+				field[k] = _ring_heat(field[k], k, beyond)
+				field_hot[k] = int(field[k] >= HOT)
+		else:
+			for x in range(-1, cols + 1):
+				var h := _ring_heat(heat[from + clampi(x, 0, cols - 1)], field.size(), beyond)
+				field.append(h)
+				field_hot.append(int(h >= HOT))
+	return [field, field_hot]
+
+
+func _ring_heat(beside: float, k: int, beyond: float) -> float:
+	var h := minf(beside * BORDER_HEAT, 1.0)
+	return maxf(h, beyond) if _beyond[k] == 1 else h
+
+
+## What's hotter than HOT. Notes the squares its edge runs through.
+func _contour(field: PackedFloat32Array, hot: PackedByteArray, fronts: Array, edges: Dictionary) -> _Mesh:
+	var mesh := _Mesh.new()
+	var wide := cols + 2
+	for y in rows + 1:
+		var top := y * wide
+		var bottom := top + wide
+		var x := 0
+		while x < wide:
+			var on := hot[top + x]
+			if on == hot[bottom + x]:
+				var to := x
+				x = mini(_change(hot, top, x, 1 - on), _change(hot, bottom, x, 1 - on))
+				if on == 1 and x - to > 1:
+					mesh.strip(_points.slice(top + to, top + x), _points.slice(bottom + to, bottom + x))
+				x -= 1
+			if x > cols:
+				break
+			var k := top + x
+			edges[k] = true
+			mesh.fan(_cut_square(field, [k, k + 1, k + wide + 1, k + wide], fronts))
+			x += 1
+	return mesh
+
+
+func _change(hot: PackedByteArray, row: int, x: int, to: int) -> int:
+	var at := hot.find(to, row + x)
+	return mini(at - row, cols + 2) if at >= 0 else cols + 2
+
+
+## Only where the ash isn't, and a cell further so there's no gap between them.
+func _scorch() -> _Mesh:
+	var some := PackedFloat32Array()
+	if out_at >= 0.0:
+		some = _burnt
+	elif _scorched.is_empty():
+		return _Mesh.new()
+	else:
+		some.resize(_burnt.size())
+		for i: int in _scorched:
+			@warning_ignore("integer_division")
+			var cy := i / cols
+			for y in range(maxi(cy - 1, 0), mini(cy + 2, rows)):
+				for x in range(maxi(i % cols - 1, 0), mini(i % cols + 2, cols)):
+					some[y * cols + x] = _burnt[y * cols + x]
+	var hot := PackedByteArray()
+	hot.resize(some.size())
+	for i in some.size():
+		if some[i] >= HOT:
+			hot[i] = 1
+	var around := _with_ring(some, hot, 0.0)
+	return _contour(around[0], around[1], [], {})
+
+
+## The hot part of a square whose corners aren't all hot. Each end of a front is
+## named after the grid line it's on, so its neighbour knows it's the same one.
+func _cut_square(field: PackedFloat32Array, corners: Array[int], fronts: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var left := []
+	var first_entry := []
+	for i in 4:
+		var a := corners[i]
+		var b := corners[(i + 1) % 4]
+		var a_hot := field[a] >= HOT
+		if a_hot:
+			out.append(_points[a])
+		if a_hot == (field[b] >= HOT):
+			continue
+		var at := _points[a].lerp(_points[b], (HOT - field[a]) / (field[b] - field[a]))
+		var crossing := [mini(a, b) * 2 + i % 2, at]
+		out.append(at)
+		if a_hot:
+			left = crossing
+		elif left.is_empty():
+			first_entry = crossing
+		else:
+			fronts.append([left, crossing])
+			left = []
+	if not left.is_empty():
+		fronts.append([left, first_entry])
+	return out
+
+
+func _charred(squares: Dictionary) -> _Mesh:
+	var mesh := _Mesh.new()
+	mesh.coloured = true
+	var wide := cols + 2
+	for i in _warming:
+		@warning_ignore("integer_division")
+		var k := i / cols * wide + i % cols
+		for square: int in [k, k + 1, k + wide, k + wide + 1]:
+			squares[square] = true
+	for k: int in squares:
+		var around := PackedVector2Array()
+		var tints := PackedColorArray()
+		for c: int in [k, k + 1, k + wide + 1, k + wide]:
+			around.append(_points[c])
+			tints.append(Color(CHAR, CHAR.a * _field[c]))
+		mesh.fan(around, tints)
+	return mesh
+
+
 func _rebuild_fronts() -> void:
-	var state := _state
-	var stride := cols + 1
 	_band_mesh = _Mesh.new()
 	_band_mesh.coloured = true
-	# Fronts: edges between a burning cell and one that isn't, in runs
-	# [polyline, forward (towards the unburnt grass), key].
-	var fronts := []
-	for y in range(1, rows):
-		var x := 0
-		while x < cols:
-			var a := state[(y - 1) * cols + x] == 1
-			var b := state[y * cols + x] == 1
-			if a == b:
-				x += 1
-				continue
-			var x1 := x
-			while x1 + 1 < cols and (state[(y - 1) * cols + x1 + 1] == 1) == a \
-					and (state[y * cols + x1 + 1] == 1) == b:
-				x1 += 1
-			var line := _corners.slice(y * stride + x, y * stride + x1 + 2)
-			fronts.append([line, Vector2.DOWN if a else Vector2.UP, y * 131 + x])
-			x = x1 + 1
-	for x in range(1, cols):
-		var y := 0
-		while y < rows:
-			var a := state[y * cols + x - 1] == 1
-			var b := state[y * cols + x] == 1
-			if a == b:
-				y += 1
-				continue
-			var y1 := y
-			while y1 + 1 < rows and (state[(y1 + 1) * cols + x - 1] == 1) == a \
-					and (state[(y1 + 1) * cols + x] == 1) == b:
-				y1 += 1
-			var line := PackedVector2Array()
-			for cy in range(y, y1 + 2):
-				line.append(_corner(x, cy))
-			fronts.append([line, Vector2.RIGHT if a else Vector2.LEFT, 70001 + x * 131 + y])
-			y = y1 + 1
-	_edge_fronts(state, fronts)
-	_place_flames(fronts)
-
-
-## Fronts along the grid's own edge, where the burning floor beyond it
-## meets a cell that isn't burning (added to `fronts`).
-func _edge_fronts(state: PackedByteArray, fronts: Array) -> void:
-	if outside.is_empty():
-		return
-	for side in 4:
-		var out_dir: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT][side]
-		var across := side < 2  # (runs along x)
-		var count := cols if across else rows
-		var i := 0
-		while i < count:
-			if not _edge_hot(state, i, side):
-				i += 1
-				continue
-			var i1 := i
-			while i1 + 1 < count and _edge_hot(state, i1 + 1, side):
-				i1 += 1
-			var line := PackedVector2Array()
-			for k in range(i, i1 + 2):
-				match side:
-					0: line.append(_corner(k, 0))
-					1: line.append(_corner(k, rows))
-					2: line.append(_corner(0, k))
-					_: line.append(_corner(cols, k))
-			fronts.append([line, -out_dir, 200001 + side * 9973 + i])
-			i = i1 + 1
-
-
-## Whether the `i`th cell along grid edge `side` (0 top, 1 bottom, 2 left,
-## 3 right) isn't burning but the floor just beyond it is.
-func _edge_hot(state: PackedByteArray, i: int, side: int) -> bool:
-	var cell := Vector2i(i, 0 if side == 0 else rows - 1) if side < 2 \
-		else Vector2i(0 if side == 2 else cols - 1, i)
-	if state[cell.y * cols + cell.x] == 1:
-		return false
-	var out_dir: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT][side]
-	return _outside_at(origin + (Vector2(cell) + Vector2(0.5, 0.5) + out_dir) * CELL)
-
-
-## The glow bands, flames, sparks and smoke along `fronts`.
-func _place_flames(fronts: Array) -> void:
 	_flame_list.clear()
 	_spark_spots.clear()
 	_smoke_spots.clear()
-	for f: Array in fronts:
-		var edge: PackedVector2Array = f[0]
-		var fwd: Vector2 = f[1]
-		var key: int = f[2]
-		_band(edge, fwd * HEAT_DEPTH, HEAT_GLOW)
-		_band(edge, -fwd * SMOULDER_DEPTH, SMOULDER_GLOW)
-		var back := -fwd * (absf(fwd.x) * 6.0 + maxf(0.0, -fwd.y) * 14.0)
-		var j := 0
-		for at: Vector2 in FireLook.along(edge, FLAME_GAP):
-			var h := FireLook.hash_of(key * 4099 + j)
-			var spot := at + back + fwd * (float(h % 5) - 2.0)
-			var sheet := 0 if (h >> 3) % 3 != 0 or _flames.size() < 2 else 1
-			_flame_list.append(Vector4(spot.y, spot.x, sheet, (h >> 6) % FLAME_FRAMES))
-			if (h >> 10) % 100 < 45:
-				var behind := spot - fwd * (10.0 + float((h >> 11) % 6))
-				_flame_list.append(Vector4(behind.y, behind.x, 1 if _flames.size() > 1 else 0,
-					(h >> 14) % FLAME_FRAMES))
-			if (h >> 16) % 3 == 0:
-				_spark_spots.append([spot, fwd, h])
-			if (h >> 20) % 3 == 0:
-				_smoke_spots.append([spot, fwd, h])
-			j += 1
+	var ways: Array[Vector2] = []
+	# Shared, so the glow doesn't split where two fronts meet at an angle.
+	var bends := {}
+	for f: Array in _fronts:
+		var along: Vector2 = f[1][1] - f[0][1]
+		var way := Vector2(along.y, -along.x).normalized()
+		ways.append(way)
+		for end: Array in f:
+			bends[end[0]] = bends.get(end[0], Vector2.ZERO) + way
+	for i in _fronts.size():
+		var a: Array = _fronts[i][0]
+		var b: Array = _fronts[i][1]
+		var edge := PackedVector2Array([a[1], b[1]])
+		var bend := PackedVector2Array([bends[a[0]].normalized(), bends[b[0]].normalized()])
+		_band(edge, bend, HEAT_DEPTH, HEAT_GLOW)
+		_band(edge, bend, -SMOULDER_DEPTH, SMOULDER_GLOW)
+		_place_flames(edge, ways[i], a[0])
 	_flame_list.sort()
 
 
-## A band from `edge` (colour `color`) fading out to nothing `offset` away
-## from it (as TideLook.band).
-func _band(edge: PackedVector2Array, offset: Vector2, color: Color) -> void:
-	var far := PackedVector2Array()
-	far.resize(edge.size())
-	for i in edge.size():
-		far[i] = edge[i] + offset
+func _place_flames(edge: PackedVector2Array, fwd: Vector2, key: int) -> void:
+	var back := -fwd * (absf(fwd.x) * 6.0 + maxf(0.0, -fwd.y) * 14.0)
+	var count := roundi(edge[0].distance_to(edge[1]) / FLAME_GAP)
+	for j in count:
+		var h := FireLook.hash_of(key * 4099 + j)
+		var spot := edge[0].lerp(edge[1], (j + 0.5) / count) + back + fwd * (float(h % 5) - 2.0)
+		var sheet := 0 if (h >> 3) % 3 != 0 or _flames.size() < 2 else 1
+		_flame_list.append(Vector4(spot.y, spot.x, sheet, (h >> 6) % FLAME_FRAMES))
+		if (h >> 10) % 100 < 45:
+			var behind := spot - fwd * (10.0 + float((h >> 11) % 6))
+			_flame_list.append(Vector4(behind.y, behind.x, 1 if _flames.size() > 1 else 0,
+				(h >> 14) % FLAME_FRAMES))
+		if (h >> 16) % 3 == 0:
+			_spark_spots.append([spot, fwd, h])
+		if (h >> 20) % 3 == 0:
+			_smoke_spots.append([spot, fwd, h])
+
+
+func _band(edge: PackedVector2Array, bend: PackedVector2Array, depth: float, color: Color) -> void:
+	var far := PackedVector2Array([edge[0] + bend[0] * depth, edge[1] + bend[1] * depth])
 	_band_mesh.strip(edge, far, color, Color(color, 0.0))
 
 
-## 1 while it burns, down to 0 as it dies.
 func _fade() -> float:
 	return clampf(1.0 - (now - out_at) / DIE_TIME, 0.0, 1.0) if out_at >= 0.0 else 1.0
 
 
-## How bright ember layer `i` glows now (before fading).
 static func _ember_glow(i: int, time: float) -> float:
 	return clampf(0.55 + 0.35 * sin(time * EMBER_PULSE + i * PI) + 0.1 * sin(time * 7.3 + i), 0.0, 1.0)
 
 
-## The ash on the floor beyond the grid (drawn by _outer; its embers by
-## _outer_embers).
 func _draw_outside() -> void:
 	if not is_started() or _ash == null:
 		return
-	_outside_mesh.draw(_outer, _ash, Color(1, 1, 1, 0.94) if _fade() > 0.0 else SCORCHED)
+	var caught := minf((now - started_at) / CATCH_TIME, 1.0)
+	_outside_mesh.draw(_outer, _ash, Color(ASH, ASH.a * caught) if _fade() > 0.0 else SCORCHED)
 
 
 func _draw_outside_embers(i: int) -> void:
@@ -1047,8 +1091,9 @@ func _draw_ground() -> void:
 	if not is_started() or _ash == null:
 		return
 	var fade := _fade()
+	_char_mesh.draw_coloured(_ground_layer)
 	_scorched_mesh.draw(_ground_layer, _ash, Color(SCORCHED, SCORCHED.a * maxf(fade, 0.55)))
-	_burning_mesh.draw(_ground_layer, _ash, Color(1, 1, 1, 0.94) if fade > 0.0 else SCORCHED)
+	_burning_mesh.draw(_ground_layer, _ash, ASH if fade > 0.0 else SCORCHED)
 
 
 func _draw_embers(i: int) -> void:
@@ -1070,12 +1115,17 @@ func _draw_flames() -> void:
 		var w := float(tex.get_width()) / FLAME_FRAMES
 		var hgt := float(tex.get_height())
 		var frame := (_drawn_tick + int(e.w)) % FLAME_FRAMES
+		var top := floorf(e.x - hgt + 2.0)
+		# By the top wall, or they'd stand in the void behind it.
+		var cut := 0.0
+		if top < origin.y and not _outside_at(Vector2(e.y, origin.y - CELL * 1.5)):
+			cut = minf(ceilf(origin.y - top), hgt)
 		_flame_layer.draw_texture_rect_region(_flame_atlas,
-			Rect2(floorf(e.y - w / 2.0), floorf(e.x - hgt + 2.0), w, hgt),
-			Rect2(frame * w, _flame_rows[sheet], w, hgt))
+			Rect2(floorf(e.y - w / 2.0), top + cut, w, hgt - cut),
+			Rect2(frame * w, _flame_rows[sheet] + cut, w, hgt - cut))
 
 
-## The sparks, then the smoke (each kind together, so they batch).
+## Each kind together, so they batch.
 func _draw_fx() -> void:
 	if not is_started() or _ash == null:
 		return
@@ -1087,7 +1137,6 @@ func _draw_fx() -> void:
 		_look.rising(_smoke, a[0], a[1], a[2], SMOKE_LIFE, SMOKE_RISE, SMOKE_ALPHA * fade, 24.0)
 
 
-## A spark flying up off a flame (as fire_look.gd's).
 func _spark(at: Vector2, h: int, time: float, fade: float) -> void:
 	var life := 0.8 * (0.7 + 0.6 * float((h >> 3) % 10) / 10.0)
 	var phase := fposmod(time / life + float((h >> 7) % 100) / 100.0, 1.0)

@@ -1,20 +1,7 @@
-"""The meadow's Grenadier (game/enemies/grenadier.gd): a red squirrel that
-hops along on its hind legs hugging a pinecone, then sits up tall with the
-pinecone held high over its head and lobs it.
-
-Out (out/enemies/, installed into assets/meadow/enemies/ by build.py):
-  grenadier-1a..d       hopping (a crouch, b push off, c in the air, d landing)
-  grenadier-throw-1     the wind-up: sitting tall, pinecone over its head
-  grenadier-shell-1a..d the pinecone in flight, a quarter turn per frame
-All frames of the squirrel share one canvas, feet on the bottom row, facing
+"""All frames of the squirrel share one canvas, feet on the bottom row, facing
 right (the game mirrors it to face left).
 
-Modelled with pixr (signed-distance shapes, lit from the top left, seen
-nearly side-on like the act's other animals), turned into outlined pixel
-art by ../grenadier_common.py, then given the same treatment and grade as
-the meadow's other furry enemies (harmonize.FUR).
-
-python3 grenadier_hd.py  -> out/enemies/grenadier-*.png + previews/grenadier*.png
+python3 grenadier_hd.py
 """
 import math, os, sys
 import numpy as np
@@ -71,19 +58,15 @@ def fur_bump(scale=0.9, amp=0.35, seed=3):
 
 
 def squirrel(pose):
-    """pose: lift (whole body up, px), lean (deg forward), leg ("down",
-    "push", "tuck", "reach"), tail (deg of sway), arm ("hug" or "up")."""
     s = Scene(dict(MATS))
     lift, lean = pose["lift"], pose["lean"]
     up = np.array([0.0, lift, 0.0])
     Rl = rot(roll=-lean)
 
     def tilt(v, pivot=(0.0, 3.0, 0.0)):
-        """A body point leaned forward round the hips, then lifted."""
         pv = np.asarray(pivot, float)
         return (np.asarray(v, float) - pv) @ Rl.T + pv + up
 
-    # Body: a sitting pear, cream down the chest and belly.
     body = blend([ell(tilt((0.0, 6.0, 0.0)), (5.4, 5.3, 4.3)),
                   ell(tilt((1.4, 11.4, 0.2)), (3.9, 4.4, 3.4), rot(roll=lean - 10))], 2.0)
 
@@ -92,7 +75,6 @@ def squirrel(pose):
         return np.where(chest, "cream", "fur"), None
     s.add(Shape(body, "fur", paint=body_paint, bump=fur_bump(), bump_k=0.8, obj=0))
 
-    # Head: round, with a snout; cream cheek and chin.
     hc = tilt((3.0, 16.6, 0.3))
     sc = tilt((6.5, 15.7, 0.3))
     head = blend([ell(hc, (4.3, 3.9, 3.6)), ell(sc, (2.4, 2.1, 2.1))], 1.4)
@@ -101,7 +83,6 @@ def squirrel(pose):
         cheek = (pw[:, 1] < sc[1] - 0.6) & (pw[:, 0] > hc[0] - 0.5)
         return np.where(cheek, "cream", "fur"), None
     s.add(Shape(head, "fur", paint=head_paint, bump=fur_bump(1.1, 0.25), bump_k=0.6, obj=1))
-    # Pointed ears with dark tufts (the far one a little behind).
     for z, o, dx in ((1.4, 2, 0.0), (-1.6, 3, -0.8)):
         ec = tilt((1.8 + dx, 20.6, z))
         Re = rot(roll=12)
@@ -110,7 +91,6 @@ def squirrel(pose):
     s.add(Shape(ell(tilt((4.8, 17.4, 3.0)), (1.25, 1.45, 0.9)), "eye", obj=EYE))
     s.add(Shape(ell(sc + np.array([2.3, 0.4, 0.3]), (0.7, 0.6, 0.7)), "eye", obj=NOSE))
 
-    # Tail: a big bushy question mark behind, taller than the head.
     sway = math.radians(pose["tail"])
     pts = [(-3.8, 3.0, -1.0, 2.6), (-7.6, 6.0, -1.4, 3.4), (-9.4, 10.6, -1.6, 3.8),
            (-9.2, 15.6, -1.6, 3.9), (-7.4, 20.2, -1.4, 3.6), (-4.4, 23.0, -1.0, 3.0),
@@ -129,7 +109,6 @@ def squirrel(pose):
         return None, 0.9 + 0.25 * fbm(pl * 1.3, 2, 11)
     s.add(Shape(blend(blobs, 2.2), "fur", paint=tail_paint, bump=fur_bump(1.4, 0.6, 7), bump_k=1.0, obj=4))
 
-    # Hind legs: the near thigh and long foot; the far foot behind.
     leg = pose["leg"]
     foot = {"down": (2.0, 0.9), "push": (-1.0, 0.7), "tuck": (1.6, 2.4), "reach": (3.2, 1.2)}[leg]
     fy = foot[1] + (lift if leg in ("tuck", "reach") else 0.0)
@@ -138,7 +117,6 @@ def squirrel(pose):
     s.add(Shape(ell((foot[0] + 1.0, fy, 2.4), (2.5, 0.9, 1.1)), "fur", obj=7))
     s.add(Shape(ell((foot[0] - 0.2, fy, -1.8), (2.3, 0.8, 1.0)), "tuft", obj=8))
 
-    # Arms and the pinecone.
     if pose["arm"] == "hug":
         cone_c = tilt((7.0, 9.4, 3.0))
         s.add(Shape(cap(tilt((3.0, 12.4, 2.6)), cone_c + np.array([-0.6, 1.6, 1.6]), 1.05), "fur", obj=9))
@@ -154,7 +132,6 @@ def squirrel(pose):
 
 
 def cone_shape(c, R, scale=1.0):
-    """A pinecone: an egg of overlapping scales in offset rows."""
     c = np.asarray(c, float)
     radii = np.array([2.2, 3.3, 2.2]) * scale
 
@@ -167,7 +144,6 @@ def cone_shape(c, R, scale=1.0):
         row = q[:, 1] * 1.25 / scale
         col = ang * 7 / (2 * math.pi) + 0.5 * np.floor(row)
         fr, fc = row - np.floor(row), col - np.floor(col)
-        # Each scale lit at its lip, dark in the gaps between rows and scales.
         light = 0.45 + 0.8 * fr ** 1.5 - 0.4 * (np.abs(fc - 0.5) > 0.34) - 0.3 * (fr < 0.18)
         return None, light
     return Shape(sdf, "cone", paint=paint, obj=CONE)

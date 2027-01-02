@@ -1,29 +1,11 @@
-"""Walk cycles: 4 frames made from a skin's standing picture.
-
-  frame 0  contact  - front leg (right of `split`) reaches forward, back leg back
-  frame 1  passing  - legs together, whole figure 1px up (the bounce)
-  frame 2  contact  - legs swapped
-  frame 3  passing
-
-Legs are everything from the `hip` row down; each leg is sheared so its top
-stays attached and its foot moves `stride` px. Skins without legs hop
-("hop"), swish their hem ("hem") or rock side to side ("waddle": the top
-half leans `lean` px one way, then the other, feet planted).
-
-Every picture is padded (PAD_X each side, PAD_TOP on top) so strides and
-bounces never clip; the game centres skins on their opaque pixels, so the
-padding doesn't move anything.
-"""
+"""Every picture is padded so strides and bounces never clip. The game centres
+skins on their opaque pixels, so the padding doesn't move anything."""
 import numpy as np
 
 FRAMES = 4
 PAD_X = 2
 PAD_TOP = 1
 
-# name -> settings; anything left out is detected (see detect()).
-#   mode: "legs" | "hop" | "hem"
-#   hip: first leg row, split: first column of the front leg (unpadded art)
-#   stride: foot travel in px, hem: rows the hem swish covers
 CONFIG = {
     "pickle": {"mode": "hop"},
     "pirate": {"mode": "legs", "hip": 24, "split": 10, "stride": 2},
@@ -77,7 +59,6 @@ def _runs(row):
 
 
 def detect(a):
-    """Lowest stretch of rows split into 2+ opaque runs = the legs."""
     op = a[..., 3] > 0
     rows = np.where(op.any(1))[0]
     bot = rows.max()
@@ -86,13 +67,12 @@ def detect(a):
     while y >= rows.min():
         runs = _runs(op[y])
         if len(runs) >= 2:
-            # gap between the two widest runs nearest the middle
             runs = sorted(runs, key=lambda r: r[0])
             mid = (runs[0][0] + runs[-1][1]) / 2
             best = min(range(len(runs) - 1), key=lambda i: abs((runs[i][1] + runs[i + 1][0]) / 2 - mid))
             gaps.append((runs[best][1] + 1 + runs[best + 1][0]) // 2)
             y -= 1
-        elif y >= bot - 1:      # feet may touch on the last row or two
+        elif y >= bot - 1:  # Feet may touch on the last row or two.
             y -= 1
         else:
             break
@@ -123,7 +103,6 @@ def _blit(dst, src, mask, dx_rows, dy):
 
 
 def frames(name, a):
-    """a: unpadded RGBA array -> (padded idle, list of padded frames, cfg)"""
     cfg = settings(name, a)
     p = pad(a)
     H, W = p.shape[:2]
@@ -138,7 +117,6 @@ def frames(name, a):
         if cfg["mode"] == "hop":
             _blit(fr, p, op, zero, bob)
         elif cfg["mode"] == "waddle":
-            # contact frames lean, passing frames stand straight and bob
             side = 0 if f % 2 else (1 if f == 0 else -1)
             top = rows.min()
             dx = np.zeros(H, int)

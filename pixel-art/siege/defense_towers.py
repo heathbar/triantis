@@ -1,6 +1,4 @@
-"""The towers that turn to aim (AIMS frames, frame k aimed at screen angle
-k * 360 / AIMS, as game/equipment/turret_art.gd reads them) and the ones
-that don't."""
+"""The frames' order is the one game/equipment/turret_art.gd reads."""
 from defense_common import *  # noqa: F401,F403
 
 AIMS = sentry.FRAMES
@@ -18,8 +16,7 @@ def tripod(sc, hub=8.0, foot=10.5, spin=0.0, mat="gunmetal"):
 
 
 def aimed(name, w, h, head_y, tip, frames=AIMS, zoom=ZOOM, exposure=1.75):
-    """draw(sc, R, at) adds the head, facing local +x, its pivot head_y up.
-    Prints what the game needs to start shots at the muzzle."""
+    """Prints what the game needs to start shots at the muzzle."""
     def register(draw):
         def one(k):
             sc = scene()
@@ -42,7 +39,6 @@ def grenade_launcher(sc, R, at):
     kw = dict(at=at, R=R)
     add(sc, lambda p: sd_box(p - [-3.4, 0, 0], (3.6, 2.6, 3.0), 1.0), "olive", **kw,
         paint=worn("olive", 3, 0.2, 0.7, chip="steel", chip_at=0.7))
-    # The drum, its chambers showing at the front.
 
     def drum(p):
         q = p - [2.6, 0, 0]
@@ -60,7 +56,6 @@ def grenade_launcher(sc, R, at):
     add(sc, lambda p: ring_x(p - [7.0, 1.6, 0], 1.6, 2.6, 0.5, 0.2), "steel", **kw)
     add(sc, lambda p: sd_box(p - [0.6, 5.0, 0], (4.2, 0.45, 0.8), 0.2), "steel", **kw)
     add(sc, lambda p: sd_box(p - [-2.0, 6.0, 0], (0.6, 1.2, 1.1), 0.3), "olive", **kw)
-    # A crate of grenades hung at its left.
     add(sc, lambda p: sd_box(p - [-3.4, -0.6, -4.8], (2.8, 2.0, 1.7), 0.4), "olive", **kw, paint=worn("olive", 8, 0.24))
     for i in range(3):
         add(sc, lambda p, i=i: sd_ellipsoid(p - [-5.2 + i * 1.9, 1.8, -4.8], (0.85, 1.1, 0.85)), "hazard", obj=60 + i, **kw)
@@ -68,7 +63,6 @@ def grenade_launcher(sc, R, at):
 
 @aimed("scrap_slinger", 84, 88, 13.6, 13.4)
 def scrap_slinger(sc, R, at):
-    # It stands on an old wheel.
     add(sc, lambda p: sd_ring(p, 4.2, 9.6, 2.0, 1.0), "rubber", (0, 2.0, 0), paint=worn("rubber", 4, 0.3, 1.1),
         bump=lambda p: 0.4 * np.sin(np.arctan2(p[:, 2], p[:, 0]) * 26) * (np.hypot(p[:, 0], p[:, 2]) > 7.6))
     cyl(sc, 4.4, 1.5, (0, 2.2, 0), "rust", paint=rusty("iron", 6, 0.7))
@@ -76,7 +70,6 @@ def scrap_slinger(sc, R, at):
     kw = dict(at=at, R=R)
     add(sc, lambda p: sd_box(p - [-1.4, 0, 0], (4.6, 2.9, 3.4), 0.6), "teal", **kw,
         paint=worn("teal", 9, 0.3, 0.7, chip="rust", chip_at=0.56))
-    # Three odd lengths of pipe for barrels, strapped together.
     for i, (y, z, end, r, mat) in enumerate(((1.0, -1.3, 13.4, 1.25, "iron"), (0.9, 1.5, 11.8, 1.4, "copper"), (-1.4, 0.1, 12.6, 1.3, "rust"))):
         add(sc, lambda p, y=y, z=z, end=end, r=r: np.maximum(cyl_x(p - [end / 2 + 1, y, z], r, end / 2 - 1, 0.2),
                                                            -np.maximum(np.hypot(p[:, 1] - y, p[:, 2] - z) - r * 0.6, end - 2.4 - p[:, 0])),
@@ -84,7 +77,6 @@ def scrap_slinger(sc, R, at):
     for x in (5.4, 9.2):
         add(sc, lambda p, x=x: ring_x(p - [x, 0.2, 0.1], 2.6, 3.4, 0.5, 0.2), "steel", **kw, paint=worn("steel", 15, 0.3, chip="rust", chip_at=0.6))
 
-    # A funnel heaped with nuts, bolts and nails.
     def funnel(p):
         q = p - [-1.6, 3.0, 0]
         r = np.hypot(q[:, 0], q[:, 2])
@@ -96,14 +88,12 @@ def scrap_slinger(sc, R, at):
         paint=lambda pl, pw, n: (np.array(["rust", "steel", "brass", "iron"], object)[(cells(pl * 0.8, 5)[0] * 3.99).astype(int)],
                                  np.where(cells(pl * 0.8, 5)[1] < 0.1, 0.5, 1.1)),
         bump=lambda p: 1.2 * cells(p * 0.8, 5)[1])
-    # The flywheel that throws it all.
     add(sc, lambda p: sd_ring((p - [-3.0, 0.2, 4.4])[:, [0, 2, 1]], 1.2, 3.6, 0.8, 0.3), "red", **kw,
         paint=worn("red", 19, 0.3, chip="rust", chip_at=0.6))
 
 
 @aimed("marksman_tower", 132, 124, 21.0, 26.0)
 def marksman_tower(sc, R, at):
-    # A tall stand of lashed poles, a plank deck under the gun.
     for i, deg in enumerate((45, 135, 225, 315)):
         a = math.radians(deg)
         log(sc, (math.cos(a) * 10.4, 0, math.sin(a) * 11.0), (math.cos(a) * 4.6, 16.6, math.sin(a) * 5.0), 1.0, seed=i + 3, mat="wood", obj=90 + i)
@@ -113,7 +103,6 @@ def marksman_tower(sc, R, at):
     box(sc, (6.6, 0.7, 7.4), (0, 16.8, 0), "oldwood", 0.2, paint=grain("oldwood", 0, 8, plank=2.6, across=2))
     cyl(sc, 1.3, 1.6, (0, 18.6, 0), "gunmetal")
     kw = dict(at=at, R=R)
-    # Stock, receiver, long barrel, scope.
     add(sc, lambda p: sd_box(p - [-7.6, -0.6 - 0.0, 0], (3.6, 1.7, 0.9), 0.6), "wood", **kw, paint=grain("wood", 0, 5))
     add(sc, lambda p: sd_box(p - [-0.6, 0, 0], (4.6, 1.3, 1.1), 0.4), "gunmetal", **kw)
     add(sc, lambda p: sd_box(p - [4.6, -0.7, 0], (4.0, 0.9, 1.0), 0.4), "wood", **kw, paint=grain("wood", 0, 6))
@@ -125,7 +114,6 @@ def marksman_tower(sc, R, at):
     for x in (-2.0, 2.0):
         add(sc, lambda p, x=x: sd_box(p - [x, 1.8, 0], (0.5, 0.8, 0.6), 0.2), "steel", **kw)
     add(sc, lambda p: sd_capsule(p - [-2.6, 0.4, 1.4], (0, 0, 0), (-1.0, -0.6, 1.4), 0.45), "chrome", **kw)
-    # Camouflage netting rolled over the receiver.
     add(sc, lambda p: np.maximum(sd_ellipsoid(p - [-4.4, 1.2, 0], (3.0, 2.3, 2.2)), -(p[:, 1] - 0.4)) * 0.8, "olive", **kw,
         paint=worn("olive", 9, 0.7, 1.2, extra=lambda pl, n, m, mult: (np.where(fbm(pl * 0.8, 2, seed=4) > 0.55, "bark", m), mult)),
         bump=pits(5, 1.6, 1.8))
@@ -146,7 +134,6 @@ def scattergun(sc, R, at):
 
     add(sc, lambda p: sd_box(p - [-2.4, 0.2, 0], (4.2, 3.0, 4.2), 1.1), "orange", **kw,
         paint=worn("orange", 6, 0.2, 0.7, chip="gunmetal", chip_at=0.66, extra=body))
-    # Four fat barrels, two over two, flared at the ends.
     for i, (y, z) in enumerate(((1.7, -1.8), (1.7, 1.8), (-1.6, -1.8), (-1.6, 1.8))):
         def barrel(p, y=y, z=z):
             q = p - [6.8, y, z]
@@ -155,7 +142,6 @@ def scattergun(sc, R, at):
             return np.maximum(np.maximum(r - flare, np.abs(q[:, 0]) - 5.6), -np.maximum(r - flare * 0.62, 2.0 - q[:, 0])) * 0.9
         add(sc, barrel, "gunmetal", obj=60 + i, **kw)
     add(sc, lambda p: sd_box(p - [5.0, 0, 0], (0.9, 3.7, 3.9), 0.5), "steel", **kw)
-    # Shells racked along both sides.
     for side in (-1, 1):
         for i in range(4):
             add(sc, lambda p, i=i, s=side: sd_cyl(p - [-5.4 + i * 1.9, 0.4, s * 4.9], 0.8, 1.7, 0.2), "red", obj=70 + i + side * 5, **kw,
@@ -178,11 +164,9 @@ def dart_turret(sc, R, at):
         return m, mult
 
     add(sc, lambda p: sd_box(p - [-1.0, 0, 0], (4.4, 2.7, 3.0), 1.3), "enamel", **kw, paint=worn("enamel", 4, 0.12, 0.7, extra=cross))
-    # The blowpipe and its collars.
     add(sc, lambda p: cyl_x(p - [8.6, 0.1, 0], 0.85, 6.0, 0.2), "chrome", **kw)
     add(sc, lambda p: ring_x(p - [14.4, 0.1, 0], 0.5, 1.35, 0.6, 0.2), "steel", **kw)
     add(sc, lambda p: cyl_x(p - [4.0, 0.1, 0], 1.8, 1.0, 0.4), "steel", **kw)
-    # Vials of the stuff standing in the back.
     for i, z in enumerate((-2.2, 0.0, 2.2)):
         add(sc, lambda p, z=z: sd_cyl(p - [-4.4, 3.6, z], 1.0, 2.4, 0.5), "lamp2", obj=60 + i, **kw)
         add(sc, lambda p, z=z: sd_cyl(p - [-4.4, 6.4, z], 1.1, 0.5, 0.2), "chrome", obj=64 + i, **kw)
@@ -193,7 +177,6 @@ def dart_turret(sc, R, at):
 
 @aimed("minigun_nest", 96, 92, 13.0, 18.6, zoom=1.2)
 def minigun_nest(sc, R, at):
-    # Sandbags all round, the gun on a post in the middle.
     n = 0
     for y, r, count, off in ((2.0, 10.4, 9, 0.0), (5.4, 9.9, 8, 0.4)):
         for i in range(count):
@@ -216,13 +199,11 @@ def minigun_nest(sc, R, at):
     add(sc, barrels, "black", **kw)
     for x, out in ((9.4, 2.9), (17.0, 3.0)):
         add(sc, lambda p, x=x, out=out: ring_x(p - [x, 0, 0], 1.0, out, 0.65, 0.2), "chrome", **kw)
-    # Its ammunition: a big can and a fat belt.
     add(sc, lambda p: sd_box(p - [-3.4, 1.0, -5.6], (3.2, 3.4, 2.1), 0.5), "olive", **kw, paint=worn("olive", 9, 0.24, 0.7, chip="steel", chip_at=0.7))
     for i in range(6):
         t = i / 5.0
         add(sc, lambda p, t=t: sd_capsule(p - [-1.4 + 1.2 * t, 4.4 + 0.8 * math.sin(t * math.pi) - 1.9 * t, -4.8 + 3.0 * t], (-1.0, 0, 0), (1.0, 0, 0), 0.6),
             "brass", obj=70 + i, **kw)
-    # Spade grips and a shield plate.
     add(sc, lambda p: np.maximum(sd_box(p - [0.6, 2.2, 0], (0.5, 4.0, 5.2), 0.4), -(np.hypot(p[:, 1], p[:, 2]) - 3.2)), "olive", **kw,
         paint=worn("olive", 12, 0.2, 0.7, chip="steel", chip_at=0.68))
 
@@ -240,7 +221,6 @@ def spotter_post(sc, R, at):
         add(sc, lambda p, z=z: cyl_x(p - [5.4, 0.4, z], 2.0, 1.0, 0.3), "olive", obj=62 + i, **kw)
         add(sc, lambda p, z=z: cyl_x(p - [6.35, 0.4, z], 1.55, 0.2, 0.05), "lamp", obj=64 + i, **kw)
         add(sc, lambda p, z=z: cyl_x(p - [-4.4, 0.4, z], 1.1, 1.3, 0.3), "rubber", obj=66 + i, **kw)
-    # A dish on top that listens where it looks.
 
     def dish(p):
         q = p - [0.4, 5.0, 0]
@@ -263,7 +243,6 @@ def mortar(sc, R, at):
         bag(sc, (math.cos(a) * 9.8, 1.9, math.sin(a) * 9.8), (3.5, 1.9, 2.2), -math.degrees(a) + 90, seed=n, tint=0.86 + 0.24 * ((n * 31) % 7) / 6, obj=200 + n)
     cyl(sc, 7.0, 0.8, (0, 0.8, 0), "gunmetal", paint=worn("gunmetal", 3, 0.3, chip="rust", chip_at=0.6))
     base = np.array([at[0], 0.0, at[2]])
-    # The tube leans the way it fires.
     up = R @ np.array([math.cos(math.radians(62)), math.sin(math.radians(62)), 0.0])
     foot = base + [0, 1.6, 0] - R @ np.array([3.0, 0, 0])
     side = np.cross(up, [0.0, 1.0, 0.0])
@@ -282,7 +261,6 @@ def mortar(sc, R, at):
     ball(sc, 2.6, tuple(foot), "steel")
     for z in (-1, 1):
         rod(sc, foot + up * 9.0, base + R @ np.array([6.0, 1.0, z * 4.4]), 0.75, "steel", obj=60 + z)
-    # A few shells stacked ready behind it.
     for i, (x, z) in enumerate(((-6.2, 2.0), (-6.4, -0.6), (-5.2, -2.9))):
         spot = base + R @ np.array([x, 0, z])
         cyl(sc, 1.0, 2.0, tuple(spot + [0, 3.4, 0]), "olive", obj=70 + i)
@@ -290,7 +268,6 @@ def mortar(sc, R, at):
 
 
 def _flying(k, frames):
-    """Local +x along screen angle k * 360 / frames, in the picture's plane."""
     a = 2 * math.pi * k / frames
     x = math.cos(a) * RIGHT - math.sin(a) * UP
     side = np.cross(x, pixr.VIEW)
@@ -320,8 +297,6 @@ def grenade_round(k):
     return sc
 
 
-# --- towers that don't turn -----------------------------------------------------------
-
 @prop("orb_spire", 100, 96, zoom=1.2, exposure=1.75)
 def orb_spire(k):
     sc = scene()
@@ -346,7 +321,6 @@ def orb_spire(k):
 
     add(sc, shaft, "stone", (0, 15.0, 0), paint=rough("stone", 6, extra=carved), bump=pits(7, 0.4, 0.8))
     cyl(sc, 4.2, 0.9, (0, 26.0, 0), "gold")
-    # Four claws round where the orb floats.
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
         d = np.array([math.cos(a), 0, math.sin(a)])
@@ -383,7 +357,6 @@ def storm_obelisk(k):
         return m, mult
 
     add(sc, stone, "basalt", (0, 17.4, 0), paint=rough("basalt", 11, extra=runes), bump=pits(12, 0.4, 0.8))
-    # A copper cap, and the rod the lightning loves.
     add(sc, lambda p: np.maximum(np.maximum(np.abs(p[:, 0]), np.abs(p[:, 2])) + p[:, 1] * 0.62 - 4.0, -p[:, 1]) * 0.8, "copper", (0, 30.4, 0),
         paint=worn("copper", 5, 0.3, chip="teal", chip_at=0.6))
     rod(sc, (0, 34.0, 0), (0, 41.0, 0), 0.6, "chrome")
@@ -411,7 +384,6 @@ def pounder(k):
     cyl(sc, 3.0, 2.6, (0, 36.4, 0), "gunmetal", 0.6)
     cyl(sc, 1.2, 1.0, (0, 39.6, 0), "brass", 0.3)
     rod(sc, (0, y + 3, 0), (0, 32.0, 0), 1.5, "chrome")
-    # The hammer rides the two columns.
     box(sc, (6.6, 4.4, 5.6), (0, y + 3.6, 0), "gunmetal", 1.0, paint=worn("gunmetal", 8, 0.24, 0.7, chip="steel", chip_at=0.68, extra=_band))
     for x in (-9.0, 9.0):
         cyl(sc, 2.7, 1.9, (x, y + 4.4, 0), "gunmetal", 0.4)
@@ -467,7 +439,6 @@ def wind_tower(k):
         for a, b in (((-s, y, s), (s, y, s)), ((s, y, -s), (s, y, s)), ((-s, y, -s), (-s, y, s))):
             rod(sc, np.array(a) * [0.82, 1, 0.82], np.array(b) * [0.82, 1, 0.82], 0.62, "wood")
 
-    # A small tiled roof under the rotor.
     def roof(p):
         r = np.maximum(np.abs(p[:, 0]), np.abs(p[:, 2]))
         curve = 4.8 * np.exp(-r / 4.2) - 0.35 + 0.05 * np.maximum(r - 6, 0) ** 2
@@ -481,11 +452,9 @@ def wind_tower(k):
 
     add(sc, roof, "teal", (0, 18.6, 0), paint=tiles)
     cyl(sc, 0.9, 8.4, (0, 30.0, 0), "chrome", 0.2)
-    # Four sails scooping the wind round the mast.
     R0 = rot(yaw=k / 8 * 90)
     for i in range(4):
         def sail(p):
-            # A curved sheet standing on edge, twisted a little as it rises.
             a = p[:, 1] * 0.05
             x = p[:, 0] * np.cos(a) - p[:, 2] * np.sin(a)
             z = p[:, 0] * np.sin(a) + p[:, 2] * np.cos(a)
@@ -520,7 +489,6 @@ def dog_kennel(k):
         box(sc, (7.6, 0.6, 15.0), (side * 6.2, 16.6, 0.6), "iron", 0.3, R=rot(roll=-side * 30), paint=rusty("iron", 8 + side, 0.55),
             bump=lambda p: 0.6 * np.sin(p[:, 2] * 1.7))
     rod(sc, (0, 20.4, -14.6), (0, 20.4, 15.8), 0.9, "steel")
-    # A bone over the door, a bowl, the chain's ring.
     rod(sc, (-2.8, 14.6, 14.6), (2.8, 14.6, 14.6), 0.75, "enamel")
     for x in (-3.0, 3.0):
         for y in (13.9, 15.3):
@@ -535,7 +503,6 @@ DOG_FACES = 8
 
 @prop("junkyard_dog", 60, 56, frames=DOG_FACES * 4, zoom=1.0)
 def junkyard_dog(k):
-    """Facing k // 4 eighths of a turn round, k % 4 through its gallop."""
     sc = scene()
     R = aim_R(k // 4, DOG_FACES)
     step = (k % 4) / 4 * 2 * math.pi
@@ -548,7 +515,6 @@ def junkyard_dog(k):
     add(sc, lambda p: sd_box(p - [3.6, 0.6, 0], (3.0, 3.2, 3.3), 1.2), "iron", **kw, paint=rusty("iron", 6, 0.35))
     for x in (-4.4, -2.0, 0.4):
         add(sc, lambda p, x=x: np.maximum(sd_box(p - [x, 0.2, 0], (0.55, 3.1, 3.1), 0.4), -(p[:, 1] - 0.2)), "steel", obj=60 + int(x * 2), **kw)
-    # Head: a jaw full of teeth, and eyes.
     add(sc, lambda p: sd_box(p - [9.0, 3.4, 0], (2.7, 2.2, 2.5), 0.9), "iron", obj=70, **kw, paint=rusty("iron", 8, 0.35))
     add(sc, lambda p: sd_box(p - [12.6, 2.9, 0], (2.6, 0.95, 1.7), 0.5), "steel", obj=71, **kw)
     add(sc, lambda p: sd_box(p - [12.2, 0.7, 0], (2.5, 0.6, 1.5), 0.4), "rust", obj=72, **kw)
@@ -559,9 +525,7 @@ def junkyard_dog(k):
         tip = at + B @ np.array([6.4, 8.8, s * 2.4])
         spike(sc, at + B @ np.array([7.6, 5.0, s * 1.6]), tip, 1.15, "rust", obj=78 + s)
     add(sc, lambda p: sd_ring((p - [6.6, 2.2, 0])[:, [1, 0, 2]], 2.2, 3.2, 0.7, 0.3), "red", obj=82, **kw)
-    # Tail: a length of spring.
     rod(sc, at + B @ np.array([-6.4, 2.0, 0]), at + B @ np.array([-10.6, 6.4, 1.4 * math.sin(step)]), 0.7, "steel", obj=83)
-    # Legs: front pair and back pair swing against each other.
     for i, (x, s, phase) in enumerate(((4.6, 1, 0.0), (4.6, -1, 0.7), (-4.8, 1, math.pi), (-4.8, -1, math.pi + 0.7))):
         swing = 4.4 * math.sin(step + phase)
         up = max(0.0, 2.0 * math.cos(step + phase))
@@ -576,7 +540,6 @@ def junkyard_dog(k):
 
 
 def _equipment(name, head_y, tip, scene_at, mat, ramp, at, radius, color):
-    """The Turret item's own scene, on a plate."""
     def draw(k):
         a = 2 * math.pi * k / AIMS
         sc = scene_at(a)

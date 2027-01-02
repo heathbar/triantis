@@ -1,12 +1,5 @@
 extends CanvasLayer
-## The card that comes up, over the stopped game, at the start of each of the
-## tutorial's lessons (game/tutorial/lesson.gd): what it's about, with a
-## little moving picture (game/ui/tutorial_scene.gd), what to do now, and
-## a chip for each player. It closes once every one of them has pressed A
-## (or Start; Enter, Space or a click for whoever's on the keyboard).
-##
-## While it's up nothing under it hears those players (it can be over the
-## shop). open_last() is the card at the end of the tutorial.
+## While it's up nothing under it hears its players: it can be over the shop.
 
 signal closed
 
@@ -16,8 +9,7 @@ const MenuInput := preload("res://game/ui/menu_input.gd")
 const StonePanelStyle := preload("res://game/ui/stone_panel_style.gd")
 const FitToScreen := preload("res://game/ui/fit_to_screen.gd")
 
-## The picture is TutorialScene.SIZE world pixels, shown this many times over
-## (whole pixels, like the game's view).
+## Whole pixels, like the game's view.
 const STAGE_SCALE := 5
 const WIDTH := float(TutorialScene.SIZE.x * STAGE_SCALE)
 const TITLE_FONT := 104
@@ -29,15 +21,13 @@ const DIM := Color(1, 1, 1, 0.62)
 const READY_COLOR := Color(0.45, 0.95, 0.45)
 const CHIP_BG := Color(0.08, 0.11, 0.08, 0.95)
 const CHIP_GAP := 28
-## Nobody can press A in the first moments: a button they were still using to
-## play mustn't close it unread.
+## A button they were still using to play mustn't close it unread.
 const READ_TIME := 0.8
 const FADE_TIME := 0.15
-## Everyone's ready: seconds before it goes, so the last tick is seen.
+## So the last tick is seen.
 const LINGER := 0.3
 
 var _players: Array[Node] = []
-## Player -> {"style": StyleBoxFlat, "prompt": RichTextLabel}.
 var _chips := {}
 var _ready_players := {}
 var _menu_input := MenuInput.new()
@@ -52,7 +42,6 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## `lesson`'s card, of `total`, for `players`.
 func open(lesson: Node, total: int, players: Array[Node]) -> void:
 	_build(players)
 	_heading("LESSON %d / %d" % [lesson.number + 1, total], lesson.title)
@@ -66,7 +55,6 @@ func open(lesson: Node, total: int, players: Array[Node]) -> void:
 	_add_chips(lesson.note_for)
 
 
-## The last card: that was all of it.
 func open_last(players: Array[Node]) -> void:
 	_build(players)
 	_heading("TUTORIAL COMPLETE", "You're Ready!")
@@ -75,8 +63,6 @@ func open_last(players: Array[Node]) -> void:
 		"Your class's gun and melee weapon stay with you all run: the shop upgrades them but never swaps them. Equipment and stats can change, so buy what covers your weak spots."])
 	_add_chips(Callable())
 
-
-# --- Building it ----------------------------------------------------------------------
 
 func _build(players: Array[Node]) -> void:
 	_players = players.duplicate()
@@ -113,7 +99,6 @@ func _heading(small: String, title: String) -> void:
 	_box.add_child(lines)
 
 
-## The moving picture, in a dark frame.
 func _picture(kind: String) -> void:
 	var frame := PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -153,7 +138,6 @@ func _task(task: String) -> void:
 	_box.add_child(_rich(ButtonPrompts.bbcode("Now you: " + task, TASK_FONT, ACCENT), TASK_FONT, ACCENT))
 
 
-## Centred, wrapped text as wide as the picture.
 func _rich(bbcode: String, font_size: int, color: Color) -> RichTextLabel:
 	var rich := RichTextLabel.new()
 	rich.bbcode_enabled = true
@@ -171,8 +155,6 @@ func _rich(bbcode: String, font_size: int, color: Color) -> RichTextLabel:
 	return rich
 
 
-## A chip each, in their colour: who they are, `note` (called with the player)
-## if there's anything to tell them, and whether they're ready.
 func _add_chips(note: Callable) -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -211,12 +193,10 @@ func _add_chips(note: Callable) -> void:
 			else "{A} Ready?", TEXT_COLOR, 46, 6)
 		prompt.add_theme_font_override("normal_font", UiFonts.BOLD)
 		ButtonPrompts.keep_icon_height(prompt)
-		prompt.modulate.a = 0.0  # (not until READ_TIME is up)
+		prompt.modulate.a = 0.0  # Not until READ_TIME is up.
 		lines.add_child(prompt)
 		_chips[player] = {"style": style, "prompt": prompt}
 
-
-# --- Reading it -----------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	var waiting := _age < READ_TIME
@@ -224,16 +204,15 @@ func _process(delta: float) -> void:
 	if waiting and _age >= READ_TIME:
 		for player: Node in _chips:
 			_chips[player]["prompt"].modulate.a = 1.0
-	# (A stand-in with no controller, when testing with NPCs, is always ready.)
+	# A stand-in with no controller, when testing with NPCs, is always ready.
 	if _age >= READ_TIME and not _closing:
 		for player in _players:
 			if not is_instance_valid(player) or player.bot != null:
 				_set_ready(player)
 
 
-## A press from one of its players is theirs alone; the rest of the input
-## carries on (another controller taking over a lost one's player:
-## reconnect_prompt.gd).
+## The rest of the input carries on: another controller may be taking over a lost
+## one's player (reconnect_prompt.gd).
 func _input(event: InputEvent) -> void:
 	var device := -3
 	if event is InputEventKey or event is InputEventMouseButton:

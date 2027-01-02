@@ -24,8 +24,12 @@ func _animate(delta: float) -> void:
 
 
 func _act(delta: float) -> void:
-	if _cooldown == 0.0 and not _keeps_target():
-		_target = _pick()
+	if _cooldown == 0.0:
+		var called := _called_in_reach()
+		if called and _in_the_open(called):
+			_target = called
+		elif not _keeps_target():
+			_target = _pick()
 	var aiming := is_instance_valid(_target) and not _target.is_dead()
 	if item.has("spin_up"):
 		_warm = clampf(_warm + (delta if aiming else -delta) / effect_time("spin_up"), 0.0, 1.0)
@@ -57,11 +61,6 @@ func _keeps_target() -> bool:
 		and _in_the_open(_target)
 
 
-func _in_the_open(enemy: Enemy) -> bool:
-	var query := PhysicsRayQueryParameters2D.create(global_position, enemy.global_position, PhysicsLayers.WALLS)
-	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
-
-
 func _fire() -> void:
 	var pellets := int(item.get("pellets", 1))
 	var spread := deg_to_rad(stat("spread"))
@@ -78,7 +77,7 @@ func _make_shot() -> SiegeShot:
 	shot.crowd = game.crowd
 	shot.burner = game.class_mod_fx
 	shot.shooter = _credit()
-	shot.defense = self
+	shot.defense = _counted()
 	shot.damage = _damage()
 	shot.speed = stat("speed")
 	shot.wave_art = item.get("shot_art", "")
@@ -88,6 +87,18 @@ func _make_shot() -> SiegeShot:
 	shot.pierce_left = int(stat("pierce"))
 	shot.pop = stat("pop")
 	shot.dot = item.get("dot", {})
+	shot.stun_secs = effect(stat("stun"))
+	shot.shove = effect(stat("shove"))
+	if item.has("slow_secs"):
+		shot.drag = stat("slow")
+		shot.drag_secs = effect(stat("slow_secs"))
+	if item.has("chain"):
+		shot.pierce_left = int(stat("chain"))
+		shot.hops = stat("chain_range")
+	if item.has("fragments"):
+		shot.fragments = int(stat("fragments"))
+		shot.fragment_reach = stat("radius")
+	shot.ball = item.get("ball", "")
 	if item.has("bonus"):
 		shot.on_kill = _maybe_bonus
 	return shot
@@ -110,6 +121,8 @@ func _launch(shot: Node2D, turn: float) -> void:
 		shot.direction = from.direction_to(_spot())
 	shot.direction = shot.direction.rotated(turn)
 	shot.position = from
+	if voice:
+		shot.modulate = modulate
 	get_parent().add_child(shot)
 
 
@@ -121,7 +134,7 @@ func _frame() -> int:
 
 func _draw() -> void:
 	super()
-	if rubble:
+	if rubble or voice:
 		return
 	if item.get("shot_art", "") == "arcane_orb" and (ghost or _cooldown < stat("interval") * 0.6):
 		var orb := ModArt.frame_at("arcane_orb", _age)

@@ -1,4 +1,4 @@
-"""Quick looks at out/environment/background-1.png: view.py x y w h out [scale] [--player]"""
+"""view.py x y w h out [scale] [--player]"""
 import sys
 from PIL import Image
 x, y, w, h = (int(v) for v in sys.argv[1:5])

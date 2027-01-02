@@ -1,8 +1,6 @@
 extends "res://game/bosses/crusher.gd"
-## The Crusher in a Braid convergence room (game/braid/braid_game.gd):
-## the arena's Crusher (game/bosses/crusher.gd) with the map hooks pointed
-## at the room (game/braid/bosses/braid_room.gd). It can't drive into the
-## lane mouths, so they're cover, and their ends are walls it can crash into.
+## It can't drive into the lane mouths, so they're cover, and their ends are
+## walls it can crash into.
 
 const BraidRoom := preload("res://game/braid/bosses/braid_room.gd")
 const BraidBossMortars := preload("res://game/braid/bosses/braid_boss_mortars.gd")
@@ -30,14 +28,12 @@ func outer_point(_squad: int, u: Vector2) -> Vector2:
 	return BraidRoom.outer_point(self, u)
 
 
-## Its garage goes somewhere in the top half of the room (every squad's in
-## the same room), in from the lane mouths and the far wall.
 func garage_area() -> Rect2:
 	return BraidRoom.arena(self).grow_individual(-GARAGE_SIDE_ROOM, 0.0, -GARAGE_SIDE_ROOM, 0.0)
 
 
-## The room's camera zoom: its gap from the top wall is twice as many room
-## pixels, the same on screen.
+## The room's camera is zoomed out, so a gap that looks the same on screen is
+## twice as many pixels.
 func garage_zoom() -> float:
 	return BraidTuning.ROOM_ZOOM
 
@@ -50,9 +46,6 @@ func to_shared_pos(local_pos: Vector2) -> Vector2:
 	return local_pos
 
 
-# --- Tyrants modifier (game/braid/braid_modifiers.gd) --------------------------
-
-## Its mortar volleys while the Tyrants modifier is on (else null).
 var mortars: BraidBossMortars
 
 
@@ -68,8 +61,8 @@ func boss_tick(delta: float) -> void:
 		mortars.tick(self)
 
 
-## (Shells are played out whether or not this copy fires them: a joiner's
-## come from the host.)
+## Shells are played out whether or not this copy fires them: a joiner's come
+## from the host.
 func hazard_tick(h: Dictionary, delta: float) -> void:
 	if not BraidBossMortars.hazard_tick(self, h):
 		super(h, delta)

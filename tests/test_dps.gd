@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## The debug menu's per-player DPS readout (Player.record_damage / dps()).
 
 const PLAYER_SCENE := "res://game/player/player.tscn"
 const ENEMY_SCENE := "res://game/enemies/enemy.tscn"

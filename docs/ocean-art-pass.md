@@ -61,6 +61,7 @@ settings and shapes: their working parts are shared with the meadow, in
 | `walls_hd.py` | `wall-1a..e`: the lane walls' coral reef. `wall-edge-1a..e`: its top edge, where it meets open ground. |
 | `misc_hd.py` | `door-1`, `roof-1`, `store-mat-1`, `store-sign-1`. |
 | `fences_hd.py` | `fence-1` (192x32) and `fence-side-1` (32x192), modelled in 3D with the shared `../fence_common.py`. |
+| `props2_hd.py` | `block-2a` red staghorn thicket, `2b` tiers of gold plate coral, `2c` sunken galleon (64x64, filled edge to edge: blocks collide as their whole square). Coral colonies are grown by `grow()` to fill a box, then baked into a distance grid. |
 | `decals_hd.py` | `decal-1..5`. |
 | `seagrass.py` | Seagrass round the foot of the props that end in a cut edge (`block-2d`, `block-3a`, `block-3c`). |
 | `tufts_hd.py` | `tuft-1`: ten 16x12 plants for the foot of walls: seagrass, a greener weed, a coral sprig, an anemone. |
@@ -118,9 +119,8 @@ entries still match their Python.
   barnacles, pink coralline crust, a tube worm, a periwinkle. No outline,
   darker than the floor (OKLab L ~0.31 vs the floor's ~0.38). The four
   original tiles became six.
-- **The user's props** (corals, tube sponge, shipwreck, basalt and lilac and
-  grey rocks): `photo_upgrade()` with a grain per material. Canvas sizes
-  unchanged.
+- **The user's props** (basalt and lilac and grey rocks): `photo_upgrade()`
+  with a grain per material. Canvas sizes unchanged.
 - **Shop and doors:**
   - `door-1`: the user's steel hatch: two leaves in a navy frame, steel
     panels, rivets, rust, barnacles along the foot

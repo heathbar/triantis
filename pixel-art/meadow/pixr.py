@@ -1,16 +1,3 @@
-"""A tiny ray-marcher that renders simple 3D shapes as palette pixel art.
-
-Props are modelled from signed-distance shapes (boxes, tyres, cylinders...)
-in pixel units, seen from the front and above like the rest of the act's
-art (the camera looks down PHI degrees), lit from the top left with soft
-shadows, ambient occlusion and a little shine. Each shape has a material:
-a palette ramp plus optional texture (colour patches, bumps). Every pixel's
-light level then snaps to its material's ramp with a light ordered dither,
-and edges get the act's dark outline, so the result is crisp pixel art in
-the palette, with far more shading and detail than flat fills.
-
-World axes: x right, y up, z toward the viewer. 1 unit = 1 pixel.
-"""
 import math
 import numpy as np
 from PIL import Image
@@ -22,9 +9,9 @@ FWD = np.array([0.0, -math.sin(PHI), -math.cos(PHI)])
 UP = np.array([0.0, math.cos(PHI), -math.sin(PHI)])
 RIGHT = np.array([1.0, 0.0, 0.0])
 LIGHT = np.array([-0.55, 0.78, 0.45]); LIGHT /= np.linalg.norm(LIGHT)
-## Shadows cast on the ground fall to the screen's bottom right, like the
-## ground texture's own (its light is at the top left of the screen), so they
-## come from a light behind and to the left of the prop.
+# Shadows cast on the ground fall to the screen's bottom right, like the ground
+# texture's own (its light is at the top left of the screen), so they come from
+# a light behind and to the left of the prop.
 SHADOW_LIGHT = np.array([-0.42, 0.88, -0.22]); SHADOW_LIGHT /= np.linalg.norm(SHADOW_LIGHT)
 VIEW = -FWD
 HALF = (LIGHT + VIEW) / np.linalg.norm(LIGHT + VIEW)
@@ -32,14 +19,11 @@ HALF = (LIGHT + VIEW) / np.linalg.norm(LIGHT + VIEW)
 BAYER4 = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + 0.5) / 16.0 - 0.5
 
 
-# --- maths -------------------------------------------------------------------
-
 def norm(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
 
 def rot(yaw=0.0, pitch=0.0, roll=0.0):
-    """Rotation matrix (degrees): yaw about y, pitch about x, roll about z."""
     y, p, r = (math.radians(a) for a in (yaw, pitch, roll))
     Ry = np.array([[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]])
     Rx = np.array([[1, 0, 0], [0, math.cos(p), -math.sin(p)], [0, math.sin(p), math.cos(p)]])
@@ -56,7 +40,6 @@ def _hash(i, seed):
 
 
 def noise(p, seed=0):
-    """Smooth value noise in [0, 1] at points p (..., 3)."""
     pi = np.floor(p)
     f = p - pi
     u = f * f * (3 - 2 * f)
@@ -81,7 +64,6 @@ def fbm(p, octaves=4, seed=0):
 
 
 def cells(p, seed=0):
-    """3D Voronoi: (cell id in [0, 1), distance to the nearest cell edge)."""
     pi = np.floor(p)
     best = np.full(p.shape[:-1], 9.0)
     second = np.full(p.shape[:-1], 9.0)
@@ -99,8 +81,6 @@ def cells(p, seed=0):
     return ident, (second - best) * 0.5
 
 
-# --- shapes (signed distance, local coordinates) -------------------------------
-
 def sd_box(p, half, round_=0.0):
     q = np.abs(p) - (np.asarray(half) - round_)
     outside = np.linalg.norm(np.maximum(q, 0), axis=-1)
@@ -109,7 +89,6 @@ def sd_box(p, half, round_=0.0):
 
 
 def sd_ring(p, r_in, r_out, half_h, round_=0.0):
-    """A tyre or washer lying flat (axis y): radii r_in..r_out, height 2*half_h."""
     radial = np.linalg.norm(p[..., [0, 2]], axis=-1)
     mid, hw = (r_in + r_out) / 2, (r_out - r_in) / 2
     q = np.stack([np.abs(radial - mid) - (hw - round_), np.abs(p[..., 1]) - (half_h - round_)], -1)
@@ -117,7 +96,6 @@ def sd_ring(p, r_in, r_out, half_h, round_=0.0):
 
 
 def sd_cyl(p, r, half_h, round_=0.0):
-    """Cylinder along local y."""
     radial = np.linalg.norm(p[..., [0, 2]], axis=-1)
     q = np.stack([radial - (r - round_), np.abs(p[..., 1]) - (half_h - round_)], -1)
     return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(np.max(q, axis=-1), 0) - round_
@@ -138,7 +116,6 @@ def sd_ellipsoid(p, radii):
 
 
 def sd_torus(p, R, r):
-    """Torus round local y."""
     q = np.stack([np.linalg.norm(p[..., [0, 2]], axis=-1) - R, p[..., 1]], -1)
     return np.linalg.norm(q, axis=-1) - r
 
@@ -148,23 +125,13 @@ def smin(a, b, k):
     return b * (1 - h) + a * h - k * h * (1 - h)
 
 
-# --- scene -------------------------------------------------------------------
-
 class Material:
-    """ramp: palette colours dark -> light. albedo scales the light; shine
-    adds a highlight (ks strength, shin tightness); dither: how much the
-    ordered dither blends neighbouring ramp steps (0-1)."""
-
     def __init__(self, ramp, albedo=1.0, ks=0.0, shin=16, dither=0.35, ambient=1.0):
         self.ramp = [hex_rgb(c) for c in ramp]
         self.albedo, self.ks, self.shin, self.dither, self.ambient = albedo, ks, shin, dither, ambient
 
 
 class Shape:
-    """sdf(local points) -> distance. at/R place it in the world.
-    paint(local, world, normal) -> (material names array or None,
-    light multiplier array or None); bump(local) -> height (small, px)."""
-
     def __init__(self, sdf, mat, at=(0, 0, 0), R=None, obj=None, paint=None, bump=None, bump_k=1.0):
         self.sdf, self.mat = sdf, mat
         self.at = np.asarray(at, float)
@@ -195,17 +162,10 @@ class Scene:
         return ds.min(0), ds.argmin(0)
 
     def _dist_objects(self, p):
-        """Distance to the scene, leaving out the ground plane."""
         ds = np.stack([s.dist(p) for s in self.shapes if s.mat != "__ground"], 0)
         return ds.min(0), ds.argmin(0)
 
-    # -- rendering --
-
     def render(self, w, h, center=(0.0, 0.0), ss=3, steps=140, shadows=True, zoom=1.0, ground=False):
-        """Returns per pixel: alpha, material index, light (0-1), depth, object
-        id, and (ground=True) "shade": how dark the ground under the scene is
-        at pixels the scene doesn't cover (its cast shadow and contact
-        darkening, 0-1). zoom > 1 draws the scene bigger."""
         if ground:
             plane = Shape(lambda p: p[:, 1], "__ground", obj=-2)
             self.shapes.append(plane)
@@ -254,8 +214,8 @@ class Scene:
                 up = np.tile(np.array([0.0, 1.0, 0.0]), (gi.size, 1))
                 sh = self._shadow(pg + up * 0.15, light_dir=SHADOW_LIGHT, floor=0.0)
                 ao = self._ao(pg, up)
-                # Fade the cast shadow with distance from the scene, so it
-                # reads as contact shade and never runs off the canvas.
+                # Fade the cast shadow with distance from the scene, so it reads
+                # as contact shade and never runs off the canvas.
                 near, _ = self._dist_objects(pg)
                 fade = np.clip(1.15 - near / 9.0, 0, 1)
                 shade[gi] = np.clip((1 - sh) * 0.85 * fade + (1 - ao) * 0.9, 0, 1)
@@ -285,7 +245,6 @@ class Scene:
             obj[hi] = np.array([self.shapes[k].obj for k in which])
             mat[hi] = mats
             light[hi] = self._shade(ph, N, Nb, mats, shadows) * mult
-        # Resolve the ss x ss samples of each pixel.
         A = hit.reshape(h, ss, w, ss).transpose(0, 2, 1, 3).reshape(h, w, ss * ss)
         M = mat.reshape(h, ss, w, ss).transpose(0, 2, 1, 3).reshape(h, w, ss * ss)
         Lt = light.reshape(h, ss, w, ss).transpose(0, 2, 1, 3).reshape(h, w, ss * ss)
@@ -304,7 +263,6 @@ class Scene:
                     continue
                 ms = M[y, x][A[y, x]]
                 os_ = O[y, x][A[y, x]]
-                # The pixel's object: whichever covers most of it (ties: nearest).
                 vals, counts = np.unique(os_, return_counts=True)
                 o = vals[counts.argmax()]
                 sel = A[y, x] & (O[y, x] == o)
@@ -329,7 +287,7 @@ class Scene:
         g_local = np.stack([shape.bump(pl + ex) - shape.bump(pl - ex),
                             shape.bump(pl + ey) - shape.bump(pl - ey),
                             shape.bump(pl + ez) - shape.bump(pl - ez)], -1) / (2 * e)
-        g = g_local @ shape.R.T  # to world
+        g = g_local @ shape.R.T
         g = g - (g * N).sum(-1, keepdims=True) * N
         return norm(N - shape.bump_k * g)
 
@@ -369,10 +327,7 @@ class Scene:
         return np.clip(1 - 0.35 * occ, 0.2, 1)
 
 
-# --- to pixels ---------------------------------------------------------------
-
 def _ramp_at(ramp_lab, f):
-    """Colour at position f (0 .. len-1) along a ramp, blended in OKLab."""
     i = int(np.clip(np.floor(f), 0, len(ramp_lab) - 2))
     t = float(np.clip(f - i, 0, 1))
     return ramp_lab[i] * (1 - t) + ramp_lab[i + 1] * t
@@ -380,11 +335,6 @@ def _ramp_at(ramp_lab, f):
 
 def to_photo(scene, buf, exposure=1.55, contrast=2.0, edge=0.62, inner=0.72, shadow_alpha=0.6, grain=0.05, seed=0,
              grade_it=True):
-    """Photo-real pixels: each material's surface colour (its ramp at
-    `albedo_at`, in linear light) times the rendered light, a little per-pixel
-    grain, then the act's grade. No outline: silhouette pixels are darkened
-    (`edge`), so are pixels just behind a nearer object (`inner`). The ground
-    shadow (render(ground=True)) becomes see-through INK under the scene."""
     from grade import to_oklab, from_oklab, grade, srgb_to_linear, linear_to_srgb
     h, w = buf["alpha"].shape
     rng = np.random.default_rng(seed)
@@ -400,7 +350,8 @@ def to_photo(scene, buf, exposure=1.55, contrast=2.0, edge=0.62, inner=0.72, sha
         for x in range(w):
             if a[y, x]:
                 name = scene.names[buf["mat"][y, x]]
-                # The light was tuned for ramps (perceptual); ^contrast makes it linear.
+                # The light was tuned for ramps (perceptual); ^contrast makes it
+                # linear.
                 lin[y, x] = base[name] * max(buf["light"][y, x], 0) ** contrast * exposure * jitter[y, x]
     factor = np.ones((h, w))
     pad = np.pad(a, 1)
@@ -431,11 +382,6 @@ def to_photo(scene, buf, exposure=1.55, contrast=2.0, edge=0.62, inner=0.72, sha
 
 
 def to_pixels(scene, buf, outline=True, inner_lines=True, inner_depth=2.5, gamma=0.85, smooth=True):
-    """Turn a render into pixels: each pixel's light picks a place along its
-    material's ramp: blended smoothly between the ramp's colours (smooth,
-    the act's full-colour look; then put through grade.py) or snapped to
-    one of them with an ordered dither. Then the silhouette gets INK and
-    edges between objects a dark line."""
     from grade import to_oklab, from_oklab, grade
     h, w = buf["alpha"].shape
     img = np.zeros((h, w, 4), np.uint8)
@@ -470,7 +416,7 @@ def to_pixels(scene, buf, outline=True, inner_lines=True, inner_depth=2.5, gamma
                     nx, ny = x + dx, y + dy
                     if 0 <= nx < w and 0 <= ny < h and a[ny, nx] and o[ny, nx] != o[y, x] \
                             and d[y, x] - d[ny, nx] > inner_depth:
-                        img[y, x, :3] = hex_rgb(INK)  # behind a nearer object: dark edge
+                        img[y, x, :3] = hex_rgb(INK)
                         break
     if outline:
         pad = np.pad(a, 1)
@@ -484,17 +430,13 @@ def save(img, path):
 
 
 def bounds(scene, w=160, h=160, center=(0, 0), zoom=1.0):
-    """Screen-space extent of a scene: (left, top, right, bottom) in pixels
-    relative to a w x h canvas centred on `center` (quick, 1 sample)."""
+    """Quick: 1 sample a pixel."""
     buf = scene.render(w, h, center, ss=1, shadows=False, zoom=zoom)
     ys, xs = np.nonzero(buf["alpha"])
     return xs.min(), ys.min(), xs.max(), ys.max()
 
 
 def fit_center(scene, w, h, margin=0, anchor="bottom", zoom=1.0):
-    """The view centre that puts the scene in a w x h canvas: centred across,
-    standing on the bottom edge (or centred both ways). Also returns the
-    scene's size in pixels."""
     W = H = 200
     l, t, r, b = bounds(scene, W, H, zoom=zoom)
     cx = ((l + r + 1) / 2 - W / 2) / zoom

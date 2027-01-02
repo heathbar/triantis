@@ -1,20 +1,10 @@
 extends Node
-## Plays the tutorial's practice players (TutorialGame.add_extra): the
-## knocked-out teammates to revive and the squad next door. A Player with one
-## of these as its `bot` reads its stick and buttons from here instead of a
-## controller, as an NPC's (game/player/player_bot.gd).
-##
-## It walks from spot to spot along `path`, over and over, and with `shoots`
-## fires at the nearest enemy in short bursts.
 
-## Seconds of firing, then of not.
 const BURST := 0.6
 const REST := 1.3
 const RANGE := 170.0
-## Close enough to a spot.
 const REACHED := 4.0
 
-# What the player reads.
 var move := Vector2.ZERO
 var aim := Vector2.ZERO
 var melee := false
@@ -22,7 +12,6 @@ var interact := false
 
 var path: Array[Vector2] = []
 var shoots := false
-## How hard it pushes the stick.
 var stroll := 0.5
 
 var _spot := 0

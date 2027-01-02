@@ -1,6 +1,4 @@
 extends "res://game/tutorial/lesson.gd"
-## The shop, at the end of the first chapter: a real one, but everyone has a
-## list of things to try in it (game/tutorial/tutorial_shop.gd).
 
 const TutorialShop := preload("res://game/tutorial/tutorial_shop.gd")
 
@@ -19,7 +17,7 @@ func _init() -> void:
 func run() -> void:
 	var shop := TutorialShop.new()
 	game.add_child(shop)
-	# (Priced as the Campaign's first shop.)
+	# Priced as the Campaign's first shop.
 	shop.open(game.all_players, 1, game.level.segment_count(), 1)
 	await game.show_card(self, false)
 	await shop.all_ready

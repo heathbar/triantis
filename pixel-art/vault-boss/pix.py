@@ -1,8 +1,3 @@
-"""Small fast drawing layer for the Vault build (numpy RGBA + PIL shapes).
-
-Every op takes an optional `only` mask: None, "opaque", "empty", or a colour
-(hex) — the op only paints pixels that currently have that colour.
-"""
 import math
 import numpy as np
 from PIL import Image, ImageDraw
@@ -24,7 +19,6 @@ class Layer:
         self.w, self.h = w, h
         self.a = np.zeros((h, w, 4), np.uint8)
 
-    # --- masks -------------------------------------------------------------
     def _only(self, only):
         if only is None:
             return np.ones((self.h, self.w), bool)
@@ -46,7 +40,6 @@ class Layer:
     def mask_of(self, color):
         return self._only(color)
 
-    # --- shapes -------------------------------------------------------------
     def _pil(self, fn):
         im = Image.new("L", (self.w, self.h), 0)
         fn(ImageDraw.Draw(im))
@@ -88,7 +81,7 @@ class Layer:
         self.paint(m, color, only)
 
     def circle(self, cx, cy, r, color, fill=True, only=None):
-        """Midpoint circle (diameter 2r+1), crisp at small sizes."""
+        """Crisp at small sizes, unlike PIL's."""
         cx, cy, r = int(round(cx)), int(round(cy)), int(r)
         pts = set()
         x, y, d = r, 0, 3 - 2 * r
@@ -137,7 +130,6 @@ class Layer:
         self.paint(m, color, only)
 
     def bar(self, p0, p1, w0, w1, color, only=None):
-        """A tapered thick segment from p0 (width w0) to p1 (width w1)."""
         (x0, y0), (x1, y1) = p0, p1
         dx, dy = x1 - x0, y1 - y0
         L = math.hypot(dx, dy) or 1.0
@@ -147,9 +139,7 @@ class Layer:
                (x1 - nx * h1, y1 - ny * h1), (x0 - nx * h0, y0 - ny * h0)]
         self.poly(pts, color, only)
 
-    # --- pixel-art ops ------------------------------------------------------
     def outline(self, color, diagonals=False):
-        """Outside outline: paint empty pixels touching opaque ones."""
         op = self.a[..., 3] > 0
         n = np.zeros_like(op)
         n[1:, :] |= op[:-1, :]
@@ -176,7 +166,6 @@ class Layer:
         self.a = self.a[:, ::-1].copy()
 
     def over(self, other):
-        """Composite `other` on top of this layer (hard alpha, plus soft shadow alpha)."""
         src = other.a.astype(np.float32) / 255.0
         dst = self.a.astype(np.float32) / 255.0
         sa, da = src[..., 3:4], dst[..., 3:4]

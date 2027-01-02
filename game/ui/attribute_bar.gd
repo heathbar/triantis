@@ -1,11 +1,8 @@
 extends Control
-## A horizontal bar for one attribute (-100 .. +100): centred at 0, filling
-## right (green) for positive values and left (red) for negative ones.
 
 const POSITIVE_COLOR := Color(0.35, 0.9, 0.4)
 const NEGATIVE_COLOR := Color(1.0, 0.4, 0.35)
 
-## The empty bar behind the fill.
 var track_color := Color(1, 1, 1, 0.08)
 
 var value := 0:

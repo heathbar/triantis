@@ -1,17 +1,4 @@
 extends RefCounted
-## The rarity tiers every gun (game/weapons/guns.gd) and melee weapon
-## (game/weapons/melee.gd) comes in, weakest/commonest first. A weapon's id is
-## "<tier>_<type>" (e.g. "scrap_smg", "mythic_katana") and its name is
-## "<Tier> <Type>".
-##
-##   damage    - x damage per hit
-##   fire_rate - x attacks per second (the weapon's interval is divided by it)
-##   knockback - x how far each hit shoves an enemy
-##   cost      - x price
-##   color     - the weapon's name colour in the shop
-##
-## Guns and melee weapons each scale their other numbers (range, spread,
-## reach, arc) in their own files.
 
 const TIERS := [
 	{"id": "scrap", "name": "Scrap", "damage": 1.0, "fire_rate": 1.0, "knockback": 1.0,
@@ -27,9 +14,8 @@ const TIERS := [
 ]
 
 
-## `type` (a gun or melee type entry) at tier index `t`, with the shared
-## numbers scaled: id, name, type, tier, damage, interval, knockback and
-## cost. Every tier deals at least 1 more damage than the one below it.
+## Every tier deals at least 1 more damage than the one below it, or rounding
+## could make two tiers the same.
 static func make(type: Dictionary, t: int) -> Dictionary:
 	var tier: Dictionary = TIERS[t]
 	var weapon: Dictionary = type.duplicate()
@@ -45,8 +31,6 @@ static func make(type: Dictionary, t: int) -> Dictionary:
 	return weapon
 
 
-## The entry in `list` with this id. A bare type id ("smg") means its Scrap
-## tier.
 static func find_in(list: Array, id: String) -> Dictionary:
 	for weapon in list:
 		if weapon["id"] == id:

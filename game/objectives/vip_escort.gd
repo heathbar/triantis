@@ -1,43 +1,20 @@
 extends Objective
-## VIP Escort: a VIP walks a route to safety. It only walks while a player
-## is close enough to escort it (with nobody up in the squad escorting it, it
-## trudges on alone, slowly). Many enemies go for it instead of the players.
-## Get it to the end before the clock runs out to win the wave; if it dies or
-## time runs out, the wave (and the run) is lost. The clock is set from the
-## route's length, so there's no lingering to farm enemies.
-##
-## The route is picked at random each time (the same pick on every squad's
-## game: it comes from the run seed and the wave number). Local game: one of
-## SOLO_PATHS, mirrored and/or turned at random. Squads game: there's one
-## VIP, and its route runs through every squad's map in turn, round the grid
-## from a random squad in a random direction, with a random detour on each
-## map and handovers at random spots in the strips where neighbouring maps
-## overlap; it ends in the middle, which everyone shares. The squad whose leg it's on walks it (its game
-## moves it and reports how far along it is); the host keeps its health,
-## which every squad's copy reports damage to.
+## The clock is set from the route's length, so there's no lingering to farm
+## enemies. The route comes from the run seed and the wave number, so every
+## squad's game picks the same one.
 
 const VIP_RADIUS := 14.0
 const VIP_HP := 25
 const VIP_HP_PER_SQUAD := 40
 const VIP_SPEED := 44.0
-## Speed when the squad escorting it has nobody up (or has left the game).
 const VIP_ALONE_SPEED := 18.0
 const ESCORT_RADIUS := 96.0
-## Enemies whose objective_roll is under this go for the VIP when it's
-## within LURE_RADIUS of them (unless a player is right next to them).
 const LURE_SHARE := 0.6
 const LURE_RADIUS := 260.0
 const AGGRO_RADIUS := 44.0
-## Squads round the 2x2 grid; the route visits them in this order or its
-## reverse, starting anywhere.
 const ROUTE_ORDER := [0, 1, 3, 2]
-## Time limit: the time the VIP takes to walk the route non-stop, times
-## TIME_SLACK, plus TIME_BASE (rounded up to 5 s).
 const TIME_SLACK := 1.5
 const TIME_BASE := 15.0
-## Routes on a single map, as fractions of the way across it (from its outer
-## corner in a squads game). The last point is the end, unless it's a squads
-## game, where the route then ends in the shared middle.
 const SOLO_PATHS := {
 	"Perimeter": [Vector2(0.15, 0.15), Vector2(0.85, 0.15), Vector2(0.85, 0.85),
 		Vector2(0.15, 0.85), Vector2(0.5, 0.5)],
@@ -51,9 +28,6 @@ const SOLO_PATHS := {
 	"Switchback": [Vector2(0.12, 0.12), Vector2(0.3, 0.88), Vector2(0.5, 0.12),
 		Vector2(0.7, 0.88), Vector2(0.88, 0.12)],
 }
-## Squads game: ways the route can wander on each squad's map between
-## arriving and moving on (fractions from the map's outer corner; visited
-## nearest first).
 const LEG_DETOURS := [
 	[],
 	[Vector2(0.18, 0.18)],
@@ -61,25 +35,17 @@ const LEG_DETOURS := [
 	[Vector2(0.15, 0.55), Vector2(0.55, 0.15)],
 	[Vector2(0.3, 0.14), Vector2(0.14, 0.3)],
 ]
-## Where the route can start on the first squad's map, and how far in from
-## the outer edges a handover can be.
 const START_POINTS := [Vector2(0.15, 0.15), Vector2(0.15, 0.55), Vector2(0.55, 0.15)]
 const HANDOVER_DEPTHS := [0.18, 0.3, 0.42]
 
 var vip: Structure
 var vip_hp := VIP_HP
 var vip_max := VIP_HP
-## How far along the route it is, in pixels (host's; or ours while we're
-## walking it).
 var distance := 0.0
 var route_length := 0.0
-## Seconds the escort has, from the start of the wave.
 var time_limit := 60.0
-## Which way the route goes (for tests and debugging).
 var path_name := ""
-## [[position (shared), squad walking it towards this point], ...]
 var _route: Array = []
-## Running total of the route's length at each point.
 var _cumulative: Array[float] = []
 var _shown_distance := 0.0
 var _pending_damage := 0
@@ -98,9 +64,7 @@ func begin() -> void:
 	_place_players()
 
 
-## Start next to the VIP if we walk it first, so it's in view and we can set
-## off straight away; otherwise (squads game) at the flag where it'll be
-## handed over to us.
+## So it's in view and we can set off straight away.
 func _place_players() -> void:
 	var start := vip.position
 	if _walker_at(0.0) != my_squad:
@@ -131,7 +95,6 @@ func _build_route() -> void:
 	time_limit = ceilf((route_length / VIP_SPEED * TIME_SLACK + TIME_BASE) / 5.0) * 5.0
 
 
-## One of SOLO_PATHS on `squad`'s map, mirrored and/or turned at random.
 func _build_solo_route(rng: RandomNumberGenerator, squad: int) -> void:
 	var names := SOLO_PATHS.keys()
 	path_name = names[rng.randi_range(0, names.size() - 1)]
@@ -155,7 +118,6 @@ func _build_solo_route(rng: RandomNumberGenerator, squad: int) -> void:
 		_route.append([to_shared_pos(shared_centre()), squad])
 
 
-## Round every present squad's map from a random one, in a random direction.
 func _build_squads_route(rng: RandomNumberGenerator, present: Array) -> void:
 	var cycle: Array = ROUTE_ORDER.duplicate()
 	if rng.randf() < 0.5:
@@ -170,7 +132,6 @@ func _build_squads_route(rng: RandomNumberGenerator, present: Array) -> void:
 		order[0]])
 	for i in order.size():
 		var squad: int = order[i]
-		# Wander on this map...
 		var detour: Array = LEG_DETOURS[rng.randi_range(0, LEG_DETOURS.size() - 1)].map(
 			func(u: Vector2) -> Vector2: return outer_point(squad, u))
 		while not detour.is_empty():
@@ -181,8 +142,6 @@ func _build_squads_route(rng: RandomNumberGenerator, present: Array) -> void:
 					nearest = j
 			_route.append([detour[nearest], squad])
 			detour.remove_at(nearest)
-		# ...then hand over to the next squad, halfway between the two maps (in
-		# the strip they share), or finish in the middle.
 		if i + 1 < order.size():
 			var depth: float = HANDOVER_DEPTHS[rng.randi_range(0, HANDOVER_DEPTHS.size() - 1)]
 			var u := Vector2(depth, depth)
@@ -191,7 +150,6 @@ func _build_squads_route(rng: RandomNumberGenerator, present: Array) -> void:
 			_route.append([to_shared_pos(shared_centre()), squad])
 
 
-## Where `d` pixels along the route is, in our coordinates.
 func _point_at(d: float) -> Vector2:
 	d = clampf(d, 0.0, route_length)
 	for i in range(1, _route.size()):
@@ -202,7 +160,6 @@ func _point_at(d: float) -> Vector2:
 	return to_local_pos(_route[0][0])
 
 
-## The squad walking the VIP at `d` pixels along.
 func _walker_at(d: float) -> int:
 	for i in range(1, _route.size()):
 		if d < _cumulative[i]:
@@ -230,7 +187,7 @@ func tick(delta: float) -> void:
 				break
 		distance = minf(distance + speed * delta, route_length)
 	elif is_authority and walker not in present_squads():
-		distance = minf(distance + VIP_ALONE_SPEED * delta, route_length)  # Its squad left.
+		distance = minf(distance + VIP_ALONE_SPEED * delta, route_length)
 	# Others ease towards the reported spot instead of jumping.
 	if walker == my_squad or absf(_shown_distance - distance) > 120.0:
 		_shown_distance = distance
@@ -268,8 +225,8 @@ func outcome() -> int:
 		return Outcome.FAILED
 	if distance >= route_length:
 		return Outcome.SUCCESS
-	# (Another squad's copy only asks once the host has said it failed; its
-	# clock may be a touch behind the host's.)
+	# Another squad's copy only asks once the host has said it failed; its clock
+	# may be a touch behind the host's.
 	if elapsed >= time_limit or not is_authority:
 		fail_reason = "Time ran out before the VIP got there"
 		return Outcome.FAILED
@@ -283,7 +240,8 @@ func host_state() -> Dictionary:
 func apply_state(state: Dictionary) -> void:
 	vip_hp = int(state.get("hp", vip_hp))
 	var d := float(state.get("d", distance))
-	# While it's our leg we're walking it; only ever move it forwards.
+	# Reports can arrive late, and while it's our leg we're the one walking it:
+	# only ever move it forwards.
 	if _walker_at(distance) != my_squad or d > distance:
 		distance = d
 
@@ -309,7 +267,6 @@ func markers() -> Array:
 
 func _draw() -> void:
 	var c: Color = info["color"]
-	# The rest of the route, dotted, with flags at the handovers and the end.
 	var from := _shown_distance
 	var prev := _point_at(from)
 	for i in range(1, _route.size()):
@@ -324,6 +281,5 @@ func _draw() -> void:
 		draw_line(p, p + Vector2(0, -22), Color.BLACK, 2.0)
 		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -22), p + Vector2(14, -18),
 			p + Vector2(0, -13)]), flag)
-	# Escort range.
 	var ring := Color(c, 0.35 if _escorted else 0.15 + 0.1 * sin(_age * 5.0))
 	draw_arc(vip.position, ESCORT_RADIUS, 0.0, TAU, 96, ring, 1.0)

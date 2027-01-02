@@ -1,37 +1,22 @@
 class_name Enemy
 extends CharacterBody2D
-## Base for every enemy type (game/enemies/): walks at its target (a lure,
-## an objective after it, or the nearest player), takes damage and knockback,
-## and dies with `died`. Enemy scenes set the stats below; types override
-## _desired_velocity, _after_move, _on_death and the squads-game mirror hooks.
 
-## Emitted once when this enemy's health reaches 0 (just before it's removed).
-## `killer` is the player whose shot finished it off (null if unknown), and
-## `at` is where the enemy was when it died.
 signal died(killer: Node, at: Vector2)
-## A hit by `source` (a player, or null if unknown) just hurt it: before
-## `died`, if it was the last one, and inside the hit, as that is.
 signal hurt(source: Node)
 
 const STOP_DISTANCE = 9.0
-## How fast a shove dies away (per second). A knockback of N pixels starts at
-## N * KNOCKBACK_DECAY px/s and slows exponentially, so it covers ~N pixels.
+## A knockback of N pixels starts at N * KNOCKBACK_DECAY px/s and decays
+## exponentially, so it covers about N pixels.
 const KNOCKBACK_DECAY := 12.0
 const ELITE_COLOR := Color(0.55, 0.0, 0.2)
-## Half hearts an elite's hits always take, at least (a full heart): its
-## contact_damage here, and its subclass's bullets, spray or blast.
 const ELITE_DAMAGE := 2
 const EliteCrown := preload("res://game/enemies/elite_crown.gd")
 const SleepMoon := preload("res://game/enemies/sleep_moon.gd")
 const IceBlock := preload("res://game/enemies/ice_block.gd")
 const InvisibilityCloak := preload("res://game/equipment/invisibility_cloak.gd")
-## Tint while slowed (see apply_slow). Frozen solid (slowed to 0, the Freeze
-## Ray) it isn't tinted: it sits in an ice cube (ice_block.gd) instead.
 const SLOW_TINT := Color(0.55, 0.8, 1.0)
-## Stuck checks (Braid, see _track_stuck): every STUCK_SAMPLE seconds, it's
-## stuck if it moved less than STUCK_PROGRESS of the way it meant to walk; it
-## then steers carefully for UNSTICK_TIME seconds. Not when it's within
-## STUCK_NEAR of what it's after (pressing on a player is the point).
+## Not stuck while it's within STUCK_NEAR of what it's after: pressing on a
+## player is the point.
 const STUCK_SAMPLE := 0.25
 const STUCK_PROGRESS := 0.3
 const UNSTICK_TIME := 1.5
@@ -40,202 +25,109 @@ const STUCK_COUNT_MAX := 20
 const NO_REMOTE_KILLER := Vector2i(-1, -1)
 const OUR_SQUAD := -1
 const NetFollow := preload("res://game/net/net_follow.gd")
-## net_status() bits: what slows it shows (a mirror shows its owner's).
 const STATUS_SLOWED := 1
 const STATUS_FROZEN := 2
 const STATUS_ASLEEP := 4
-## Mirror: a slow or sleep that's still running is passed on to its owner
-## again only once it would last this much longer (seconds), or when it's
-## stronger. (The Freeze Ray reapplies itself every frame.)
+## The Freeze Ray reapplies itself every frame, so a slow is passed on again only
+## once it would last this much longer, or when it's stronger.
 const FORWARD_EVERY := 0.15
-## Mirror: seconds after one of our hits in which its owner's reports can't
-## raise its health back (a report sent before our hit got there). About a
+## A report sent before our hit got there mustn't raise its health back: about a
 ## round trip online, with room to spare.
 const MIRROR_HOLD := 0.6
-## Hit flash: like the player's (player.gd FLASH_COLOR, FLASH_HOLD,
-## FLASH_FADE; player_sprite.gd FLASH_STRENGTH), when a hit doesn't kill it.
 const HIT_FLASH_SHADER := preload("res://game/enemies/hit_flash.gdshader")
 const HIT_FLASH_COLOR := Color(1, 0, 0)
 const HIT_FLASH_HOLD := 0.1
 const HIT_FLASH_FADE := 0.2
 const HIT_FLASH_STRENGTH := 0.8
 
-## How enemies keep out of each other's way (see `crowding`).
-## SOFT (the game's): the physics lets them through each other, and instead
-## every pair that overlaps is eased apart once a physics frame
-## (_ease_crowd_apart). In a big wave that costs far less than SOLID, where
-## they bump into each other in the physics, and crowds flow through doors
-## instead of jamming. OFF: they pass through each other and pile up.
-## Players, walls, fences, solid structures, boss bodies and nests stop them
-## whichever it is.
+## SOFT costs far less than SOLID in a big wave, and lets crowds flow through
+## doors instead of jamming.
 enum Crowding { SOLID, SOFT, OFF }
-## SOFT: the pull (pixels per second) easing two enemies apart when they're
-## right on top of each other, falling to 0 as they come apart. Pressing
-## crowds settle about a tenth overlapped; stronger squeezes them less.
+## Pressing crowds settle about a tenth overlapped; stronger squeezes them less.
 const CROWD_PUSH := 240.0
-## SOFT: neighbours are found on a grid of cells this size: at least the
-## widest two enemies' half sizes added together (brutes are 39 x 35).
+## At least the widest two enemies' half sizes added together (brutes are 39 x
+## 35), or pairs in cells that don't touch would be missed.
 const CROWD_CELL := 40.0
-## Grid keys are cell x * CROWD_KEY_X + cell y. Each cell is checked against
-## itself and the four cells after it, so each pair of cells comes up once.
 const CROWD_KEY_X := 65536
 const CROWD_NEIGHBOURS := [0, CROWD_KEY_X, 1 - CROWD_KEY_X, 1, CROWD_KEY_X + 1]
 
-## Per-type stats. A new enemy type can be a scene that overrides these.
 @export var max_health := 10
 @export var speed := 30.0
 @export var points_value := 10
-## Resource pickups dropped when it dies.
 @export var resource_drops := 1
-## Chance it drops them at all (rolled once, when it spawns).
 @export_range(0.0, 1.0, 0.05) var drop_chance := 1.0
-## Knockback is divided by this (elites are heavier: see make_elite).
 @export var mass := 1.0
-## Half hearts a player loses when this touches them (1 = half a heart).
 @export var contact_damage := 1
-## Its colour as an elite (see make_elite).
 @export var elite_color := ELITE_COLOR
 
 var health := 0
-## The health multiplier it was spawned with (apply_modifiers), for types
-## whose damage to other enemies should keep up with the wave.
 var health_scale := 1.0
-## Elites are tougher, bigger, darker versions (see make_elite).
 var is_elite := false
 
-# --- Squads game (see game/net/squad_link.gd) ---
-## The area (our squad's map) this enemy must stay inside. Empty = no limit.
 var move_bounds := Rect2()
-## Identifies this enemy to the other squads' games.
 var net_id := -1
-## Which enemy scene (and whether elite), for other squads to mirror it.
 var net_kind := 0
-## Who landed the final blow, when it was another squad's player:
-## Vector2i(squad, player slot). Check it when `died` fires (killer is null).
 var remote_killer := NO_REMOTE_KILLER
-## Damage taken by Vector2i(squad, slot) of whoever dealt it. Slots rather than
-## nodes, because lane-mates' players only exist in their own games.
+## Slots rather than nodes, because lane-mates' players only exist in their own
+## games.
 var _damage_from := {}
-## True for a mirror: a copy of another squad's enemy that's near our map.
-## It doesn't move on its own (mirror_report does that) and hits on it go to
-## forward_hit (amount, source, knockback) instead of being applied here. Set before it
-## enters the tree.
+## A mirror is a copy of another squad's enemy that's near our map. It doesn't
+## move on its own, and hits on it go to forward_hit instead of being applied
+## here. Set before it enters the tree.
 var is_mirror := false
 var forward_hit := Callable()
-## Mirror: slows and sleeps put on it go here (kind "slow" or "sleep", mult,
-## seconds) for its owner's game to apply as well; it shows them at once
-## itself, and then for as long as its owner's reports (mirror_status) say.
 var forward_status := Callable()
-## Mirror only: called with a shove (Vector2, as apply_knockback takes) one of
-## our players gave it outside a hit (a Class Mod's pull or throw), for its
-## owner to apply. Set before it enters the tree.
 var forward_shove := Callable()
-## Mirror: its owner's net_status().
 var _mirror_status := 0
-## Mirror: kind -> [mult, _status_clock it runs to], as last passed on.
 var _forwarded := {}
 var _status_clock := 0.0
-## Mirror: the damage its owner's copy still needs to die (their
-## damage_to_kill(), less the hits we've sent since), or -1 before the first
-## report. At 0 we take it for dead: it leaves "enemies" so shots (overkill
-## ones especially) fly on past it while the news of its death is on its way.
+## At 0 we take a mirror for dead: it leaves "enemies" so shots (overkill ones
+## especially) fly on past it while the news of its death is on its way.
 var _mirror_needed := -1
-## Mirror: seconds left in which reports may lower _mirror_needed but not
-## raise it (ones sent before our hits reached the owner).
 var _mirror_hold := 0.0
 var _follow: NetFollow
-## Velocity from being shoved by hits; decays each physics frame.
 var _knockback_velocity := Vector2.ZERO
-## x speed now (0 while frozen or asleep): subclasses scale their own
-## movement and attack timers by it. Set by _refresh_slow.
 var _slow_mult := 1.0
-## Freeze Ray (game/equipment/freeze_ray.gd) and other slows: x speed
-## while slowed, and seconds the slow has left.
 var _chill_mult := 1.0
 var _slow_left := 0.0
-## Anesthesia (apply_sleep): seconds it stays asleep, and the moon over it.
 var _sleep_left := 0.0
 var _moon: Node2D
-## The ice cube it sits in while frozen (ice_block.gd), else null.
 var _ice: Node2D
-## Gravity Well (game/equipment/gravity_well.gd): velocity it adds this
-## physics frame (see apply_pull).
 var _pull := Vector2.ZERO
-## See base_color.
 var _base_color := Color.WHITE
-## Its own walking velocity this physics frame (before knockback and pulls),
-## so sprites face where it's going rather than where a hit shoved it.
+## Kept apart from knockback and pulls, so sprites face where it's going rather
+## than where a hit shoved it.
 var walk_velocity := Vector2.ZERO
-## Mirrors: x last time facing_x() was asked (see there).
 var _facing_last_x := NAN
-## Objective waves: a 0..1 roll fixed for this enemy's life, which objectives
-## use to split enemies between their targets (game/objectives/).
 var objective_roll := randf()
-## Braid mode (game/braid/braid_game.gd): which way to walk to reach a
-## target around walls, as func(enemy, target: Node2D) -> Vector2 (a unit
-## vector). Unset (the arena game): straight at it.
 var steering := Callable()
-## Braid mode: called after every move as func(enemy, from: Vector2) (`from`
-## = where it was before the move), to undo a move that shoved it through a
-## wall or out of the level. Unset (the arena game): nothing.
 var confine := Callable()
-## Siege mode (game/siege/siege_targeting.gd): picks what to go after
-## (the crystal, a defense, a player) as func(enemy) -> Node2D, after decoys.
-## Unset: objectives, then the nearest player.
 var target_picker := Callable()
-## Braid mode (only while `steering` is set): seconds left of steering more
-## carefully round walls, set whenever it's found to be stuck (pushing on but
-## hardly moving: see _track_stuck), and how many times in a row that's been.
 var unstick_left := 0.0
 var stuck_count := 0
-## The steering's notes while it's unsticking: where it's heading, and the
-## physics frame it picked that.
 var unstick_waypoint := Vector2.INF
 var unstick_planned := -1000
 var _stuck_from := Vector2.INF
 var _stuck_clock := 0.0
 var _stuck_want := 0.0
-## Damage it takes is multiplied by this (Class Mod marks and shred,
-## game/class_mods/class_mod_fx.gd _refresh_taken).
 var damage_taken_multiplier := 1.0
-## Whose marks and shred those are, {player: weight}: the extra they make it
-## take goes to them on the DAMAGE page (DamageStats.credit_bonus). Empty
-## for another squad's mark: nobody here gets its extra.
+## Empty for another squad's mark: nobody here gets its extra.
 var damage_taken_by := {}
-## Where it last saw the player it was after, while that player is out of
-## sight (an Invisibility Cloak: game/equipment/invisibility_cloak.gd):
-## it walks there and then waits. INF: nowhere. _lost_marker is a top-level
-## child at that spot, for `steering` (which wants a Node2D).
 var _last_seen := Vector2.INF
-## It can't see anyone to go after and is searching where it last saw
-## someone (an Invisibility Cloak went on): the Peekaboo challenge.
 var lost_track := false
 var _lost_marker: Node2D
-## The hit flash material (made on the first hit) and its fade.
 var _flash_material: ShaderMaterial
 var _flash_tween: Tween
-## The CollisionShape2D child, looked up once (see _collision_shape).
 var _shape_node: CollisionShape2D
 var _shape_looked_up := false
 
-## The player whose melee attack is landing right now, or null: set around
-## melee damage (a swing, and Class Mod melee rings, counters, blades and
-## throws) and put back after, so it nests. A bomber it kills spares them
-## (Bomber._explode).
+## Put back after each use, so it nests.
 static var melee_striker: Node = null
 
-## Every enemy looks for its targets each physics frame. The groups it reads
-## are fetched once per physics frame for all of them (see _group).
 const FrameGroups := preload("res://game/core/frame_groups.gd")
-## Our players and other squads' players on our map ("players", then
-## "remote_players"), as one list per physics frame (see _chase_targets).
 static var _chase_frame := -1
 static var _chase_list: Array = []
-## Every enemy's crowding (set it with set_crowding). SOFT unless changed
-## for testing with F3 while the HUD's debug menu is open
-## (game/ui/health_hud.gd); back to SOFT when the game restarts.
 static var crowding := Crowding.SOFT
-## The physics frame the crowd was last eased apart (see _ease_crowd_apart).
 static var _crowd_frame := -1
 
 
@@ -247,10 +139,9 @@ func _ready() -> void:
 	add_to_group("enemies")
 	var rect := get_node_or_null("ColorRect") as ColorRect
 	if rect:
-		_base_color = rect.color  # (already the elite colour, for an elite)
-	# A soft shadow at its feet in a photo-real act (its art has none). Every
-	# enemy's _ready sets its look before calling this, so the shadow fits it.
-	# (Preloaded inline: the subclasses have their own ActTheme constant.)
+		_base_color = rect.color
+	# Every enemy's _ready sets its look before calling this, so the shadow fits
+	# it. Preloaded inline: the subclasses have their own ActTheme constant.
 	preload("res://game/visuals/act_theme.gd").add_contact_shadow(self)
 	if is_mirror:
 		collision_mask = 0  # Moved by its owner's updates, never by physics.
@@ -261,7 +152,6 @@ func _ready() -> void:
 			resource_drops = 0
 
 
-## Sets `crowding` for every enemy, including those already out.
 static func set_crowding(mode: Crowding, tree: SceneTree) -> void:
 	crowding = mode
 	for enemy in tree.get_nodes_in_group(&"enemies"):
@@ -269,7 +159,6 @@ static func set_crowding(mode: Crowding, tree: SceneTree) -> void:
 			enemy.apply_crowding()
 
 
-## Bumps into other enemies in the physics only while crowding is SOLID.
 func apply_crowding() -> void:
 	if is_mirror:
 		return
@@ -279,23 +168,18 @@ func apply_crowding() -> void:
 		collision_mask &= ~PhysicsLayers.ENEMIES
 
 
-## Called by arena_game.gd before the enemy enters the tree, to scale it for the
-## current wave.
 func apply_modifiers(health_multiplier: float, speed_multiplier: float) -> void:
 	max_health = maxi(roundi(max_health * health_multiplier), 1)
 	health_scale = health_multiplier
 	speed *= speed_multiplier
 
 
-## Called by arena_game.gd (after apply_modifiers, before entering the tree) to turn
-## this enemy into a bigger, tougher, more rewarding elite: a full heart a
-## hit (ELITE_DAMAGE), and a crown over its head (elite_crown.gd).
 func make_elite(scaling: PlayerScaling) -> void:
 	is_elite = true
-	# (Lighter in an act whose art would turn black under it. Before the
-	# subclasses use it: they tint their sprites after this.)
+	# Lighter in an act whose art would turn black under it. Before the
+	# subclasses use it: they tint their sprites after this.
 	elite_color = preload("res://game/visuals/act_theme.gd").elite_tint(elite_color)
-	if contact_damage > 0:  # (some only hurt with their attack: see subclasses)
+	if contact_damage > 0:  # Some only hurt with their attack.
 		contact_damage = maxi(contact_damage, ELITE_DAMAGE)
 	add_child(EliteCrown.new())
 	max_health = maxi(roundi(max_health * scaling.elite_health_multiplier), 1)
@@ -309,7 +193,6 @@ func make_elite(scaling: PlayerScaling) -> void:
 		rect.color = elite_color
 
 
-## Its normal colour (as an elite too), for types that flash or change colour.
 func base_color() -> Color:
 	return _base_color
 
@@ -318,19 +201,20 @@ func is_dead() -> bool:
 	return health <= 0
 
 
-## `knockback` shoves the enemy: its direction, and its length in pixels
-## (before mass).
 func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) -> void:
 	if is_mirror:
 		# Credit what the hit is worth here; the owner's copy gets no source.
 		_credit_damage(source, amount if _mirror_needed < 0 else mini(amount, _mirror_needed))
 		forward_hit.call(amount, source, knockback)
-		flash_hit()  # (its owner's copy decides if it dies; if so it vanishes)
+		flash_hit()  # Its owner's copy decides if it dies.
 		if _mirror_needed > 0:
 			_mirror_needed = maxi(_mirror_needed - amount, 0)
 			_mirror_hold = MIRROR_HOLD
 			if _mirror_needed == 0:
 				remove_from_group("enemies")
+				var tracker := ChallengeTracker.find(self)
+				if tracker:
+					tracker.mirror_killed(source, self)
 		return
 	if is_dead():
 		return
@@ -360,8 +244,6 @@ func take_damage(amount: int, source: Node = null, knockback := Vector2.ZERO) ->
 		flash_hit()
 
 
-## Counts `amount` toward `source`'s damage if a player dealt it (overkill
-## left out), as whatever is dealing it (DamageStats).
 static func _credit_damage(source: Node, amount: int) -> void:
 	DamageStats.credit(source, amount)
 
@@ -391,12 +273,11 @@ func point_shares() -> Dictionary:
 	return shares
 
 
-## Washes its sprites red for a moment, then fades back (as a hurt player
-## does). The flash is a shader on each of _flash_targets(), so it stacks with the slow tint (modulate) and elite or
-## wind-up colours (self_modulate). Children that have their own material
-## are left alone.
+## A shader, so the flash stacks with the slow tint (modulate) and elite or
+## wind-up colours (self_modulate).
 func flash_hit() -> void:
-	if not is_inside_tree():
+	# A Plague Bubble's whole crowd would blink red for as long as it lasts.
+	if not is_inside_tree() or HitContext.kind() == &"plague":
 		return
 	if _flash_material == null:
 		_flash_material = ShaderMaterial.new()
@@ -418,8 +299,6 @@ func _set_flash(amount: float) -> void:
 	_flash_material.set_shader_parameter("flash_amount", amount)
 
 
-## What flash_hit washes red: its Sprite2D / AnimatedSprite2D / ColorRect
-## children. Types that keep their body art elsewhere override this.
 func _flash_targets() -> Array[CanvasItem]:
 	var out: Array[CanvasItem] = []
 	for child in get_children():
@@ -428,8 +307,6 @@ func _flash_targets() -> Array[CanvasItem]:
 	return out
 
 
-## Removes it, announcing `died` (killer = `source`). Subclasses hook in
-## through _on_death.
 func _die(source: Node) -> void:
 	health = 0
 	# Leave the group right away so players stop taking contact damage
@@ -440,33 +317,22 @@ func _die(source: Node) -> void:
 	queue_free()
 
 
-## Called once as it dies, before `died` is emitted (owner's copy only).
 func _on_death(_killer: Node) -> void:
 	pass
 
 
-## Mirror: its owner says it died at `at` (our coordinates). Types with a
-## death effect players nearby should feel (e.g. the bomber's blast) play it
-## here for our side of the strip.
 func mirror_died(_at: Vector2) -> void:
 	pass
 
 
-## Squads game: a small number (0-255) describing what it's doing right now,
-## sent along with its position so mirrors can show it (e.g. a charger
-## winding up). 0 = nothing special.
 func net_state() -> int:
 	return 0
 
 
-## Mirror: the owner's net_state() for it.
 func mirror_state(_state: int) -> void:
 	pass
 
 
-## The damage (before damage_taken_multiplier) that would kill it now; 0 once
-## dead. A mirror goes by its owner's reports (see _mirror_needed; -1 if it
-## hasn't had one).
 func damage_to_kill() -> int:
 	if is_mirror:
 		return _mirror_needed
@@ -475,7 +341,6 @@ func damage_to_kill() -> int:
 	return ceili(health / maxf(damage_taken_multiplier, 0.01))
 
 
-## Mirror: its owner's damage_to_kill() for it.
 func mirror_health(needed: int) -> void:
 	if _mirror_hold > 0.0 and _mirror_needed >= 0:
 		needed = mini(needed, _mirror_needed)
@@ -486,7 +351,6 @@ func mirror_health(needed: int) -> void:
 		add_to_group("enemies")
 
 
-## Squads game: a hit from another squad's player, sent by their game.
 func take_remote_damage(amount: int, squad: int, slot: int,
 		knockback := Vector2.ZERO) -> void:
 	remote_killer = Vector2i(squad, slot)
@@ -495,22 +359,18 @@ func take_remote_damage(amount: int, squad: int, slot: int,
 		remote_killer = NO_REMOTE_KILLER
 
 
-## Shoves the enemy `knockback.length()` pixels (divided by mass) along it.
 func apply_knockback(knockback: Vector2) -> void:
 	if knockback == Vector2.ZERO:
 		return
 	if is_mirror:
-		# Its owner moves it: a shove outside a hit goes there (a hit's
-		# knockback already went with the hit: take_damage).
+		# Only for a shove outside a hit: a hit's knockback already went with
+		# the hit.
 		if forward_shove.is_valid():
 			forward_shove.call(knockback)
 		return
 	_knockback_velocity += knockback / maxf(mass, 0.01) * KNOCKBACK_DECAY
 
 
-## Slows the enemy to `mult` x its speed for `seconds` (the strongest slow
-## wins while several overlap). A mirror passes it on to its owner (who
-## moves it) and shows it meanwhile.
 func apply_slow(mult: float, seconds: float) -> void:
 	if is_dead():
 		return
@@ -521,10 +381,14 @@ func apply_slow(mult: float, seconds: float) -> void:
 	_refresh_slow()
 
 
-## Puts the enemy to sleep for `seconds` (Anesthesia, the Medic's melee Class
-## Mod): like being frozen, it can't move or attack, but it keeps its colour
-## and a moon (sleep_moon.gd) floats over its head instead. Hits don't wake
-## it. A mirror passes it on, as it does slows.
+## As apply_slow(), for a slow that's put on again and again (a pool, a
+## stream of shots): it leaves a stronger one alone, or whoever was frozen or
+## stunned in there would never come round.
+func keep_slowed(mult: float, seconds: float) -> void:
+	if _slow_left <= 0.0 or mult <= _chill_mult:
+		apply_slow(mult, seconds)
+
+
 func apply_sleep(seconds: float) -> void:
 	if is_dead():
 		return
@@ -534,8 +398,6 @@ func apply_sleep(seconds: float) -> void:
 	_refresh_slow()
 
 
-## Mirror: passes a slow or sleep on to its owner, unless what was last
-## passed on already covers it (see FORWARD_EVERY).
 func _forward(kind: String, mult: float, seconds: float) -> void:
 	if not forward_status.is_valid():
 		return
@@ -550,7 +412,6 @@ func _forward(kind: String, mult: float, seconds: float) -> void:
 	forward_status.call(kind, mult, seconds)
 
 
-## Squads game: which slows it's under (STATUS_* bits), for its mirrors.
 func net_status() -> int:
 	var status := 0
 	if _slow_left > 0.0:
@@ -560,35 +421,24 @@ func net_status() -> int:
 	return status
 
 
-## Mirror: its owner's net_status() for it.
 func mirror_status(status: int) -> void:
 	if status != _mirror_status:
 		_mirror_status = status
 		_refresh_slow()
 
 
-## True while it's frozen solid (slowed to 0: the Freeze Ray). Frozen, it
-## doesn't hurt players who touch it (player.gd _touching_enemy), and
-## its animations hold still (anim_delta).
 func is_frozen() -> bool:
 	return (_slow_left > 0.0 and _chill_mult <= 0.0) or _mirror_status & STATUS_FROZEN != 0
 
 
-## True while Anesthesia has it asleep.
 func is_asleep() -> bool:
 	return _sleep_left > 0.0 or _mirror_status & STATUS_ASLEEP != 0
 
 
-## How far its animations move on this frame: `delta`, or nothing while
-## it's frozen (they carry on where they stopped once it thaws).
 func anim_delta(delta: float) -> float:
 	return 0.0 if is_frozen() else delta
 
 
-## Works out _slow_mult and the look from the slow and the sleep: asleep
-## stops it whatever the slow; slowed it's tinted blue, frozen it's in ice,
-## asleep a moon floats over it. A mirror shows its owner's (mirror_status)
-## as well as its own.
 func _refresh_slow() -> void:
 	var frozen := is_frozen()
 	var asleep := is_asleep()
@@ -609,14 +459,10 @@ func _refresh_slow() -> void:
 		_moon = null
 
 
-## Sets the slow/freeze tint, keeping the current alpha (Braid fades enemies).
 func _set_tint(tint: Color) -> void:
 	modulate = Color(tint, modulate.a)
 
 
-## Drags the enemy along `pull` (pixels per second) for the next physics
-## frame, on top of its own movement. Call every frame to keep pulling.
-## Mirrors ignore it: their owner moves them.
 func apply_pull(pull: Vector2) -> void:
 	if not is_mirror:
 		_pull += pull
@@ -636,7 +482,6 @@ func _update_slow(delta: float) -> void:
 		_refresh_slow()
 
 
-## Mirror: its owner says it's now at `pos` (in our coordinates).
 func mirror_report(pos: Vector2) -> void:
 	if _follow == null:
 		_follow = NetFollow.new()
@@ -648,7 +493,7 @@ func _physics_process(delta: float) -> void:
 	if is_mirror:
 		_mirror_hold = maxf(_mirror_hold - delta, 0.0)
 		_status_clock += delta
-		_update_slow(delta)  # (the slows we put on it, shown till its owner's word comes)
+		_update_slow(delta)
 		if _follow:
 			global_position = _follow.step(global_position, delta)
 		return
@@ -683,11 +528,9 @@ func _physics_process(delta: float) -> void:
 	_after_move(delta)
 
 
-## SOFT crowding: the first enemy to move each physics frame (before any has
-## moved) pulls every overlapping pair of enemies apart with apply_pull, so
-## walls and the like still stop them. The pull grows with the overlap and
-## the lighter of the two gets more of it. Other squads' enemies on our map
-## (mirrors) push ours aside but aren't moved.
+## The first enemy to move each physics frame does this for all of them, before
+## any has moved. It goes through apply_pull, so walls and the like still stop
+## them.
 func _ease_crowd_apart() -> void:
 	var frame := Engine.get_physics_frames()
 	if frame == _crowd_frame:
@@ -696,11 +539,11 @@ func _ease_crowd_apart() -> void:
 	var crowd: Array[Enemy] = []
 	var pos := PackedVector2Array()
 	var size := PackedFloat32Array()
-	var give := PackedFloat32Array()  # 1 / mass, 0 for a mirror
+	var give := PackedFloat32Array()
 	var grid := {}
 	for node in _group(&"enemies"):
 		if not is_instance_valid(node) or not node is Enemy:
-			continue  # (bosses and nests: the physics keeps enemies out of them)
+			continue  # The physics keeps enemies out of bosses and nests.
 		var enemy: Enemy = node
 		var i := crowd.size()
 		crowd.append(enemy)
@@ -725,7 +568,8 @@ func _ease_crowd_apart() -> void:
 			for a in cell.size():
 				var i: int = cell[a]
 				var at := pos[i]
-				# (Within its own cell, only the ones after it: each pair once.)
+				# Within its own cell, only the ones after it, so each pair
+				# comes up once.
 				for b in range(a + 1 if side == 0 else 0, others.size()):
 					var j: int = others[b]
 					var apart := pos[j] - at
@@ -746,7 +590,6 @@ func _ease_crowd_apart() -> void:
 			crowd[i].apply_pull(push[i] * CROWD_PUSH)
 
 
-## See unstick_left.
 func _track_stuck(target: Node2D, delta: float) -> void:
 	unstick_left = maxf(unstick_left - delta, 0.0)
 	if _stuck_from == Vector2.INF:
@@ -768,15 +611,10 @@ func _track_stuck(target: Node2D, delta: float) -> void:
 	_stuck_want = 0.0
 
 
-## How it wants to move this frame (before knockback and pulls), given what
-## it's after (`target` may be null). Subclasses override this for new
-## behaviour; the default walks straight at the target.
 func _desired_velocity(target: Node2D, _delta: float) -> Vector2:
 	return _walk_to(target)
 
 
-## Walking straight at `target` (round walls with `steering`), stopping
-## within STOP_DISTANCE of it. Zero for null.
 func _walk_to(target: Node2D) -> Vector2:
 	if target == null:
 		return Vector2.ZERO
@@ -788,8 +626,6 @@ func _walk_to(target: Node2D) -> Vector2:
 	return dir * speed * _slow_mult
 
 
-## Nobody it can see to go after: the spot it last saw someone (as a node, for
-## steering), or null once it's there (then it waits where it is).
 func _lost_target() -> Node2D:
 	if global_position.distance_to(_last_seen) <= STOP_DISTANCE:
 		_last_seen = Vector2.INF
@@ -802,11 +638,9 @@ func _lost_target() -> Node2D:
 	return _lost_marker
 
 
-## Which way its sprite should face along x: -1 left, 1 right, 0 no clear
-## direction (keep facing as is). Goes by its walk, so knockback and pulls
-## don't turn it around. Mirrors have no walk of their own (their owner moves
-## them), so they go by how they moved since the last call; call it once a
-## frame.
+## Goes by its walk, so knockback and pulls don't turn it around. Mirrors have no
+## walk of their own, so they go by how they moved since the last call: call it
+## once a frame.
 func facing_x() -> float:
 	var dx := walk_velocity.x
 	if is_mirror:
@@ -815,12 +649,10 @@ func facing_x() -> float:
 	return signf(dx) if absf(dx) > 0.1 else 0.0
 
 
-## Called after it has moved each physics frame (owner's copy only).
 func _after_move(_delta: float) -> void:
 	pass
 
 
-## Its CollisionShape2D child (looked up once), or null if it has none.
 func _collision_shape() -> CollisionShape2D:
 	if not _shape_looked_up:
 		_shape_node = get_node_or_null("CollisionShape2D") as CollisionShape2D
@@ -828,7 +660,6 @@ func _collision_shape() -> CollisionShape2D:
 	return _shape_node
 
 
-## Roughly half its size (its collision rectangle, scaled for elites).
 func half_extent() -> float:
 	var shape_node := _collision_shape()
 	if shape_node and shape_node.shape is RectangleShape2D:
@@ -837,7 +668,6 @@ func half_extent() -> float:
 	return 12.0
 
 
-## Squads game: keep the whole enemy on its own squad's map.
 func _stay_in_bounds() -> void:
 	if not move_bounds.has_area():
 		return
@@ -848,9 +678,6 @@ func _stay_in_bounds() -> void:
 	global_position = global_position.clamp(move_bounds.position + half, move_bounds.end - half)
 
 
-## A Decoy luring us (game/equipment/decoy.gd), the nearest if several
-## are; otherwise an objective after us (the nearest), otherwise the nearest
-## player.
 func _pick_target() -> Node2D:
 	var nearest: Node2D = null
 	var nearest_dist := INF
@@ -868,8 +695,6 @@ func _pick_target() -> Node2D:
 	return goal if goal else _nearest_player()
 
 
-## Objective waves: the nearest thing in the "objective_targets" group whose
-## lures(enemy) says it wants us (the crystal, the VIP, ...), or null.
 func _objective_target() -> Node2D:
 	var best: Node2D = null
 	var best_dist := INF
@@ -882,13 +707,11 @@ func _objective_target() -> Node2D:
 	return best
 
 
-## Distance to the nearest player (ours or another squad's), or INF.
 func nearest_player_distance() -> float:
 	var player := _nearest_player()
 	return global_position.distance_to(player.global_position) if player else INF
 
 
-## Our own players, and (squads game) other squads' players on our map.
 func _nearest_player() -> Node2D:
 	var nearest: Node2D = null
 	var nearest_dist := INF
@@ -903,8 +726,6 @@ func _nearest_player() -> Node2D:
 	return nearest
 
 
-## "players" then "remote_players" (_group's), joined once per physics frame
-## for every enemy, less anyone under an Invisibility Cloak (InvisibilityCloak.hides).
 func _chase_targets() -> Array:
 	var frame := Engine.get_physics_frames()
 	if frame != _chase_frame:
@@ -917,10 +738,8 @@ func _chase_targets() -> Array:
 	return _chase_list
 
 
-## The nodes in `group` as of the start of this physics frame (shared by every
-## enemy, so each frame fetches each group once instead of once per enemy).
-## A node that left the group this frame may still be listed, and one freed
-## with free() may be invalid: callers check. (Untyped, so a freed node can
-## be looped over and checked.)
+## A node that left the group this frame may still be listed, and one freed with
+## free() may be invalid: callers check. Untyped, so a freed node can be looped
+## over.
 func _group(group: StringName) -> Array:
 	return FrameGroups.nodes(get_tree(), group)

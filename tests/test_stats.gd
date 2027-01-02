@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Attributes and shop prices.
 
 const CharacterClasses := preload("res://game/player/character_classes.gd")
 const Items := preload("res://game/items/items.gd")
@@ -18,8 +17,14 @@ func test_stat_multiplier_ends() -> void:
 		check_near(CharacterClasses.stat_multiplier(-100, id), ends[id][0], "%s's own -100 end" % id)
 		check_near(CharacterClasses.stat_multiplier(100, id), ends[id][1], "%s's own +100 end" % id)
 		check_near(CharacterClasses.stat_multiplier(0, id), 1.0, "%s's average" % id)
-	check_near(CharacterClasses.stat_multiplier(500), CharacterClasses.STAT_MULT_MAX,
-		"out-of-range values are clamped")
+	check_near(CharacterClasses.stat_multiplier(120) / CharacterClasses.stat_multiplier(100),
+		CharacterClasses.stat_multiplier(20), "20 more is worth as much past +100")
+
+
+func test_armor_past_the_cap() -> void:
+	check(CharacterClasses.block_chance(140) > CharacterClasses.block_chance(105), "still worth having")
+	check_near(CharacterClasses.block_chance(150), 0.9, "up to 90%")
+	check_near(CharacterClasses.block_chance(400), 0.9, "and never more")
 
 
 func test_stat_multiplier_rises() -> void:
@@ -50,8 +55,8 @@ func test_reroll_cost_doubles() -> void:
 
 
 func test_every_gun_tier_fires_slower_than_a_frame_or_at_it() -> void:
-	# The player fires at most once per physics frame (player.gd
-	# _shoot), so a gun faster than that couldn't reach its stated rate.
+	# The player fires at most once per physics frame (player.gd _shoot), so a
+	# gun faster than that couldn't reach its stated rate.
 	var frame := 1.0 / float(ProjectSettings.get_setting("physics/common/physics_ticks_per_second", 60))
 	for gun: Dictionary in Guns.LIST:
 		check(float(gun["interval"]) >= frame, "%s fires every %s s" % [gun["id"], gun["interval"]])
@@ -92,9 +97,13 @@ func test_shop_shows_what_an_item_really_adds_past_the_caps() -> void:
 class _AttrHolder:
 	extends Node
 	var attrs := {}
+	var caps := {}
 
 	func get_attribute(id: String) -> int:
 		return attrs.get(id, 0)
+
+	func stat_cap(id: String) -> int:
+		return caps.get(id, CharacterClasses.MAX_VALUE)
 
 
 func test_gift_share() -> void:

@@ -1,35 +1,6 @@
 extends CanvasLayer
-## Pause menu for the game scene, in three pages (four in Siege):
-##   MENU  - where the game is (`location`, e.g. the act and chapter),
-##           Resume, Master / Music / Effects volume (saved like the title
-##           screen's settings), the title screen's Controls diagram
-##           (game/ui/controls_menu.gd) and the way out.
-##   STATS - every local player's stats (game/ui/player_stats.gd).
-##   MODS  - every local player's Class Mods at the stage they've reached,
-##           each with what it does now (as on the shop's MODS tab).
-##   PROGRESS - Siege only (`siege`): every local player's rank with their
-##           class and its defenses (game/siege/siege_progress_card.gd).
-## The pages are padded to the same height and the tabs to the same width,
-## so the tabs stay put when the page changes.
-## Start (any controller) / Escape / P opens it on MENU; Select (two squares) /
-## Tab opens it on STATS. Pressing the button for the page that's showing
-## closes it; Start / Select on another page switches to theirs. LB / RB,
-## the D-pad's left / right and Q / E step through the pages (round from
-## the last to the first). While open the scene tree and the music are
-## paused; this layer keeps running.
-##
 ## In a squads game the other squads keep playing, so the menu doesn't pause
-## anything: it's just a way to leave. The host's "End Game" sends every squad
-## back to character select; anyone else's "Leave Game" quits to the title.
-## Alone, "Quit Game" goes back to character select (the same line-up).
-## "Reset Position" puts whoever pressed it back on the map, beside a teammate
-## (GameBase.reset_player), if they're stuck.
-## In the tutorial there's a "Skip Lesson" button too, and "Leave Tutorial"
-## goes back to the title screen it was started from.
-## Every way out asks for confirmation first.
-##
-## Styled by the menus' theme (game/ui/menu_theme.tres: wooden sign board and
-## plank buttons), like the title screen and character select.
+## anything there.
 
 const PlayerStats := preload("res://game/ui/player_stats.gd")
 const ClassMod := preload("res://game/class_mods/class_mod.gd")
@@ -40,44 +11,28 @@ const SiegeProgressCard := preload("res://game/siege/siege_progress_card.gd")
 const CharacterClasses := preload("res://game/player/character_classes.gd")
 const Version := preload("res://game/core/version.gd")
 const MENU_THEME := preload("res://game/ui/menu_theme.tres")
-## The tabs are granite slabs like the buttons (sunlit + gold rim when open).
 const SlabStyle := preload("res://game/ui/slab_style.gd")
-## Heading colour on the sign boards (as title_screen.gd ACCENT).
 const ACCENT := Color(1, 0.86, 0.5)
 const MUTED := Color(0.75, 0.7, 0.6)
-## In a squads game the world keeps running, so the stats cards are
-## refreshed this often (seconds) while the menu is open.
+## In a squads game the world keeps running, so the stats cards are refreshed
+## while the menu is open.
 const STATS_REFRESH := 0.25
 
-## The tutorial's "Skip Lesson" was pressed (the menu has closed).
 signal lesson_skipped
-## `player` pressed "Reset Position" (the menu has closed).
 signal reset_asked(player: Node)
 
-enum Page { MENU, STATS, MODS, PROGRESS }
-const PAGE_NAMES := ["MENU", "STATS", "MODS", "PROGRESS"]
-## MODS and PROGRESS pages: the width every player's card gives its text (texts
-## wrap in it), as wide as a card on the Class Mod picker.
+enum Page { MENU, STATS, MODS, DEFENSES }
+const PAGE_NAMES := ["MENU", "STATS", "MODS", "DEFENSES"]
 const MODS_TEXT_WIDTH := 560.0
 const MOD_TEXT_COLOR := Color(0.85, 0.85, 0.88)
 
-## Set to false to block pausing (e.g. once the game is over).
+## For once the game is over.
 var enabled := true
-## Set before adding to the tree.
 var squads_game := false
-## Boss Test game (game/waves/boss_test.gd): quitting goes back to
-## character select. Set before adding to the tree.
 var boss_test := false
-## The tutorial (game/tutorial/tutorial_game.gd). Set before adding to the
-## tree.
 var tutorial := false
-## A Siege game: the only mode with ranks to show on a PROGRESS page. Set
-## before adding to the tree.
 var siege := false
-## This game's players, for the stats cards. Set before adding to the tree.
 var players: Array[Node] = []
-## A line under the menu's title saying where the game is ("Act 2 - Chapter
-## 3 / 5"); none when empty. Can change any time (shown on open).
 var location := ""
 
 var _root: Control
@@ -87,7 +42,6 @@ var _menu_page: Control
 var _stats_page: Control
 var _mods_page: Control
 var _progress_page: Control
-## The MODS and PROGRESS pages' player cards go in here (_refresh_cards).
 var _mods_row: HBoxContainer
 var _progress_row: HBoxContainer
 var _resume_button: Button
@@ -100,17 +54,13 @@ var _sfx_slider: HSlider
 var _fullscreen_check: CheckButton
 var _controls_button: Button
 var _reset_button: Button
-## Whose button press or click came last: a controller's device id, or
-## Global.KEYBOARD.
+## Reset Position is for whoever pressed it.
 var _pressed_on := Global.KEYBOARD
-## The tabs and pages, hidden while the controls are shown.
 var _column: Control
 var _controls: ControlsMenu
-## The "are you sure?" box for _quit_button, and what quitting does.
 var _confirm: Control
 var _confirm_stay: Button
 var _quit_action: Callable
-## [player, PlayerStats] pairs, in player order.
 var _cards: Array = []
 var _stats_timer := 0.0
 
@@ -163,9 +113,7 @@ func _pages() -> Array[Control]:
 	return pages
 
 
-## Pads both pages to the taller one's height and both tabs to the wider
-## one's width: the column stays the same height (so CenterContainer keeps
-## the tabs in place) and the tabs don't change size when switching.
+## So the tabs stay put and don't change size when the page changes.
 func _match_sizes() -> void:
 	var pages := _pages()
 	for group: Array[Control] in [pages, _tabs]:
@@ -226,9 +174,8 @@ func _refresh_stats() -> void:
 			pair[1].show_stats(PlayerStats.snapshot(pair[0]))
 
 
-## While open, everything is read here, before the buttons and sliders see it
-## (so the D-pad switches pages instead of moving a slider, and Tab isn't
-## focus navigation).
+## Read here, before the buttons and sliders see it, so the D-pad switches pages
+## instead of moving a slider and Tab isn't focus navigation.
 func _input(event: InputEvent) -> void:
 	if not is_open():
 		return
@@ -242,7 +189,6 @@ func _input(event: InputEvent) -> void:
 		return
 	var handled := true
 	if event.is_action_pressed("ui_cancel"):
-		# B / Escape backs out of the controls, else resumes.
 		if _controls.visible:
 			_close_controls()
 		else:
@@ -256,7 +202,7 @@ func _input(event: InputEvent) -> void:
 	elif get_viewport().gui_get_focus_owner() == null and not _controls.visible \
 			and _page == Page.MENU and (event.is_action_pressed("ui_accept")
 			or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
-		# Focus lost (e.g. mouse clicked the background): re-focus on nav input.
+		# Focus lost, e.g. the mouse clicked the background.
 		_resume_button.grab_focus()
 	else:
 		handled = false
@@ -264,8 +210,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Opening the menu is left to _unhandled_input, so screens over the game
-## (the shop, summaries) get Start first.
+## In _unhandled_input, so screens over the game (the shop, summaries) get Start
+## first.
 func _unhandled_input(event: InputEvent) -> void:
 	# While disabled, leave input (e.g. Escape) for the game-over screen.
 	if not enabled or is_open():
@@ -279,8 +225,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Start / Select while open: closes the menu if it's showing that page,
-## otherwise switches to it.
 func _press_page_button(page: Page) -> void:
 	if _page == page and not _controls.visible:
 		close()
@@ -288,8 +232,7 @@ func _press_page_button(page: Page) -> void:
 		_show_page(page)
 
 
-## -1 / 1 if `event` switches page (LB / RB, Q / E, the D-pad's left / right),
-## else 0. The left stick and arrow keys still move sliders.
+## The left stick and arrow keys still move sliders.
 func _switch_direction(event: InputEvent) -> int:
 	if event.is_action_pressed("menu_prev_tab"):
 		return -1
@@ -319,7 +262,6 @@ func _build() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(center)
 
-	# The game's version (game/core/version.gd) in the bottom-right corner.
 	var version := Version.make_label()
 	_root.add_child(version)
 	Version.place_label(version)
@@ -341,7 +283,7 @@ func _build() -> void:
 		column.add_child(page)
 
 	_controls = ControlsMenu.new()
-	# The diagram is nearly screen-wide: the same sign board, slimmer margins.
+	# The diagram is nearly screen-wide, so slimmer margins.
 	var controls_style: StyleBox = MENU_THEME.get_stylebox("panel", "PanelContainer").duplicate()
 	controls_style.content_margin_left = 40
 	controls_style.content_margin_right = 40
@@ -355,7 +297,6 @@ func _build() -> void:
 	_root.add_child(_confirm)
 
 
-## LB  [MENU]  [STATS]  [MODS]  RB, and in Siege [PROGRESS] after MODS
 func _build_tabs() -> Control:
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -385,7 +326,6 @@ func _build_tabs() -> Control:
 
 
 func _build_menu_page() -> Control:
-	# The theme's sign board.
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
@@ -462,13 +402,11 @@ func _build_menu_page() -> Control:
 
 
 func _build_stats_page() -> Control:
-	# The theme's stone board, like the menu page.
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 32)
-	# Centred in the height it's padded to (_match_sizes).
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(vbox)
 	var row := HBoxContainer.new()
@@ -477,14 +415,13 @@ func _build_stats_page() -> Control:
 	vbox.add_child(row)
 	for player in _ordered_players():
 		var card := PlayerStats.new()
-		card.font = UiFonts.BOLD  # as on the shop's STATS page
+		card.font = UiFonts.BOLD
 		row.add_child(card)
 		_cards.append([player, card])
 	vbox.add_child(ButtonPrompts.label("{B} Resume", MUTED, 56, 10))
 	return panel
 
 
-## This game's players in player order (P1 first).
 func _ordered_players() -> Array[Node]:
 	var ordered := players.duplicate()
 	ordered.sort_custom(func(a: Node, b: Node) -> bool: return a.player_index < b.player_index)
@@ -498,9 +435,8 @@ func _cards_row() -> HBoxContainer:
 	return row
 
 
-## A page of a card per player in `row`, side by side like the STATS page's,
-## filled in each time the menu opens (_refresh_cards: picks come after boss
-## fights, ranks after waves).
+## Filled in each time the menu opens: picks come after boss fights, ranks after
+## waves.
 func _build_cards_page(row: HBoxContainer) -> Control:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -513,7 +449,6 @@ func _build_cards_page(row: HBoxContainer) -> Control:
 	return panel
 
 
-## `fill` (player, a box): puts what the page says about them in their card.
 func _refresh_cards(row: HBoxContainer, fill: Callable) -> void:
 	for child in row.get_children():
 		row.remove_child(child)
@@ -525,7 +460,6 @@ func _refresh_cards(row: HBoxContainer, fill: Callable) -> void:
 			fill.call(player, box)
 
 
-## `box` in a card in `player`'s colour like their STATS card, under their name.
 func _framed(player: Node, box: VBoxContainer) -> Control:
 	var style := StyleBoxFlat.new()
 	style.bg_color = PlayerStats.CARD_BG
@@ -542,7 +476,6 @@ func _framed(player: Node, box: VBoxContainer) -> Control:
 	return card
 
 
-## `player`'s rank with the class they're playing.
 func _progress_card(player: Node, box: VBoxContainer) -> void:
 	box.add_child(_mods_label(CharacterClasses.get_class_data(player.class_id)["name"], Color.WHITE, 48, 8))
 	var card := SiegeProgressCard.new(MODS_TEXT_WIDTH)
@@ -551,8 +484,6 @@ func _progress_card(player: Node, box: VBoxContainer) -> void:
 	box.add_child(card)
 
 
-## `player`'s Class Mods: for each, its weapon, its name and stage ("Rail II")
-## and what it does now.
 func _mods_card(player: Node, vbox: VBoxContainer) -> void:
 	vbox.add_theme_constant_override("separation", 28)
 	var mods := ClassMod.actives(player)
@@ -574,8 +505,6 @@ func _mods_card(player: Node, vbox: VBoxContainer) -> void:
 		entry.add_child(_mods_label(ClassMod.card_text(mod), MOD_TEXT_COLOR, 34, 0, true))
 
 
-## A bold, left-aligned label for the MODS and PROGRESS pages; `wrap` ones wrap at
-## MODS_TEXT_WIDTH.
 func _mods_label(text: String, color: Color, font_size: int, outline: int, wrap := false) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -588,15 +517,14 @@ func _mods_label(text: String, color: Color, font_size: int, outline: int, wrap 
 	if wrap:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.x = MODS_TEXT_WIDTH
-		# A wrapped label's height comes from its width, which one on a
-		# hidden page never gets from its container (and the pages are
-		# measured hidden: _match_sizes), so it gets it now.
+		# A wrapped label's height comes from its width, which one on a hidden
+		# page never gets from its container, and the pages are measured hidden
+		# (_match_sizes).
 		label.size.x = MODS_TEXT_WIDTH
 	return label
 
 
-## "Quit the game?" with Keep Playing (focused, so a stray A press is safe)
-## and the quit button's own action.
+## Keep Playing has the focus, so a stray A press is safe.
 func _build_confirm() -> Control:
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -685,8 +613,6 @@ func _cancel_quit() -> void:
 	_quit_button.grab_focus()
 
 
-## Adds a labelled 0-100% volume slider to `parent`; `set_volume` gets the
-## new volume (0-1), then the setting is applied and saved.
 func _volume_row(parent: Control, label_text: String, set_volume: Callable) -> HSlider:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size = Vector2(800, 0)
@@ -712,8 +638,7 @@ func _volume_row(parent: Control, label_text: String, set_volume: Callable) -> H
 	return slider
 
 
-## The Fullscreen on/off switch (same setting as the title's Settings page);
-## saved as soon as it's flipped. Greyed out in the editor's Game tab.
+## Greyed out in the editor's Game tab, which can't go fullscreen.
 func _fullscreen_row(parent: Control) -> CheckButton:
 	var check := CheckButton.new()
 	check.text = "Fullscreen"
@@ -734,8 +659,7 @@ func _fullscreen_row(parent: Control) -> CheckButton:
 	return check
 
 
-## For the player who pressed it (all of them, if it was a mouse click or
-## controller that's nobody's).
+## All of them, if it was a mouse click or a controller that's nobody's.
 func _ask_reset() -> void:
 	close()
 	var who := players.filter(func(p: Node) -> bool: return p.device == _pressed_on)

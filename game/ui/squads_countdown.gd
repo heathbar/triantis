@@ -1,9 +1,5 @@
 extends CanvasLayer
-## Squads game: "3, 2, 1" big in the middle of the screen once every squad is
-## ready, so nobody's caught out when the wave (or Campaign chapter) starts
-## for everyone at once (GameBase._squads_countdown). It runs while the game
-## is paused, over the frozen world, and frees itself after `finished`.
-## A tone (TONE) sounds as each number comes up.
+## So nobody's caught out when the wave starts for everyone at once.
 
 signal finished
 
@@ -14,8 +10,6 @@ const NUMBER_COLOR := Color(1.0, 0.85, 0.3)
 const TITLE := "ALL SQUADS READY"
 const TITLE_SIZE := 72
 const TITLE_OUTLINE := 14
-## Each number pops in this big and settles to its size over POP seconds,
-## then fades over the last FADE of its second.
 const POP_SCALE := 1.6
 const POP := 0.25
 const FADE := 0.25
@@ -24,7 +18,6 @@ const TONE_VOLUME := 1.0
 
 var _number: Label
 var _left := float(SECONDS)
-## The number on screen (a tone sounds each time it changes).
 var _shown := 0
 
 
@@ -60,7 +53,7 @@ func _show() -> void:
 		_shown = n
 		Global.play_sfx(TONE, TONE_VOLUME, true)
 	_number.text = str(n)
-	var into := float(n) - _left  # 0 -> 1 through this number's second
+	var into := float(n) - _left
 	var pop := clampf(into / POP, 0.0, 1.0)
 	_number.pivot_offset = _number.size / 2.0
 	_number.scale = Vector2.ONE * lerpf(POP_SCALE, 1.0, 1.0 - pow(1.0 - pop, 3.0))

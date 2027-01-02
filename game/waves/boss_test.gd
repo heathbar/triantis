@@ -1,35 +1,8 @@
 extends RefCounted
-## Boss Test: fight one boss, kitted out as if the standard run had been
-## played up to it. A testing tool, set up from the custom game screen
-## (game/ui/boss_test_menu.gd) where the sandbox character is offered
-## (Global.sandbox_enabled()), local games only. Its Start goes to character
-## select with the test armed; the next game is just that boss.
-##
-## Settings (Global.boss_test, see default_settings()):
-##   "active"    - armed for the next game (switched off on going back to
-##                 the title, so it can't linger into a real game)
-##   "boss"      - boss id (game/bosses/boss.gd BOSSES)
-##   "wave"      - standard-run wave (index) the fight stands in for, or -1
-##                 for the boss's own wave. Sets the starting kit and the
-##                 shop's prices.
-##   "resources" - multiplies the estimated resources (0 = none, no shop)
-##   "health"    - multiplies the boss's health
-##
-## Scaling, for the wave the fight stands in for:
-##   - Resources: what a run would have earned by then, per player: every
-##     earlier wave's completion reward, plus the drops of every enemy it
-##     spawns (every player gets a copy of each pickup, so more players and
-##     elites mean more). Spent all at once in one shop, priced for that wave.
-##   - Hearts: every earlier wave's bonus_hearts.
-##   - Class Mods: one pick for every earlier boss wave (a run picks one
-##     after each boss but its last), made before the shop.
-##   - The boss and its enemy trickle: that boss wave's own (health scales
-##     with players as usual, see boss.gd). A boss not placed in the run yet
-##     borrows the trickle of the closest boss wave at or before the chosen
-##     wave, and uses its own default health.
+## Kitted out as if the standard run had been played up to the boss, so the fight
+## is a fair test.
 
 
-## Choices offered for the "resources" and "health" settings.
 const RESOURCE_SCALES := [0.0, 0.5, 1.0, 1.5, 2.0, 3.0]
 const HEALTH_SCALES := [0.1, 0.25, 0.5, 1.0, 1.5, 2.0]
 
@@ -38,22 +11,18 @@ static func default_settings() -> Dictionary:
 	return {"active": false, "boss": "", "wave": -1, "resources": 1.0, "health": 1.0}
 
 
-## Global.boss_test with any missing settings filled in.
 static func settings() -> Dictionary:
 	var s := default_settings()
 	s.merge(Global.boss_test, true)
 	return s
 
 
-## True if the next local game is a boss test.
 static func is_active() -> bool:
 	var s := settings()
 	return bool(s["active"]) and Global.sandbox_enabled() and not Squads.is_active() \
 		and Boss.exists(str(s["boss"]))
 
 
-## Every boss, in the order the standard run meets them (ones not placed in
-## it yet last): [{"id", "name", "wave" (its wave index, or -1)}, ...].
 static func bosses(base: WaveSet) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var seen := {}
@@ -68,7 +37,6 @@ static func bosses(base: WaveSet) -> Array[Dictionary]:
 	return list
 
 
-## The standard-run wave (index) boss `id` normally is, or -1.
 static func boss_wave(base: WaveSet, id: String) -> int:
 	for i in base.waves.size():
 		if base.waves[i].boss_id == id:
@@ -76,7 +44,6 @@ static func boss_wave(base: WaveSet, id: String) -> int:
 	return -1
 
 
-## The standard-run wave (index) the test stands in for.
 static func wave_index(base: WaveSet, s: Dictionary) -> int:
 	var at := int(s.get("wave", -1))
 	if at < 0:
@@ -86,8 +53,6 @@ static func wave_index(base: WaveSet, s: Dictionary) -> int:
 	return clampi(at, 0, base.waves.size() - 1)
 
 
-## Resources each of `player_count` players would have earned before
-## standard-run wave `index` (already scaled by s["resources"]).
 static func estimated_resources(base: WaveSet, index: int, player_count: int,
 		s: Dictionary) -> int:
 	var scaling := base.get_player_scaling()
@@ -110,7 +75,6 @@ static func estimated_resources(base: WaveSet, index: int, player_count: int,
 	return roundi(total * float(s.get("resources", 1.0)))
 
 
-## Extra max hearts a run would have gained before wave `index`.
 static func bonus_hearts(base: WaveSet, index: int) -> int:
 	var hearts := 0
 	for i in mini(index, base.waves.size()):
@@ -118,8 +82,6 @@ static func bonus_hearts(base: WaveSet, index: int) -> int:
 	return hearts
 
 
-## Class Mod picks a run would have made before wave `index`: one after
-## every boss wave before it.
 static func class_mod_picks(base: WaveSet, index: int) -> int:
 	var picks := 0
 	for i in mini(index, base.waves.size()):
@@ -128,7 +90,6 @@ static func class_mod_picks(base: WaveSet, index: int) -> int:
 	return picks
 
 
-## Average resources one enemy from `scene` drops.
 static func _expected_drops(scene: PackedScene) -> float:
 	var enemy := scene.instantiate()
 	var drops := float(enemy.get("resource_drops")) if "resource_drops" in enemy else 0.0
@@ -137,8 +98,6 @@ static func _expected_drops(scene: PackedScene) -> float:
 	return drops * chance
 
 
-## Boss `id`'s health for one player before s["health"]: its wave's
-## boss_health, or its own default.
 static func base_health(wave: WaveDefinition, id: String) -> int:
 	if wave.boss_id == id and wave.boss_health > 0:
 		return wave.boss_health
@@ -146,9 +105,7 @@ static func base_health(wave: WaveDefinition, id: String) -> int:
 	return int(script.get_script_constant_map().get("DEFAULT_HEALTH", 1000))
 
 
-## The one-wave run for the test, built from `base` (the standard run). Its
-## wave is a copy, so `base` is untouched. The wave it stands in for is kept
-## in its price_waves, for the shop.
+## A copy, so `base` is untouched.
 static func build(base: WaveSet, s: Dictionary) -> WaveSet:
 	var id := str(s["boss"])
 	var at := wave_index(base, s)
@@ -179,7 +136,6 @@ static func build(base: WaveSet, s: Dictionary) -> WaveSet:
 	return run
 
 
-## One-line description of what the test will do, for `player_count` players.
 static func describe(base: WaveSet, s: Dictionary, player_count: int) -> String:
 	var id := str(s.get("boss", ""))
 	if not Boss.exists(id):

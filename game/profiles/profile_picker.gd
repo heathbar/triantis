@@ -1,17 +1,4 @@
 extends VBoxContainer
-## One player choosing who they play as, in their own spot on screen (the
-## title screen's player bar, a character select card):
-##   Sign in with Xbox  - once Xbox sign-in is set up (Global.profiles.xbox)
-##   <local profiles>   - this computer's, most recently used first (not ones
-##                        signed in by someone else)
-##   + New profile      - type a name on the on-screen keyboard
-##   Play as guest      - nothing kept
-##   Sign out           - only when switching (already signed in)
-## Its owner passes it that player's presses (press(), MenuInput intents) and,
-## for the keyboard player typing a new name, their keys (type_key()).
-## Up / down choose, A takes the choice, B goes back (closing the picker,
-## `finished` false). Signing in, out or switching ends it with `finished`
-## true.
 
 signal finished(changed: bool)
 
@@ -21,27 +8,19 @@ const ButtonPrompts := preload("res://game/ui/button_prompts.gd")
 const ProfileService := preload("res://game/profiles/profile_service.gd")
 const XboxProfiles := preload("res://game/profiles/xbox_profiles.gd")
 
-## Rows shown at once; the list scrolls past that.
 const MAX_ROWS := 6
 const ROW_SIZE := Vector2(500, 66)
-## Rows are shallow cuts in the stone, as on the challenges page
-## (StoneInsetStyle): the cut's floor darkened by ROW_FILL.
 const ROW_FILL := Color(0, 0, 0, 0.3)
 const MUTED := Color(1, 1, 1, 0.6)
 const NOTE_COLOR := Color(1, 0.45, 0.4)
 
-## The player's slot (Global.profiles.session) and device.
 var slot := -1
 var device := Global.KEYBOARD
-## The highlighted row's colour.
 var accent := Color(1, 0.86, 0.5)
-## Rows shown at once (at most MAX_ROWS).
 var max_rows := MAX_ROWS
 
 var _switching := false
-## Waiting on Xbox sign-in.
 var _busy := false
-## {"text", "action": "xbox" / "profile" / "new" / "guest" / "sign_out", "id"}
 var _choices: Array[Dictionary] = []
 var _cursor := 0
 var _first := 0
@@ -91,8 +70,6 @@ func _init() -> void:
 	add_child(_hint)
 
 
-## Opens for the player on `device` in `slot`. `switching`: they're signed in
-## already (adds Sign out).
 func open(slot_: int, device_: int, switching := false) -> void:
 	slot = slot_
 	device = device_
@@ -105,13 +82,11 @@ func open(slot_: int, device_: int, switching := false) -> void:
 	_refresh()
 
 
-## True while typing a new profile's name (the keyboard player's keys go to
-## type_key then).
+## The keyboard player's keys go to type_key then.
 func is_typing() -> bool:
 	return _keyboard.visible
 
 
-## A MenuInput intent from this picker's player.
 func press(intent: String) -> void:
 	if _busy:
 		return
@@ -128,14 +103,11 @@ func press(intent: String) -> void:
 			finished.emit(false)
 
 
-## A real key from the keyboard player, while typing a name.
 func type_key(event: InputEventKey) -> void:
 	if _keyboard.visible and not _busy:
 		_keyboard.type_key(event)
 
 
-## A left click at `point` (global): picks the row or key there. False if it
-## missed everything.
 func click(point: Vector2) -> bool:
 	if _busy:
 		return false
@@ -165,8 +137,6 @@ func _build_choices() -> void:
 		_choices.append({"text": "Play as guest", "action": "guest"})
 	if _switching:
 		_choices.append({"text": "Sign out", "action": "sign_out"})
-	# Start on Xbox when it's offered, else on the most recent profile, else
-	# on New profile.
 	_cursor = 0 if profiles.xbox.is_available() or has_profiles else first_profile
 	_first = 0
 
@@ -233,7 +203,6 @@ func _refresh() -> void:
 	var typing := _keyboard.visible
 	_title.text = "New profile" if typing \
 		else ("Switch profile" if _switching else "Choose a profile")
-	# Keep the cursor's row on screen.
 	if _cursor < _first:
 		_first = _cursor
 	elif _cursor >= _first + max_rows:
@@ -266,6 +235,6 @@ func _refresh() -> void:
 
 func _label(font_size: int, color: Color) -> Label:
 	var label := UiFonts.label("", color, font_size, -1, UiFonts.BOLD)
-	label.add_theme_constant_override("outline_size", 6)  # in the theme's outline colour
+	label.add_theme_constant_override("outline_size", 6)
 	add_child(label)
 	return label

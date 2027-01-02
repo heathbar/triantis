@@ -1,95 +1,35 @@
 @tool
 extends RefCounted
-## Lays out a Braid act from a seed and a lane count (one lane per squad).
-## The same seed and lane count always give the same layout, so every game in
-## a run builds the same level without sending it.
-##
-## An act is segments; a segment is slots side by side across every lane, so
-## all lanes line up in x (one tide, one row of checkpoint gates):
-##   - an opener slot (a screen long): a "start" strip to open each act
-##     (where the squads spawn, including after a boss), or sometimes
-##     (CALM_CHANCE) a "calm" strip after a checkpoint,
-##   - then SLOT_LENGTH slots, one "normal" strip per lane, until the
-##     segment holds about one of SEGMENT_LENGTHS of tide time.
-## Strips aim for a difficulty on a line from DIFFICULTY_FIRST (first segment)
-## to DIFFICULTY_LAST (last), and never repeat in a lane back to back;
-## neighbouring lanes get different strips where there are enough.
-##
-## With 2+ lanes, each segment also gets the braid: one slot where pairs of
-## neighbouring lanes share a junction (levels/braid/junctions/: the squads
-## swap lanes), which pairs taking turns (the doc's braid pattern):
-##   4 lanes: 1-2 and 3-4 junction; next segment 2-3.
-##   3 lanes: 1-2 junction; next segment 2-3.
-##   2 lanes: 1-2 junction.
-## And fences all along it (2026-12-03: they used to be one slot a
-## segment, near its start): every straight slot (vertical slices' too,
-## 2026-12-07) has a fence
-## in every wall between lanes that isn't inside a junction (the junction
-## slot's other walls too, looking into the junction rooms). Any slot but
-## an opener gets it over one half (fence_half), the halves alternating
-## from wall to wall and from slot to slot, so there's a fence somewhere all
-## the way along and every wall keeps a plain half for gun ports and doors.
-## An opener (a screen long, too short for half a fence) has a fence its
-## whole length in every other wall, alternating, and plain wall in the rest.
-## Vertical slices: twice an act, in two different segments (never the
-## act's first), the lanes turn up through a corner, run up for
-## SLICE_STRIPS_BY_LANES strips, and turn back to running right; once up,
-## once down (which comes first is by the seed). A slice goes after its
-## segment's first normal slot, and counts toward the segment's tide time;
-## junctions stay out of it (BraidLevel needs the lanes running right for
-## those).
-## Two lanes: every segment gets at least two normal slots (2026-12-07), even
-## past its length, as the junction takes a whole slot's wall: with only one,
-## the segment's sole fence was in its opener (the act's start strip, or a
-## calm strip).
-## Mounted turrets: with 2+ lanes, every lane gets TURRET_PER_LANE_MIN to
-## _MAX turrets in every segment (by the seed, from its own random sequence
-## so the rest of the layout doesn't change), each in a slot where the wall
-## to a neighbouring lane has plain wall (all of it, or the half a fence
-## leaves; the neighbour may be a junction room it fires into), in
-## different slots where it can (a chapter's vertical slice
-## counts as much as its normal slots, to spread them along it). BraidLevel
-## picks the spot along the plain part.
-## BraidLevel.build then checks the result (doors, a way through, widths).
-##
-## Layout format (BraidLevel.build takes it):
-##   {"lanes": n, "segments": [{"slots": [slot, ...]}, ...]}
-##   slot: {"length": px, "strips": [name per lane, "" where a junction
-##     covers it], "seams": [per pair of lanes k/k+1: "solid", "fence" or
-##     "junction"], "junctions": {pair k: junction scene name}}; a normal
-##     slot (the opener has "opener": true) may also have "fence_half":
-##     {pair k: 0 or 1} (that wall's fence covers only the slot's first or
-##     second half; plain wall the rest) and "turrets": [{"lane": the lane
-##     its seat is in, "target": the neighbouring lane it fires into}, ...]
-##   A slice's slots also have "slice": true; its corners are
-##     {"corner": "up" / "down" / "right" (the way out), "length": 0, ...}
-##     (strips all "", seams all "solid"), with "fence_seeds": [an int per
-##     pair of lanes k/k+1] (2+ lanes): which parts of that wall's corner
-##     fence are fence and which solid (BraidLevel._add_corner_fence).
+## The same seed and lane count always give the same layout, so every game in a
+## run builds the same level without sending it. Slots are the same length in
+## every lane so all lanes line up: one tide, one row of checkpoint gates.
+## Junction pairs take turns from segment to segment so every squad gets to swap
+## with its neighbours. Half fences alternate from wall to wall and slot to slot,
+## so there's a fence somewhere all the way along and every wall keeps a plain
+## half for gun ports and doors; an opener is too short for half a fence.
+## Junctions stay out of vertical slices: BraidLevel needs the lanes running
+## right for those. With two lanes every segment gets at least two normal slots,
+## even past its length, as the junction takes a whole slot's wall: with only
+## one, the segment's sole fence would be in its opener. Turrets use their own
+## random sequence so they don't change the rest of the layout.
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 
 const STRIP_DIR := "res://levels/braid/strips/"
-## Most gun ports in the wall between two lanes in one slot.
 const TURRETS_PER_WALL := 2
 const JUNCTION_DIR := "res://levels/braid/junctions/"
 
-## Every strip: [{"name", "length", "difficulty", "zone", "theme",
-## "seconds" (of tide to cross it), "speed"}], sorted by name. Filled on
-## first use (see catalog).
 static var _catalog: Array[Dictionary] = []
 static var _junctions: Array[Dictionary] = []
 
 
-## The strips there are. `refresh`: read them again (the editor dock does,
-## as strips get edited).
+## `refresh` is for the editor dock, as strips get edited.
 static func catalog(refresh := false) -> Array[Dictionary]:
 	if _catalog.is_empty() or refresh:
 		_catalog = _read_dir(STRIP_DIR)
 	return _catalog
 
 
-## The junction pieces there are (same fields).
 static func junction_catalog(refresh := false) -> Array[Dictionary]:
 	if _junctions.is_empty() or refresh:
 		_junctions = _read_dir(JUNCTION_DIR)
@@ -121,8 +61,6 @@ static func _read_dir(dir: String) -> Array[Dictionary]:
 	return found
 
 
-## Act `act`'s layout for run seed `run_seed` with `lanes` lanes (see the
-## layout format above).
 static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS_PER_ACT,
 		lanes := 1) -> Dictionary:
 	lanes = clampi(lanes, 1, BraidTuning.MAX_LANES)
@@ -143,7 +81,6 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 	var start := _of(strips, theme, "start")
 	var junctions := junction_catalog()
 
-	# Which segments get a slice, and which way: {segment: true for up}.
 	var slice_in := {}
 	var candidates := range(1, segments) if segments > 2 else range(segments)
 	var going_up := rng.randf() < 0.5
@@ -153,19 +90,21 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 		slice_in[pick] = going_up
 		going_up = not going_up
 	var out_segments := []
-	var last := []  # per lane
+	var last := []
 	for lane in lanes:
 		last.append("")
 	for i in segments:
 		var t := float(i) / float(maxi(segments - 1, 1))
 		var target := lerpf(BraidTuning.DIFFICULTY_FIRST, BraidTuning.DIFFICULTY_LAST, t)
 		var want_len: float = BraidTuning.SEGMENT_LENGTHS[rng.randi_range(0, BraidTuning.SEGMENT_LENGTHS.size() - 1)]
-		var want := want_len / BraidTuning.TIDE_SPEED  # seconds of tide
+		var want := want_len / BraidTuning.TIDE_SPEED
 		var slots := []
-		var used := []  # per lane, names used this segment
+		var used := []
 		for lane in lanes:
 			used.append([])
 		var seconds := 0.0
+		# Without the opener, where there's nothing to fight.
+		var ground := 0.0
 		var opener := {}
 		if i == 0 and not start.is_empty():
 			opener = start[rng.randi_range(0, start.size() - 1)]
@@ -180,14 +119,17 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 			slots[-1]["opener"] = true
 			seconds += opener["seconds"]
 		var first_normal := slots.size()
-		# Fill to within a screen's worth of the time wanted (normal slots are
-		# two screens, so this stops at the nearer whole slot).
+		# Normal slots are two screens, so this stops at the nearer whole slot.
 		var screen := BraidTuning.SCREEN_WIDTH / BraidTuning.TIDE_SPEED
-		while seconds < want - screen - 0.01 or (lanes == 2 and _normal_count(slots) < 2):
+		while seconds < want - screen - 0.01 or ground < BraidTuning.SEGMENT_MIN_GROUND \
+				or (lanes == 2 and _normal_count(slots) < 2):
 			var names := []
 			var slowest := INF
+			# An ordinary strip always fits, or the last one would ignore what
+			# the other lanes have.
+			var room := maxf(want - seconds, BraidTuning.SLOT_LENGTH / BraidTuning.TIDE_SPEED)
 			for lane in lanes:
-				var pick := _pick(rng, normal, target, last[lane], used[lane], want - seconds, names)
+				var pick := _pick(rng, normal, target, last[lane], used[lane], room, names)
 				if pick.is_empty():
 					break
 				names.append(pick["name"])
@@ -198,8 +140,11 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 				break
 			slots.append(_slot(BraidTuning.SLOT_LENGTH, names, lanes))
 			seconds += BraidTuning.SLOT_LENGTH / slowest
+			ground += BraidTuning.SLOT_LENGTH
 			if slice_in.has(i) and slots.size() == first_normal + 1:
-				seconds += _add_slice(rng, slots, slice_in[i], lanes, normal, target, last, used)
+				var slice := _add_slice(rng, slots, slice_in[i], lanes, normal, target, last, used)
+				seconds += slice / (BraidTuning.TIDE_SPEED * BraidTuning.VERTICAL_TIDE_FACTOR)
+				ground += slice
 		if lanes > 1:
 			_add_braid(rng, slots, first_normal, lanes, i + act * segments, junctions)
 		out_segments.append({"slots": slots})
@@ -207,7 +152,7 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 		var turret_rng := RandomNumberGenerator.new()
 		turret_rng.seed = rng.seed ^ 0x7E7E7
 		_add_turrets(turret_rng, out_segments, lanes)
-		# Corner fences: a seed per wall between lanes (its own sequence too).
+		# Its own sequence too, so the rest of the layout doesn't change.
 		var fence_rng := RandomNumberGenerator.new()
 		fence_rng.seed = rng.seed ^ 0xFE4CE
 		for segment: Dictionary in out_segments:
@@ -220,7 +165,6 @@ static func act_layout(run_seed: int, act := 0, segments := BraidTuning.SEGMENTS
 	return {"lanes": lanes, "segments": out_segments}
 
 
-## Gives every lane its turrets in every segment (see above).
 static func _add_turrets(rng: RandomNumberGenerator, segments: Array, lanes: int) -> void:
 	for segment: Dictionary in segments:
 		var slots: Array = segment["slots"]
@@ -234,8 +178,8 @@ static func _add_turrets(rng: RandomNumberGenerator, segments: Array, lanes: int
 			var want := rng.randi_range(BraidTuning.TURRET_PER_LANE_MIN, BraidTuning.TURRET_PER_LANE_MAX)
 			var used_slots := []
 			for n in want:
-				# [slot, target] spots this lane could have one; slots it
-				# hasn't one in yet first.
+				# Slots it hasn't one in yet first, to spread them along the
+				# segment.
 				var spots := _turret_spots(slots, lane, lanes)
 				var pool := spots.filter(func(sp: Array) -> bool: return sp[0] not in used_slots)
 				if pool.is_empty():
@@ -250,10 +194,6 @@ static func _add_turrets(rng: RandomNumberGenerator, segments: Array, lanes: int
 				used_slots.append(pick[0])
 
 
-## Where in `slots` lane `lane` could have another turret: [slot index,
-## target lane] for each wall to a neighbouring lane with plain wall in it
-## (all plain, or a half fence) and room for another port
-## (TURRETS_PER_WALL a slot, one beside a half fence).
 static func _turret_spots(slots: Array, lane: int, lanes: int) -> Array:
 	var spots := []
 	for k in slots.size():
@@ -263,7 +203,6 @@ static func _turret_spots(slots: Array, lane: int, lanes: int) -> Array:
 		for target in [lane - 1, lane + 1]:
 			if target < 0 or target >= lanes:
 				continue
-			# Into a strip, or into a junction room beside us.
 			if String(slot["strips"][target]).is_empty() and not _in_junction(slot, target):
 				continue
 			if not has_plain_wall(slot, mini(lane, target)):
@@ -278,7 +217,6 @@ static func _turret_spots(slots: Array, lane: int, lanes: int) -> Array:
 	return spots
 
 
-## True if lane `lane` is inside one of `slot`'s junctions.
 static func _in_junction(slot: Dictionary, lane: int) -> bool:
 	for pair in slot["junctions"]:
 		if lane == int(pair) or lane == int(pair) + 1:
@@ -286,16 +224,11 @@ static func _in_junction(slot: Dictionary, lane: int) -> bool:
 	return false
 
 
-## True if the wall between lanes `pair` and `pair` + 1 in `slot` has plain
-## wall (for a gun port): it's all plain, or its fence covers one half.
 static func has_plain_wall(slot: Dictionary, pair: int) -> bool:
 	var seam: String = slot["seams"][pair]
 	return seam == "solid" or (seam == "fence" and slot.get("fence_half", {}).has(pair))
 
 
-## Appends a vertical slice (up or down) to `slots`: a corner, the vertical
-## strips (picked per lane as normal slots are), and a corner back to running
-## right. Returns about how many seconds of tide it adds.
 static func _add_slice(rng: RandomNumberGenerator, slots: Array, up: bool, lanes: int,
 		normal: Array[Dictionary], target: float, last: Array, used: Array) -> float:
 	var band := BraidTuning.BAND_HEIGHT
@@ -318,10 +251,10 @@ static func _add_slice(rng: RandomNumberGenerator, slots: Array, up: bool, lanes
 		slots.append(slot)
 		length += BraidTuning.SLOT_LENGTH
 	slots.append(_corner("right", lanes))
-	# Both corners: every lane's arms add up to 2 * (lanes - 1) bands, plus
-	# two turning squares.
+	# Both corners: every lane's arms add up to 2 * (lanes - 1) bands, plus two
+	# turning squares.
 	length += 2.0 * (lanes - 1) * band + 2.0 * band * PI / 4.0
-	return length / (BraidTuning.TIDE_SPEED * BraidTuning.VERTICAL_TIDE_FACTOR)
+	return length
 
 
 static func _corner(way: String, lanes: int) -> Dictionary:
@@ -333,10 +266,7 @@ static func _corner(way: String, lanes: int) -> Dictionary:
 	return slot
 
 
-## A junction test's act (the Braid dock's "Play junction"): act 1's layout
-## for `run_seed` with `lanes` lanes, without its vertical slices (so the
-## junctions come sooner), and every junction made of `junction` (a scene in
-## JUNCTION_DIR; "" keeps the seed's own picks).
+## Without vertical slices, so the junctions come sooner.
 static func junction_test_layout(run_seed: int, junction: String, lanes: int) -> Dictionary:
 	var layout := act_layout(run_seed, 0, BraidTuning.SEGMENTS_PER_ACT, maxi(lanes, 2))
 	for segment: Dictionary in layout["segments"]:
@@ -350,7 +280,6 @@ static func junction_test_layout(run_seed: int, junction: String, lanes: int) ->
 	return layout
 
 
-## A one-lane layout from strip names, one array per segment (strip tests).
 static func single_lane(segments_of_names: Array) -> Dictionary:
 	var info := {}
 	for s in catalog():
@@ -364,8 +293,6 @@ static func single_lane(segments_of_names: Array) -> Dictionary:
 	return {"lanes": 1, "segments": out}
 
 
-## Segment `seg` of `layout`, lane by lane: the strip names in each slot
-## ("[name]" for a junction), for showing.
 static func strip_names(layout: Dictionary, seg: int) -> Array:
 	var lanes := []
 	for lane in int(layout["lanes"]):
@@ -391,8 +318,6 @@ static func _slot(length: float, strips: Array, lanes: int) -> Dictionary:
 	return {"length": length, "strips": strips.duplicate(), "seams": seams, "junctions": {}}
 
 
-## The segment's junction and fences (see the pattern above). `turn`
-## counts segments through the run, to alternate the pairs and halves.
 static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: int,
 		lanes: int, turn: int, junctions: Array[Dictionary]) -> void:
 	var normal_slots := range(first_normal, slots.size()).filter(func(k: int) -> bool:
@@ -419,7 +344,6 @@ static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: i
 			slot["junctions"][pair] = piece["name"]
 			slot["strips"][pair] = ""
 			slot["strips"][pair + 1] = ""
-	# Fences in every straight slot, outside the junctions.
 	var n := turn
 	for k in slots.size():
 		var slot: Dictionary = slots[k]
@@ -437,7 +361,6 @@ static func _add_braid(rng: RandomNumberGenerator, slots: Array, first_normal: i
 		n += 1
 
 
-## How many of `slots` are normal slots (not an opener, slice or corner).
 static func _normal_count(slots: Array) -> int:
 	return slots.filter(func(s: Dictionary) -> bool:
 		return not s.get("opener", false) and not s.get("slice", false) and not s.has("corner")).size()
@@ -447,10 +370,6 @@ static func _of(strips: Array[Dictionary], theme: String, zone: String) -> Array
 	return strips.filter(func(s: Dictionary) -> bool: return s["theme"] == theme and s["zone"] == zone)
 
 
-## A strip to add: weighted toward `target` difficulty, not `last`, not
-## already used STRIP_REPEATS times in `used`, preferably taking no longer
-## than `room` (seconds of tide left to fill) and not in `avoid` (the other
-## lanes' strips in this slot).
 static func _pick(rng: RandomNumberGenerator, pool: Array[Dictionary], target: float,
 		last: String, used: Array, room: float, avoid: Array = []) -> Dictionary:
 	var options: Array[Dictionary] = []

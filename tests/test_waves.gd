@@ -1,13 +1,11 @@
 extends "res://tests/test_case.gd"
-## Wave data: spawn schedules, player scaling, Boss Rush, the wave director.
 
 const WaveDirector := preload("res://game/waves/wave_director.gd")
 const BossRush := preload("res://game/waves/boss_rush.gd")
 const STANDARD_RUN := "res://balance/waves/standard_run.tres"
 
 
-## An objective that never ends the wave and doesn't run on the wave clock
-## (so the director loops the spawn schedule).
+## So the director loops the spawn schedule.
 class EndlessObjective extends Objective:
 	func display_time(at: float) -> float:
 		return at
@@ -92,6 +90,6 @@ func test_director_loops_an_objective_wave() -> void:
 	director.spawn_requested.connect(func(_g, _w, _e, c: int) -> void: spawns[0] += c)
 	director.start_wave(0, 1)
 	for i in 60:
-		director._physics_process(0.5)  # 30 s: the 8 s schedule runs more than once
+		director._physics_process(0.5)  # 30 s: the 8 s schedule runs more than once.
 	check(spawns[0] > 4, "the schedule starts over (got %d enemies)" % spawns[0])
 	director.objective.free()

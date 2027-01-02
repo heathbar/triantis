@@ -1,19 +1,15 @@
 extends Node2D
-## A burning line (Rail III): hurts enemies on it every TICK.
-## (The Class Mod effects node adds it: add_hazard().)
 
 const BossBody := preload("res://game/bosses/boss_body.gd")
 const ModArt := preload("res://game/class_mods/mod_art.gd")
 
 const TICK := 0.4
-## The far end, relative to the start.
 var to := Vector2.ZERO
 var radius := 6.0
 var left := 3.0
 var damage := 1
 var source: Node
 var color := Color.WHITE
-## Another game's line, shown here (braid_link.gd): it hurts nothing.
 var cosmetic := false
 var _life := 3.0
 var _tick := 0.0
@@ -47,8 +43,6 @@ func _physics_process(delta: float) -> void:
 func _draw() -> void:
 	var fade := clampf(left / _life, 0.0, 1.0)
 	var c := Color(color, 0.45 * fade + 0.1)
-	# A burning line (Rail III): the ember ribbon tiled along it, and
-	# small flames stood upright along it, dying down as it burns out.
 	var t := Time.get_ticks_msec() / 1000.0
 	var strip := ModArt.frame_at("burn_strip", t, 0.09)
 	if strip == null:

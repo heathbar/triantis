@@ -1,6 +1,4 @@
 extends Node2D
-## A marked enemy's reticle.
-## (The Class Mod effects node puts it on: mod_fx_core.gd mark().)
 
 var _t := 0.0
 

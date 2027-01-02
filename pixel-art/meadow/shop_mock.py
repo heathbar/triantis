@@ -1,5 +1,4 @@
-"""Mock-up of the Campaign shop (braid_shop_building.gd) in meadow art, with
-the code-drawn colours put through the act's grade as ActTheme.grade does.
+"""The code-drawn colours go through the act's grade as ActTheme.grade does.
 
 python3 shop_mock.py out.png
 """
@@ -22,7 +21,6 @@ def C(r, gg, b, a=1.0):
 
 
 def rect(canvas, box, fill=None, outline=None, width=1):
-    """A rectangle composited over the canvas (blending alpha)."""
     layer = Image.new("RGBA", canvas.size)
     ImageDraw.Draw(layer).rectangle(box, fill=fill, outline=outline, width=width)
     canvas.alpha_composite(layer)
@@ -36,14 +34,12 @@ def main(out):
     size = (128, 328)
     ox, oy = 180, 16
     mid = size[1] // 2
-    # Plate (welcome mat) to the left.
     mat = Image.open(os.path.join(ENV, "store-mat-1.png")).convert("RGBA")
     px, py = ox - 48 - 4, oy + (size[1] - 96) // 2
     rect(canvas, (px + 2, py + 3, px + 49, py + 98), fill=g(C(0, 0, 0, 0.3)))
     canvas.alpha_composite(mat, (px, py))
     d = ImageDraw.Draw(canvas, "RGBA")
     rect(canvas, (px, py, px + 47, py + 95), outline=g(C(0.24, 0.15, 0.08)))
-    # Building.
     rect(canvas, (ox + 4, oy + 6, ox + 4 + size[0] - 1, oy + 6 + size[1] - 1), fill=g(C(0, 0, 0, 0.3)))
     roof = Image.open(os.path.join(ENV, "roof-1.png")).convert("RGBA")
     canvas.alpha_composite(roof.crop((0, 0) + size), (ox, oy))

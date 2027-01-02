@@ -1,40 +1,13 @@
-"""The ocean act's lane walls: a packed coral reef seen from above.
+"""Blocks inside the strips keep the cobbles, so the lanes' edges read apart
+from the obstacles in them. The reef rises toward the light, so its water
+veil is lighter than the floor's. Every tile takes a shared reef's colonies
+at its two ends, cut along their outlines, where the rock's shade already
+is, so any tile sits next to any other with no seam and only those colonies
+repeat. The open edge has small corals reaching past the tile, so the reef
+doesn't end in a ruled line; its lower rows are the tile's own, so the two
+join up.
 
-wall-1a..e.png (64x16, the walls the level builds round and between the
-lanes; braid_block.gd tiles them along the wall, one random pick per tile,
-and turns them for walls running up and down). Blocks inside the strips keep
-the cobbles (block-1a..f), so the lanes' edges read apart from the
-obstacles in them; the fence (an old net strung between
-timber piles: fences_hd.py) stays the light, open thing, the reef the solid one.
-
-The reef: dark reef rock (coralline pink crusts, turf algae) piled into a
-rounded ridge, packed with coral colonies, each a lit dome with its own
-surface: brain coral (meandering grooves), boulder coral (polyp pits), table
-coral (a flat, high plate with fine radial lines), staghorn (thick short
-branches, pale tips), sponges (a rim round a dark hole), anemones (a ring of
-tentacles round the mouth), a giant clam (wavy mantle between two shells).
-Lit from the top left, put under the water's veil (water.py: the reef rises
-toward the light, so a lighter veil than the floor's) and the act's grade.
-Its rock and the gaps in it are navy, not black: deep water, like the
-shadows on the floor.
-
-Seams: one shared reef (rock and boulder coral) is drawn as well as each
-tile's own, and every tile takes the shared reef's colonies that touch its
-two ends, cut along their outlines (where the rock's shade already is). So
-any tile sits next to any other with no seam, and only those colonies
-repeat. The middle of each tile is its own:
-  a  a big brain coral among boulders     d  a giant clam and tube sponges
-  b  anemones, pink and green             e  a staghorn thicket, violet tips
-  c  a table coral over staghorn
-
-wall-edge-1a..e.png (64x11) is each tile's upper half again for where the
-reef meets open ground on the side the sun comes from: no dark rock along
-its top, but the corals' own outline, lit, with small ones reaching up to
-3px past the tile and clear between them, so the reef doesn't end in a ruled
-line. Its lower rows are the tile's own, so the two join up.
-
-python3 walls_hd.py -> out/environment/wall-1a..e.png, wall-edge-1a..e.png,
-                       previews/hd_walls.png
+python3 walls_hd.py
 """
 import math, os
 import numpy as np
@@ -51,13 +24,10 @@ W, H = 64, 16
 SHARED_SEED = 900
 SEAM_REACH = 5.0
 VEIL = 0.36
-# The rock ridge across the wall (top edge to bottom edge).
 PROFILE = np.array([0.0, 0.9, 1.5, 1.9, 2.1, 2.2, 2.25, 2.25, 2.2, 2.1, 2.0, 1.8, 1.5, 1.1, 0.6, 0.0])
 ROCK = "#38425a"
 DEEP = "#14264a"
-# The open edge (wall-edge): rows above the tile, rows down to where it joins
-# the plain tile (nothing above changes a row that far down), and the rows
-# that are solid even between corals.
+# JOIN: nothing above changes a row that far down.
 OVER, JOIN, SOLID = 3, 8, 3
 
 
@@ -66,8 +36,6 @@ def lin(hexcol):
 
 
 def render(height, albedo, bump=1.6, ambient=0.24, exposure=1.1, shadow_len=4, shine=None):
-    """misc_hd.render (top-left light, wrapping), with the water's veil
-    between the light and the grade."""
     gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 2
     gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 2
     n = np.stack([-gx * bump, -gy * bump, np.ones_like(gx)], -1)
@@ -94,8 +62,7 @@ def render(height, albedo, bump=1.6, ambient=0.24, exposure=1.1, shadow_len=4, s
 
 
 def placed(rng, step=7.4, rows=(3.4, 8.0, 12.6), radii=(3.8, 5.4)):
-    """Colony centres and radii in a jittered, staggered grid along the tile.
-    (Smaller ones, closer together, looked like confetti from any distance.)"""
+    """Smaller ones, closer together, look like confetti from any distance."""
     pts = []
     for k, ry in enumerate(rows):
         x = (k % 2) * step / 2 + rng.uniform(-0.8, 0.8)
@@ -106,17 +73,14 @@ def placed(rng, step=7.4, rows=(3.4, 8.0, 12.6), radii=(3.8, 5.4)):
 
 
 class Reef:
-    """A reef's height field and colour map, colony by colony (wrapping).
-    `over`: the open edge's version (wall-edge), this many rows taller, with
-    no rock along the top. Its noise is the tile's own, carried on upward, and
-    drawn in the same order, so a second Reef made from the same random
-    numbers is the same reef."""
+    """The open edge's noise is the tile's own, carried on upward, and drawn
+    in the same order, so a second Reef made from the same random numbers
+    is the same reef."""
 
     def __init__(self, rng, over=0):
         self.rng, self.over = rng, over
         self.y, self.x = np.mgrid[-over:H, 0:W].astype(float)
         self.shape = self.y.shape
-        # The rock: a rough rounded ridge, coralline crusts and turf.
         ridge = np.concatenate([np.full(over, -0.5), np.maximum(PROFILE, 1.2 if over else 0.0)])
         ridge[-4:] = PROFILE[-4:]
         self.height = ridge[:, None] + 0.35 * self.noise(0.8) + 0.2 * self.noise(2.0)
@@ -127,11 +91,10 @@ class Reef:
         turf = self.noise(0.9) > 1.0
         self.albedo[turf] = lin(KE[0]) * 1.1
         self.who = np.full(self.shape, -1)
-        self.spots = []        # each colony's x and radius
+        self.spots = []
         self.shine = np.zeros(self.shape)
 
     def field(self, a):
-        """A tile's worth of anything, with the rows above it."""
         return np.pad(a, ((self.over, 0), (0, 0)), mode="wrap")
 
     def noise(self, sigma):
@@ -141,8 +104,6 @@ class Reef:
         return self.field(self.rng.random((H, W)))
 
     def colony(self, kind, cx, cy, r, lift=0.0, aspect=1.0):
-        """Adds colony `kind` where its dome stands above what's there;
-        returns its mask and the pixels' offsets (dx, dy) / r and angle."""
         i = len(self.spots)
         self.spots.append((cx, r))
         best = np.zeros(self.shape, bool)
@@ -187,7 +148,6 @@ class Reef:
         m, dx, dy, d, a = self.colony("table", cx, cy, r, lift, aspect=0.85)
         self.height[m] = self.height[m] * 0.3 + (PROFILE.max() + lift + 1.6) * 0.7
         self.paint(m, col, 0.08)
-        # Radial ridges out from the centre, growth rings, a pale growing rim.
         ridge = m & (np.sin(a * 18 + 2.5 * d) > 0.45)
         self.albedo[ridge] *= 0.7
         self.height[ridge] -= 0.15
@@ -198,7 +158,6 @@ class Reef:
         self.albedo[m & (d < 0.15)] *= 1.15
 
     def staghorn(self, cx, cy, r, col, tip, count=11):
-        # Thick short branches seen end-on: little domes, pale tips.
         for k in range(count):
             a, rr = self.rng.uniform(0, 2 * math.pi), r * math.sqrt(self.rng.uniform(0, 1))
             bx, by = cx + rr * math.cos(a), cy + rr * math.sin(a) * 0.8
@@ -230,7 +189,7 @@ class Reef:
 
     def clam(self, cx, cy, r, mantle, spot):
         m, dx, dy, d, a = self.colony("clam", cx, cy, r, lift=0.6, aspect=0.6)
-        self.paint(m, "#d8ccb0", 0.06)                         # the shells' lips
+        self.paint(m, "#d8ccb0", 0.06)
         wave = 0.18 * np.sin(dx * r * 2.2)
         inner = m & (np.abs(dy - wave) < 0.55) & (d < 0.92)
         self.paint(inner, mantle, 0.08)
@@ -244,8 +203,6 @@ class Reef:
         self.shine[inner] = 0.35
 
     def done(self):
-        # Gaps between colonies (lower than a neighbour) and the rock's
-        # hollows in deep shade.
         h = self.height
         rim = h - np.maximum.reduce([np.roll(h, s, a) for s in (-1, 1) for a in (0, 1)])
         gap = np.clip(-rim - 0.5, 0, 1) * 0.7
@@ -258,7 +215,6 @@ class Reef:
         return render(self.height, self.albedo, shine=self.shine)
 
 
-# The reef's mix of colonies (colour choices per kind), for the bed of every tile.
 BOULDER = ("#8a7a3e", "#6e8a44", "#9a6a44", "#7a7a52", "#5e7a5a")
 BRAIN = ("#d0a850", "#a8b058", "#c89060")
 SPONGE = (CO[2], VI[1], GO[1], "#c8508a", CO[1])
@@ -266,9 +222,8 @@ ENCRUST = ("#8e5080", "#b87088", "#6e5a90")
 
 
 def small_ones(reef, rng, plain=False):
-    """The open edge's own: small corals along it, some reaching past the
-    tile's top. `plain`: only the quiet kinds (the shared ends repeat every
-    64px, so nothing in them may stand out)."""
+    """`plain` keeps to the quiet kinds: the shared ends repeat every 64px, so
+    nothing in them may stand out."""
     x = rng.uniform(0, 4)
     while x < W:
         cy, r, lift = rng.uniform(-0.4, 1.6), rng.uniform(1.8, 2.8), rng.uniform(0.0, 0.4)
@@ -286,9 +241,6 @@ def small_ones(reef, rng, plain=False):
 
 
 def shared_reef():
-    """The reef every tile's ends come from, and the mask of its colonies
-    that touch a tile end (cut along their outlines). Then the same two for
-    the open edge, and that one's outline."""
     out = []
     for over in (0, OVER):
         rng = np.random.default_rng(SHARED_SEED)
@@ -310,9 +262,7 @@ def shared_reef():
 
 
 def bed(reef, rng, skip=None):
-    """Colonies packed along the tile: mostly boulder and brain coral, some
-    sponges, a few purple or pink encrusting patches; none inside `skip`
-    (x0, x1): the centrepiece's room."""
+    """Nothing inside `skip`: it's the centrepiece's room."""
     for cx, cy, r in placed(rng):
         if skip and skip[0] < cx < skip[1]:
             continue
@@ -329,7 +279,6 @@ def bed(reef, rng, skip=None):
 
 
 def grown(letter, seed, over=0):
-    """Tile `letter`'s reef, or its open edge's (`over`)."""
     rng = np.random.default_rng(seed)
     reef = Reef(rng, over)
     mx = 32 + rng.uniform(-4, 4)
@@ -359,9 +308,7 @@ def grown(letter, seed, over=0):
 
 
 def joined(own, shared, mask):
-    """A tile's own reef with the shared one's colonies at its ends."""
     out = np.where(mask[..., None], shared, own)
-    # A touch of shade along the cut, on the tile's own side.
     cut = ~mask & (np.roll(mask, 1, 1) | np.roll(mask, -1, 1) | np.roll(mask, 1, 0))
     out[cut, :3] = (out[cut, :3] * 0.82).astype(np.uint8)
     return out
@@ -369,7 +316,6 @@ def joined(own, shared, mask):
 
 def tile(letter, seed, shared, mask, edge_shared, edge_mask, edge_line):
     out = joined(grown(letter, seed).done(), shared, mask)
-    # The open edge: the same, down to JOIN, and clear where no coral reaches.
     reef = grown(letter, seed, OVER)
     edge = joined(reef.done(), edge_shared, edge_mask)
     coral = np.where(edge_mask, edge_line, reef.who >= 0)
@@ -386,8 +332,6 @@ def main():
     shared = shared_reef()
     both = [tile(l, 910 + i, *shared) for i, l in enumerate("abcde")]
     walls, edges = [b[0] for b in both], [b[1] for b in both]
-    # A strip of them on the sea floor's blue: closed edges, then with the
-    # open edge.
     sc = 4
     big = np.zeros(((H * 2 + OVER * 3) * sc, W * 6 * sc, 4), np.uint8)
     big[..., :3] = hex_rgb(WA[1])
@@ -403,7 +347,7 @@ def main():
             where[:] = np.where(top[..., 3:] > 0, top, np.array([*hex_rgb(WA[1]), 255], np.uint8))
     os.makedirs(PREV, exist_ok=True)
     pixr.save(big, os.path.join(PREV, "hd_walls.png"))
-    # The seam check: every tile's two end columns come from the shared reef.
+    # Every tile's two end columns must come from the shared reef.
     for made in (walls, edges):
         for t in made[1:]:
             assert (t[:, :2] == made[0][:, :2]).all() and (t[:, -2:] == made[0][:, -2:]).all(), "tile ends differ"

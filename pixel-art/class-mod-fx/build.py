@@ -1,30 +1,3 @@
-"""Class Mod effect art (2026-12-09): every picture is drawn here, pixel by
-pixel, from shape fields mapped onto hand-picked, hue-shifted colour ramps
-with an ordered dither. Run it to regenerate assets/class_mods/*.png and the
-previews in ./previews/.
-
-  wind_blade_<h>-<f>   Wind Cutter's blade of wind (Duelist), facing +x,
-                       h = the shot's width (16, 28), 4 frames
-  shockwave_<h>-<f>    Shockwave (Brawler), facing +x, h = 24 / 40, 4 frames
-  burn_strip-<f>       Rail III burning line: tileable ember ribbon, 16x8,
-                       laid along the line, 4 frames
-  burn_flame-<f>       small upright flames stood along the line, 4 frames
-  spike_trap-<f>       Nailer's spike trap, 23x23: frames 1-2 pop up, 3 rests
-  dot_<kind>-<f>       poison (toxin) / fire (burn) / bleed on an enemy,
-                       20x24 centred on it, 6 frames
-  flak_shard-<f>       Flak shrapnel, 5x5, 4 spin frames (facing +x)
-  flak_burst-<f>       where a pellet bursts into shrapnel, 20x20, 5 frames
-  dash_streak-<f>      a dash's speed streak, 32x12 (tail left, head right),
-                       stretched along the dash, 3 frames
-  dash_dust-<f>        the dust kicked up where a dash starts, 16x12, 5 frames
-  acid_*               Corrosive Goo (equipment): bubble (7x7, 5 frames:
-                       swell, pop, spatter), fume (7x10, 4 frames, rising),
-                       drop (4 splash droplets), sheen (3 glossy slicks),
-                       etch (4 eaten-away floor patches); the see-through
-                       film and its rim are drawn in damage_zone.gd
-
-Light comes from the top left, like the rest of the game's art.
-"""
 import math
 import os
 
@@ -47,7 +20,7 @@ def ramp(*hexes):
     return np.array([rgb(h) for h in hexes])
 
 
-# Fire: the user's fire-trail / explosion colours.
+# The fire trail's and the explosion's colours.
 FIRE = ramp("#5a1410", "#8a1e16", "#de401c", "#fa8c22", "#ffce48", "#fff6c4")
 WIND = ramp("#24506e", "#2f7c9c", "#55afc8", "#93dbe6", "#d2f6fa", "#ffffff")
 DUST = ramp("#3e2f27", "#5e4836", "#7f6449", "#a48a64", "#c9b48b", "#ecdfbe", "#fff8e6")
@@ -69,9 +42,6 @@ class Canvas:
         self.bayer = BAYER[yy % 4, xx % 4]
 
     def paint(self, mask, value, colors, alpha=1.0):
-        """Paints `mask` with `value` (0..1) snapped to the ramp `colors`
-        with an ordered dither between neighbouring steps. `alpha` (scalar or
-        array) is snapped to a few crisp levels, dithered too."""
         n = len(colors)
         v = np.clip(np.broadcast_to(value, mask.shape), 0, 1) * (n - 1)
         lo = np.floor(v)
@@ -79,12 +49,11 @@ class Canvas:
         col = colors[idx]
         al = np.broadcast_to(np.asarray(alpha, float), mask.shape)
         levels = np.array([0.0, 0.35, 0.6, 0.82, 1.0])
-        # Alpha snaps to the nearest level without dither (dithered
-        # see-through reads as a checkerboard at game scale).
+        # Without dither: dithered see-through reads as a checkerboard at game
+        # scale.
         ai = np.clip(np.round(np.clip(al, 0, 1) * 4), 0, 4).astype(int)
         al = levels[ai]
         m = mask & (al > 0)
-        # Over operator.
         src_a = np.where(m, al, 0.0)
         out_a = src_a + self.a * (1 - src_a)
         safe = np.maximum(out_a, 1e-6)
@@ -102,13 +71,11 @@ class Canvas:
 
 
 def hash01(*v):
-    """Deterministic pseudo-random number in [0, 1) from integers/floats."""
     s = math.sin(sum((i + 1) * 12.9898 * float(x) + 78.233 * i for i, x in enumerate(v))) * 43758.5453
     return s - math.floor(s)
 
 
 def vnoise(x, y, seed=0, period_x=None):
-    """Smooth value noise on a 1-px lattice (optionally tileable in x)."""
     xi = np.floor(x).astype(int)
     yi = np.floor(y).astype(int)
     fx = x - xi
@@ -148,13 +115,7 @@ def save(name, img):
     saved[name] = img
 
 
-# --- Wind Cutter: blade of wind ------------------------------------------------
-
 def crescent(c, h, thick, lead_x, frame, seed):
-    """Shared crescent maths: returns (inside, depth 0 lead edge .. 1 back,
-    along -1..1 tip to tip). The front circle is centred so its right-most
-    point sits at lead_x; the back circle is the same size moved `thick`
-    back, so the blade is thickest in the middle and tapers to the tips."""
     y0 = c.h / 2.0
     r = h * 0.62
     cx1 = lead_x - r
@@ -172,7 +133,6 @@ def wind_blade(h, frame):
     w = max(10, int(round(h * 0.6)))
     c = Canvas(w, h)
     thick = max(3.0, h * 0.2)
-    # Faint trailing wisps: two thinner crescents further back, broken up.
     for k, (back, al) in enumerate(((thick * 1.25, 0.45), (thick * 2.3, 0.3))):
         ins, depth, along = crescent(c, h * (0.92 - 0.1 * k), thick * 0.55, w - 1.5 - back, frame, k)
         n = fbm(c.x * 0.6 + frame * 1.7 * (k + 1), c.y * 0.35, seed=11 + k)
@@ -180,23 +140,19 @@ def wind_blade(h, frame):
         c.paint(m, 0.35 + 0.3 * (1 - depth), WIND[1:], alpha=al)
     ins, depth, along = crescent(c, h, thick, w - 0.5, frame, 0)
     taper = 1 - np.abs(along) ** 3
-    # Swirling streaks running along the blade, moving tip-to-tip per frame.
     ang = np.arctan2(c.y - h / 2.0, c.x - (w - 0.5 - h * 0.62))
     streak = 0.5 + 0.5 * np.sin(ang * 9.0 - frame * math.pi / 2.0 + depth * 5.0)
     v = 0.25 + 0.75 * (1 - depth) ** 1.4 + 0.18 * (streak - 0.5)
     v = v * (0.75 + 0.25 * taper)
     al = (0.55 + 0.45 * (1 - depth)) * (0.6 + 0.4 * taper)
     c.paint(ins, v, WIND, alpha=al)
-    # Hard bright cutting edge.
     edge = ins & (depth < 0.22) & (np.abs(along) < 0.95)
     c.paint(edge, 1.0, WIND, alpha=1.0)
-    # Dark teal rim on the back edge so it reads on pale ground.
+    # So it reads on pale ground.
     rim = ins & (depth > 0.82) & (np.abs(along) < 0.75)
     c.paint(rim, 0.08, WIND, alpha=0.7)
     return c.image()
 
-
-# --- Shockwave: a crescent of shock and dust -------------------------------------
 
 def shockwave(h, frame):
     w = max(12, int(round(h * 0.55)))
@@ -204,28 +160,22 @@ def shockwave(h, frame):
     thick = max(4.0, h * 0.28)
     ins, depth, along = crescent(c, h, thick, w - 0.5, frame, 0)
     taper = 1 - np.abs(along) ** 4
-    # Dust body: churning clumps.
     n = fbm(c.x * 0.45 - frame * 0.9, c.y * 0.45 + frame * 0.6, seed=3, octaves=3)
     body = ins & (n + (1 - depth) * 0.55 > 0.55)
     v = 0.2 + 0.55 * (1 - depth) + 0.35 * (n - 0.5)
-    # Top-left light on the clumps.
     nl = fbm(c.x * 0.45 - frame * 0.9 - 0.7, c.y * 0.45 + frame * 0.6 - 0.7, seed=3, octaves=3)
     v = v + 0.35 * (n - nl)
     c.paint(body, v * (0.8 + 0.2 * taper), DUST[:6], alpha=(0.55 + 0.45 * (1 - depth)) * (0.5 + 0.5 * taper))
-    # Loose dust puffs falling behind.
     ins2, d2, al2 = crescent(c, h * 0.86, thick * 0.6, w - 0.5 - thick * 1.1, frame, 1)
     n2 = fbm(c.x * 0.5 - frame * 1.3, c.y * 0.5, seed=9)
     c.paint(ins2 & (n2 > 0.5), 0.3 + 0.3 * n2, DUST, alpha=0.4)
-    # The shock front: a bright cream line with a hot core.
     front = ins & (depth < 0.2) & (np.abs(along) < 0.97)
     c.paint(front, 0.85 + 0.15 * taper, DUST, alpha=1.0)
-    # Rocks thrown up in the dust (they hop between frames).
     rng_rocks = 5 if h < 30 else 8
     for i in range(rng_rocks):
         t = hash01(i, h)
         yy = 2 + t * (h - 4)
         along_r = (yy - h / 2) / (h / 2)
-        # Ride the crescent's middle, a little behind the front.
         r = h * 0.62
         xx = (w - 0.5 - r) + math.sqrt(max(r * r - (yy - h / 2) ** 2, 0)) - thick * (0.35 + 0.4 * hash01(i, 7))
         hop = math.sin((frame / 4.0 + hash01(i, 3)) * math.tau) * 1.2
@@ -239,23 +189,18 @@ def shockwave(h, frame):
     return c.image()
 
 
-# --- Rail III: the burning line ----------------------------------------------------
-
 def burn_strip(frame):
     w, h = 16, 8
     c = Canvas(w, h)
     cy = h / 2.0
-    # Ragged scorch ribbon, tileable along x.
     edge = fbm(c.x * 0.5, c.y * 0.0 + 3.0, seed=21, period_x=8) * 1.6
     dist = np.abs(c.y - cy)
     rib = dist < 2.0 + edge
     c.paint(rib, 0.25 + 0.6 * (1 - dist / 3.6), SCORCH, alpha=0.82)
-    # A glowing seam down the middle, thicker in places, pulsing.
     seam_n = fbm(c.x * 0.375, 5.0, seed=5, period_x=6)
     pulse = 0.5 + 0.5 * np.sin(frame * math.pi / 2.0 + seam_n * 9.0)
     seam = dist < 0.55 + 0.9 * seam_n
     c.paint(rib & seam, 0.3 + 0.35 * pulse + 0.25 * (1 - dist), FIRE, alpha=1.0)
-    # A few embers either side of the seam that brighten and dim.
     for i in range(3):
         ex = (i * 5.3 + 2.0) % w
         ey = cy + (1.6 if i % 2 else -1.6) * (0.6 + 0.4 * hash01(i, 2))
@@ -266,7 +211,6 @@ def burn_strip(frame):
 
 
 def flame(c, base_x, base_y, height, width, sway, seed, vmax=1.0):
-    """An upright tongue of flame standing on (base_x, base_y)."""
     t = np.clip((base_y - c.y) / height, -0.2, 1.2)
     centre = base_x + sway * t * t
     half = width * 0.5 * np.clip(np.sqrt(np.clip(1 - t, 0, 1)) * (0.6 + 0.8 * t) * (1.25 - t), 0, 2)
@@ -285,15 +229,12 @@ def burn_flame(frame):
     heights = [10.5, 8.5, 11.5, 9.0]
     sways = [-1.2, 0.8, 1.4, -0.6]
     flame(c, 3.5, 11.6, heights[frame], 6.5, sways[frame], seed=frame)
-    # A spark breaking off the tip.
     sx = 3.5 + sways[frame] * 1.3 + (1 if frame % 2 else -1)
     sy = 11.6 - heights[frame] - 0.8
     if 0 <= sy < h:
         c.paint((np.abs(c.x - sx) < 0.5) & (np.abs(c.y - sy) < 0.5), 0.85, FIRE)
     return c.image()
 
-
-# --- Nailer: spike trap ----------------------------------------------------------------
 
 def spike_trap(frame):
     n = 23
@@ -303,17 +244,14 @@ def spike_trap(frame):
     dx = c.x - cx
     dy = c.y - cy
     r = np.hypot(dx, dy)
-    # Soft contact shadow, offset to the bottom right.
     sh = np.hypot(dx - 1.0, dy - 1.0) < 7.5 * (0.6 + 0.4 * grow)
     c.paint(sh, 0.0, SMOKE, alpha=0.35)
-    # A dented iron washer the nails were driven through.
     plate = r < 4.2
     nplate = fbm(c.x * 0.9, c.y * 0.9, seed=31)
     lit = np.clip(0.5 - (dx + dy) / 8.0, 0, 1)
     c.paint(plate, 0.15 + 0.4 * lit + 0.2 * (nplate - 0.5), STEEL, alpha=1.0)
     c.paint(plate & (r > 3.4), 0.1, STEEL)
-    # Eight nails radiating out, tips up. Alternate long and short, each
-    # turned a little so the ring isn't perfectly regular.
+    # Each turned a little so the ring isn't perfectly regular.
     for k in range(8):
         a = k * math.tau / 8 + math.pi / 8 + (hash01(k, 1) - 0.5) * 0.25
         length = (9.8 if k % 2 == 0 else 7.6) * grow
@@ -323,7 +261,6 @@ def spike_trap(frame):
         t = (along - 2.0) / max(length - 2.0, 0.1)
         half = 1.35 * (1 - np.clip(t, 0, 1)) + 0.15
         m = (t >= 0) & (t <= 1) & (np.abs(perp) <= half)
-        # Facing the light (top left) on one side of the shaft, shadow on the other.
         side = np.sign(perp) * np.sign(-(ux * -0.7 + uy * -0.7) * 0 + (-uy * -0.7 + ux * -0.7))
         facing = (-uy * -0.7 + ux * -0.7)
         lit_side = np.where(perp * np.sign(facing if facing != 0 else 1) > 0, 1.0, 0.0)
@@ -333,7 +270,6 @@ def spike_trap(frame):
         c.paint(m & rust & (t < 0.7), 0.35, ramp("#3a1e18", "#6b2c1e", "#9a4524", "#c66e30"))
         tip = m & (t > 0.8)
         c.paint(tip, 0.95, STEEL)
-    # The rivet head in the middle: a dome lit from the top left.
     head = r < 2.3
     v = np.clip(0.55 - (dx + dy) / 4.0 - r / 6.0, 0, 1)
     c.paint(head, v, STEEL)
@@ -341,21 +277,17 @@ def spike_trap(frame):
     return c.image()
 
 
-# --- Damage over time on an enemy -------------------------------------------------------------
-
 DOT_W, DOT_H = 20, 24
 
 
 def dot_burn(frame):
     c = Canvas(DOT_W, DOT_H)
-    # Three tongues licking up round the body, each on its own rhythm.
     tongues = [(5.5, 0.0, 0.6), (10.0, 1.6, 1.0), (14.5, 3.1, 0.75)]
     for i, (x, phase, size) in enumerate(tongues):
         t = frame / 6.0 * math.tau + phase
         height = (9 + 5 * size) * (0.8 + 0.2 * math.sin(t))
         sway = 1.6 * math.sin(t * 1.0 + i)
         flame(c, x, 21.5 - 1.5 * abs(i - 1), height, 4.0 + 2.0 * size, sway, seed=i * 5 + frame)
-    # Embers rising off the top.
     for i in range(4):
         p = (frame / 6.0 + hash01(i, 9)) % 1.0
         ex = 4 + 12 * hash01(i, 3) + math.sin(p * 6 + i) * 1.5
@@ -367,11 +299,9 @@ def dot_burn(frame):
 
 def dot_toxin(frame):
     c = Canvas(DOT_W, DOT_H)
-    # A sickly green haze hugging the body.
     haze = fbm(c.x * 0.3 + frame * 0.4, c.y * 0.3 - frame * 0.5, seed=61)
     body = np.hypot((c.x - 10) / 8.0, (c.y - 15) / 8.0) < 1.0
     c.paint(body & (haze > 0.62), 0.5, TOXIN, alpha=0.35)
-    # Bubbles welling up, swelling, and popping at the top.
     for i in range(6):
         p = (frame / 6.0 + i / 6.0 + 0.13 * hash01(i, 1)) % 1.0
         bx = 4 + 12 * hash01(i, 4) + 1.2 * math.sin(p * 7 + i)
@@ -379,7 +309,6 @@ def dot_toxin(frame):
         rad = 0.9 + 1.6 * hash01(i, 8) * (0.5 + 0.5 * p)
         d = np.hypot(c.x - bx, c.y - by)
         if p > 0.86:
-            # Pop: a broken ring of droplets.
             ring = (np.abs(d - rad - 1.0) < 0.55) & (((c.x - bx) * 3 + (c.y - by) * 5).astype(int) % 2 == 0)
             c.paint(ring, 0.8, TOXIN, alpha=0.8)
             continue
@@ -390,7 +319,6 @@ def dot_toxin(frame):
         if rad >= 1.4:
             c.paint((np.abs(c.x - (bx - rad * 0.45)) < 0.5) & (np.abs(c.y - (by - rad * 0.45)) < 0.5),
                     1.0, TOXIN)
-    # A drip falling off the bottom.
     p = (frame / 6.0) % 1.0
     dy = 18 + p * 5
     drip = (np.abs(c.x - 13) < 0.6 + 0.4 * (c.y > dy - 0.5)) & (c.y > dy - 2.0) & (c.y < dy + 0.7)
@@ -400,13 +328,11 @@ def dot_toxin(frame):
 
 def dot_bleed(frame):
     c = Canvas(DOT_W, DOT_H)
-    # Drops: run from a wound, swell, then fall.
     drops = [(6.5, 0.0), (12.5, 0.38), (9.0, 0.7), (15.0, 0.18)]
     for i, (x, phase) in enumerate(drops):
         p = (frame / 6.0 + phase) % 1.0
         top = 8 + 3 * hash01(i, 2)
         if p < 0.45:
-            # Hanging, swelling.
             k = p / 0.45
             yb = top + 2 + 3 * k
             rad = 0.8 + 0.9 * k
@@ -423,7 +349,6 @@ def dot_bleed(frame):
         c.paint(ball, 0.3 + 0.5 * lit, BLOOD, alpha=1.0)
         if rad > 1.2:
             c.paint((np.abs(c.x - (x - 0.6)) < 0.5) & (np.abs(c.y - (yb - 0.6)) < 0.5), 0.95, BLOOD)
-    # Fresh spatter specks that come and go.
     for i in range(5):
         if (frame + i) % 3 == 0:
             continue
@@ -433,15 +358,12 @@ def dot_bleed(frame):
     return c.image()
 
 
-# --- Flak ---------------------------------------------------------------------------
-
 def flak_shard(frame):
     n = 5
     c = Canvas(n, n)
     a = frame * math.pi / 2.0 * 0.5 + 0.4
     pts = [(2.4, 0.0), (-1.6, -1.4), (-0.6, 0.2), (-1.8, 1.5)]
     pts = [(n / 2 + x * math.cos(a) - y * math.sin(a), n / 2 + x * math.sin(a) + y * math.cos(a)) for x, y in pts]
-    # Point-in-polygon on pixel centres.
     inside = np.zeros((n, n), bool)
     for i in range(len(pts)):
         x1, y1 = pts[i]
@@ -450,7 +372,6 @@ def flak_shard(frame):
         inside ^= cond
     lit = np.clip(0.5 - ((c.x - n / 2) + (c.y - n / 2)) / 4.0, 0, 1)
     c.paint(inside, 0.3 + 0.6 * lit, STEEL)
-    # A hot glowing leading point.
     tipx, tipy = pts[0]
     c.paint(inside & (np.hypot(c.x - tipx, c.y - tipy) < 1.4), 0.75, FIRE)
     return c.image()
@@ -462,20 +383,17 @@ def flak_burst(frame):
     dx = c.x - n / 2
     dy = c.y - n / 2
     r = np.hypot(dx, dy)
-    k = frame / 4.0                              # 0 .. 1
-    # Smoke ring billowing out and thinning.
+    k = frame / 4.0
     sm = fbm(c.x * 0.4 + frame, c.y * 0.4 - frame * 0.5, seed=71)
     rad = 3.5 + 5.5 * k
     smoke = (r < rad + 2.5 * (sm - 0.5) * 2) & (r > rad * 0.35 * k)
     lit = np.clip(0.5 - (dx + dy) / (2 * rad + 1), 0, 1)
     c.paint(smoke, 0.2 + 0.55 * lit + 0.2 * (sm - 0.5), SMOKE, alpha=0.9 - 0.8 * k)
-    # Flash: bright, fades over the first frames.
     if frame < 3:
         fr = [5.5, 4.0, 2.5][frame]
         nf = fbm(c.x * 0.7, c.y * 0.7, seed=frame + 80)
         fl = r < fr + 1.5 * (nf - 0.5) * 2
         c.paint(fl, 1.0 - frame * 0.22 - r / (fr * 3), FIRE)
-    # Sparks flying out.
     for i in range(7):
         a = i * math.tau / 7 + hash01(i, 1)
         d = 3 + 9 * k + 1.5 * hash01(i, 2)
@@ -485,19 +403,15 @@ def flak_burst(frame):
     return c.image()
 
 
-# --- Dash ----------------------------------------------------------------------------
-
 def dash_streak(frame):
     w, h = 32, 12
     c = Canvas(w, h)
-    t = c.x / w                                   # 0 tail .. 1 head
+    t = c.x / w
     cy = h / 2.0
-    # A soft wedge of moving air, widest at the head, fading to the tail.
-    front = 0.97 - 0.012 * (c.y - cy) ** 2         # a rounded head, not a flat edge
+    front = 0.97 - 0.012 * (c.y - cy) ** 2
     wedge = (np.abs(c.y - cy) < 0.6 + 4.6 * t ** 0.8) & (t < front)
     c.paint(wedge & (t > 0.45), 0.55 + 0.3 * t, WIND, alpha=0.3 * (t - 0.45) / 0.55)
-    # Speed lines inside it: longer near the middle, each starting at its
-    # own point so the tail is ragged.
+    # Each starts at its own point so the tail is ragged.
     for i, off in enumerate((-3.5, -2.0, -0.5, 1.0, 2.5, 4.0)):
         y = cy + off
         length = 0.75 - 0.09 * abs(off) + (hash01(i, frame) - 0.5) * 0.2
@@ -525,9 +439,8 @@ def dash_dust(frame):
     return c.image()
 
 
-# --- Corrosive Goo (equipment) -------------------------------------------------------
 # Not the junkyard tide's lime ooze: a toxic yellow-chartreuse acid. The film
-# itself is drawn in the engine (see-through, scaled to the radius); these
+# itself is drawn in the engine (damage_zone.gd), scaled to the radius; these
 # are the bits laid on it.
 
 ACID = ramp("#2a2a08", "#545410", "#8a8a16", "#bcbe22", "#e2e43a", "#f6f88c", "#ffffe0")
@@ -536,7 +449,6 @@ ETCH = ramp("#120f0a", "#262012", "#3e3418", "#58501e", "#767028")
 
 
 def acid_bubble(frame):
-    """A bubble swelling (frames 1-3), popping (4) and its spatter (5)."""
     n = 7
     c = Canvas(n, n)
     cx = cy = 3.5
@@ -561,12 +473,10 @@ def acid_bubble(frame):
 
 
 def acid_fume(frame):
-    """A wisp of fume rising and thinning out (drawn bottom-anchored)."""
     w, h = 7, 10
     c = Canvas(w, h)
     k = frame / 3.0
-    # A tapering, wavering column, lifting off the bottom as it goes.
-    up = (h - c.y) / h                                  # 0 bottom .. 1 top
+    up = (h - c.y) / h
     xc = w / 2 + 1.3 * np.sin(up * 4.0 + frame * 1.4) * up
     width = (2.2 - 1.0 * up) * (0.8 + 0.4 * k)
     lift = 1.0 + k * 3.0
@@ -584,12 +494,10 @@ def _blob(c, cx, cy, rx, ry, seed, rough=0.35):
 
 
 def acid_drop(variant):
-    """Splash droplets flung out past the rim (static, 4 shapes)."""
     sizes = [(4, 4), (5, 5), (7, 6), (11, 6)]
     w, h = sizes[variant]
     c = Canvas(w, h)
     if variant == 3:
-        # A streak: a teardrop flung outwards (+x), with a trailing speck.
         body = _blob(c, 6.5, 3.0, 3.2, 2.0, 90 + variant, 0.2) | \
             ((np.abs(c.y - 3.0) < 0.6 + 0.12 * (c.x - 2)) & (c.x > 2.5) & (c.x < 6.5))
         c.paint((np.abs(c.x - 1.0) < 0.6) & (np.abs(c.y - 3.0) < 0.6), 0.55, ACID, alpha=0.82)
@@ -600,7 +508,6 @@ def acid_drop(variant):
         body = _blob(c, cx, cy, w / 2 - 0.2, h / 2 - 0.2, 90 + variant, 0.15)
     lit = np.clip(0.5 - ((c.x - cx) + (c.y - cy)) / (2.2 * r + 0.5), 0, 1)
     c.paint(body, 0.3 + 0.45 * lit, ACID, alpha=0.82)
-    # Dark lower-right lip, glint top-left.
     edge = body & ~np.roll(np.roll(body, -1, 0), -1, 1)
     c.paint(edge, 0.12, ACID, alpha=0.82)
     if variant > 0:
@@ -609,7 +516,6 @@ def acid_drop(variant):
 
 
 def acid_sheen(variant):
-    """A glossy slick of light on the film (static, 3 shapes)."""
     w, h = 13, 5
     c = Canvas(w, h)
     bend = [0.04, -0.03, 0.06][variant]
@@ -625,14 +531,12 @@ def acid_sheen(variant):
 
 
 def acid_etch(variant):
-    """Floor eaten away: a pitted, stained patch (static, 4 shapes)."""
     sizes = [(9, 7), (12, 9), (14, 10), (8, 8)]
     w, h = sizes[variant]
     c = Canvas(w, h)
     cx, cy = w / 2, h / 2
     stain = _blob(c, cx, cy, w / 2 - 0.5, h / 2 - 0.5, 130 + variant, 0.5)
     n = fbm(c.x * 0.6, c.y * 0.6, seed=140 + variant)
-    # Stain fades out towards a ragged rim; pits are darkest.
     rim = np.hypot((c.x - cx) / (w / 2), (c.y - cy) / (h / 2))
     c.paint(stain, 0.18 + 0.35 * (rim - 0.4) + 0.2 * (n - 0.5), ETCH, alpha=0.6 + 0.22 * (rim < 0.7))
     for i in range(3 + variant):
@@ -642,14 +546,10 @@ def acid_etch(variant):
         d = np.hypot(c.x - px, c.y - py)
         pit = stain & (d < pr + 0.2)
         c.paint(pit, 0.0, ETCH, alpha=1.0)
-        # A lit lower-right edge on each pit (light from the top left),
-        # crusted with dried acid.
         lip = stain & (d >= pr + 0.2) & (d < pr + 1.1) & ((c.x - px) + (c.y - py) > 0.4)
         c.paint(lip, 0.95, ETCH, alpha=0.6)
     return c.image()
 
-
-# --- Build -------------------------------------------------------------------------
 
 def build():
     for h in (16, 28):
@@ -688,7 +588,6 @@ def preview(scale=6):
     groups = {}
     for name, img in saved.items():
         groups.setdefault(name.rsplit("-", 1)[0], []).append(img)
-    # One sheet: a row per group, on two backgrounds (meadow grass, dark).
     rows = list(groups.items())
     pad = 4 * scale
     row_h = [max(i.height for i in imgs) * scale + pad for _, imgs in rows]

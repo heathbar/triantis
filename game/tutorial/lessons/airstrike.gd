@@ -1,14 +1,9 @@
 extends "res://game/tutorial/lessons/next_door.gd"
-## Airstrike pads: everyone calls an airstrike on the lane next door, from the
-## pad by the first fence.
 
 const BraidFavour := preload("res://game/braid/braid_favour.gd")
 
-## The pad recharges in this many seconds, for now.
 const RECHARGE := 2.0
-## Seconds from calling one until its last bombs have gone off.
 const LANDING := BraidTuning.FAVOUR_WARNING + BraidTuning.FAVOUR_COLUMNS * BraidTuning.FAVOUR_COLUMN_GAP + 0.5
-## The neighbour keeps this near the middle of where the bombs fall (px).
 const BEAT := 60.0
 
 var _pad: Node2D

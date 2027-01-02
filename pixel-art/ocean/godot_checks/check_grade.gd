@@ -1,9 +1,5 @@
 extends SceneTree
-## Scratch check (not part of the project; adapted from the meadow's):
-## ActTheme.grade matches pixel-art/ocean/grade.py for the ocean (act 2) and
-## still matches the meadow's and junkyard's grade.py; the robot is
-## unchanged; the shop signs and roof pick the right art. As it was when this
-## act was done: the robot's copy covers all four acts as they are.
+## Scratch check, not part of the project. The robot's copy covers all four acts.
 
 var _ran := false
 
@@ -31,7 +27,6 @@ func _process(_delta: float) -> bool:
 			if off > 0.07 * 255.0:
 				fails += 1
 		print("  worst channel off %.2f / 255" % worst)
-	# The robot has no grade: colours unchanged.
 	for act in [3]:
 		ActTheme.set_act(act)
 		if ActTheme.grade(Color8(107, 84, 61)) != Color8(107, 84, 61):

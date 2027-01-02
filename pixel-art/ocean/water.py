@@ -1,20 +1,14 @@
-"""The water between the camera and the sea floor, for art that lies on the
-floor (decals): the same veil ground.py puts over the sand, at its average
-depth, so a decal melts into the ground instead of looking pasted on top.
-
-veil(rgb, strength): (..., 3) float sRGB 0-255, before the grade. strength
-1 = the ground's full veil; less keeps more of the decal's own colour (the
-anemones, a colour accent, use about 0.6).
-"""
+"""The same veil ground.py puts over the sand, at its average depth, so a
+decal melts into the ground instead of looking pasted on top."""
 import numpy as np
 
 from grade import to_oklab, from_oklab
 from palette import RAMPS, hex_rgb
 
 WA = RAMPS["water"]
-ATTEN = np.array([0.2, 0.52, 1.08])           # ground.py water(): red goes first
-TRANS = 0.6                                   # its transmission at middling depth
-LIGHT = 1.03                                  # its light at middling patches
+ATTEN = np.array([0.2, 0.52, 1.08])  # Red goes first. From ground.py water(): keep them in step.
+TRANS = 0.6
+LIGHT = 1.03
 
 
 def _rgb(h):
@@ -25,8 +19,8 @@ HAZE = 0.5 * (_rgb(WA[0]) * 0.4 + _rgb(WA[1]) * 0.6) + 0.5 * (_rgb(WA[1]) * 0.5 
 
 
 def saturate(rgb):
-    """ground.py saturate(): chroma x1.38, hue +5 degrees (no contrast
-    change: a decal is too small to have its own mean)."""
+    """ground.py saturate(), but with no contrast change: a decal is too small
+    to have its own mean."""
     shape = rgb.shape
     lab = to_oklab(rgb.reshape(-1, 3))
     C = np.hypot(lab[:, 1], lab[:, 2]) * 1.38

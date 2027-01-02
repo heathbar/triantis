@@ -1,6 +1,5 @@
 extends SceneTree
-## Scratch check: junkyard enemies get a ContactShadow, others don't, and
-## the hitbox matches the sprite's opaque pixels either way.
+## Scratch check, not part of the project.
 
 var _ran := false
 

@@ -1,19 +1,17 @@
 extends "res://tests/test_case.gd"
-## The pause menu's pages: stepping through MENU / STATS / MODS, and the MODS
-## page showing each player's Class Mods as they are when it opens. And whose
-## Reset Position it is. In Siege there's a PROGRESS page too.
 
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 const SiegeProgress := preload("res://game/siege/siege_progress.gd")
 
 
-## Just what the STATS and MODS pages read off a player.
 class StubPlayer extends Node2D:
 	var player_index := 0
 	var device := 0
 	var color := Color.WHITE
 	var class_id := "mage"
 	var class_mod_picks := {}
+	var kit := ""
+	var tightwad_bonus := 0
 	var gun := {"name": "Arcane Staff", "tier": 0}
 	var melee := {"name": "Staff", "tier": 0}
 	var equipment := {}
@@ -45,7 +43,6 @@ func _menu(players: Array[Node], siege := false) -> PauseMenu:
 	return menu
 
 
-## Every label's text under `node`.
 func _texts(node: Node) -> PackedStringArray:
 	var out := PackedStringArray()
 	for child in node.find_children("*", "Label", true, false):
@@ -91,7 +88,6 @@ func test_mods_page_shows_each_players_mods_when_it_opens() -> void:
 	check(first.has("GUN: ARCANE STAFF"), "and the weapon it mods")
 	check(second.has("P2") and not second.has("Storm II"), "P2's card has none")
 	menu.close()
-	# A pick after a boss shows the next time the menu opens.
 	other.class_mod_picks = {"frost": 1}
 	mage.class_mod_picks = {"storm": 3}
 	menu.open(PauseMenu.Page.MODS)
@@ -102,7 +98,7 @@ func test_mods_page_shows_each_players_mods_when_it_opens() -> void:
 	menu.close()
 
 
-func test_siege_has_a_progress_page() -> void:
+func test_siege_has_a_defenses_page() -> void:
 	SiegeProgress.reset_guests()
 	var mage := StubPlayer.new()
 	var tank := StubPlayer.new()
@@ -112,7 +108,7 @@ func test_siege_has_a_progress_page() -> void:
 	SiegeProgress.add_xp("", 1, "tank", SiegeProgress.xp_for_rank(2) + 10)
 	menu.open()
 	_tab(menu, "menu_prev_tab")
-	check_eq(menu._page, PauseMenu.Page.PROGRESS, "LB on MENU goes round to PROGRESS")
+	check_eq(menu._page, PauseMenu.Page.DEFENSES, "LB on MENU goes round to DEFENSES")
 	check(menu._progress_page.visible and not menu._menu_page.visible, "and only it shows")
 	var cards := menu._progress_row.get_children()
 	check_eq(cards.size(), 2, "a card per player")
@@ -125,7 +121,7 @@ func test_siege_has_a_progress_page() -> void:
 	check(second.has("Rank 3") and second.has("Rank 4"), "with when the locked ones come")
 	menu.close()
 	SiegeProgress.add_xp("", 1, "tank", 9999)
-	menu.open(PauseMenu.Page.PROGRESS)
+	menu.open(PauseMenu.Page.DEFENSES)
 	check(_texts(menu._progress_row.get_child(1)).has("Everything unlocked"), "up to date each time it opens")
 	_tab(menu, "menu_next_tab")
 	check_eq(menu._page, PauseMenu.Page.MENU, "RB goes round to MENU")
@@ -133,7 +129,6 @@ func test_siege_has_a_progress_page() -> void:
 	SiegeProgress.reset_guests()
 
 
-## Presses Reset Position with `event`, and returns who it asked for.
 func _press_reset(menu: PauseMenu, event: InputEvent) -> Array:
 	var asked := []
 	var note := func(player: Node) -> void: asked.append(player)

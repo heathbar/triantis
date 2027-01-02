@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
-## Braid level generation: every squad's game must build the same level from
-## the same seed, or the lanes won't line up between them.
+## Every squad's game must build the same level from the same seed, or the lanes
+## won't line up between them.
 
 const BraidGenerator := preload("res://game/braid/braid_generator.gd")
 
@@ -31,6 +31,25 @@ func test_catalog_is_sorted() -> void:
 	check(names == sorted, "strips are listed by name, the same on every machine")
 
 
+func test_no_chapter_is_short() -> void:
+	const BraidTuning := preload("res://game/braid/braid_tuning.gd")
+	for lanes in [1, 2, 3, 4]:
+		for layout_seed in 25:
+			for act in 4:
+				var layout := BraidGenerator.act_layout(layout_seed * 6151 + 3, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
+				var grounds := []
+				for seg: Dictionary in layout["segments"]:
+					var ground := 0.0
+					for slot: Dictionary in seg["slots"]:
+						if slot.has("corner"):
+							ground += (lanes - 1) * BraidTuning.BAND_HEIGHT + BraidTuning.BAND_HEIGHT * PI / 4.0
+						elif not slot.get("opener", false):
+							ground += slot["length"]
+					grounds.append(ground)
+				check(grounds.min() >= BraidTuning.SEGMENT_MIN_GROUND,
+					"%d lanes, seed %d, act %d: chapters of %s px" % [lanes, layout_seed, act + 1, grounds])
+
+
 func test_every_lane_gets_turrets() -> void:
 	const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 	for lanes in [1, 2, 3, 4]:
@@ -47,8 +66,7 @@ func test_every_lane_gets_turrets() -> void:
 								"a turret fires into a neighbouring lane")
 							check(BraidGenerator.has_plain_wall(slot, mini(t["lane"], t["target"])),
 								"a turret's wall has plain wall")
-					# Every chapter: at least one turret each lane (unless the
-					# chapter has no plain wall for it), never more than the most.
+					# A chapter with no plain wall for a turret goes without.
 					for lane in lanes:
 						var n: int = per_lane.get(lane, 0)
 						var want_min := BraidTuning.TURRET_PER_LANE_MIN if lanes > 1 else 0
@@ -69,11 +87,9 @@ func test_fences_all_along() -> void:
 				var layout := BraidGenerator.act_layout(layout_seed * 977 + 5, act, BraidTuning.SEGMENTS_PER_ACT, lanes)
 				for seg: Dictionary in layout["segments"]:
 					for slot: Dictionary in seg["slots"]:
-						# (Openers alternate whole fences and plain wall.)
+						# Openers alternate whole fences and plain wall.
 						if slot.has("corner") or slot.get("slice", false) or slot.get("opener", false):
 							continue
-						# Every other straight slot: a fence over half of every wall
-						# that isn't inside a junction.
 						for pair in lanes - 1:
 							var seam: String = slot["seams"][pair]
 							if seam == "junction":
@@ -84,7 +100,6 @@ func test_fences_all_along() -> void:
 								"%d lanes, seed %d: a fence over half the slot" % [lanes, layout_seed])
 
 
-## How many of `art`'s columns are at least a third solid.
 func _solid_columns(art: Texture2D) -> int:
 	var image := art.get_image()
 	if image.is_compressed():
@@ -98,9 +113,6 @@ func _solid_columns(art: Texture2D) -> int:
 	return count
 
 
-## Every act draws its fences without errors, whichever way they run and
-## however low (a pane, one of a vertical slice, low ones inside strips, a gun
-## port, a seal), with art for each that covers a 32 px wide wall.
 func test_fences_draw_in_every_act() -> void:
 	const ActTheme := preload("res://game/visuals/act_theme.gd")
 	const BraidBlock := preload("res://game/braid/braid_block.gd")

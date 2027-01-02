@@ -1,55 +1,29 @@
 extends Area2D
-## A resource dropped by an eliminated enemy: assets/misc/resource.png, a
-## small blue dot with a white rim. The first living player to touch it collects it; the game
-## (game_base.gd) gives it to them, and each of their squad mates gets a
-## copy by chance (SQUAD_COPY_CHANCE there).
-## Living players also pull nearby pickups in (a magnet whose reach grows with
-## their harvesting attribute); once caught, a pickup chases that player,
-## speeding up, until it reaches them.
-##
-## Campaign Squads game: every pickup shows up in every squad's game
-## (game/braid/braid_link.gd), right where its enemy died. The game it
-## dropped in owns it; the others show a copy (is_mirror) that anyone may take
-## straight away. Catching a copy asks the owner for it, and only the first
-## squad to ask gets it (`share` handles that).
+## In a Campaign Squads game the game a pickup dropped in owns it and the others
+## show a mirror, so only the first squad to ask for it gets it.
 
 signal collected(collector: Node)
 
 const RADIUS := 3.0
-## Drawn size of the art (assets/misc/resource.png, via ResourceIcon), px.
 const ART_SIZE := 8.0
 const ResourceIcon := preload("res://game/ui/resource_icon.gd")
 const FrameGroups := preload("res://game/core/frame_groups.gd")
-## Magnet reach (pixels, from the player's centre) at average harvesting. It
-## scales with the player's magnet_reach (the square root of their harvesting
-## multiplier on the full 0.2x .. 4x range): about 16px at -100 harvesting,
-## 51px at +50, 72px at +100.
 const MAGNET_RADIUS := 36.0
-## A caught pickup starts at this speed (px/s) and keeps speeding up, so it
-## always catches even a fast player running away.
+## It keeps speeding up, so it always catches even a fast player running away.
 const MAGNET_START_SPEED := 40.0
 const MAGNET_ACCEL := 500.0
-## Physics layers the magnet can't pull through (Braid walls and
-## fences); 0 pulls through anything.
 var blocked_by := 0
-## Shared pickups: the link that settles who gets it (braid_link.gd), else null.
 var share: Node
-## Shared pickups: its id in its owner's game, and the owner squad.
 var share_id := -1
 var owner_squad := -1
-## True for another squad's pickup shown in our game.
 var is_mirror := false
 
 var _taken := false
-## The player this pickup is flying to (null until one comes in range).
 var _target: Node2D
 var _speed := 0.0
-## A mirror: we've asked its owner for it.
 var _claimed := false
-## A mirror: its owner said it's ours.
 var _granted := false
-## A mirror that reached its player before the owner answered: hidden, and
-## given to `_waiting_for` when the answer comes.
+## Hidden meanwhile, so the player sees it caught at once.
 var _waiting := false
 var _waiting_for: Node
 
@@ -73,7 +47,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	# Knocked-out players leave the "players" group: let go of them.
+	# Knocked-out players leave the "players" group.
 	if _target and (not is_instance_valid(_target) or not _target.is_in_group("players")):
 		_target = null
 	if not _target:
@@ -86,15 +60,23 @@ func _physics_process(delta: float) -> void:
 	global_position = global_position.move_toward(_target.global_position, _speed * delta)
 
 
-## A player of ours caught it: tell the link (it asks the owner for a mirror,
-## and tells everyone our own one is taken).
+func pull_to(player: Node2D) -> bool:
+	if _taken or _waiting or not _clear_to(player) \
+			or (is_instance_valid(_target) and _target != player):
+		return false
+	if _target == null:
+		_target = player
+		_speed = MAGNET_START_SPEED
+		_caught(player)
+	return true
+
+
 func _caught(_by: Node2D) -> void:
 	if share and not _claimed:
 		_claimed = true
 		share.pickup_caught(self)
 
 
-## The nearest living player whose magnet reaches this pickup, or null.
 func _player_in_reach() -> Node2D:
 	var best: Node2D = null
 	var best_dist := INF
@@ -108,7 +90,6 @@ func _player_in_reach() -> Node2D:
 	return best
 
 
-## True unless a wall (or fence) in `blocked_by` stands between us and `player`.
 func _clear_to(player: Node2D) -> bool:
 	if blocked_by == 0:
 		return true
@@ -118,16 +99,13 @@ func _clear_to(player: Node2D) -> bool:
 
 
 func _on_body_entered(body: Node) -> void:
-	# Only living players (knocked-out ones leave the "players" group).
+	# Knocked-out players leave the "players" group.
 	if not body.is_in_group("players"):
 		return
 	_caught(body)
 	collect(body)
 
 
-## Gives this pickup out to `collector` (null: no one in particular, as when
-## the leftovers are swept up at the end of a wave). A mirror only goes once
-## its owner says it's ours (grant()).
 func collect(collector: Node = null) -> void:
 	if _taken:
 		return
@@ -143,14 +121,12 @@ func collect(collector: Node = null) -> void:
 	queue_free()
 
 
-## A mirror: its owner says it's ours.
 func grant() -> void:
 	_granted = true
 	var to: Node = _waiting_for if _waiting else _target
 	collect(to if is_instance_valid(to) else null)
 
 
-## Removes it without giving it to anyone (another squad got it, or the tide).
 func vanish() -> void:
 	if _taken:
 		return

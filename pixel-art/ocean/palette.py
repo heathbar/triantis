@@ -1,27 +1,7 @@
-"""The ocean act's key colours: 32 anchor colours in hue-shifted ramps.
-
-These are anchors for grade.py, not a limit: art keeps thousands of colours
-and the grade pulls it into one look (family hues, the INK floor, the foam
-ceiling, the shadow and highlight tints). New art should start from these.
-
-The act is a reef seen from above through deep blue water: light comes from
-the top left, filtered down through the surface, so highlights lean aqua
-and shadows sink into navy. Ramps run from a cool shadow to a lighter,
-slightly warmer top and share the two darkest colours (INK, SHADOW): a deep
-navy-black, never pure black.
-
-  ink     the darkest shade of everything (the grade's floor)
-  water   the deep blue of the act: the ground's tint, the swordfish, the
-          shrimp, the sea mine, the hermit crab's shell
-  teal    sea-glass cyan: fan coral, the crab's legs, caustic light, foam
-  sand    the sea floor under the water, shells, the tuna's belly
-  kelp    seaweed, the green tang, moss on the rocks and the shop roof
-  coral   red-orange coral, the clownfish, the seahorse, the lighthouse roof
-  gold    the tube sponge, the urchin, brass on the door
-  violet  purple coral, the lilac rocks
-  stone   the basalt wall cobbles, grey boulders; its top is sea foam
-  wood    the shipwreck, the dock, the fence logs
-"""
+"""Anchors for grade.py, not a limit: art keeps thousands of colours and the
+grade pulls it into one look. New art should start from these. The reef is
+seen through deep blue water, so highlights lean aqua and shadows sink into
+navy, never pure black."""
 
 RAMPS = {
     "ink": ["#0f1726", "#1b2b44"],
@@ -37,8 +17,8 @@ RAMPS = {
 }
 
 INK, SHADOW = RAMPS["ink"]
-TOP = RAMPS["stone"][-1]        # the grade's ceiling: sea foam, not white
-HIGHLIGHT = RAMPS["teal"][-1]   # split-tone tint for highlights: light through water
+TOP = RAMPS["stone"][-1]  # Sea foam, not white.
+HIGHLIGHT = RAMPS["teal"][-1]  # Light through water.
 FAMILIES = ("water", "teal", "sand", "kelp", "coral", "gold", "violet", "wood")
 PALETTE_NAME = "Ocean 32"
 

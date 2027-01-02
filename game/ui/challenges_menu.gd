@@ -1,19 +1,4 @@
 extends Control
-## The Challenges page (the title screen's "Challenges" hint, a page on its
-## menu strip that the camera pans to; it frees this page): every
-## challenge (game/challenges/challenge_list.gd), by section, and which a
-## signed-in player has earned (Global.challenges). Player 1 drives it, like
-## the other title menus.
-##
-##   Up / Down    - scroll (held repeats)
-##   LB / RB      - whose challenges: each signed-in player in turn
-##   B            - close
-## The mouse wheel scrolls and right-click closes.
-##
-## A row: the challenge's name and what earns it, and on the right the date
-## it was earned, how far along a counter is ("23 / 50"), or nothing yet.
-## A secret challenge shows "???" until it's earned. A guest's challenges
-## last only the session, which the page says.
 
 signal closed
 
@@ -32,23 +17,17 @@ const EARNED_COLOR := Color(0.55, 1.0, 0.6)
 const LOCKED_NAME := Color(0.78, 0.76, 0.72)
 const MAX_ROWS := 8
 const ROW_SIZE := Vector2(1900, 116)
-## Rows are shallow cuts in the stone (StoneInsetStyle): the bottom of the cut
-## darker, an earned one's moss green, with a faint green line round it.
 const ROW_FILL := Color(0, 0, 0, 0.3)
 const EARNED_FILL := Color(0.16, 0.32, 0.1, 0.42)
 const EARNED_RIM := Color(0.55, 1.0, 0.6, 0.35)
-## The progress bar under a big counter's count ("bar" in ChallengeList).
 const BAR_SIZE := Vector2(360, 22)
 const BAR_BACK := Color(0, 0, 0, 0.55)
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 var menu_input := MenuInput.new()
-## Signed-in slots (Global.profiles), in order, and which one is shown.
 var _slots: Array = []
 var _shown := 0
-## Rows to show: {"section": name} headers and {"entry": challenge}.
 var _lines: Array[Dictionary] = []
-## Index in _lines of the first row on screen.
 var _first := 0
 var _heading: Label
 var _tabs: HBoxContainer
@@ -130,7 +109,7 @@ func _input(event: InputEvent) -> void:
 					_scroll(1)
 		return
 	if device == ProfileService.NO_DEVICE:
-		get_viewport().set_input_as_handled()  # (no focus wandering behind)
+		get_viewport().set_input_as_handled()  # No focus wandering behind.
 		return
 	if device != Global.profiles.menu_device():
 		return
@@ -170,7 +149,6 @@ func _switch(by: int) -> void:
 		_refresh()
 
 
-## Who's shown: a ChallengeService "who" for their slot.
 func _who() -> Dictionary:
 	if _slots.is_empty():
 		return {"profile": "", "key": "", "name": "", "color": Color.WHITE}
@@ -181,7 +159,6 @@ func _refresh() -> void:
 	var who := _who()
 	var profile := str(who["profile"])
 	var guest := profile == "" or not Global.profiles.has_profile(profile)
-	# Whose page it is: every signed-in player's name, the shown one bright.
 	for child in _tabs.get_children():
 		child.queue_free()
 	for i in _slots.size():
@@ -262,7 +239,6 @@ func _show_entry(row: Dictionary, entry: Dictionary, who: Dictionary, dates: Dic
 	row["status"].text = status
 
 
-## 12345 -> "12,345".
 static func _thousands(n: int) -> String:
 	var digits := str(absi(n))
 	var out := ""
@@ -272,7 +248,6 @@ static func _thousands(n: int) -> String:
 	return ("-" if n < 0 else "") + digits + out
 
 
-## "17 Dec 2026" for unix time `unix`.
 static func _date_text(unix: int) -> String:
 	if unix <= 0:
 		return "Earned"

@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Campaign modifiers (game/braid/braid_modifiers.gd) and their page.
 
 const BraidModifiers := preload("res://game/braid/braid_modifiers.gd")
 const BraidLevel := preload("res://game/braid/braid_level.gd")
@@ -100,15 +99,15 @@ func test_bounty_doubles_drops() -> void:
 	check_eq(await _drops_with(["bounty"], 0), 0, "Bounty: nothing stays nothing")
 
 
-## How many resources land for a drop of `count`. The game isn't in the tree,
-## so each is handed straight to its one player (GameBase._spawn_resource).
+## The game isn't in the tree, so each is handed straight to its one player
+## (GameBase._spawn_resource).
 func _drops_with(mods: Array, count: int) -> int:
 	var game: Node = load("res://game/braid/braid_game.gd").new()
 	var player: Node = load("res://game/player/player.gd").new()
 	game.mods = mods
 	game.all_players.append(player)
 	game._drop_resources(Vector2.ZERO, count)
-	for i in 2:  # (they're spawned deferred)
+	for i in 2:  # They're spawned deferred.
 		await get_tree().process_frame
 	var got: int = player.resources
 	player.free()

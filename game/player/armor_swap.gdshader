@@ -1,24 +1,10 @@
 shader_type canvas_item;
-// Palette swap for the player art (any skin in game/player/player_skins.gd,
-// pictures in assets/player/): the green armour becomes `armor_color`, keeping
-// the art's shading. Everything else (outline, skin, hair, visor) is left alone.
-// Used by game/player/player_sprite.gd and the character select preview.
-//
-// The armour is drawn with a 5-step key ramp of greens, level k = 0 (darkest)
-// .. 4 (lightest):  green = 60 + 45k, red = blue = 35% of green
-//   k0 (21,60,21)  k1 (36,105,36)  k2 (52,150,52)  k3 (68,195,68)  k4 (84,240,84)
-// Level 3 shows exactly armor_color. Lower levels are shadows: darker, more
-// saturated and turned a little toward blue-violet (grey/white armour gets a
-// cool tint instead). Level 4 is a highlight: lighter and a little warmer,
-// mixing toward warm white when the colour is already bright.
 // pixel-art/player-hicolor/shaderport.py is a Python copy used for previews;
 // keep the numbers in sync.
 
 uniform vec4 armor_color : source_color = vec4(1.0);
-// Hit / block / heal flash: the whole sprite is pushed toward flash_color.
 uniform vec4 flash_color : source_color = vec4(1.0, 0.0, 0.0, 1.0);
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
-// Below 1 dims the whole sprite (knocked out, locked in character select).
 uniform float brightness : hint_range(0.0, 1.0) = 1.0;
 
 const float KEY_G0 = 60.0 / 255.0;
@@ -45,7 +31,6 @@ vec3 hsv2rgb(vec3 c) {
 	return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
 }
 
-// Turns hue h up to `amount` toward `target` the short way round the wheel.
 float toward(float h, float target, float amount) {
 	float d = fract(target - h + 0.5) - 0.5;
 	return fract(h + sign(d) * min(abs(d), amount));
@@ -77,9 +62,8 @@ vec3 ramp_color(vec3 armor, float level) {
 	return mix(rgb, vec3(1.0, 0.98, 0.88), w);
 }
 
-// The node's modulate (e.g. the Invisibility Cloak's see-through alpha). Taken
-// in vertex(): in fragment() COLOR already has the texture multiplied in, so
-// multiplying the texture by it again would square (darken) the art.
+// Taken in vertex(): in fragment() COLOR already has the texture multiplied in,
+// so multiplying the texture by it again would square (darken) the art.
 varying vec4 node_modulate;
 
 void vertex() {

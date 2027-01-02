@@ -1,28 +1,4 @@
-"""Photo-real robot pieces for the shop, the lane doors and the signs.
-
-Each keeps the user's design, rebuilt at photo-real detail:
-  door-1.png        28x16   lane door: the user's two dark leaves in a
-                            frame, as a steel blast door: recessed panels,
-                            scuffed edges, pale grab handles by the gap
-  roof-1.png        128x328 the shop's roof: the user's blue-violet square
-                            tiles (their 24px tile), as anodised steel roof
-                            panels, bevelled and riveted, weathered, with a
-                            ridge cap and vent grilles along the middle
-  store-mat-1.png   48x96   the checkpoint plate: the user's dark gridded
-                            mat, as a rubber anti-fatigue mat with drainage
-                            holes, worn shiny where feet go, grit in it
-  store-sign-1.png  24x24   the shop signs' board tile: dark brushed steel
-                            plate, joints at its top and left edges so
-                            tiles line up into one board, rivets
-                            (the act had none: it used assets/misc/store-sign.png)
-The fences between lanes are in fences_hd.py.
-
-Each is a height field and a colour map, lit from the top left like the
-ground (ground.py), then put through the act's grade. The helpers (lin,
-noise, render, save) are shared with bricks_hd.py and decals_hd.py.
-
-python3 misc_hd.py -> out/environment/*.png, previews/hd_misc.png
-"""
+"""python3 misc_hd.py"""
 import math, os
 import numpy as np
 from scipy import ndimage
@@ -50,7 +26,6 @@ def noise(rng, shape, sigma, wrap=True):
 
 def render(height, albedo, wrap=True, bump=2.0, ambient=0.22, exposure=1.1, shadow_len=3, shine=None, alpha=None,
            graded=True):
-    """Light a height field (top-left light), shade albedo (linear), grade."""
     mode = "wrap" if wrap else "nearest"
     roll = (lambda a, s, ax: np.roll(a, s, ax)) if wrap else \
         (lambda a, s, ax: ndimage.shift(a, [s if ax == 0 else 0, s if ax == 1 else 0], order=0, mode="nearest"))
@@ -88,16 +63,10 @@ def save(img, name):
 
 
 def brushed(rng, shape, along=(0.4, 5.0), k=0.07, wrap=True):
-    """Brushed-metal streaks (multiplier around 1)."""
     return 1 + k * noise(rng, shape, along, wrap) + 0.035 * rng.standard_normal(shape)
 
 
-# ---------------------------------------------------------------------------
-
 def door():
-    """The user's door: two dark leaves in a frame, each with a recessed
-    square panel; as a steel blast door. Pale grab handles by the gap,
-    scuffed bright edges, grime along the foot."""
     rng = np.random.default_rng(81)
     h, w = 16, 28
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -112,23 +81,18 @@ def door():
     frame = lin(S[0]) * 0.9
     albedo = np.broadcast_to(frame, (h, w, 3)).copy() * brushed(rng, (h, w), (0.4, 3.0), wrap=False)[..., None]
     albedo[rim] = lin(S[1]) * 0.85 * (0.92 + 0.16 * rng.random((rim.sum(), 1)))
-    # The recessed panels: dark steel with a fine cross-hatch tread (the
-    # user's panels had a faint pattern), lighter toward the light.
     sheen = 1.15 - 0.04 * (lx - 3) - 0.03 * (y - 3)
     tread = ((np.mod(x + y, 3) == 0) & panel) * 0.06
     height += tread
     steel = lin(S[0]) * (sheen * brushed(rng, (h, w), (0.5, 2.5), wrap=False) * (1 + 0.6 * tread))[..., None]
     albedo[panel] = steel[panel]
-    # Bolts at the panel corners.
     for rx in (2, 11):
         for ry in (2, 13):
             for off in (0, 14):
                 height[ry, rx + off] += 0.5
                 albedo[ry, rx + off] = lin(S[2]) * 0.85
-    # Scuffed bright metal along the leaves' outer top edges.
     scuff = (y == 0) & (rng.random((h, w)) < 0.5)
     albedo[scuff] = albedo[scuff] * 0.6 + lin(S[3]) * 0.4
-    # Grime along the foot.
     foot = (y >= 13) & ~gap
     albedo[foot] = albedo[foot] * 0.75 + lin(O[0]) * 0.25 * (0.5 + rng.random((foot.sum(), 1)))
     albedo[gap] = lin(INK) * 0.5
@@ -139,17 +103,12 @@ def door():
 
 
 def roof():
-    """The user's blue-violet square tiles as anodised steel roof panels:
-    16px squares, bevelled, a rivet at each corner, each panel its own
-    shade (some faded, a few replaced in bare steel), grime washed down
-    the slopes away from the ridge, and a ridge cap with vent grilles."""
     rng = np.random.default_rng(82)
     h, w = 328, 128
     mid = h // 2
     y, x = np.mgrid[0:h, 0:w].astype(float)
     cell = 16
-    # Panels on each slope, laid from the ridge outwards (rows stagger).
-    dy = np.where(y < mid, mid - 1 - y, y - mid)            # distance from the ridge
+    dy = np.where(y < mid, mid - 1 - y, y - mid)
     row = (dy // cell).astype(int)
     off = np.where(np.mod(row, 2) == 1, cell // 2, 0)
     col = ((x + off) // cell).astype(int)
@@ -167,18 +126,14 @@ def roof():
     base = np.where(faded[..., None], lin(VI[1]) * 0.6 + lin(S[2]) * 0.4, lin(VI[0]) * 0.55 + lin(S[1]) * 0.45)
     base = np.where(bare[..., None], lin(S[2]) * 0.8, base)
     albedo = base * (1 + tone)[..., None] * brushed(rng, (h, w), (0.4, 6.0), 0.025, wrap=False)[..., None]
-    # Top-left bevel catches the light more (the user's tiles had a light
-    # corner): a lighter rim on two sides.
     lit_rim = ((px <= 1) | (np.where(y < mid, py >= cell - 2, py <= 1))) & (edge < 2)
     albedo[lit_rim] *= 1.18
     seam = edge < 0.5
     albedo[seam] = lin(INK) * 1.2
     height[seam] -= 0.6
-    # Rivets at panel corners.
     riv = (np.isin(px, [2, cell - 3])) & (np.isin(py, [2, cell - 3]))
     height[riv] += 0.6
     albedo[riv] = lin(S[3]) * 0.7
-    # Grime washing down the slope away from the ridge, rust at some rivets.
     run = noise(rng, (h, w), (6.0, 0.8), wrap=False)
     wash = np.clip(run - 0.6, 0, 1) * np.clip(dy / mid, 0.2, 1)
     albedo = albedo * (1 - 0.35 * wash[..., None]) + lin(O[0]) * 0.35 * wash[..., None]
@@ -189,7 +144,6 @@ def roof():
             yk = yy + (k if yy >= mid else -k)
             if 0 <= yk < h:
                 albedo[yk, xx] = albedo[yk, xx] * 0.6 + lin(RU[1]) * 0.4 * (1 - k / 9)
-    # Ridge cap: a raised steel strip with vent grilles every so often.
     cap = np.abs(y - mid + 0.5) <= 5
     height[cap] = 2.2 - 0.12 * np.abs(y[cap] - mid + 0.5)
     albedo[cap] = (lin(S[1]) * brushed(rng, (h, w), (0.3, 8.0), 0.06, wrap=False)[..., None])[cap]
@@ -209,9 +163,6 @@ def roof():
 
 
 def store_mat():
-    """The user's dark gridded mat: black rubber anti-fatigue matting with
-    a grid of drainage holes, worn smooth and shiny where feet go, grit
-    and a little oil in it."""
     rng = np.random.default_rng(83)
     h, w = 96, 48
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -221,16 +172,13 @@ def store_mat():
     rubber = lin(INK) * 1.9 + lin(S[0]) * 0.25
     albedo = np.broadcast_to(rubber, (h, w, 3)).copy() * (1 + 0.08 * rng.standard_normal((h, w)))[..., None]
     albedo[hole] = lin(INK) * 0.55
-    # Worn path down the middle: smoother, a little lighter and shinier.
     wear = np.exp(-((x - 24) / 11) ** 2) * (0.6 + 0.4 * noise(rng, (h, w), 6, wrap=False).clip(-1, 1))
     albedo *= (1 + 0.25 * wear)[..., None]
-    # Grit and a few chips of concrete caught in the holes.
     grit = hole & (rng.random((h, w)) < 0.05)
     albedo[grit] = lin(C[2]) * (0.5 + 0.4 * rng.random((grit.sum(), 1)))
     height[grit] += 0.6
     oil = noise(rng, (h, w), 4, wrap=False) > 1.5
     albedo[oil] = albedo[oil] * 0.7 + lin(O[0]) * 0.15
-    # Bevelled edge.
     edge = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y))
     height -= np.clip(1.5 - edge, 0, 1.5) * 0.6
     shine = 0.15 + 0.25 * wear
@@ -238,8 +186,8 @@ def store_mat():
 
 
 def store_sign():
-    """Dark brushed steel plate: joints at the tile's top and left edges so
-    tiles line up into one board, rivets in the corners, scratches."""
+    """Joints only at the tile's top and left edges, so tiles line up into one
+    board."""
     rng = np.random.default_rng(84)
     h = w = 24
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -252,7 +200,6 @@ def store_sign():
     for bx, by in [(3, 3), (20, 3), (3, 20), (20, 20)]:
         height[by, bx] += 0.9
         albedo[by, bx] = lin(S[2]) * 0.8
-    # A few fine scratches.
     for _ in range(3):
         sx, sy = rng.integers(2, 20), rng.integers(4, 20)
         for k in range(int(rng.integers(3, 8))):

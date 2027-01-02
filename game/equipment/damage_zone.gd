@@ -1,71 +1,39 @@
 extends Deployable
-## A patch of ground that hurts enemies standing in it, every `tick` seconds.
-## Used by two items (game/equipment/equipment.gd):
-##   Spike Trap    - a square `size` pixels across: steady damage each tick,
-##                   and enemies on it move at `slow` x their speed.
-##   Corrosive Goo - wider, starts weak but each tick an enemy stays in it
-##                   does `ramp` more damage to it (it builds back up from
-##                   nothing if the enemy leaves).
 
 const ModArt := preload("res://game/class_mods/mod_art.gd")
 
 const SPIKE_COLOR := Color(0.75, 0.75, 0.8)
-## Both lie on the ground: under walls, players and enemies, over the floor
-## and its decals (walls are at 0, so walls cut cleanly through the goo).
+## Under walls, which are at 0, so they cut cleanly through the goo.
 const GROUND_Z := -7
-## The hazard sign in the middle of the goo.
 const GOO_TEXTURE := preload("res://assets/weapons/equipment/corrosive.png")
 
-## Corrosive Goo: a see-through film of toxic yellow acid (not the junkyard
-## tide's lime ooze) splashed on the floor, with a bright rim on the hurt
-## circle and a dark line just inside it. The bits on it are art from
-## pixel-art/class-mod-fx/build.py (acid_*).
 const ACID_FILM := Color(0.9, 0.92, 0.22, 0.14)
-## A wetter band just inside the rim, where the film is deepest.
 const ACID_BAND := Color(0.9, 0.92, 0.22, 0.16)
 const ACID_BAND_WIDTH := 4.0
 const ACID_RIM := Color(0.97, 0.98, 0.52, 0.9)
 const ACID_RIM_DARK := Color(0.36, 0.37, 0.06, 0.55)
-## The rim: this many sides, wobbling in by up to GOO_WOBBLE px, with splash
-## fingers poking out (one per GOO_FINGER_EVERY px of rim, 4..14 of them,
-## up to GOO_FINGER_REACH px) and droplets flung past them.
 const GOO_SIDES := 72
 const GOO_WOBBLE := 2.0
 const GOO_FINGER_EVERY := 36.0
 const GOO_FINGER_REACH := 7.0
-## Popping bubbles: about one per this much area (px^2), and some of them
-## give off fumes. Seconds per bubble (swell, pop, spatter).
 const GOO_BUBBLE_AREA := 420.0
 const GOO_MAX_BUBBLES := 40
 const BUBBLE_LIFE := 1.1
 const FUME_LIFE := 1.4
-## Etched floor: a patch per this much area, eaten in over the goo's first
-## 70% of time, staying ETCH_LINGER s after it's gone.
 const ETCH_AREA := 650.0
 const ETCH_MAX := 30
 const ETCH_LINGER := 1.6
-## Glossy slicks drifting on the film.
 const SHEEN_AREA := 2400.0
-## The goo fades out over its last this many seconds.
 const GOO_FADE := 0.6
-## Enemies that have soaked this many ticks or more fizz harder, up to
-## SOAK_MAX_BUBBLES bubbles round their feet.
 const SOAK_FIZZ := 2
 const SOAK_MAX_BUBBLES := 5
-## Seconds an enemy stays slowed after stepping off the spikes.
 const SLOW_LINGER := 0.25
 
 var _tick_timer := 0.0
-## Enemy instance id -> ticks it's spent inside in a row (goo).
 var _exposure := {}
-## Goo: [enemy, ticks] for enemies soaking in it, for the fizz.
 var _soaked: Array = []
 var _anim := 0.0
-## Goo: bubble spots (unit disc) and hashes, for the look.
 var _bubbles := []
-## Goo look, made once: the rim outline, droplets [pos, variant, angle],
-## etched patches [pos, variant, appears at (0..1 of its time), flip], and
-## sheen slicks [pos, variant, phase].
 var _edge := PackedVector2Array()
 var _drops: Array = []
 var _etches: Array = []
@@ -82,8 +50,6 @@ func _ready() -> void:
 		_shape_goo(stats.get("radius", 0.0))
 
 
-## Lays out the goo's splash once: a wobbly rim with splash fingers,
-## droplets past them, etched patches and sheen slicks.
 func _shape_goo(radius: float) -> void:
 	if radius <= 0.0:
 		return
@@ -99,7 +65,6 @@ func _shape_goo(radius: float) -> void:
 			if off < 1.0:
 				r = maxf(r, radius + f[1] * (1.0 - off * off))
 		_edge.append(Vector2.from_angle(angle) * r)
-	# Droplets: one or two past each finger, a few loose round the rim.
 	for f: Array in fingers:
 		for j in randi_range(1, 2):
 			var a: float = f[0] + randf_range(-0.05, 0.05)
@@ -117,7 +82,6 @@ func _shape_goo(radius: float) -> void:
 			randi() % 3, randf() * TAU])
 
 
-## Goo: leaves its etched floor behind for a moment as it goes.
 func expire() -> void:
 	if kind == "corrosive_goo" and not is_queued_for_deletion() and get_parent():
 		var linger := EtchLinger.new()
@@ -161,7 +125,6 @@ func _hurt() -> void:
 	_exposure = still_inside
 
 
-## Enemies touching the zone: the square (spikes) or the circle (goo).
 func _enemies_inside() -> Array[Node2D]:
 	if not stats.has("size"):
 		return enemies_within(global_position, stats["radius"])
@@ -186,7 +149,6 @@ func _draw_spikes(half: float) -> void:
 	var square := Rect2(-half, -half, half * 2.0, half * 2.0)
 	draw_rect(square, Color(0.2, 0.18, 0.15, 0.55))
 	draw_rect(square, Color(0.1, 0.1, 0.1, 0.8), false, 1.0)
-	# A grid of little spikes, every other row shifted half a step.
 	var count := maxi(int(half * 2.0 / 14.0), 1)
 	var step := half * 2.0 / count
 	for row in count:
@@ -206,7 +168,6 @@ func _draw_goo(radius: float) -> void:
 	if _edge.is_empty():
 		return
 	var fade := clampf((duration - _age) / GOO_FADE, 0.0, 1.0) if duration > 0.0 else 1.0
-	# The floor eaten away underneath, seen through the film.
 	_draw_etches(_etches_now(), fade)
 	var film := ACID_FILM
 	film.a *= fade
@@ -258,7 +219,6 @@ func _draw_goo(radius: float) -> void:
 	draw_time_ring(radius + 2.0, Color(1, 1, 1, 0.5 * fade), 1.0)
 
 
-## Etched patches showing so far: [pos, variant, strength 0..1, flip].
 func _etches_now() -> Array:
 	var spent := 1.0 - time_left_fraction()
 	var out := []
@@ -273,21 +233,18 @@ func _draw_etches(etches: Array, alpha: float) -> void:
 	EtchLinger.draw_etches(self, etches, alpha)
 
 
-## A bubble swelling and popping at `at`, `h` its hash (picks its timing).
 func _pop(at: Vector2, h: int, tint: Color, life := BUBBLE_LIFE) -> void:
 	var art := ModArt.frames("acid_bubble")
 	if art.is_empty():
 		return
 	life *= 0.7 + 0.6 * float((h >> 3) % 10) / 10.0
 	var phase := fposmod(_anim / life + float((h >> 7) % 100) / 100.0, 1.0)
-	# Rests a while between bubbles.
 	if phase >= 0.7:
 		return
 	var tex: Texture2D = art[mini(int(phase / 0.7 * art.size()), art.size() - 1)]
 	draw_texture(tex, (at - tex.get_size() / 2.0).floor(), tint)
 
 
-## A wisp of fume rising off `at` and thinning out.
 func _fume(at: Vector2, h: int, tint: Color) -> void:
 	var art := ModArt.frames("acid_fume")
 	if art.is_empty():
@@ -301,8 +258,6 @@ func _fume(at: Vector2, h: int, tint: Color) -> void:
 		Color(1, 1, 1, tint.a * minf(phase * 5.0, 1.0) * (1.0 - phase * 0.6)))
 
 
-## Enemies that have soaked in it a while fizz round their feet, harder
-## the longer they stay (it hurts them more each tick).
 func _draw_soak_fizz(tint: Color) -> void:
 	var radius: float = stats.get("radius", 0.0)
 	for s: Array in _soaked:
@@ -325,8 +280,6 @@ func _draw_soak_fizz(tint: Color) -> void:
 				_fume(at, h, tint)
 
 
-## What a Corrosive Goo leaves for a moment when it goes: the eaten floor,
-## fading away.
 class EtchLinger extends Node2D:
 	var etches: Array = []
 	var _left := ETCH_LINGER
@@ -341,7 +294,6 @@ class EtchLinger extends Node2D:
 	func _draw() -> void:
 		draw_etches(self, etches, _left / ETCH_LINGER)
 
-	## Draws etched patches ([pos, variant, strength, flip]) on `item`.
 	static func draw_etches(item: CanvasItem, list: Array, alpha: float) -> void:
 		var art := ModArt.frames("acid_etch")
 		if art.size() < 4:

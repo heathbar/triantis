@@ -1,15 +1,10 @@
 extends CenterContainer
-## The Controls screen on the title screen: the controller diagram
-## (res://assets/ui/controls/controller.svg) with what each button does in game
-## written at the end of its callout line. `closed` when the player backs out.
 
 signal closed
 
 const DIAGRAM := "res://assets/ui/controls/controller.svg"
-## Part of the diagram shown, in its own (SVG) units: trims the empty space
-## above and below the controller.
+## Trims the empty space above and below the controller.
 const CROP := Rect2(0, 0, 4096, 1744)
-## How wide the diagram is drawn, and the room around it for the labels.
 const DIAGRAM_WIDTH := 1900.0
 const AREA_WIDTH := 2560.0
 const FONT_SIZE := 44
@@ -17,9 +12,6 @@ const LABEL_BOX := Vector2(720, 80)
 const TEXT_COLOR := Color(1, 1, 1, 0.92)
 const UNUSED_COLOR := Color(1, 1, 1, 0.4)
 
-## What each callout says, and where: "at" is the end of its callout line in
-## SVG units, "side" which way the text runs from there (LEFT = text ends at
-## "at", RIGHT = starts there, CENTER = centred above it).
 const CALLOUTS := [
 	{"text": "Shop: previous tab", "at": Vector2(912, 240), "side": HORIZONTAL_ALIGNMENT_RIGHT},
 	{"text": "Use equipment", "at": Vector2(912, 400), "side": HORIZONTAL_ALIGNMENT_RIGHT},
@@ -42,7 +34,6 @@ const CALLOUTS := [
 var back_button: Button
 
 
-## `panel_style`: the panel look. `accent`: the heading colour.
 func build(panel_style: StyleBox, accent := Color(0.45, 0.95, 0.45)) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
@@ -115,7 +106,7 @@ func _build_diagram() -> Control:
 			HORIZONTAL_ALIGNMENT_LEFT:
 				label.position = Vector2(at.x + gap, at.y - LABEL_BOX.y / 2.0)
 			_:
-				# Above the line's end; may run to two lines.
+				# May run to two lines.
 				label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 				label.size = Vector2(LABEL_BOX.x, LABEL_BOX.y * 2.0)
 				label.position = Vector2(at.x - LABEL_BOX.x / 2.0, at.y - label.size.y - gap / 2.0)

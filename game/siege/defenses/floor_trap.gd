@@ -4,10 +4,10 @@ const ModFxCore := preload("res://game/class_mods/mod_fx_core.gd")
 const ModArt := preload("res://game/class_mods/mod_art.gd")
 const POOL_FRAME := 0.35
 const SWAY_FRAME := 0.22
+const FAST_FRAME := 0.08
 const SLOW_LASTS := 0.25
 const SCATTER := 26
 const SCATTER_FRAMES := 4
-# The speed the trap's damage is meant for: a Grunt's.
 const USUAL_SPEED := 30.0 * SiegeTuning.ENEMY_SPEED
 const SPEED_MULT := Vector2(0.5, 4.0)
 const FLAMES := [Vector2(-9, -6), Vector2(6, -9), Vector2(-2, 2), Vector2(10, 4), Vector2(-10, 8), Vector2(3, 11)]
@@ -48,16 +48,20 @@ func _act(_delta: float) -> void:
 	_out = stat("interval") * 1.5
 	for enemy in on:
 		if item.has("damage"):
-			_hurt(enemy, _damage(stat("damage") * _speed_mult(enemy)))
+			_hurt(enemy, _damage(stat("damage") * _damage_mult(enemy)))
 		if enemy.is_dead():
 			continue
 		if _burning > 0.0:
 			_dose(enemy, item["burns"], "burn")
+		if item.has("dot"):
+			_dose(enemy, item["dot"], item["dot"]["kind"], effect(stat("spreads")))
+		if item.has("mark"):
+			game.class_mod_fx.mark(enemy, 1.0 + effect(stat("mark")), stat("mark_secs"), 0.0, 0, _credit())
 		if item.has("slow"):
-			enemy.apply_slow(stat("slow"), stat("interval") + SLOW_LASTS)
+			enemy.keep_slowed(stat("slow"), stat("interval") + SLOW_LASTS)
 
 
-func _speed_mult(enemy: Enemy) -> float:
+func _damage_mult(enemy: Enemy) -> float:
 	if not item.get("by_speed", false):
 		return 1.0
 	return clampf(enemy.velocity.length() / USUAL_SPEED, SPEED_MULT.x, SPEED_MULT.y)
@@ -78,6 +82,8 @@ func _frame() -> int:
 	match kind:
 		"spike_trap":
 			return 2 if _out > stat("interval") * 0.75 else (1 if _out > 0.0 else 0)
+		"furnace_grate", "shredder":
+			return int(_age / FAST_FRAME) % _frames()
 		"razor_grass":
 			return int(_age / SWAY_FRAME) % _frames()
 	return int(_age / POOL_FRAME) % _frames()

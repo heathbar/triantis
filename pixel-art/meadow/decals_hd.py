@@ -1,28 +1,8 @@
-"""High-detail floor decals for the meadow act (game/braid/braid_decal.gd).
+"""No outlines: they're painted onto the ground. Shadows and stains are
+see-through, so they darken whichever ground tone is under them. Each keeps
+its junkyard variant's role: the strips' decal nodes pick by variant.
 
-Copied from the junkyard's decals_hd.py (same Canvas, blades and clumps),
-recoloured and reworked for a meadow. No outlines: they're painted onto the
-ground. Shadows and stains are see-through (INK at partial alpha) so they
-darken whichever ground tone is under them; plants and stones are opaque,
-lit from the top left like everything else. Each keeps its junkyard
-variant's role (the strips' decal nodes pick by variant):
-
-  decal-1  weeds: a tall clump of meadow grass with seed stalks and a nettle
-           (plants: placed at the foot of walls)
-  decal-2  wildflowers: daisies, buttercups, a poppy, a cornflower, clover
-           heads and a dandelion on leaf rosettes
-  decal-3  mud puddle: wet dark mud, rain water showing the sky, hoof prints
-  decal-4  mossy stones: rounded field stones half sunk in the turf, moss on
-           their tops (rendered in 3D with real cast shadows)
-  decal-5  dry grass: straw-coloured blades with seed heads
-  decal-6a..d  (meadow only) flower patches for colour: poppies,
-           cornflowers and bluebells, buttercups and oxeye daisies, lupins
-           and red clover; their grade keeps more of the flowers' colour
-  decal-7a..c  (meadow only) coloured rocks: a sandstone boulder with orange
-           lichen, a scatter of coloured pebbles, a granite slab with lichen,
-           moss and primroses at its foot (rendered in 3D)
-
-python3 decals_hd.py  -> out/environment/decal-*.png, previews/hd_decals.png
+python3 decals_hd.py
 """
 import math, os
 import numpy as np
@@ -55,7 +35,6 @@ class Canvas:
         self.a[y, x, 3] = int(round(alpha * 255))
 
     def shade(self, x, y, alpha):
-        """A see-through shadow pixel (only on empty ground or other shadow)."""
         x, y = int(round(x)), int(round(y))
         if not (0 <= x < self.w and 0 <= y < self.h):
             return
@@ -65,9 +44,8 @@ class Canvas:
             self.a[y, x, 3] = max(cur[3], int(round(alpha * 255)))
 
     def save(self, name, **grade_kw):
-        """Adds a little per-pixel variation to the opaque pixels (so they
-        sit in the full-colour ground), grades everything (grade_kw: the
-        grade's strengths, e.g. a softer chroma knee for flowers), saves."""
+        """A little per-pixel variation, so they sit in the full-colour
+        ground."""
         rng = np.random.default_rng(len(name) * 31 + ord(name[-1]))
         solid = self.a[..., 3] == 255
         jitter = 1 + 0.07 * rng.standard_normal(solid.shape)
@@ -81,7 +59,6 @@ class Canvas:
 
 
 def soft_blob(c, cx, cy, rx, ry, alpha, seed=0, rough=0.35):
-    """A see-through shadow patch with a ragged edge."""
     for y in range(int(cy - ry - 2), int(cy + ry + 3)):
         for x in range(int(cx - rx - 2), int(cx + rx + 3)):
             d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
@@ -90,10 +67,7 @@ def soft_blob(c, cx, cy, rx, ry, alpha, seed=0, rough=0.35):
                 c.shade(x, y, alpha)
 
 
-# --- plants ------------------------------------------------------------------
-
 def mix(ramp, t, tint=(1.0, 1.0, 1.0)):
-    """A colour `t` (0-1) along `ramp`, blended smoothly in OKLab, tinted."""
     lab = to_oklab(np.array([hex_rgb(c) for c in ramp], float))
     f = np.clip(t, 0, 1) * (len(ramp) - 1)
     i = int(min(np.floor(f), len(ramp) - 2))
@@ -102,13 +76,8 @@ def mix(ramp, t, tint=(1.0, 1.0, 1.0)):
 
 
 def blade(c, x0, y0, height, bend, ramp, rng, width=1, lit_bias=0):
-    """One blade of grass from its root (x0, y0) up `height` px, curving
-    `bend` px sideways by the tip. Shaded smoothly from dark at the root to
-    light at the tip, each blade its own slight tint; blades bending toward
-    the light (left) are brighter, ones at the back darker."""
     steps = max(2, int(height * 1.6))
     lean_light = 0.15 if bend < -0.5 else 0.0
-    # Each blade a little brighter or darker, a little more yellow or not.
     tint = (1 + 0.1 * rng.standard_normal()) * (1 + 0.08 * rng.standard_normal() * np.array([1.0, 0.6, -1.0]))
     last = None
     for i in range(steps + 1):
@@ -143,8 +112,6 @@ def clump(c, cx, cy, rx, ry, count, ramp, rng, tall=(3, 9), bend=3.0):
 
 
 def decal_weeds():
-    """A clump of tall meadow grass, darker and taller than the turf round
-    it, with seed stalks and a nettle's toothed leaves at one side."""
     rng = np.random.default_rng(101)
     c = Canvas(44, 30)
     soft_blob(c, 22, 24, 17, 4.5, 0.26, seed=1)
@@ -152,7 +119,6 @@ def decal_weeds():
     clump(c, 8, 26, 5, 2, 12, green, rng, tall=(2, 6), bend=2.5)
     clump(c, 37, 26, 5, 2, 10, green, rng, tall=(2, 6), bend=2.5)
     clump(c, 22, 23, 15, 4, 48, green, rng, tall=(4, 15), bend=4.5)
-    # A nettle: a stem with pairs of toothed, dark leaves.
     x0, y0 = 33, 25
     stem(c, x0, y0, y0 - 13, -0.5)
     for k, ly in enumerate((y0 - 3, y0 - 7, y0 - 11)):
@@ -163,7 +129,6 @@ def decal_weeds():
                 c.px(x0 + side * (i + 1), ly - (i // 2), col)
                 if i < size:
                     c.px(x0 + side * (i + 1), ly - (i // 2) + 1, G[0])
-    # Seed stalks above the clump, gone straw-yellow at the tips.
     for x, y, h, b in [(16, 21, 19, 1.2), (27, 20, 17, -1.5), (22, 22, 21, 0.6), (11, 23, 13, -1.0)]:
         blade(c, x, y, h, b, [G[1], G[2], G[3], Y[0]], rng)
         tip_x, tip_y = int(round(x + b)), int(round(y - h))
@@ -174,7 +139,6 @@ def decal_weeds():
 
 
 def rosette(c, cx, cy, rng, size=4):
-    """Dandelion leaves fanning flat round a centre."""
     for ang in np.linspace(0, 2 * math.pi, 7, endpoint=False) + rng.uniform(0, 1):
         length = size * rng.uniform(0.8, 1.2)
         for i in range(int(length * 1.5)):
@@ -185,7 +149,7 @@ def rosette(c, cx, cy, rng, size=4):
             if t > 0.7:
                 col = G[2]
             c.px(x, y, col)
-            if 0.2 < t < 0.7 and i % 2 == 0:  # serrated edge
+            if 0.2 < t < 0.7 and i % 2 == 0:
                 c.px(x + math.sin(ang), y - math.cos(ang) * 0.5, G[2] if col == G[3] else G[1])
         c.shade(cx + math.cos(ang) * length + 1, cy + math.sin(ang) * length * 0.5 + 1, 0.25)
     c.px(cx, cy, G[1])
@@ -256,12 +220,7 @@ def decal_flowers():
     return c.save("decal-2")
 
 
-# --- mud puddle ------------------------------------------------------------------
-
 def decal_mud():
-    """A rain puddle in a trodden muddy dip: wet mud darkening the ground,
-    a sheet of water showing the pale sky with ripples, hoof prints in the
-    soft edge and a few blades of grass standing in it."""
     rng = np.random.default_rng(303)
     c = Canvas(46, 30)
     cx, cy = 23, 15
@@ -272,19 +231,16 @@ def decal_mud():
             d = math.hypot((x - cx) / 19.0, (y - cy) / 11.0) + (fbm(p, 3, 7)[0] - 0.5) * 0.6
             if d > 1.0:
                 continue
-            if d > 0.78:                       # damp edge: see-through, darkens the ground
+            if d > 0.78:
                 c.px(x, y, INK, 0.28 + 0.2 * (1.0 - d) / 0.22)
-            elif d > 0.42:                     # wet mud
+            elif d > 0.42:
                 tone = 0.75 + 0.35 * fbm(np.array([[x * 0.5, y * 0.5, 3.0]]), 2, 9)[0]
                 c.px(x, y, mud * tone)
-            else:                              # water: the sky, darkening toward the near edge
-                # The sky in the water: pale toward the top left (the
-                # sun's side), deeper blue-grey toward the bottom right.
+            else:
                 t = np.clip(((x - cx) / 19.0 + (y - cy) / 11.0) * 0.9 + 0.5, 0, 1)
                 col = np.array(hex_rgb(S[3]), float) * (1 - t) + np.array(hex_rgb(B[0]), float) * t
                 col = col * 0.62 + mud * 0.38 * (0.7 + 0.3 * t)
                 c.px(x, y, col)
-    # Ripple rings and the bright sky glint (top left of the water).
     for r, a0, a1 in [(3.5, 3.6, 5.6), (2.5, 0.6, 2.2)]:
         for k in range(40):
             ang = a0 + (a1 - a0) * k / 39
@@ -293,18 +249,14 @@ def decal_mud():
                 c.px(x, y, np.array(c.a[int(round(y)), int(round(x)), :3], float) * 1.1)
     for x, y in [(18, 11), (19, 11)]:
         c.px(x, y, S[4], 0.7)
-    # Hoof prints pressed into the mud's edge: dark cloven pairs.
     for hx, hy in [(8, 17), (11, 21), (37, 12), (34, 8)]:
         for dx, dy, a in [(0, 0, 0.6), (1, 0, 0.6), (0, 1, 0.5), (2, 0, 0.6), (3, 0, 0.6), (3, 1, 0.5),
                           (1, -1, 0.35), (2, -1, 0.35)]:
             c.px(hx + dx, hy + dy, INK, a)
-    # Grass blades standing in the shallows and the wet edge.
     for x, y in [(6, 13), (7, 14), (40, 18), (39, 19), (30, 23), (12, 9)]:
         blade(c, x, y, rng.uniform(3, 6), rng.uniform(-1.5, 1.5), [G[0], G[1], G[2], G[3]], rng)
     return c.save("decal-3")
 
-
-# --- mossy stones (rendered) ------------------------------------------------------
 
 def decal_stones():
     mats = {
@@ -326,7 +278,7 @@ def decal_stones():
             return out, None
         return f
 
-    stones = [  # (centre x, z, radii, yaw, seed)
+    stones = [
         ((-9, -2), (6.5, 3.2, 4.5), 15, 1), ((5, -5), (5.0, 2.6, 3.8), -30, 2), ((13, 4), (3.8, 2.0, 3.0), 50, 3),
         ((-17, 6), (3.0, 1.6, 2.4), -10, 4), ((1, 7), (2.6, 1.4, 2.0), 20, 5), ((20, -6), (2.0, 1.1, 1.6), 0, 6),
     ]
@@ -337,7 +289,6 @@ def decal_stones():
     sc.shapes = [s for s in sc.shapes if s.mat != "ground"]
     buf = sc.render(50, 32, center=(1.0, 0.0), ground=True, zoom=1.45)
     img = pixr.to_photo(sc, buf, seed=404, shadow_alpha=0.6, edge=0.75, exposure=1.2)
-    # Turf growing round their bases: a few blades over the stones' feet.
     c = Canvas(50, 32)
     c.a = img
     rng = np.random.default_rng(404)
@@ -353,8 +304,6 @@ def decal_stones():
     return c.a
 
 
-# --- dry grass -----------------------------------------------------------------
-
 def decal_dry_grass():
     rng = np.random.default_rng(505)
     c = Canvas(46, 26)
@@ -369,15 +318,11 @@ def decal_dry_grass():
     for x, y in [(9, 21), (34, 20)]:
         for i in range(7):
             c.px(x + i, y - 3 + i // 3, E[3] if i < 4 else E[4])
-    # Green shoots still coming through.
     clump(c, 20, 21, 6, 2, 8, [G[0], G[1], G[2]], rng, tall=(2, 4), bend=1.5)
     return c.save("decal-5")
 
 
-# --- colourful flower patches (variant 6) ----------------------------------------
-
-# The flowers' grade: a softer chroma knee than the act's, so the petals keep
-# their colour (as the boss does).
+# A softer chroma knee than the act's, so the petals keep their colour.
 FLOWER_GRADE = {"chroma_knee": 0.16, "chroma_scale": 1.0}
 ORANGE = "#d8742c"
 
@@ -394,7 +339,6 @@ def poppy_bud(c, x, y):
 
 
 def bluebell(c, x, y):
-    """Drooping bells on an arched stem."""
     for k, (dx, dy) in enumerate([(0, 0), (1, 1), (-1, 2), (1, 3)]):
         c.px(x + dx, y + dy, B[1] if k % 2 else "#6a5fc8")
         c.px(x + dx, y + dy + 1, B[0])
@@ -414,7 +358,6 @@ def oxeye(c, x, y):
 
 
 def lupin(c, x, y, cols):
-    """A spike of pea flowers, pale at the tip, deep at the base."""
     for k in range(6):
         col = cols[min(len(cols) - 1, k * len(cols) // 6)]
         c.px(x, y + k, col)
@@ -435,9 +378,7 @@ def marigold(c, x, y):
 
 
 def flower_patch(name, seed, w, h, heads, leaves=26, extra=None):
-    """A patch of wildflowers: a leafy base, then flowers on stems of
-    different heights (`heads`: (painter, count, height range)), tallest
-    drawn first so the nearer, shorter ones sit in front."""
+    """Tallest drawn first, so the nearer, shorter ones sit in front."""
     rng = np.random.default_rng(seed)
     c = Canvas(w, h)
     cx, cy = w / 2, h - 6
@@ -486,12 +427,7 @@ def decal_lupins():
         (red_clover, 8, (3, 7)), (daisy, 3, (4, 7))])
 
 
-# --- coloured rocks (variant 7) ---------------------------------------------------
-
 def rock_scene(stones, w=46, h=30, zoom=1.45, center=(1.0, 0.0), extra_mats=None):
-    """Rounded rocks half sunk in the turf. `stones`: (x, z, radii, yaw,
-    seed, material, paint) each; paint picks a material per surface point
-    (lichen, moss) or None."""
     mats = {
         "sandstone": Material([SH, "#7a5a3a", "#a87e50", "#c9a46c", "#e2c895"], albedo=0.95, dither=0.2),
         "ironstone": Material([SH, "#5a2e24", "#86422e", "#a8603e", "#c68a5e"], albedo=0.9, dither=0.2),
@@ -528,7 +464,6 @@ def lichen(base, spots, seed, moss=None):
 
 
 def finish_rocks(name, img, flowers=(), seed=0):
-    """Grass and a few flowers round the rocks' feet, then the flower grade."""
     c = Canvas(img.shape[1], img.shape[0])
     c.a = img
     rng = np.random.default_rng(seed)
@@ -582,7 +517,6 @@ def decal_slate():
 
 
 def preview(images):
-    """Every decal at 5x on the ground: top row on grass, bottom on dirt."""
     ground = np.array(pixr.Image.open(os.path.join(HERE, "out", "environment", "background-1.png")).convert("RGBA"))
     width = sum(i.shape[1] + 6 for i in images) + 6
     rows = []

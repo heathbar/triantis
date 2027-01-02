@@ -1,12 +1,6 @@
 extends PanelContainer
-## One player's attributes: attribute bars, then their held gun, melee
-## weapon and equipment.
-##
-## Shown from plain data (snapshot()), not the player node, so a squads game
-## can show other squads' players from data they sent over the network.
-##
-## Used by the shop's STATS tab (framed = false, show_header = false), the
-## pause menu and the end-of-run summary (a framed card with a "P1" header).
+## Shown from plain data (snapshot()), not the player node, so a squads game can
+## show other squads' players from data they sent over the network.
 
 const CharacterClasses := preload("res://game/player/character_classes.gd")
 const AttributeBar := preload("res://game/ui/attribute_bar.gd")
@@ -21,11 +15,8 @@ const DEBUFF_COLOR := AttributeBar.NEGATIVE_COLOR
 const MUTED := Color(0.55, 0.55, 0.55)
 const CARD_BG := Color(0.08, 0.11, 0.08, 0.95)
 
-## Set before adding to the tree.
 var framed := true
 var show_header := true
-## The labels' font; null for the size's default (UiFonts.for_size). The shop
-## uses bold.
 var font: Font = null
 
 var _built := false
@@ -38,14 +29,12 @@ var _melee_label: Label
 var _equipment_label: Label
 
 
-## Everything the panel shows about `player`, as plain data:
-## {"label", "slot", "color", "attributes" (id -> int), "health", "max_health" (half hearts),
-##  "gun", "melee", "equipment" (name, "" for none),
-##  "gun_tier", "melee_tier" (Rarity.TIERS index; colours the names)}.
 static func snapshot(player: Node) -> Dictionary:
 	var attributes := {}
 	for attr in CharacterClasses.ATTRIBUTES:
 		attributes[attr["id"]] = player.get_attribute(attr["id"])
+	# Nothing else tells a Tightwad what their pockets are doing.
+	attributes["fire_rate"] += player.tightwad_bonus
 	return {
 		"label": player.display_name(),
 		"slot": player.player_index,
@@ -61,7 +50,6 @@ static func snapshot(player: Node) -> Dictionary:
 	}
 
 
-## Damage per projectile, with the count if the gun fires several.
 static func damage_text(damage: int, pellets: int) -> String:
 	if pellets > 1:
 		return "%d x%d" % [damage, pellets]
@@ -92,13 +80,11 @@ func show_stats(data: Dictionary) -> void:
 		else:
 			_bars[a].value = value
 			value_label.text = "%+d" % value if value != 0 else "0"
-		# Coloured by how it compares to an average character.
 		var diff: int = value - CharacterClasses.default_value(attr["id"])
 		value_label.add_theme_color_override("font_color", BUFF_COLOR if diff > 0
 			else (DEBUFF_COLOR if diff < 0 else MUTED))
 
-	# Weapon names in their rarity colour (results from an older game may
-	# not say the tier: Scrap's white).
+	# Results from an older game may not say the tier.
 	_gun_label.text = data["gun"]
 	_gun_label.add_theme_color_override("font_color", _tier_color(data.get("gun_tier", 0)))
 	_melee_label.text = data["melee"]
@@ -185,7 +171,6 @@ func _build() -> void:
 	gun_row[0].custom_minimum_size.x = ceilf(widest)
 
 
-## A "Gun:  " / "Melee:  " row: [the row, the label for the weapon's name].
 func _weapon_row(parent: Control, prefix: String) -> Array:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)

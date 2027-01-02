@@ -1,26 +1,7 @@
-"""The junkyard act's key colours: 32 colours in hue-shifted ramps.
-
-Since 2026-12-03 the act isn't limited to these: art keeps thousands of
-colours and grade.py pulls it all into one look, using these ramps as its
-anchors (family hues, the INK floor, the bone-white ceiling, the shadow and
-highlight tints). New art should still start from these ramps.
-
-Light comes from the top left. Every ramp runs from a cool, purple-leaning
-shadow to a warm, yellow-leaning highlight, and all of them share the two
-darkest colours (INK for outlines, SHADOW for the deepest shade), which is
-what ties the art together.
-
-  ink     outlines and the darkest shade of everything
-  earth   the ground, wood, cardboard, dirt (background-1 lives here)
-  steel   bare metal, concrete, rubber highlights, bone-white enamel
-  rust    rust, oxide, orange paint, warm highlights
-  red     faded red paint (extinguisher, cans, gas tank)
-  mustard faded yellow paint, hazard stripes, flowers
-  olive   army/olive paint, the dumpster, weeds and grass
-  blue    faded blue paint, glass, oil sheen
-  plum    the one loud colour: the Crusher's hot-rod paint (bosses should
-          stand out), purple rats, the odd thistle
-"""
+"""The act isn't limited to these colours: they're the anchors grade.py pulls
+everything toward, and what new art should start from. All ramps share the
+two darkest colours, which is what ties the art together. Plum is the one
+loud colour, kept for the boss, which should stand out."""
 
 RAMPS = {
     "ink": ["#1e1619", "#33262b"],
@@ -42,11 +23,9 @@ def hex_rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-# Palette order: ramp by ramp, dark to light.
 PALETTE = [c for ramp in RAMPS.values() for c in ramp]
 PALETTE_RGB = [hex_rgb(c) for c in PALETTE]
 
-# Full ramps for shading, each starting from the shared darks.
 def ramp(name, with_darks=True):
     out = list(RAMPS[name])
     return (RAMPS["ink"] + out) if with_darks and name != "ink" else out

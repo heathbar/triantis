@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## The hand-written data tables (game/core/data_check.gd).
 
 const DataCheck := preload("res://game/core/data_check.gd")
 
@@ -17,9 +16,8 @@ func test_data_check_catches_a_typo() -> void:
 	check(problems.size() == 1 and problems[0].contains("interval"), "names the missing key")
 
 
-## Every challenge id the game awards (challenges.award / _award / _add /
-## unlock with a literal id) is a real one: ChallengeService ignores ids it
-## doesn't know, so a typo would just never be earned.
+## ChallengeService ignores ids it doesn't know, so a typo would just never be
+## earned.
 func test_awarded_challenge_ids_exist() -> void:
 	var ChallengeList := preload("res://game/challenges/challenge_list.gd")
 	var award := RegEx.create_from_string(

@@ -79,7 +79,7 @@ func _ready() -> void:
 
 
 func _label(font_size: int, color: Color) -> Label:
-	return UiFonts.label("", color, font_size, 10, UiFonts.BOLD)  # reads better over the world
+	return UiFonts.label("", color, font_size, 10, UiFonts.BOLD)  # Reads better over the world.
 
 
 func _prompt(text: String, font_size := HINT_SIZE) -> RichTextLabel:

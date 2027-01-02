@@ -1,12 +1,9 @@
 extends "res://tests/test_case.gd"
-## Nobody leaves the map, whatever shoves them (game/player/map_guard.gd),
-## and the pause menu's Reset Position (GameBase.reset_player). In real games:
-## each test starts one, then does everything in a single frame of it.
+## Each test starts a real game, then does everything in a single frame of it.
 
 const BraidTuning := preload("res://game/braid/braid_tuning.gd")
 
 const TEST_PATH := "user://test_map_guard.cfg"
-## Half a player.
 const HALF := 13.0
 
 var _game: GameBase
@@ -22,7 +19,6 @@ func _exit_tree() -> void:
 	release_test_profiles(TEST_PATH)
 
 
-## Starts a game of `mode` with `count` players.
 func _start(mode: String, count: int) -> void:
 	_real = {"players": Global.players, "game_mode": Global.game_mode, "run_seed": Global.run_seed}
 	var players: Array[Dictionary] = []
@@ -37,8 +33,6 @@ func _start(mode: String, count: int) -> void:
 	await _settle()
 
 
-## Starts a Campaign with two players at round `i` (its boss: SEGMENTS_PER_ACT)
-## of act `a`.
 func _start_round(a: int, i: int) -> void:
 	await _start(Global.MODE_BRAID, 2)
 	if i > 0 or a > 0:
@@ -74,18 +68,15 @@ func _knock_out(player: Player) -> void:
 	player._die(player.global_position)
 
 
-## What the guard does at the end of a frame.
 func _keep(player: Player) -> void:
 	_game.get_node("MapGuard").keep(player)
 
 
-## The open floor of our lane `along` px into the first chapter.
 func _spot(along: float) -> Vector2:
 	var level: Node2D = _game.level
 	return level.nearest_open(level.lane_point(0, level.segment_start(0) + along))
 
 
-## Two open spots of the level with one block between them.
 func _either_side_of_a_block() -> Array[Vector2]:
 	for wall: Rect2 in _game.level.wall_rects():
 		var left := Vector2(wall.position.x - HALF - 1.0, wall.get_center().y)
@@ -96,19 +87,12 @@ func _either_side_of_a_block() -> Array[Vector2]:
 	return [Vector2.ZERO, Vector2.ZERO]
 
 
-## Out in the void, past the lane's wall above `at`.
 func _void_above(at: Vector2) -> Vector2:
 	while _game.level.is_ground_at(at):
 		at.y -= 8.0
 	return at + Vector2(0, -12)
 
 
-# --- Bosses -----------------------------------------------------------------------------
-
-## Has a boss `shove` (player, which way) a player who's against each wall of
-## its room in turn, into the wall at all sorts of slants. How many of those
-## leave them outside the room, with these move_bounds, and with or without
-## the guard.
 func _shoved_out(shove: Callable, bounds: Rect2, guarded: bool) -> int:
 	var player := _player(0)
 	var room: Rect2 = _game.level.room
@@ -156,8 +140,6 @@ func test_the_mole_cant_throw_anyone_through_a_wall() -> void:
 	_stop()
 
 
-# --- The guard --------------------------------------------------------------------------
-
 func test_a_shove_through_a_wall_ends_against_it() -> void:
 	await _start_round(0, 0)
 	var player := _player(0)
@@ -169,7 +151,6 @@ func test_a_shove_through_a_wall_ends_against_it() -> void:
 	_keep(player)
 	check(_game.on_map(player.global_position), "not in the block")
 	check(player.global_position.x < sides[0].x + HALF, "nor on its other side")
-	# Out over the lane's own wall.
 	player.place_at(sides[0])
 	player.global_position = _void_above(sides[0])
 	_keep(player)
@@ -246,8 +227,6 @@ func test_siege_lanes_that_grow_over_someone_let_them_out() -> void:
 	check(tried > 0, "ground that goes, to test with")
 	_stop()
 
-
-# --- Reset Position ---------------------------------------------------------------------
 
 func test_reset_puts_you_beside_a_teammate() -> void:
 	await _start_round(0, 0)

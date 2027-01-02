@@ -1,17 +1,8 @@
-"""Photo-real wall bricks for the junkyard act: block-1a..f, 24x24, tiling.
+"""Every tile has the same layout, so any tile sits next to any other on the
+24px world grid. No outline: the game lights their sunny edges, shades
+their fronts and casts their shadow on the ground (braid_block.gd).
 
-Every tile has the same layout (4 courses of 6px: 5px brick + 1px mortar;
-bricks 12px long, alternate courses offset 6px), so any tile sits next to
-any other on the 24px world grid. Built like the ground (ground.py): a
-height field (bevelled bricks standing proud of recessed mortar, clay grain,
-pits, chipped corners) and a colour map (fired-clay reds and browns, mottled,
-iron spots, grit in the mortar), lit from the top left with shadows cast
-into the joints and ambient occlusion, all wrapping at the tile's edges,
-then put through the act's grade (grade.py). No outline: the game lights
-their sunny edges, shades their fronts and casts their shadow on the ground
-(braid_block.gd).
-
-python3 bricks_hd.py -> out/environment/block-1?.png, previews/hd_bricks.png
+python3 bricks_hd.py
 """
 import math, os
 import numpy as np
@@ -29,11 +20,10 @@ T = 24
 LIGHT = np.array([-0.55, -0.6, 0.58])
 LIGHT /= np.linalg.norm(LIGHT)
 
-# Fired clay: (colour, weight). Mostly deep red-browns, some dark and burnt.
 CLAY = [("#7c3c27", 5), ("#6c3424", 5), ("#84452b", 3), ("#5e3828", 3), ("#4a2c24", 2), ("#8e5232", 1),
         ("#5a2f2a", 2)]
 MORTAR = "#6e655b"
-DARKER = 0.8804   # the user's own: they darkened the finished tiles by this much (2026-12-25)
+DARKER = 0.8804
 
 
 def lin(hexcol):
@@ -46,8 +36,6 @@ def wrap_noise(rng, sigma):
 
 
 def layout():
-    """brick id per pixel (-1 = mortar), each brick's (x0, y0), and each
-    pixel's distance in from its brick's nearest edge (0 = edge pixel)."""
     ident = np.full((T, T), -1)
     inset = np.zeros((T, T))
     bricks = []
@@ -71,7 +59,6 @@ def tile(letter, seed, feature=None):
     weights = np.array([w for _, w in CLAY], float)
     clay = [CLAY[i][0] for i in rng.choice(len(CLAY), len(bricks), p=weights / weights.sum())]
 
-    # --- height: bricks proud of the mortar, rounded edges, grain, pits, chips.
     height = np.where(is_brick, 1.0 - 0.35 * (inset == 0) - 0.08 * (inset == 1), -0.2)
     height += 0.18 * wrap_noise(rng, 0.8) * is_brick + 0.1 * wrap_noise(rng, 2.0)
     pits = (rng.random((T, T)) < 0.05) & is_brick & (inset > 0)
@@ -87,7 +74,6 @@ def tile(letter, seed, feature=None):
     mortar_grit = (rng.random((T, T)) < 0.25) & ~is_brick
     height[mortar_grit] += 0.12
 
-    # --- colour: each brick its own fired clay, mottled; grit in the mortar.
     albedo = np.zeros((T, T, 3))
     mottle = wrap_noise(rng, 1.2)
     fine = rng.standard_normal((T, T))
@@ -96,13 +82,13 @@ def tile(letter, seed, feature=None):
         albedo[sel] = lin(clay[k]) * (0.85 + 0.3 * rng.random())
     albedo *= (1 + 0.13 * mottle + 0.06 * fine)[..., None]
     iron = (rng.random((T, T)) < 0.06) & is_brick
-    albedo[iron] *= 0.55                                   # dark iron spots
+    albedo[iron] *= 0.55
     flecks = (rng.random((T, T)) < 0.012) & is_brick
-    albedo[flecks] = albedo[flecks] * 0.5 + lin(E[4]) * 0.5  # light grog flecks
+    albedo[flecks] = albedo[flecks] * 0.5 + lin(E[4]) * 0.5
     mortar = lin(MORTAR) * (0.75 + 0.35 * rng.random((T, T)))[..., None]
     albedo = np.where(is_brick[..., None], albedo, mortar)
-    albedo[chips & is_brick] = lin("#9a6a4a") * 0.8         # fresh clay inside a chip
-    # Years of dirt: darker toward the bottom of each course (grime runs down).
+    albedo[chips & is_brick] = lin("#9a6a4a") * 0.8
+    # Grime runs down.
     grime = np.zeros((T, T))
     for x0, y0 in bricks:
         for dy in range(5):
@@ -110,12 +96,10 @@ def tile(letter, seed, feature=None):
                 grime[y0 + dy, (x0 + dx) % T] = dy / 4.0
     albedo *= (1 - 0.12 * grime)[..., None]
 
-    # --- tile features.
     if feature == "soot":
         sootmap = np.clip(1.2 - (np.arange(T)[None, :] + np.arange(T)[:, None]) / 22.0 + 0.3 * wrap_noise(rng, 2.0), 0, 1)
         albedo *= (1 - 0.6 * sootmap)[..., None]
     elif feature == "efflorescence":
-        # White salt bloom seeping out under a joint.
         bloom = np.clip(wrap_noise(rng, 1.5) * 0.8 + 0.2, 0, 1) * (np.abs(np.arange(T)[:, None] - 13.5) < 3.5)
         bloom *= np.clip(1 - np.abs(np.arange(T)[None, :] - 9) / 7.0, 0, 1)
         bloom *= 0.45
@@ -135,7 +119,6 @@ def tile(letter, seed, feature=None):
         albedo[moss] = (lin(O[1]) * 0.6 + lin(O[2]) * 0.4) * (0.8 + 0.4 * rng.random((moss.sum(), 1)))
         height[moss] += 0.5
     elif feature == "rust":
-        # A rust stain running down from an old iron fixing.
         run = np.zeros((T, T))
         for y in range(5, 18):
             for x in range(2, 7):
@@ -145,7 +128,6 @@ def tile(letter, seed, feature=None):
         albedo[6, 4] = lin(S[1]) * 0.6
         height[6, 4] += 0.5
 
-    # --- light: normals, cast shadows into the joints, occlusion.
     gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 2
     gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 2
     n = np.stack([-gx * 2.4, -gy * 2.4, np.ones_like(gx)], -1)

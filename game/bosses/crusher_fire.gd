@@ -1,53 +1,23 @@
 extends RefCounted
-## The Crusher's trail (game/bosses/crusher.gd): it leaves a strip of acid
-## pools down the middle of wherever it drives fast (charges and its wild
-## drives). (It was fire until 2026-12-12; only the art changed, so the code
-## still says fire, burn and scorch.)
-## None while it has more than FIRE_FROM of its health; below LONG_BURN_BELOW
-## it lasts LONG_BURN_MULT times as long (see burn_time).
-## The acid lasts BURN_TIME (ENRAGED_BURN_TIME enraged), costing anyone
-## standing in it DAMAGE (half a heart; the player's hit cooldown makes that
-## half a heart a second), then dries to an etched stain fading over
-## SCORCH_TIME. It doesn't hurt enemies.
-##
-## The strip is HALF_WIDTH x 2 wide, narrower than the truck, so a player who
-## sidestepped a charge isn't standing in it.
-##
-## The trail is boss hazards (Boss.emit_hazard), so in a squads game the host
-## lays it and every copy hurts its own players. Each TRAIL hazard is a
-## straight stretch of road, "pos" to "pos" + "d", one every STEP pixels
-## driven (fewer hazards to send than one per pool; a curving drive is laid
-## as chords). It's wet until "out", then stained until its "end". (A ring of
-## fire round its donuts went with the donuts, 2026-12-12.)
-##
-## Art (pixel-art/junkyard/acid_hd.py): a pool every SPACING pixels,
-## assets/junkyard/boss/acid-pool-<shape><frame>.png (3 shapes x 3 frames of
-## the surface shimmering, played at POOL_FPS), the junkyard tide's bubbles
-## popping in them and the odd wisp of its vapour rising; dried, each leaves
-## acid-stain-<shape>.png. Wet pools are drawn with nothing under them, so
-## the pools of neighbouring stretches run together.
-##
-## FRAMES / draw_flame are real fire: the garage's burning tank wreck
-## (crusher_garage.gd) uses them.
+## The trail is acid; "fire", "burn" and "scorch" here all mean it. Each puddle
+## hazard is a straight stretch of road rather than one pool, so there are fewer
+## to send. FRAMES and draw_flame are real fire, for the garage's burning tank
+## wreck.
 
 const TRAIL := "fire"
 
-## Half the strip's width (pixels).
+## Narrower than the truck, so a player who sidestepped a charge isn't standing
+## in it.
 const HALF_WIDTH := 8.0
-## Pixels of road per TRAIL hazard, and between flames drawn along it.
 const STEP := 32.0
 const SPACING := 12.0
-## How far behind the truck's centre the fire starts (its rear axle).
 const REAR := 27.0
 const BURN_TIME := 5.0
 const ENRAGED_BURN_TIME := 8.0
 const DAMAGE := 1
-## Seconds a pool takes to spread, and to dry up before it's gone.
 const GROW := 0.15
 const SHRINK := 0.5
 const SCORCH_TIME := 8.0
-## Health (fraction of its max) above which it lays no fire, and below which
-## fire burns LONG_BURN_MULT times as long.
 const FIRE_FROM := 0.75
 const LONG_BURN_BELOW := 0.4
 const LONG_BURN_MULT := 5.0
@@ -62,7 +32,6 @@ const FRAMES: Array[Texture2D] = [
 ]
 const FPS := 10.0
 
-## Acid pools: shape * POOL_SHAPE_FRAMES + frame.
 const POOL_SHAPE_FRAMES := 3
 const POOLS: Array[Texture2D] = [
 	preload("res://assets/junkyard/boss/acid-pool-1a.png"),
@@ -90,9 +59,6 @@ const BUBBLES: Array[Texture2D] = [
 ]
 const VAPOUR := preload("res://assets/junkyard/environment/tide-smoke-1c.png")
 const POOL_FPS := 4.0
-## Each pool blows a bubble every BUBBLE_EVERY seconds (BUBBLE_TIME to swell
-## and pop); VAPOUR_SHARE of the pools give off a wisp every VAPOUR_EVERY
-## seconds, rising VAPOUR_RISE pixels over VAPOUR_TIME.
 const BUBBLE_EVERY := 1.7
 const BUBBLE_TIME := 0.6
 const VAPOUR_SHARE := 0.3
@@ -100,12 +66,9 @@ const VAPOUR_EVERY := 2.4
 const VAPOUR_TIME := 1.2
 const VAPOUR_RISE := 10.0
 
-## Host: where the stretch of road being laid started, or null.
 var _from: Variant = null
 
 
-## Seconds new fire burns, with the truck at `health` (fraction of its max):
-## 0 (no fire) above FIRE_FROM.
 static func burn_time(health: float, enraged: bool) -> float:
 	if health > FIRE_FROM:
 		return 0.0
@@ -113,8 +76,6 @@ static func burn_time(health: float, enraged: bool) -> float:
 	return seconds * LONG_BURN_MULT if health < LONG_BURN_BELOW else seconds
 
 
-## Host, every frame: lays fire behind the truck while `burning` (it's
-## charging fast); `rear` is where the fire starts.
 func lay(boss: Boss, burning: bool, rear: Vector2, seconds: float) -> void:
 	if burning:
 		if _from == null:
@@ -133,13 +94,12 @@ static func _emit_trail(boss: Boss, from: Vector2, to: Vector2, seconds: float) 
 	boss.emit_hazard(TRAIL, from, out + SCORCH_TIME, {"d": to - from, "out": out})
 
 
-## Plays out hazard `h` if it's fire (true), else leaves it to the boss.
 static func hazard_tick(boss: Boss, h: Dictionary) -> bool:
 	var kind: String = h["kind"]
 	if kind != TRAIL:
 		return false
 	var now := boss.elapsed
-	# Burning: once lit, until it has mostly died down.
+	# Until it has mostly died down.
 	if now >= float(h["out"]) - SHRINK * 0.5:
 		return true
 	var reach := HALF_WIDTH + Boss.PLAYER_HALF * 0.5
@@ -151,7 +111,6 @@ static func hazard_tick(boss: Boss, h: Dictionary) -> bool:
 	return true
 
 
-## Draws hazard `h` if it's the trail (true), else leaves it to the boss.
 static func draw(boss: Boss, h: Dictionary) -> bool:
 	var kind: String = h["kind"]
 	if kind != TRAIL:
@@ -160,7 +119,6 @@ static func draw(boss: Boss, h: Dictionary) -> bool:
 	var out := float(h["out"])
 	var born := float(h["born"])
 	var spots := _flame_spots(h, now)
-	# The stain shows as the pool dries up, then fades.
 	var stain := clampf((now - (out - SHRINK)) / SHRINK, 0.0, 1.0) \
 		* (1.0 - clampf((now - out) / SCORCH_TIME, 0.0, 1.0))
 	if stain > 0.0:
@@ -194,12 +152,10 @@ static func draw(boss: Boss, h: Dictionary) -> bool:
 	return true
 
 
-## Which of the pool shapes a spot with `phase` gets.
 static func _shape(phase: float) -> int:
 	return int(phase * 97.0) % STAINS.size()
 
 
-## `tex` centred on `at`, scaled by `s`, flipped for half the spots.
 static func _draw_centred(c: CanvasItem, tex: Texture2D, at: Vector2, s: float, phase: float,
 		tint: Color) -> void:
 	var flip := -1.0 if fposmod(phase * 5.0, 1.0) < 0.5 else 1.0
@@ -208,8 +164,7 @@ static func _draw_centred(c: CanvasItem, tex: Texture2D, at: Vector2, s: float, 
 	c.draw_set_transform(Vector2.ZERO)
 
 
-## [[middle, phase, laid at], ...] for each pool of hazard `h`, back to front
-## (so lower pools overlap higher ones).
+## Back to front, so lower pools overlap higher ones.
 static func _flame_spots(h: Dictionary, _now: float) -> Array:
 	var spots := []
 	var at: Vector2 = h["pos"]
@@ -223,14 +178,11 @@ static func _flame_spots(h: Dictionary, _now: float) -> Array:
 	return spots
 
 
-## A steady 0..1 per pool, so each shimmers and bubbles out of step with its
-## neighbours (and gets its own shape).
+## So each shimmers and bubbles out of step with its neighbours.
 static func _phase(id: int, i: int) -> float:
 	return fposmod(sin(id * 12.9898 + i * 78.233) * 43758.5453, 1.0)
 
 
-## One flame standing on `base`, at size `s` (0..1, growing from its base)
-## (also the garage's burning tank wreck, crusher_garage.gd).
 static func draw_flame(c: CanvasItem, base: Vector2, s: float, now: float, phase: float) -> void:
 	var tex: Texture2D = FRAMES[int(now * FPS + phase * FRAMES.size()) % FRAMES.size()]
 	c.draw_set_transform(base, 0.0, Vector2(s, s))

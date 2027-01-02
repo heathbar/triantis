@@ -1,21 +1,7 @@
 extends VBoxContainer
-## An on-screen keyboard for typing a name with a controller (the local
-## profile creator and rename; it used to be character select's name entry).
-## The name being typed sits above the keys, with a line for notes ("There's
-## already a Sam") under it.
-##
-## Its owner passes it the player's presses (MenuInput intents) with press():
-##   D-pad / stick - move, A - type the key, X - delete, B - delete (B with
-##   nothing typed cancels), Y / Start - done.
-## The keyboard player can just type (type_key(): Backspace deletes, Enter is
-## done, Escape cancels) or click the keys (click()).
-## `finished` says how it ended; on done the owner checks `text` and either
-## takes it or calls set_note() and leaves the keyboard open.
 
 signal finished(confirmed: bool)
 
-## The keys, KEY_COLUMNS a row. Single characters type themselves; the rest
-## are the special keys in KEY_TEXT.
 const KEYS := [
 	"A", "B", "C", "D", "E", "F", "G", "H",
 	"I", "J", "K", "L", "M", "N", "O", "P",
@@ -29,12 +15,10 @@ const KEY_COLOR := Color(0.2, 0.21, 0.21)
 const BORDER_IDLE := Color(0.08, 0.09, 0.09)
 const KEY_SIZE := Vector2(62, 54)
 const NOTE_COLOR := Color(1, 0.45, 0.4)
-## Besides letters and digits, what the keyboard player may type.
 const EXTRA_CHARS := " -_.'!"
 
 var text := ""
 var max_length := 12
-## The highlighted key's colour, and the name line's.
 var accent := Color(1, 0.86, 0.5)
 
 var _key := 0
@@ -79,7 +63,6 @@ func _init() -> void:
 		_keys.append({"panel": panel, "style": style, "label": label})
 
 
-## Starts typing, from `start`.
 func open(start := "") -> void:
 	text = start.left(max_length)
 	_key = 0
@@ -88,12 +71,10 @@ func open(start := "") -> void:
 	_refresh()
 
 
-## Shows `note` under the name (until the next key).
 func set_note(note: String) -> void:
 	_note.text = note
 
 
-## A MenuInput intent from the player typing.
 func press(intent: String) -> void:
 	var rows := ceili(float(KEYS.size()) / KEY_COLUMNS)
 	var col := _key % KEY_COLUMNS
@@ -124,7 +105,6 @@ func press(intent: String) -> void:
 	_refresh()
 
 
-## A key on the real keyboard (the keyboard player typing).
 func type_key(event: InputEventKey) -> void:
 	if not event.pressed:
 		return
@@ -146,7 +126,6 @@ func type_key(event: InputEventKey) -> void:
 	_type(c)
 
 
-## A click at `point` (global): types the key there. False if it missed.
 func click(point: Vector2) -> bool:
 	for k in _keys.size():
 		if _keys[k]["panel"].get_global_rect().has_point(point):
@@ -184,7 +163,6 @@ func _type(c: String) -> void:
 	_refresh()
 
 
-## Capitals for the first letter of each word; lower case after.
 static func _wants_capital(typed: String) -> bool:
 	return typed == "" or typed.ends_with(" ")
 

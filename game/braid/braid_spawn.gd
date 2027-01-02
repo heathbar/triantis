@@ -1,9 +1,5 @@
 @tool
 extends Node2D
-## A spawn vent in a Braid level piece: enemies can come out here once the
-## squad is close (game/braid/braid_game.gd picks which). Invisible in
-## game; the editor draws a grate and a marker so level pieces can place it.
-##
 ## Place it in open floor, to the side of the main path.
 
 const GRATE := Color(0.08, 0.08, 0.1, 0.85)

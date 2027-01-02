@@ -1,26 +1,7 @@
-"""The robot act's key colours: 32 anchor colours in hue-shifted ramps.
-
-These are anchors for grade.py, not a limit: art keeps thousands of colours
-and the grade pulls it into one look (family hues, the INK floor, the
-ceiling, the shadow and highlight tints). New art should start from these.
-
-The act is a cold underground robot works: poured concrete floors under
-fluorescent tubes, gunmetal machines, hazard paint, rust bleeding from
-bolts, and the robots' LEDs and paintwork. Light comes from the top left;
-shadows sink into a blue-violet black (the user's wall outline, #262854,
-was this hue), highlights lean a little cyan (fluorescent light).
-
-  ink       the darkest shade of everything (the grade's floor)
-  concrete  the floor slabs and lane walls: neutral grey, a touch cool
-  steel     slate-blue gunmetal: the Vault, grates, doors, hatches
-  hazard    hazard-stripe yellow, the vault's trim, the pineapple rocket
-  rust      rust bleeding from bolts, copper pipes, the vault's furnace eye
-  red       LEDs, the shooter robot, the apple walker
-  green     CRT phosphor, the golem, the apple's eye
-  cyan      status LEDs, the drone, the triangle walker's screen, coolant
-  violet    the swarm bugs, the shop roof
-  olive     oil and grime: what collects in corners
-"""
+"""Anchors for grade.py, not a limit: art keeps thousands of colours and the
+grade pulls it into one look. New art should start from these. Fluorescent
+tubes light the works, so highlights lean a little cyan, and shadows sink
+into a blue-violet black."""
 
 RAMPS = {
     "ink": ["#12131c", "#1f2230"],
@@ -36,8 +17,8 @@ RAMPS = {
 }
 
 INK, SHADOW = RAMPS["ink"]
-TOP = RAMPS["concrete"][-1]     # the grade's ceiling: pale concrete, not white
-HIGHLIGHT = RAMPS["cyan"][-1]   # split-tone tint for highlights: fluorescent light
+TOP = RAMPS["concrete"][-1]  # Pale concrete, not white.
+HIGHLIGHT = RAMPS["cyan"][-1]  # Fluorescent light.
 FAMILIES = ("steel", "hazard", "rust", "red", "green", "cyan", "violet", "olive")
 PALETTE_NAME = "Robot 32"
 

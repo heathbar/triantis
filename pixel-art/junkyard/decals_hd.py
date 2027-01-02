@@ -1,19 +1,7 @@
-"""High-detail floor decals for the junkyard act (game/braid/braid_decal.gd).
+"""No outlines: they're painted onto the ground. Shadows and stains are
+see-through, so they darken whichever ground tone is under them.
 
-No outlines: they're painted onto the ground. Shadows and stains are
-see-through (INK at partial alpha) so they darken whichever ground tone is
-under them; plants and scrap are opaque palette colours, lit from the top
-left like everything else.
-
-  decal-1  weeds: a dense clump of grass blades, a few seed stalks
-  decal-2  wildflowers: dandelions, a puffball, daisies and a thistle on
-           leaf rosettes
-  decal-3  oil stain: layered pool with a rainbow sheen and splashes
-  decal-4  scrap bits: nut, bolt, washer, gear, wrench, screw, casing, glass
-           (rendered in 3D with real cast shadows)
-  decal-5  dry grass: straw-coloured blades with seed heads
-
-python3 decals_hd.py  -> out/environment/decal-*.png, previews/hd_decals.png
+python3 decals_hd.py
 """
 import math, os
 import numpy as np
@@ -45,7 +33,6 @@ class Canvas:
         self.a[y, x, 3] = int(round(alpha * 255))
 
     def shade(self, x, y, alpha):
-        """A see-through shadow pixel (only on empty ground or other shadow)."""
         x, y = int(round(x)), int(round(y))
         if not (0 <= x < self.w and 0 <= y < self.h):
             return
@@ -55,8 +42,8 @@ class Canvas:
             self.a[y, x, 3] = max(cur[3], int(round(alpha * 255)))
 
     def save(self, name):
-        """Adds a little per-pixel variation to the opaque pixels (so they
-        sit in the full-colour ground), grades everything, saves."""
+        """A little per-pixel variation, so they sit in the full-colour
+        ground."""
         rng = np.random.default_rng(len(name) * 31 + ord(name[-1]))
         solid = self.a[..., 3] == 255
         jitter = 1 + 0.07 * rng.standard_normal(solid.shape)
@@ -70,7 +57,6 @@ class Canvas:
 
 
 def soft_blob(c, cx, cy, rx, ry, alpha, seed=0, rough=0.35):
-    """A see-through shadow patch with a ragged edge."""
     for y in range(int(cy - ry - 2), int(cy + ry + 3)):
         for x in range(int(cx - rx - 2), int(cx + rx + 3)):
             d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
@@ -79,10 +65,7 @@ def soft_blob(c, cx, cy, rx, ry, alpha, seed=0, rough=0.35):
                 c.shade(x, y, alpha)
 
 
-# --- plants ------------------------------------------------------------------
-
 def mix(ramp, t, tint=(1.0, 1.0, 1.0)):
-    """A colour `t` (0-1) along `ramp`, blended smoothly in OKLab, tinted."""
     lab = to_oklab(np.array([hex_rgb(c) for c in ramp], float))
     f = np.clip(t, 0, 1) * (len(ramp) - 1)
     i = int(min(np.floor(f), len(ramp) - 2))
@@ -91,13 +74,8 @@ def mix(ramp, t, tint=(1.0, 1.0, 1.0)):
 
 
 def blade(c, x0, y0, height, bend, ramp, rng, width=1, lit_bias=0):
-    """One blade of grass from its root (x0, y0) up `height` px, curving
-    `bend` px sideways by the tip. Shaded smoothly from dark at the root to
-    light at the tip, each blade its own slight tint; blades bending toward
-    the light (left) are brighter, ones at the back darker."""
     steps = max(2, int(height * 1.6))
     lean_light = 0.15 if bend < -0.5 else 0.0
-    # Each blade a little brighter or darker, a little more yellow or not.
     tint = (1 + 0.1 * rng.standard_normal()) * (1 + 0.08 * rng.standard_normal() * np.array([1.0, 0.6, -1.0]))
     last = None
     for i in range(steps + 1):
@@ -139,7 +117,6 @@ def decal_weeds():
     clump(c, 22, 21, 15, 4, 70, green, rng, tall=(3, 13), bend=4.0)
     clump(c, 8, 24, 5, 2, 10, green, rng, tall=(2, 6), bend=2.5)
     clump(c, 37, 24, 5, 2, 9, green, rng, tall=(2, 6), bend=2.5)
-    # Seed stalks above the clump, gone a little yellow.
     for x, y, h, b in [(17, 19, 16, 1.2), (28, 18, 14, -1.5), (23, 20, 18, 0.6)]:
         blade(c, x, y, h, b, [O[1], O[2], O[3], Y[0]], rng)
         tip_x, tip_y = int(round(x + b)), int(round(y - h))
@@ -149,7 +126,6 @@ def decal_weeds():
 
 
 def rosette(c, cx, cy, rng, size=4):
-    """Dandelion leaves fanning flat round a centre."""
     for ang in np.linspace(0, 2 * math.pi, 7, endpoint=False) + rng.uniform(0, 1):
         length = size * rng.uniform(0.8, 1.2)
         for i in range(int(length * 1.5)):
@@ -160,7 +136,7 @@ def rosette(c, cx, cy, rng, size=4):
             if t > 0.7:
                 col = O[1]
             c.px(x, y, col)
-            if 0.2 < t < 0.7 and i % 2 == 0:  # serrated edge
+            if 0.2 < t < 0.7 and i % 2 == 0:
                 c.px(x + math.sin(ang), y - math.cos(ang) * 0.5, O[1] if col == O[2] else O[0])
         c.shade(cx + math.cos(ang) * length + 1, cy + math.sin(ang) * length * 0.5 + 1, 0.25)
     c.px(cx, cy, O[0])
@@ -188,7 +164,7 @@ def puffball(c, x, y):
                 col = S[5] if dx + dy < -1 else S[4] if dx + dy < 2 else S[3]
                 c.px(x + dx, y + dy, col)
     c.px(x, y, S[2])
-    c.px(x + 2, y - 2, S[4])  # a seed drifting off
+    c.px(x + 2, y - 2, S[4])
     c.px(x - 3, y - 1, S[4])
 
 
@@ -217,15 +193,12 @@ def decal_flowers():
                (6, 27, 8, -1.0, daisy), (33, 27, 9, 1.5, daisy), (17, 27, 9, -0.5, daisy), (24, 27, 16, 1.5, thistle)]
     for x, y, h, b, kind in sorted(flowers, key=lambda f: -f[2]):
         stem(c, x, y, y - h, b)
-        # A leaf partway up.
         ly = y - h // 2
         c.px(x + b * 0.25 - 1, ly, O[2])
         c.px(x + b * 0.25 - 2, ly - 1, O[3])
         kind(c, int(round(x + b)), y - h)
     return c.save("decal-2")
 
-
-# --- oil stain -----------------------------------------------------------------
 
 def decal_oil():
     c = Canvas(46, 30)
@@ -234,14 +207,12 @@ def decal_oil():
     for y in range(c.h):
         for x in range(c.w):
             p = np.array([[x * 0.11, y * 0.2, 0.0]])
-            # A lumpy pool: distance squashed to an ellipse, warped by noise.
             d = math.hypot((x - cx) / 18.0, (y - cy) / 10.0) + (fbm(p, 3, 5)[0] - 0.5) * 0.7
             if d > 1.0:
                 continue
             alpha = 0.32 if d > 0.86 else 0.5 if d > 0.62 else 0.66
             c.px(x, y, INK, alpha)
-    # Two curving rainbow slicks on the surface, blue through purple to gold.
-    slicks = [(0.52, 0.09, -2.8, -0.6), (0.3, 0.07, 0.4, 2.2)]  # ring radius, half width, angle range
+    slicks = [(0.52, 0.09, -2.8, -0.6), (0.3, 0.07, 0.4, 2.2)]
     for y in range(c.h):
         for x in range(c.w):
             d = math.hypot((x - cx) / 18.0, (y - cy) / 10.0)
@@ -251,10 +222,8 @@ def decal_oil():
                     t = (ang - a0) / (a1 - a0)
                     col = sheen[min(len(sheen) - 1, int(t * len(sheen)))]
                     c.px(x, y, col, 0.45 if abs(d - r) < hw * 0.5 else 0.3)
-    # The wet shine catching the light (upper left of the pool).
     for x, y, a in [(14, 10, 0.55), (15, 10, 0.45), (13, 11, 0.35), (16, 9, 0.35), (28, 16, 0.3)]:
         c.px(x, y, S[5], a)
-    # Splashes round the edge.
     for x, y, r in [(42, 22, 1.8), (3, 8, 1.5), (38.5, 4.5, 1.2), (6.5, 24.5, 1.2)]:
         for yy in range(int(y - r - 1), int(y + r + 2)):
             for xx in range(int(x - r - 1), int(x + r + 2)):
@@ -262,8 +231,6 @@ def decal_oil():
                     c.px(xx, yy, INK, 0.55)
     return c.save("decal-3")
 
-
-# --- scrap bits (rendered) -------------------------------------------------------
 
 def scrap_materials():
     return {
@@ -290,19 +257,15 @@ def sd_hex_prism(p, r, half_h):
 
 def decal_scrap():
     sc = Scene(scrap_materials())
-    sc.add(Shape(lambda p: p[:, 1], "ground", obj=0))  # the ground, for shadows
+    sc.add(Shape(lambda p: p[:, 1], "ground", obj=0))
     obj = iter(range(1, 100))
-    # Hex nut.
     sc.add(Shape(lambda p: np.maximum(sd_hex_prism(p, 2.4, 1.1), -sd_cyl(p, 1.1, 2.0)), "steel",
                  at=(-14, 1.1, -3), R=rot(yaw=12), obj=next(obj)))
-    # Bolt lying down: hex head + threaded shank.
     bolt_R = rot(yaw=-25, roll=90)
     sc.add(Shape(lambda p: sd_hex_prism(p, 1.9, 0.9), "steel", at=(-4, 1.9, -8), R=bolt_R, obj=next(obj)))
     sc.add(Shape(lambda p: sd_cyl(p, 0.95, 4.2) + 0.15 * np.sin(p[:, 1] * 5.0), "dull",
                  at=np.array([-4, 1.9, -8]) + bolt_R @ np.array([0, -5.0, 0]), R=bolt_R, obj=next(obj)))
-    # Washer.
     sc.add(Shape(lambda p: sd_ring(p, 1.0, 2.6, 0.35, 0.2), "steel", at=(9, 0.35, -9), obj=next(obj)))
-    # Rusty gear.
     def gear(p):
         ang = np.arctan2(p[:, 2], p[:, 0])
         teeth = 1.0 * (np.cos(ang * 12) > 0.15)
@@ -312,7 +275,6 @@ def decal_scrap():
         return np.maximum(np.maximum(body, -holes), -sd_cyl(p, 1.2, 1.0))
     sc.add(Shape(gear, "rust", at=(14, 0.7, 1), R=rot(yaw=8, pitch=6), obj=next(obj),
                  paint=lambda pl, pw, n: (np.where(fbm(pl * 0.8, 2, 3) > 0.62, "dull", "rust").astype(object), None)))
-    # An open-ended wrench.
     wrench_R = rot(yaw=-20)
     sc.add(Shape(lambda p: sd_box(p, (5.0, 0.45, 0.75), 0.3), "steel", at=(-13, 0.45, 7), R=wrench_R, obj=next(obj)))
     def jaw(p):
@@ -321,17 +283,14 @@ def decal_scrap():
         return np.maximum(ring, -gap)
     head = np.array([-13.0, 0.5, 7.0]) + wrench_R @ np.array([-6.4, 0, 0])
     sc.add(Shape(jaw, "steel", at=head, R=wrench_R @ rot(yaw=180), obj=next(obj)))
-    # Screws and a brass shell casing.
     sc.add(Shape(lambda p: sd_capsule(p, (0, 0, 0), (3.2, 0, 1.0), 0.5), "dull", at=(2, 0.5, 6), obj=next(obj)))
     sc.add(Shape(lambda p: sd_cyl(p, 1.0, 0.3), "dull", at=(1.7, 0.6, 6.1), R=rot(roll=80), obj=next(obj)))
     sc.add(Shape(lambda p: sd_cyl(p, 0.8, 2.0, 0.3), "brass", at=(6, 0.8, 9), R=rot(yaw=40, roll=90), obj=next(obj)))
-    # Glass shards.
     for at, yaw in [((19, 0.25, -7), 20), ((-19, 0.25, 4), -40), ((22, 0.25, 10), 70)]:
         sc.add(Shape(lambda p: np.maximum(sd_box(p, (1.6, 0.25, 1.0)), (p[:, 0] + p[:, 2] * 1.2) - 0.8), "glass",
                      at=at, R=rot(yaw=yaw), obj=next(obj)))
     w, h = 50, 32
-    # Rendered photo-real; the ground plane's shade becomes the see-through
-    # shadows round the bits.
+    # The ground plane's shade becomes the see-through shadows round the bits.
     sc.shapes = [s for s in sc.shapes if s.mat != "ground"]
     buf = sc.render(w, h, center=(0.0, 0.0), ground=True)
     img = pixr.to_photo(sc, buf, seed=404, shadow_alpha=0.7, edge=0.75)
@@ -340,15 +299,12 @@ def decal_scrap():
     return img
 
 
-# --- dry grass -----------------------------------------------------------------
-
 def decal_dry_grass():
     rng = np.random.default_rng(505)
     c = Canvas(46, 26)
     soft_blob(c, 23, 20, 18, 4, 0.18, seed=5)
     straw = [E[1], E[2], E[3], E[4], E[5]]
     roots = clump(c, 23, 19, 17, 4, 55, straw, rng, tall=(3, 11), bend=4.5)
-    # Seed heads on the tallest stalks; a couple of broken, bent-over ones.
     tall = sorted(roots, key=lambda r: -r[2])[:9:2]
     for x, y, h, b in tall:
         tx, ty = int(round(x + b)), int(round(y - h))
@@ -357,7 +313,6 @@ def decal_dry_grass():
     for x, y in [(9, 21), (34, 20)]:
         for i in range(7):
             c.px(x + i, y - 3 + i // 3, E[3] if i < 4 else E[4])
-    # A few green shoots still coming through.
     clump(c, 20, 21, 6, 2, 6, [O[0], O[1], O[2]], rng, tall=(2, 4), bend=1.5)
     return c.save("decal-5")
 

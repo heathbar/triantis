@@ -9,8 +9,8 @@ const _AROUND := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -
 const WIDEST := 4
 
 
-## The way for bodies up to so many cells wide. A gap between defenses that
-## only smaller ones fit through is `tight`: as shut as a wall.
+## A gap between defenses that only smaller ones fit through is `tight`: as shut
+## as a wall.
 class Route:
 	var dist := PackedInt32Array()
 	var tight := {}
@@ -62,7 +62,7 @@ func rebuild(crystal_rect: Rect2) -> void:
 		pass
 
 
-## With step(), rebuild() spread over a few frames: all of it in one is long
+## With step(), rebuild() is spread over a few frames: all of it in one is long
 ## enough to see. The old ways hold until the last step.
 func begin(crystal_rect: Rect2) -> void:
 	_goal = crystal_rect
@@ -83,7 +83,6 @@ func begin(crystal_rect: Rect2) -> void:
 	_find_tight()
 
 
-## True once the new ways are in use.
 func step() -> bool:
 	var cells := _coming.size() + 1
 	if cells > 1 and _tight_near[cells].size() == _tight_near[cells - 1].size():
@@ -142,7 +141,6 @@ func _find_tight() -> void:
 		_tight_near[cells] = tight
 
 
-## A body this wide would fit here if it weren't for the defenses.
 func _is_tight(i: int, cells: int, shut: Dictionary) -> bool:
 	var cols: int = map.cols
 	var fits_bare := false
@@ -160,7 +158,6 @@ func _is_tight(i: int, cells: int, shut: Dictionary) -> bool:
 	return fits_bare
 
 
-## 0: this square of cells is open; 1: a defense is in it; 2: a wall is.
 func _shut_by(corner: Vector2i, cells: int) -> int:
 	var cols: int = map.cols
 	if corner.x < 0 or corner.y < 0 or corner.x + cells > cols or corner.y + cells > map.rows:
@@ -208,7 +205,7 @@ func _solve(tight: Dictionary) -> Route:
 		var i := top % n
 		if d > dist[i]:
 			continue
-		# (Walls run all round the floor, so this never leaves the grid.)
+		# Walls run all round the floor, so this never leaves the grid.
 		for s: int in beside:
 			var j := i + s
 			if _floor[j] == 0:
@@ -283,7 +280,6 @@ func is_shut_in(world: Vector2, width := 0.0) -> bool:
 	return dist_at(world, width) >= SiegeTuning.BLOCKER_COST
 
 
-## What a body this wide has to break to get on, if there's no way round.
 func blocker_ahead(world: Vector2, width := 0.0) -> Node:
 	if not is_shut_in(world, width):
 		return null
@@ -293,7 +289,7 @@ func blocker_ahead(world: Vector2, width := 0.0) -> Node:
 	var w := way_at(world, width)
 	if w == Vector2.ZERO:
 		return null
-	# (Far enough for a wide one coming at a corner aslant.)
+	# Far enough for a wide one coming at a corner aslant.
 	var reach := maxf(width * 0.75 + 8.0, 22.0)
 	for k: float in [reach * 0.5, reach]:
 		var at := world + w * k

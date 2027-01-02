@@ -1,25 +1,17 @@
 extends RefCounted
-## Local high scores: the best MAX_ENTRIES player scores on this machine, one
-## table per game mode (Campaign, Standard, Custom, Boss Rush), saved to
-## SAVE_PATH. Each player in a finished run is an entry with their final
-## score (after the resource cash-in). Shown by
-## game/ui/high_score_screen.gd after the end-of-run scoreboard.
-##
-## Entry: {"id": String (unique), "name": String, "profile": String (the
-## player's profile id, "" for a guest: Global.profiles), "points": int,
-## "class": String (class id, game/player/character_classes.gd), "skin": int
-## (game/player/player_skins.gd), "color": Color, "time": int (unix)}.
 
 const SafeConfig := preload("res://game/core/safe_config.gd")
 
-const SAVE_PATH := "user://high_scores.cfg"
 const MAX_ENTRIES := 10
 const SECTION := "scores"
 
+## The test runner points this elsewhere, to keep test runs out of the player's
+## scores.
+static var save_path := "user://high_scores.cfg"
 
-## The table for `mode` (a Global.MODE_* id), best first.
+
 static func load_table(mode: String) -> Array:
-	var config := SafeConfig.load_config(SAVE_PATH)
+	var config := SafeConfig.load_config(save_path)
 	var stored: Variant = config.get_value(SECTION, mode, [])
 	var table := []
 	if stored is Array:
@@ -30,9 +22,6 @@ static func load_table(mode: String) -> Array:
 	return table
 
 
-## Adds `entries` (see the top of this file; "id" and "time" are filled in)
-## to `mode`'s table, keeps the best MAX_ENTRIES and saves it. Returns the
-## ids of the new entries, whether or not they made the table.
 static func record(mode: String, entries: Array) -> Array:
 	var table := load_table(mode)
 	var now := int(Time.get_unix_time_from_system())
@@ -46,13 +35,13 @@ static func record(mode: String, entries: Array) -> Array:
 	_sort(table)
 	table.resize(mini(table.size(), MAX_ENTRIES))
 
-	var config := SafeConfig.load_config(SAVE_PATH)  # keeps the other modes' tables
+	var config := SafeConfig.load_config(save_path)
 	config.set_value(SECTION, mode, table)
-	SafeConfig.save_config(config, SAVE_PATH)
+	SafeConfig.save_config(config, save_path)
 	return ids
 
 
-## Most points first; on a tie the older score keeps the higher place.
+## On a tie the older score keeps the higher place.
 static func _sort(table: Array) -> void:
 	table.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a["points"]) != int(b["points"]):

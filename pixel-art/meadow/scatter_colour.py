@@ -1,16 +1,9 @@
-"""Adds the meadow's colour decals (flower patches, variant 6; coloured rocks,
-variant 7) to the Campaign's strips and junctions, on top of the decals
-already there (asked 2026-12-04: "add more color with flower and rock
-decals"). Based on the junkyard's scatter_decals.py.
+"""Never moves or removes a node: it only appends new decals, and leaves a
+piece that already has a variant 6 or 7 alone, so running it again does
+nothing. Only the meadow has art for those variants; other acts draw
+nothing at those nodes. Lists what it would add, unless given --write.
 
-Never moves or removes a node: it only appends new decal nodes, on open
-floor clear of blocks, the outer walls and every decal already placed. A
-piece that already has a variant 6 or 7 decal is left alone, so running it
-again does nothing. Only the meadow has art for variants 6 and 7; other acts
-draw nothing at those nodes.
-
-python3 scatter_colour.py          -> lists what it would add
-python3 scatter_colour.py --write  -> writes them into the .tscn files
+python3 scatter_colour.py [--write]
 """
 import glob, os, random, re, sys
 from PIL import Image
@@ -20,9 +13,9 @@ PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
 ART = os.path.join(HERE, "out", "environment")
 SCRIPT = "res://game/braid/braid_decal.gd"
 BAND, WALL = 360, 16
-VARIANTS = {6: 2, 7: 1}     # variant -> weight: flowers twice as often as rocks
-AREA_PER_DECAL = 40000      # px of floor per new decal
-SPACING = 44                # px between decal centres, at least (old ones too)
+VARIANTS = {6: 2, 7: 1}
+AREA_PER_DECAL = 40000
+SPACING = 44
 
 
 def blocks(text):

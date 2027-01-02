@@ -1,14 +1,12 @@
 extends RefCounted
-## Scene-tree groups read by many nodes every physics frame (enemies looking
-## for players and decoys, pickups looking for a magnet), fetched at most once
-## a physics frame and shared. A node that joins or leaves a group shows up
-## in the next frame's list.
+## Many nodes read the same groups every physics frame, so each group is fetched
+## once a frame and shared.
 
 static var _frame := -1
 static var _cache := {}
 
 
-## The nodes in `group` this physics frame. Don't change the array.
+## Shared by every caller: don't change the array.
 static func nodes(tree: SceneTree, group: StringName) -> Array:
 	var frame := Engine.get_physics_frames()
 	if frame != _frame:

@@ -1,4 +1,4 @@
-"""Contact sheets: python3 sheet.py out.png scale root1 [root2 ...] -- glob..."""
+"""python3 sheet.py out.png scale root1 [root2 ...] -- glob..."""
 import glob, os, sys
 from PIL import Image
 def sheet(groups, out, scale=4, W=1800, bg=(98, 70, 44, 255)):

@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## A beaten boss leaves our players unhurtable (Player.safe, set through
-## GameBase.set_players_safe by Boss.tick) until the next round starts.
 
 const PLAYER_SCENE := "res://game/player/player.tscn"
 
@@ -11,7 +9,7 @@ func test_safe_players_take_no_hits() -> void:
 	var player: Player = load(PLAYER_SCENE).instantiate()
 	world.add_child(player)
 	player.block_chance = 0.0
-	var game := GameBase.new()  # never in the tree: just its player list
+	var game := GameBase.new()
 	game.all_players.append(player)
 	game.set_players_safe(true)
 	check(game.players_safe, "the game knows its players are safe")

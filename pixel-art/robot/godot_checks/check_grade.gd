@@ -1,9 +1,5 @@
 extends SceneTree
-## Scratch check (not part of the project; adapted from the ocean's):
-## ActTheme.grade matches pixel-art/robot/grade.py for the robot (act 4) and
-## still matches the meadow's, ocean's and junkyard's grade.py; the shop signs
-## and roof pick the right art; the Vault scripts still load. (Shadows are
-## checked in tests/test_sun_shadows.gd.)
+## Scratch check, not part of the project.
 
 var _ran := false
 

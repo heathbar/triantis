@@ -1,83 +1,49 @@
 extends Objective
-## Hot Potato: a potato with a lit fuse appears on the map. Walk over it to
-## pick it up and carry it to the pit; B (Q on the keyboard) drops it. While
-## carrying it a player is slow and can't shoot, swing or use equipment.
-##
-## The potato heats up in your hands: hold it for HEAT_MAX seconds straight
-## and it burns you (half a heart) and you drop it. Your heat cools while
-## you're not holding it, so the quick way across the map is to pass it
-## between teammates (drop it, they pick it up).
-##
-## Its fuse never stops. Deliver it to the pit and a new one appears; let
-## the fuse run out and it explodes (hurting everyone and everything close
-## by), costs a strike, and a new one appears. Deliver enough potatoes to win
-## the wave; run out of strikes and it's lost.
-##
-## Time limit: deliver them all before the wave clock runs out, or the wave
-## is failed (so there's no stalling to farm enemies): TIME_PER_DELIVERY for
-## each potato a squad has to deliver, plus TIME_BASE. The clock is the
-## wave's; each potato's fuse is shown on it.
-##
-## Squads game: every squad has its own potato on its own map, and the pit is
-## in the middle, which every map shares. Deliveries count for everyone, but
-## strikes are each squad's own: a squad that runs out of them has failed and
-## is out for the rest of the wave (the deliveries still needed drop to match).
-## Only if every squad fails is the wave lost. The host keeps the tally.
+## Heat cools while you're not holding it, so the quick way across the map is to
+## pass the potato between teammates. The time limit is there so there's no
+## stalling to farm enemies. In a Squads game strikes are each squad's own, and
+## the deliveries still needed drop when one is out.
 
 const PIT_RADIUS := 34.0
 const PICKUP_RADIUS := 19.0
 const FUSE_TIME := 45.0
 const HEAT_MAX := 5.0
-## Heat lost per second while not carrying.
 const COOL_RATE := 1.0
-## Seconds before a player who dropped the potato can pick it up again.
 const REPICK_DELAY := 0.8
 const RESPAWN_DELAY := 1.5
 const SPAWN_MIN_DISTANCE := 360.0
-## A squad with only one player can't pass the potato, so its potatoes
-## appear this close to the pit instead: near enough to carry in one go
-## (carrying, a player covers ~275 px a second, and it burns after HEAT_MAX
-## seconds).
+## A squad with only one player can't pass the potato, so it appears near enough
+## to the pit to carry in one go: a carrier covers about 275 px a second and is
+## burnt after HEAT_MAX seconds.
 const LONE_SPAWN_MIN := 300.0
 const LONE_SPAWN_MAX := 400.0
 const BLAST_RADIUS := 76.0
-## Half hearts the blast costs a player in it.
 const BLAST_DAMAGE := 2
 const BLAST_ENEMY_DAMAGE := 60
 const BURN_DAMAGE := 1
 const DELIVERIES_SOLO := 3
 const DELIVERIES_PER_SQUAD := 2
-## Strikes a squad (or a local game) can take before it fails.
 const STRIKES := 3
 const TIME_PER_DELIVERY := 30.0
 const TIME_BASE := 15.0
 const Blast := preload("res://game/equipment/blast.gd")
 
 var pit := Vector2.ZERO
-## Deliveries by every squad together, and strikes per squad (squad ->
-## count) (host's count).
 var delivered := 0
 var strikes := {}
-## Seconds the squads have, from the start of the wave. (Squads work in
-## parallel, so it's set by what each squad has to deliver.)
+## Squads work in parallel, so it's set by what each squad has to deliver.
 var time_limit := 120.0
 
-## Our potato: where it is, who's carrying it (or null), fuse seconds left.
 var _active := false
 var _at := Vector2.ZERO
 var _carrier: Node = null
 var _fuse := FUSE_TIME
 var _respawn := 0.0
-## player -> heat (seconds held), and player -> seconds before they can
-## pick it up again.
 var _heat := {}
 var _no_pickup := {}
 var _age := 0.0
-## A message flashed under the timer for a moment.
 var _flash_text := ""
 var _flash_left := 0.0
-## Draws the potato and heat bars over the players and enemies (the
-## objective itself draws under them).
 var _top: Node2D
 
 
@@ -93,7 +59,6 @@ func begin() -> void:
 	_spawn_potato()
 
 
-## Deliveries needed to win, for the squads still in.
 func needed() -> int:
 	return DELIVERIES_PER_SQUAD * squads_still_in().size() if squads_game else DELIVERIES_SOLO
 
@@ -108,9 +73,8 @@ func _spawn_potato() -> void:
 	_active = true
 
 
-## A point on our map LONE_SPAWN_MIN..LONE_SPAWN_MAX from the pit. (In a
-## squads game it can be in a strip another squad's map shares; only our
-## players see our potato anyway.)
+## In a squads game it can be in a strip another squad's map shares, but only our
+## players see our potato anyway.
 func _point_near_pit() -> Vector2:
 	var area := map_rect().grow(-EDGE_INSET)
 	var at := pit
@@ -131,7 +95,7 @@ func tick(delta: float) -> void:
 		_no_pickup[player] = maxf(_no_pickup.get(player, 0.0) - delta, 0.0)
 
 	if failed_squads.has(my_squad):
-		_active = false  # We're out: no more potatoes for us this wave.
+		_active = false
 		return
 	if not _active:
 		_respawn -= delta
@@ -167,14 +131,13 @@ func _try_pickup() -> void:
 		if player.is_carrying() or _no_pickup.get(player, 0.0) > 0.0:
 			continue
 		if _heat.get(player, 0.0) >= HEAT_MAX * 0.9:
-			continue  # Still too hot to hold.
+			continue
 		if player.global_position.distance_to(_at) <= PICKUP_RADIUS:
 			_carrier = player
 			player.carrying = self
 			return
 
 
-## The carrier pressed B (game/player/player.gd).
 func player_dropped(player: Node) -> void:
 	if player == _carrier:
 		_drop()
@@ -215,7 +178,7 @@ func _explode() -> void:
 			player.hurt_by(BLAST_DAMAGE, center)
 	var blast := Blast.new()
 	blast.radius = BLAST_RADIUS
-	blast.position = center  # before add_child
+	blast.position = center  # Before add_child, so it never appears at the origin.
 	game.add_child(blast)
 	report({"boom": 1})
 
@@ -239,8 +202,8 @@ func outcome() -> int:
 		return Outcome.FAILED
 	if delivered >= needed():
 		return Outcome.SUCCESS
-	# (Another squad's copy only asks once the host has said it failed; its
-	# clock may be a touch behind the host's.)
+	# Another squad's copy only asks once the host has said it failed; its clock
+	# may be a touch behind the host's.
 	if elapsed >= time_limit or not is_authority:
 		fail_reason = "Time ran out before the potatoes were delivered"
 		return Outcome.FAILED
@@ -277,7 +240,6 @@ func markers() -> Array:
 
 
 func _exit_tree() -> void:
-	# The wave ended: nobody's carrying anything any more.
 	if _carrier != null and is_instance_valid(_carrier) and _carrier.carrying == self:
 		_carrier.carrying = null
 	_carrier = null
@@ -285,7 +247,6 @@ func _exit_tree() -> void:
 
 func _draw() -> void:
 	var c: Color = info["color"]
-	# The pit.
 	draw_circle(pit, PIT_RADIUS + 4.0, Color(0, 0, 0, 0.35))
 	draw_circle(pit, PIT_RADIUS, Color(0.12, 0.06, 0.03))
 	for i in 3:
@@ -296,7 +257,6 @@ func _draw() -> void:
 
 func _draw_top() -> void:
 	var canvas := _top
-	# Heat bars over anyone warm.
 	for player in game.all_players:
 		var heat: float = _heat.get(player, 0.0)
 		if heat <= 0.05 or player.is_dead():
@@ -308,7 +268,6 @@ func _draw_top() -> void:
 
 	if not _active:
 		return
-	# The potato, shaking harder as its fuse runs down.
 	var urgency := 1.0 - clampf(_fuse / FUSE_TIME, 0.0, 1.0)
 	var shake := Vector2(sin(_age * 40.0), cos(_age * 37.0)) * urgency * 1.2
 	var at := _at + shake
@@ -321,7 +280,6 @@ func _draw_top() -> void:
 	canvas.draw_set_transform(Vector2.ZERO)
 	for spot: Vector2 in [Vector2(-4, -2), Vector2(2, 2), Vector2(4, -3)]:
 		canvas.draw_circle(at + spot, 1.0, body.darkened(0.4))
-	# Fuse and spark.
 	var fuse_end := at + Vector2(6, -12)
 	canvas.draw_line(at + Vector2(4, -7), fuse_end, Color(0.2, 0.2, 0.2), 1.0)
 	canvas.draw_circle(fuse_end, 1.8 + sin(_age * 30.0) * 0.6, Color(1, 0.85, 0.3))

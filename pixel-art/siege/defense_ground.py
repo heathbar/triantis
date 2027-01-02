@@ -1,10 +1,8 @@
-"""What lies on the floor and is walked over."""
 from defense_common import *  # noqa: F401,F403
 
 
 @prop("spike_trap", 64, 76, frames=3, zoom=0.86)
 def spike_trap(k):
-    """Spikes down, half out, out."""
     out = (0.4, 3.4, 7.4)[k]
     sc = scene()
     # Staggered, or the spikes line up one behind another.
@@ -35,8 +33,8 @@ def razor_wire(k):
             n += 1
             log(sc, (x, 0, z), (x + 0.4 * math.sin(n * 3), 14.5, z), 1.35, seed=n + 4, mat="wood", obj=40 + n)
 
-    # Loops leaning one way crossed with loops leaning the other, so each
-    # shows as a ring from the front and not edge on.
+    # Loops leaning one way crossed with loops leaning the other, so each shows
+    # as a ring from the front and not edge on.
     def coil(p, z, lean, phase, r0=6.6, pitch=7.2):
         q = p - [0, 6.8, z]
         ang = np.arctan2(q[:, 2], q[:, 1])
@@ -95,8 +93,6 @@ def caltrop_sack(k):
 
 @prop("deadfall_pit", 64, 76, frames=4, zoom=0.82, pit=(13.4, 23.0))
 def deadfall_pit(k):
-    """Covered, giving way, open, open with somebody just swallowed (doors
-    swinging back)."""
     drop = (0, 34, 82, 58)[k]
     sc = scene()
     outer, inner = (15.6, 1.4, 25.4), (12.0, 21.2)
@@ -104,7 +100,6 @@ def deadfall_pit(k):
         paint=grain("wood", 2, 5, plank=3.6, across=0))
     for x in (-13.8, 13.8):
         rivets(sc, [(x, 2.2, z) for z in (-22, -11, 0, 11, 22)], 0.8, "iron")
-    # The shaft, earth all the way down to the stakes.
     deep = 24.0
     add(sc, lambda p: np.maximum(np.maximum(sd_box(p - [0, -deep / 2 - 1, 0], (15.0, deep / 2, 24.4)), -sd_box(p - [0, -deep / 2 + 1, 0], (inner[0] + 0.6, deep / 2, inner[1] + 0.6))),
                                  p[:, 1]) * 0.95, "dirt", paint=lambda pl, pw, n: (
@@ -123,7 +118,6 @@ def deadfall_pit(k):
         return m, mult * (0.7 + 0.5 * np.mod(ident * 5, 1)) * np.where(edge < 0.05, 0.6, 1)
 
     for side in (-1, 1):
-        # Hinged along the outside, dropping in the middle.
         R = rot(roll=side * drop)
         add(sc, lambda p, side=side: sd_box(p + [side * inner[0] / 2, 0, 0], (inner[0] / 2 - 0.2, 0.7, inner[1] - 0.3), 0.3), "oldwood",
             (side * inner[0], 0.9 if not k else 0.2, 0), R=R, obj=80 + side,
@@ -133,7 +127,6 @@ def deadfall_pit(k):
 
 @prop("springboard", 68, 76, frames=3, zoom=0.86)
 def springboard(k):
-    """Wound down, going, sprung."""
     up = (3.4, 8.4, 13.4)[k]
     sc = scene()
     box(sc, (15.4, 0.9, 25.0), (0, 0.9, 0), "gunmetal", 0.4, paint=worn("gunmetal", 5, 0.26, 0.7, chip="rust", chip_at=0.62))
@@ -169,7 +162,6 @@ BELT_STEPS = 4
 
 @prop("conveyor_belt", 64, 68, frames=4 * BELT_STEPS, zoom=0.82)
 def conveyor_belt(k):
-    """Frame k // 4 quarter turns from running right, k % 4 along."""
     turn, step = divmod(k, BELT_STEPS)
     long, wide = (15.6, 25.2) if turn % 2 == 0 else (25.2, 15.6)
     R = aim_R(turn, 4)
@@ -212,7 +204,6 @@ def sleep_gas_vent(k):
     add(sc, lambda p: np.maximum(np.abs(np.hypot(p[:, 0], p[:, 2] * 0.62) - 9.2) - 0.9, np.abs(p[:, 1] - 2.0) - 0.7) * 0.7, "purple",
         paint=worn("purple", 8, 0.2, chip="steel", chip_at=0.7))
     rivets(sc, [(x, 2.1, z) for x in (-13.4, 13.4) for z in (-22.6, 22.6)], 0.8)
-    # Gas bottles sunk in either end.
     for z in (-20.4, 20.4):
         rod(sc, (-7.4, 2.2, z), (5.6, 2.2, z), 2.0, "purple", obj=50 + int(z > 0), paint=worn("purple", 9, 0.2, chip="steel", chip_at=0.7,
             extra=lambda pl, n, m, mult: (np.where(np.abs(pl[:, 0] + 3) < 0.8, "enamel", m), mult)))
@@ -222,7 +213,6 @@ def sleep_gas_vent(k):
 
 
 def _pool(mat, k, seed, frames=4):
-    """A pool of `mat` with bubbles that swell and burst over the frames."""
     sc = scene()
 
     def rim(p):
@@ -232,7 +222,6 @@ def _pool(mat, k, seed, frames=4):
         wave = 0.05 * np.sin(a * 5 + seed) + 0.035 * np.sin(a * 9 + seed * 2)
         return 0.45 * r + 0.55 * square * 1.12 + wave
 
-    # Earth banked up round it.
     def bank(p):
         e = rim(p)
         h = 2.2 * np.clip(1 - np.abs(e - 0.9) / 0.16, 0, 1) ** 0.7 + 0.9 * fbm(p * 0.5, 3, seed=seed + 4) * (e < 1.04)
@@ -248,7 +237,6 @@ def _pool(mat, k, seed, frames=4):
 
     def skin(pl, pw, n):
         swirl = fbm(pl * np.array([0.26, 0, 0.17]) + 7, 3, seed=seed + 6)
-        # Where it catches the light, in curls.
         curl = np.abs(fbm(pl * np.array([0.12, 0, 0.09]) + 2 + 0.25 * math.sin(k / frames * 2 * math.pi), 3, seed=seed + 9) - 0.5) < 0.018
         return None, (0.5 + 0.9 * swirl) * np.where(curl, 2.0, 1.0)
 
@@ -302,7 +290,6 @@ def razor_grass(k):
                 for root, tip, wide, a in blades:
                     v = q - root
                     t = np.clip(v[:, 1] / tip[1], 0, 1)
-                    # Bent like grass: it leans more the higher it gets.
                     mid = np.stack([tip[0] * t * t, v[:, 1], tip[2] * t * t], -1)
                     off = v - mid
                     across = off[:, 0] * -math.sin(a) + off[:, 2] * math.cos(a)
@@ -328,8 +315,7 @@ def razor_grass(k):
 
 
 def gas(path=None):
-    """Six puffs of sleeping gas, white to be tinted: soft lumps lit from the
-    top left, no outline."""
+    """White, to be tinted."""
     w, h, n = 44, 38, 6
     sheet = np.zeros((h, w * n, 4), np.uint8)
     ys, xs = np.mgrid[0:h, 0:w]

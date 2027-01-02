@@ -1,29 +1,9 @@
-"""The robot act's walls, photo-real.
+"""The lids are darker than the floor but never black, or they read as holes
+in it. All but one run their slats the same way: a mix of directions looks
+like a patchwork. Every lid has the same frame, so any mix of letters lines
+up.
 
-block-1a..f.png (24x24, mixed per 24px cell, the cells starting at each wall's
-own corner): the user's dark grid tile (a black square with a frame and faint
-specks) as the louvred steel lids of low machine housings: a bevelled gunmetal
-frame round each tile (so any mix of letters lines up), and slats leaning over
-one another, lit along their upper edge, dark in the gaps between them. They
-stand on the floor, so they're darker than it but never black (over a black
-void, as they were till 2026-12-26, they read as holes in it).
-All but one run their slats the same way, so a wall of them reads as one
-machine (a mix of directions looked like a patchwork):
-  a  plain                         d  a small plate with a status LED
-  b  a rib down the middle         e  diamond tread hatch, bolted
-  c  plain, dusty                  f  rusty, one slat bent
-block-front-1.png (24x9): the front of the housings, below the lid, in shade:
-the game draws it along the walls' open bottom edges (braid_block.gd).
-
-wall-1a..e.png (64x16, the lane walls; tiled along the wall, one pick per
-tile, turned 90 degrees for walls running up and down): the user's steel
-beams at photo-real detail: a lit top bevel, a brushed gunmetal body with
-grime, a shaded lower bevel, a plate seam at each tile's ends, and each
-variant's own detail from the user's art (a: small plate and seam, b: plain
-with bolts, c: rusty inset hatch, d: slot and bolts, e: vent bracket).
-
-python3 bricks_hd.py -> out/environment/block-1a..f.png, block-front-1.png,
-                        wall-1a..e.png, previews/hd_bricks.png
+python3 bricks_hd.py
 """
 import os
 import numpy as np
@@ -50,8 +30,6 @@ def lid(letter, seed):
     height = np.full((n, n), 1.2)
     albedo = np.broadcast_to(GUNMETAL, (n, n, 3)) * brushed(rng, (n, n), (2.0, 2.0), 0.07)[..., None]
     if letter != "e":
-        # The slats, 3 px each and 1 px apart: the far edge high, the near one
-        # tucked under the next.
         row = np.mod(y - 2, 4)
         gap = inner & (row == 0)
         slat = inner & ~gap
@@ -68,7 +46,6 @@ def lid(letter, seed):
             height[bent] -= 0.8
             albedo[bent] *= 0.6
     else:
-        # A solid hatch: diamond tread plate, a lifting slot, 4 bolts.
         height[inner] = 1.0
         dia = inner & (np.mod(x + y, 4) == 0) & (np.mod(x - y, 4) == 0)
         height[dia] += 0.35
@@ -83,7 +60,6 @@ def lid(letter, seed):
         seam = inner & (edge == 2)
         albedo[seam] = lin(INK)
         height[seam] = 0.4
-    # A dark joint at the very edge of the frame, and its bolts.
     joint = edge < 1
     albedo[joint] *= 0.6
     height[joint] = 0.7
@@ -99,7 +75,6 @@ def lid(letter, seed):
     if letter == "f":
         rust = noise(rng, (n, n), 1.4) > 0.8
         albedo[rust] = albedo[rust] * 0.55 + lin(RU[1]) * 0.35
-    # Dust on it (more on c), and grime toward the bottom.
     dust = np.clip(noise(rng, (n, n), 3.0) * 0.5 + 0.2, 0, 1) * (0.3 if letter == "c" else 0.14)
     albedo = albedo * (1 - dust[..., None]) + lin(C[2]) * 0.6 * dust[..., None]
     g = np.clip(noise(rng, (n, n), 1.5) * 0.5 + (y / n - 0.5), 0, 1) * 0.25
@@ -108,8 +83,6 @@ def lid(letter, seed):
 
 
 def front(seed=320):
-    """The housings' front: the lid's lip catching the light, the gap under it,
-    a panel in shade with a rivet each side of its joint, and its foot."""
     rng = np.random.default_rng(seed)
     h, w = 9, 24
     y, x = np.mgrid[0:h, 0:w].astype(float)
@@ -132,21 +105,18 @@ def wall(letter, seed):
     rng = np.random.default_rng(seed)
     h, w = 16, 64
     y, x = np.mgrid[0:h, 0:w].astype(float)
-    # Profile across the wall: dark edge, lit top bevel, body, shaded lower
-    # bevel, dark edge.
     prof = np.array([0.0, 1.2, 1.9, 2.2, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.2, 1.8, 1.1, 0.0])
     height = np.repeat(prof[:, None], w, 1) + 0.06 * noise(rng, (h, w), (1.0, 3.0))
     body = lin(S[1]) * 0.6 + lin(C[1]) * 0.4
     albedo = body * brushed(rng, (h, w), (0.3, 7.0), 0.04)[..., None]
     albedo = np.broadcast_to(albedo, (h, w, 3)).copy()
-    # Slow mottling, grime pooling toward the lower edge, drips down the face.
     mott = noise(rng, (h, w), (3.0, 10.0))
     albedo *= (1 + 0.08 * mott)[..., None]
     grime = np.clip((y - 9) / 6, 0, 1) * np.clip(0.6 + 0.5 * noise(rng, (h, w), (1.0, 4.0)), 0, 1)
     albedo = albedo * (1 - 0.35 * grime[..., None]) + lin(O[0]) * 0.35 * grime[..., None]
     albedo[0] = lin(S[0]) * 0.6
     albedo[15] = lin(S[0]) * 0.45
-    # Plate seam at the tile's ends (so tiles join plate to plate).
+    # So tiles join plate to plate.
     seam = (x == 0)
     albedo[seam & (y > 0) & (y < 15)] = lin(INK) * 1.2
     height[seam] -= 0.6
@@ -196,7 +166,6 @@ def wall(letter, seed):
         albedo[vent & (np.mod(y, 2) == 0)] = lin(INK) * 1.0
         rect(8, 11, 12, 13, lin(S[2]) * 0.65, 0.4)
         bolt(28, 3), bolt(35, 12)
-    # Rust weeping from a bolt or two.
     for by, bx in zip(*np.nonzero((height > 2.6) & (rng.random((h, w)) < 0.5))):
         for k in range(1, int(rng.integers(2, 5))):
             if by + k < 15:
@@ -209,8 +178,6 @@ def main():
     lids = [lid(l, 300 + i) for i, l in enumerate("abcdef")]
     skirt = front()
     walls = [wall(l, 400 + i) for i, l in enumerate("abcde")]
-    # Preview: the lids in a 3x2 block mixed with their front, and the walls in
-    # a row, 4x.
     sc = 4
     big = np.zeros((48 * sc + 16 + 16 * sc * 3 + 24, 64 * 3 * sc + 8, 4), np.uint8)
     big[..., :3] = hex_rgb(C[1])

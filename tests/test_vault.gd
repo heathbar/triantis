@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## The Vault's rules (game/bosses/vault.gd, game/bosses/vault_lasers.gd).
 
 const Vault := preload("res://game/bosses/vault.gd")
 const VaultLasers := preload("res://game/bosses/vault_lasers.gd")
@@ -105,8 +104,6 @@ func test_corridor_always_leaves_a_way_in() -> void:
 			for beam: Array in lasers.beams:
 				check(VaultLasers.room_out(beam[1], out, map) >= VaultLasers.ENTRY_GAP - 0.01,
 					"its far end stops short of the edge")
-			# Walk in: along the edge (as close as a player gets), then
-			# straight down the corridor's middle to the keypad.
 			var edge_y := half_body if out == Vector2.UP else map.end.y - half_body
 			var path := []
 			for i in 41:
@@ -215,7 +212,6 @@ func test_note_flies_out_and_settles_full_screen() -> void:
 
 
 func test_a_second_toss_lands_the_first_one_on_the_ground() -> void:
-	# The Vault blasting a player out of its wall while they're still in the air.
 	var player: Player = load("res://game/player/player.tscn").instantiate()
 	add_child(player)
 	player.set_physics_process(false)
